@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F7FA"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="right">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="خوش آمدید به برنامه حساب کتاب"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="#1A237E"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="تنظیمات اولیه کسب‌وکار خود را انتخاب کنید:"
+            android:textSize="14sp"
+            android:textColor="#546E7A"
+            android:layout_marginBottom="24dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="۱. زبان برنامه:"
+            android:textStyle="bold"
+            android:textSize="16sp"
+            android:textColor="#263238"
+            android:layout_marginBottom="8dp" />
+
+        <Spinner
+            android:id="@+id/spinnerLanguage"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="#FFFFFF"
+            android:layout_marginBottom="20dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="۲. واحد پول (ارز) اصلی:"
+            android:textStyle="bold"
+            android:textSize="16sp"
+            android:textColor="#263238"
+            android:layout_marginBottom="8dp" />
+
+        <Spinner
+            android:id="@+id/spinnerCurrency"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="#FFFFFF"
+            android:layout_marginBottom="20dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="۳. نوع کاربری برنامه:"
+            android:textStyle="bold"
+            android:textSize="16sp"
+            android:textColor="#263238"
+            android:layout_marginBottom="8dp" />
+
+        <RadioGroup
+            android:id="@+id/radioGroupMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FFFFFF"
+            android:padding="12dp"
+            android:layout_marginBottom="28dp">
+
+            <RadioButton
+                android:id="@+id/radioSarafi"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="بخش صرافی و حواله‌جات (چندارزی)"
+                android:textSize="15sp"
+                android:padding="8dp"
+                android:checked="true" />
+
+            <RadioButton
+                android:id="@+id/radioDokan"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="بخش دکانداری (دفتر قرض و فروش)"
+                android:textSize="15sp"
+                android:padding="8dp" />
+
+            <RadioButton
+                android:id/radioOmdeh"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="بخش عمده‌فروشی و گدام"
+                android:textSize="15sp"
+                android:padding="8dp" />
+        </RadioGroup>
+
+        <Button
+            android:id="@+id/btnStart"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:text="ذخیره و ورود به حساب کتاب"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:backgroundTint="#1A237E"
+            android:textColor="#FFFFFF" />
+
+    </LinearLayout>
+</ScrollView>
