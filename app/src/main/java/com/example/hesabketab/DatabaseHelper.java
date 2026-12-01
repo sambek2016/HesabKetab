@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 3;
+    private static final int DATABASE_VERSION = 4;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -121,6 +121,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "currency_code TEXT NOT NULL," +
                 "exchange_rate REAL DEFAULT 1," +
                 "fee REAL DEFAULT 0," +
+                "fee_currency_code TEXT NOT NULL DEFAULT 'AFN'," +
                 "status TEXT NOT NULL DEFAULT 'PENDING'," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
@@ -142,6 +143,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         if (oldVersion < 3) {
             createRemittanceTable(db);
+        } else if (oldVersion < 4) {
+            db.execSQL(
+                    "ALTER TABLE remittances ADD COLUMN " +
+                    "fee_currency_code TEXT NOT NULL DEFAULT 'AFN'"
+            );
         }
     }
 
@@ -231,7 +237,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     // ثبت یا تغییر نرخ ارز
     public boolean saveExchangeRate(String code, String name,
-                                    double buyRate, double sellRate) {
+                                     double buyRate, double sellRate) {
 
         if (code == null || name == null ||
                 code.trim().isEmpty() || name.trim().isEmpty() ||
@@ -317,7 +323,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return db.insert("exchange_transactions", null, values);
     }
 
-    // ثبت حواله
+    // ثبت حواله با ارز جداگانه برای کارمزد
     public long addRemittance(
             String trackingNumber,
             String direction,
@@ -331,10 +337,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             String currencyCode,
             double exchangeRate,
             double fee,
+            String feeCurrencyCode,
             String date,
             String note) {
 
-        if (trackingNumber == null || trackingNumber.trim().isEmpty() ||
+        if (trackingNumber == null ||
+                trackingNumber.trim().isEmpty() ||
                 senderName == null || senderName.trim().isEmpty() ||
                 receiverName == null || receiverName.trim().isEmpty() ||
                 amount <= 0 || exchangeRate <= 0 || fee < 0 ||
@@ -342,6 +350,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 (!"OUTGOING".equals(direction) &&
                  !"INCOMING".equals(direction))) {
             return -1;
+        }
+
+        if (feeCurrencyCode == null ||
+                feeCurrencyCode.trim().isEmpty()) {
+            feeCurrencyCode = "AFN";
         }
 
         SQLiteDatabase db = getWritableDatabase();
@@ -360,6 +373,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         values.put("currency_code", currencyCode);
         values.put("exchange_rate", exchangeRate);
         values.put("fee", fee);
+        values.put("fee_currency_code", feeCurrencyCode);
         values.put("status", "PENDING");
         values.put("date", date);
         values.put("note", note);
@@ -379,7 +393,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     // جست‌وجوی حواله با شماره پیگیری
-    public Cursor getRemittanceByTrackingNumber(String trackingNumber) {
+    public Cursor getRemittanceByTrackingNumber(
+            String trackingNumber) {
 
         SQLiteDatabase db = getReadableDatabase();
 
