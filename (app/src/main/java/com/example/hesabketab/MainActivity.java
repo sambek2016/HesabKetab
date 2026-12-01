@@ -30,6 +30,12 @@ public class MainActivity extends Activity {
         }
 
         setContentView(R.layout.activity_main);
+        Button btnProducts = findViewById(R.id.btnProducts);
+
+btnProducts.setOnClickListener(v -> {
+    Intent intent = new Intent(MainActivity.this, ProductsActivity.class);
+    startActivity(intent);
+});
         
 Button btnCustomers = findViewById(R.id.btnCustomers);
 
