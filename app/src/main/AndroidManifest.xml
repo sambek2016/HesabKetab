@@ -23,6 +23,7 @@
         <activity android:name=".OmdehActivity" />
         <activity android:name=".CustomersActivity" />
         <activity android:name=".ProductsActivity" />
+        <activity android:name=".RemittanceActivity" />
 
     </application>
 
