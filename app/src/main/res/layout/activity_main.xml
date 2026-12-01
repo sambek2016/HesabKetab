@@ -113,6 +113,15 @@
             android:textStyle="bold"
             android:backgroundTint="#1A237E"
             android:textColor="#FFFFFF" />
+        
+<Button
+    android:id="@+id/btnCustomers"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="مدیریت مشتریان"
+    android:textSize="18sp"
+    android:layout_margin="12dp" />
+        
 
     </LinearLayout>
 </ScrollView>
