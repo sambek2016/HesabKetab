@@ -1,0 +1,82 @@
+
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F5F5"
+    android:layoutDirection="rtl">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مدیریت کالا و انبار"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:textColor="#1565C0"
+            android:gravity="center"
+            android:padding="15dp" />
+
+        <EditText
+            android:id="@+id/edtProductName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="نام کالا"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/edtProductBarcode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="بارکد کالا (اختیاری)"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/edtProductQuantity"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="تعداد کالا"
+            android:inputType="numberDecimal" />
+
+        <EditText
+            android:id="@+id/edtPurchasePrice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="قیمت خرید"
+            android:inputType="numberDecimal" />
+
+        <EditText
+            android:id="@+id/edtSalePrice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="قیمت فروش"
+            android:inputType="numberDecimal" />
+
+        <Button
+            android:id="@+id/btnSaveProduct"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ذخیره کالا"
+            android:layout_marginTop="15dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="فهرست کالاها"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:padding="12dp" />
+
+        <LinearLayout
+            android:id="@+id/productList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+    </LinearLayout>
+</ScrollView>
