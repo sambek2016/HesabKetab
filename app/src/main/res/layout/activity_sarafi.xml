@@ -1,3 +1,4 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -5,17 +6,17 @@
     android:orientation="vertical"
     android:background="#FFF3E0"
     android:padding="20dp"
-    android:gravity="right">
+    android:gravity="center_horizontal">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="حساب کتاب - بخش صرافی"
-        android:textSize="22sp"
+        android:text="حساب کتاب - مدیریت صرافی"
+        android:textSize="23sp"
         android:textStyle="bold"
         android:textColor="#E65100"
         android:gravity="center"
-        android:layout_marginBottom="16dp" />
+        android:layout_marginBottom="20dp" />
 
     <TextView
         android:id="@+id/txtBalances"
@@ -26,26 +27,49 @@
         android:text="خلاصه حساب صرافی"
         android:textSize="16sp"
         android:textColor="#263238"
-        android:layout_marginBottom="20dp" />
+        android:gravity="center"
+        android:layout_marginBottom="16dp" />
+
+    <Button
+        android:id="@+id/btnExchangeSarafi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="خرید و فروش ارز" />
+
+    <Button
+        android:id="@+id/btnRemittancesSarafi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="حواله‌های ارسالی و دریافتی" />
+
+    <Button
+        android:id="@+id/btnRatesSarafi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="مدیریت نرخ ارز" />
 
     <Button
         android:id="@+id/btnCustomersSarafi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="مدیریت مشتریان" />
+        android:text="مدیریت مشتریان و حساب‌ها" />
 
     <Button
-        android:id="@+id/btnProductsSarafi"
+        android:id="@+id/btnPaymentsSarafi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="مدیریت کالا و انبار" />
+        android:text="دریافت و پرداخت" />
 
     <Button
-        android:id="@+id/btnChangeModeSarafi"
+        android:id="@+id/btnReportsSarafi"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:text="تغییر بخش / تنظیمات اولیه"
-        android:backgroundTint="#EF6C00"
-        android:textColor="#FFFFFF" />
+        android:layout_height="wrap_content"
+        android:text="گزارش روزانه و ماهانه" />
+
+    <Button
+        android:id="@+id/btnProfitSarafi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="سود و زیان" />
 
 </LinearLayout>
