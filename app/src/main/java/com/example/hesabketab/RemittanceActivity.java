@@ -1,24 +1,38 @@
+
 package com.example.hesabketab;
 
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.text.InputType;
 import android.view.View;
 import android.widget.*;
-import android.text.InputType;
+
+import android.database.Cursor;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
-import android.database.Cursor;
 
 public class RemittanceActivity extends Activity {
 
     private DatabaseHelper db;
-    private EditText sender, senderPhone, receiver, receiverPhone;
-    private EditText country, city, amount, rate, fee, note, search;
-    private Spinner direction, currency, feeCurrency, status;
+
+    private EditText tracking, sender, senderPhone;
+    private EditText receiver, receiverPhone;
+    private EditText country, city, amount, rate, fee, date, note, search;
+
+    private Spinner direction, currency, feeCurrency;
+    private Spinner senderCustomer, receiverCustomer;
+
     private LinearLayout listLayout;
+    private Button saveButton;
+
+    private final ArrayList<Long> customerIds = new ArrayList<>();
+    private final ArrayList<String> customerNames = new ArrayList<>();
+
+    private long editingId = -1;
 
     private final String[] currencies = {
             "USD", "AFN", "PKR", "IRR", "SAR", "TRY"
@@ -27,51 +41,131 @@ public class RemittanceActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
         db = new DatabaseHelper(this);
 
         ScrollView scroll = new ScrollView(this);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(20, 20, 20, 20);
+        root.setPadding(18, 18, 18, 18);
         root.setBackgroundColor(Color.WHITE);
+
         scroll.addView(root);
         setContentView(scroll);
 
-        addTitle(root, "ثبت حواله جدید");
+        addTitle(root, "ثبت و مدیریت حواله");
+
+        tracking = addInput(root, "نمبر حواله (اختیاری)");
 
         direction = addSpinner(root,
                 new String[]{"حواله ارسالی", "حواله دریافتی"});
+
+        addTitle(root, "مشخصات فرستنده");
+
         sender = addInput(root, "نام فرستنده");
         senderPhone = addInput(root, "تلفن فرستنده");
+
+        addText(root, "حساب مشتری فرستنده:");
+        senderCustomer = addSpinner(root,
+                new String[]{"بدون اتصال به حساب"});
+
+        addTitle(root, "مشخصات گیرنده");
+
         receiver = addInput(root, "نام گیرنده");
         receiverPhone = addInput(root, "تلفن گیرنده");
+
+        addText(root, "حساب مشتری گیرنده:");
+        receiverCustomer = addSpinner(root,
+                new String[]{"بدون اتصال به حساب"});
+
+        addTitle(root, "مشخصات حواله");
+
         country = addInput(root, "کشور مقصد");
         city = addInput(root, "شهر مقصد");
+
         amount = addInput(root, "مبلغ حواله", true);
         currency = addSpinner(root, currencies);
-        rate = addInput(root, "نرخ تبدیل (مثلاً 1)", true);
+
+        rate = addInput(root, "نرخ تبدیل", true);
         fee = addInput(root, "کارمزد (اختیاری)", true);
         feeCurrency = addSpinner(root, currencies);
+        feeCurrency.setSelection(1);
+
+        date = addInput(root, "تاریخ (مثلاً 2026-12-02)");
+        date.setText(today());
+
         note = addInput(root, "یادداشت");
 
-        Button save = new Button(this);
-        save.setText("ثبت حواله");
-        root.addView(save);
-        save.setOnClickListener(v -> saveRemittance());
+        saveButton = new Button(this);
+        saveButton.setText("ثبت حواله");
+        root.addView(saveButton);
+
+        saveButton.setOnClickListener(v -> saveRemittance());
+
+        Button cancelEdit = new Button(this);
+        cancelEdit.setText("لغو ویرایش");
+        root.addView(cancelEdit);
+        cancelEdit.setOnClickListener(v -> clearForm());
 
         addTitle(root, "جستجوی حواله");
-        search = addInput(root, "شماره پیگیری");
-        Button find = new Button(this);
-        find.setText("جستجو");
-        root.addView(find);
-        find.setOnClickListener(v -> searchRemittance());
+
+        search = addInput(root,
+                "نام، مبلغ، تاریخ، نمبر حواله، تلفن، کشور یا شهر");
+
+        Button searchButton = new Button(this);
+        searchButton.setText("جستجو");
+        root.addView(searchButton);
+        searchButton.setOnClickListener(v -> searchRemittances());
+
+        Button allButton = new Button(this);
+        allButton.setText("نمایش تمام حواله‌ها");
+        root.addView(allButton);
+        allButton.setOnClickListener(v -> loadRemittances());
 
         addTitle(root, "فهرست حواله‌ها");
+
         listLayout = new LinearLayout(this);
         listLayout.setOrientation(LinearLayout.VERTICAL);
         root.addView(listLayout);
 
+        loadCustomers();
         loadRemittances();
+
+        senderCustomer.setOnItemSelectedListener(
+                new AdapterView.OnItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(AdapterView<?> parent,
+                                               View view, int position, long id) {
+                        if (position > 0 && position < customerNames.size()) {
+                            sender.setText(customerNames.get(position));
+                        }
+                    }
+
+                    @Override
+                    public void onNothingSelected(AdapterView<?> parent) {
+                    }
+                });
+
+        receiverCustomer.setOnItemSelectedListener(
+                new AdapterView.OnItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(AdapterView<?> parent,
+                                               View view, int position, long id) {
+                        if (position > 0 && position < customerNames.size()) {
+                            receiver.setText(customerNames.get(position));
+                        }
+                    }
+
+                    @Override
+                    public void onNothingSelected(AdapterView<?> parent) {
+                    }
+                });
+    }
+
+    private String today() {
+        return new SimpleDateFormat(
+                "yyyy-MM-dd", Locale.getDefault()).format(new Date());
     }
 
     private void addTitle(LinearLayout layout, String text) {
@@ -83,30 +177,93 @@ public class RemittanceActivity extends Activity {
         layout.addView(title);
     }
 
+    private void addText(LinearLayout layout, String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(15);
+        view.setTextColor(Color.DKGRAY);
+        layout.addView(view);
+    }
+
     private EditText addInput(LinearLayout layout, String hint) {
         return addInput(layout, hint, false);
     }
 
-    private EditText addInput(LinearLayout layout, String hint, boolean number) {
+    private EditText addInput(LinearLayout layout,
+                              String hint, boolean number) {
         EditText input = new EditText(this);
         input.setHint(hint);
         input.setSingleLine(true);
-        if (number) input.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_FLAG_DECIMAL);
+
+        if (number) {
+            input.setInputType(
+                    InputType.TYPE_CLASS_NUMBER |
+                    InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                    InputType.TYPE_NUMBER_FLAG_SIGNED);
+        }
+
         layout.addView(input);
         return input;
     }
 
     private Spinner addSpinner(LinearLayout layout, String[] items) {
         Spinner spinner = new Spinner(this);
+
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, items);
+                this,
+                android.R.layout.simple_spinner_item,
+                items);
+
         adapter.setDropDownViewResource(
                 android.R.layout.simple_spinner_dropdown_item);
+
         spinner.setAdapter(adapter);
         layout.addView(spinner);
+
         return spinner;
+    }
+
+    private void loadCustomers() {
+        customerIds.clear();
+        customerNames.clear();
+
+        customerIds.add(0L);
+        customerNames.add("بدون اتصال به حساب");
+
+        try (Cursor cursor = db.getAllCustomers()) {
+            while (cursor.moveToNext()) {
+                customerIds.add(cursor.getLong(
+                        cursor.getColumnIndexOrThrow("id")));
+
+                customerNames.add(cursor.getString(
+                        cursor.getColumnIndexOrThrow("name")));
+            }
+        }
+
+        setCustomerSpinner(senderCustomer);
+        setCustomerSpinner(receiverCustomer);
+    }
+
+    private void setCustomerSpinner(Spinner spinner) {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                customerNames);
+
+        adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item);
+
+        spinner.setAdapter(adapter);
+    }
+
+    private long selectedCustomer(Spinner spinner) {
+        int position = spinner.getSelectedItemPosition();
+
+        if (position < 1 || position >= customerIds.size()) {
+            return 0;
+        }
+
+        return customerIds.get(position);
     }
 
     private void saveRemittance() {
@@ -114,16 +271,28 @@ public class RemittanceActivity extends Activity {
             String senderName = sender.getText().toString().trim();
             String receiverName = receiver.getText().toString().trim();
             String amountText = amount.getText().toString().trim();
+            String trackingNumber = tracking.getText().toString().trim();
 
-            if (senderName.isEmpty() || receiverName.isEmpty()
-                    || amountText.isEmpty()) {
-                message("نام فرستنده، نام گیرنده و مبلغ را وارد کنید");
+            if (senderName.isEmpty()) {
+                sender.setError("نام فرستنده را وارد کنید");
+                return;
+            }
+
+            if (receiverName.isEmpty()) {
+                receiver.setError("نام گیرنده را وارد کنید");
+                return;
+            }
+
+            if (amountText.isEmpty()) {
+                amount.setError("مبلغ حواله را وارد کنید");
                 return;
             }
 
             double amountValue = Double.parseDouble(amountText);
+
             double rateValue = rate.getText().toString().trim().isEmpty()
                     ? 1 : Double.parseDouble(rate.getText().toString().trim());
+
             double feeValue = fee.getText().toString().trim().isEmpty()
                     ? 0 : Double.parseDouble(fee.getText().toString().trim());
 
@@ -132,149 +301,294 @@ public class RemittanceActivity extends Activity {
                 return;
             }
 
-            String tracking = "HK-" +
-                    UUID.randomUUID().toString()
-                    .substring(0, 8).toUpperCase(Locale.ROOT);
+            if (trackingNumber.isEmpty()) {
+                trackingNumber = "HK-" +
+                        UUID.randomUUID().toString()
+                                .substring(0, 8)
+                                .toUpperCase(Locale.ROOT);
+                tracking.setText(trackingNumber);
+            }
 
-            String date = new SimpleDateFormat(
-                    "yyyy-MM-dd", Locale.getDefault()).format(new Date());
+            String dateValue = date.getText().toString().trim();
+            if (dateValue.isEmpty()) {
+                dateValue = today();
+            }
 
-            long result = db.addRemittance(
-                    tracking,
+            String directionValue =
                     direction.getSelectedItemPosition() == 0
-                            ? "OUTGOING" : "INCOMING",
-                    senderName,
-                    senderPhone.getText().toString().trim(),
-                    receiverName,
-                    receiverPhone.getText().toString().trim(),
-                    country.getText().toString().trim(),
-                    city.getText().toString().trim(),
-                    amountValue,
-                    currency.getSelectedItem().toString(),
-                    rateValue,
-                    feeValue,
-                    feeCurrency.getSelectedItem().toString(),
-                    date,
-                    note.getText().toString().trim()
-            );
+                            ? "OUTGOING" : "INCOMING";
 
-            if (result != -1) {
-                message("حواله ثبت شد. شماره پیگیری: " + tracking);
-                clearInputs();
-                loadRemittances();
+            long senderId = selectedCustomer(senderCustomer);
+            long receiverId = selectedCustomer(receiverCustomer);
+
+            String currencyValue = currency.getSelectedItem().toString();
+            String feeCurrencyValue = feeCurrency.getSelectedItem().toString();
+
+            long result;
+
+            if (editingId == -1) {
+                result = db.addRemittance(
+                        trackingNumber,
+                        directionValue,
+                        senderName,
+                        senderPhone.getText().toString().trim(),
+                        receiverName,
+                        receiverPhone.getText().toString().trim(),
+                        country.getText().toString().trim(),
+                        city.getText().toString().trim(),
+                        amountValue,
+                        currencyValue,
+                        rateValue,
+                        feeValue,
+                        feeCurrencyValue,
+                        dateValue,
+                        note.getText().toString().trim(),
+                        senderId,
+                        receiverId
+                );
+
+                if (result != -1) {
+                    message("حواله ثبت شد. نمبر: " + trackingNumber);
+                    clearForm();
+                    loadRemittances();
+                } else {
+                    message("ثبت حواله انجام نشد. نمبر را بررسی کنید");
+                }
+
             } else {
-                message("ثبت حواله انجام نشد");
+                boolean success = db.updateRemittance(
+                        editingId,
+                        trackingNumber,
+                        directionValue,
+                        senderName,
+                        senderPhone.getText().toString().trim(),
+                        receiverName,
+                        receiverPhone.getText().toString().trim(),
+                        country.getText().toString().trim(),
+                        city.getText().toString().trim(),
+                        amountValue,
+                        currencyValue,
+                        rateValue,
+                        feeValue,
+                        feeCurrencyValue,
+                        dateValue,
+                        note.getText().toString().trim(),
+                        senderId,
+                        receiverId
+                );
+
+                if (success) {
+                    message("حواله و حساب مشتری اصلاح شد");
+                    clearForm();
+                    loadRemittances();
+                } else {
+                    message("ویرایش انجام نشد. نمبر حواله را بررسی کنید");
+                }
             }
 
         } catch (Exception e) {
-            message("خطا در ثبت اطلاعات: " + e.getMessage());
+            message("خطا: " + e.getMessage());
         }
     }
 
-    private void searchRemittance() {
-        String tracking = search.getText().toString().trim();
-        if (tracking.isEmpty()) {
+    private void searchRemittances() {
+        String query = search.getText().toString().trim();
+
+        if (query.isEmpty()) {
             loadRemittances();
             return;
         }
 
-        Cursor cursor = db.getRemittanceByTrackingNumber(tracking);
-        listLayout.removeAllViews();
-
-        if (cursor != null) {
-            if (cursor.moveToFirst()) {
-                showRemittance(cursor);
-            } else {
-                addText(listLayout, "حواله‌ای با این شماره پیدا نشد");
-            }
-            cursor.close();
+        try (Cursor cursor = db.searchRemittances(query)) {
+            showCursorResults(cursor);
+        } catch (Exception e) {
+            message("خطا در جستجو: " + e.getMessage());
         }
     }
 
     private void loadRemittances() {
-        listLayout.removeAllViews();
-        Cursor cursor = db.getAllRemittances();
-
-        if (cursor != null) {
-            if (cursor.moveToFirst()) {
-                do {
-                    showRemittance(cursor);
-                } while (cursor.moveToNext());
-            } else {
-                addText(listLayout, "هنوز حواله‌ای ثبت نشده است");
-            }
-            cursor.close();
+        try (Cursor cursor = db.getAllRemittances()) {
+            showCursorResults(cursor);
+        } catch (Exception e) {
+            message("خطا در دریافت حواله‌ها: " + e.getMessage());
         }
     }
 
+    private void showCursorResults(Cursor cursor) {
+        listLayout.removeAllViews();
+
+        if (cursor == null || !cursor.moveToFirst()) {
+            addText(listLayout, "حواله‌ای پیدا نشد");
+            return;
+        }
+
+        do {
+            showRemittance(cursor);
+        } while (cursor.moveToNext());
+    }
+
     private void showRemittance(Cursor cursor) {
-        int id = cursor.getInt(cursor.getColumnIndexOrThrow("id"));
-        String tracking = cursor.getString(
-                cursor.getColumnIndexOrThrow("tracking_number"));
-        String dir = cursor.getString(
-                cursor.getColumnIndexOrThrow("direction"));
-        String senderName = cursor.getString(
-                cursor.getColumnIndexOrThrow("sender_name"));
-        String receiverName = cursor.getString(
-                cursor.getColumnIndexOrThrow("receiver_name"));
+        long id = cursor.getLong(
+                cursor.getColumnIndexOrThrow("id"));
+
+        String trackingNumber = getString(cursor, "tracking_number");
+        String dir = getString(cursor, "direction");
+        String senderName = getString(cursor, "sender_name");
+        String receiverName = getString(cursor, "receiver_name");
+        String currencyCode = getString(cursor, "currency_code");
+        String feeCode = getString(cursor, "fee_currency_code");
+        String currentStatus = getString(cursor, "status");
+        String dateValue = getString(cursor, "date");
+
         double amountValue = cursor.getDouble(
                 cursor.getColumnIndexOrThrow("amount"));
-        String currencyCode = cursor.getString(
-                cursor.getColumnIndexOrThrow("currency_code"));
+
         double feeValue = cursor.getDouble(
                 cursor.getColumnIndexOrThrow("fee"));
-        String feeCode = cursor.getString(
-                cursor.getColumnIndexOrThrow("fee_currency_code"));
-        String currentStatus = cursor.getString(
-                cursor.getColumnIndexOrThrow("status"));
 
         String details =
-                "شماره پیگیری: " + tracking +
-                "\nنوع: " + (dir.equals("OUTGOING")
-                        ? "ارسالی" : "دریافتی") +
+                "نمبر حواله: " + trackingNumber +
+                "\nنوع: " + ("OUTGOING".equals(dir) ? "ارسالی" : "دریافتی") +
                 "\nفرستنده: " + senderName +
                 "\nگیرنده: " + receiverName +
                 "\nمبلغ: " + amountValue + " " + currencyCode +
                 "\nکارمزد: " + feeValue + " " + feeCode +
+                "\nتاریخ: " + dateValue +
                 "\nوضعیت: " + statusText(currentStatus);
 
         TextView item = new TextView(this);
         item.setText(details);
         item.setTextSize(16);
         item.setTextColor(Color.BLACK);
-        item.setPadding(12, 12, 12, 12);
+        item.setPadding(14, 14, 14, 14);
         item.setBackgroundColor(Color.rgb(240, 245, 250));
         listLayout.addView(item);
+
+        Button edit = new Button(this);
+        edit.setText("ویرایش حواله");
+        listLayout.addView(edit);
+        edit.setOnClickListener(v -> editRemittance(id));
 
         Spinner statusSpinner = addSpinner(listLayout,
                 new String[]{"در انتظار", "پرداخت شده", "لغو شده"});
 
-        if ("PAID".equals(currentStatus)) statusSpinner.setSelection(1);
-        else if ("CANCELLED".equals(currentStatus))
+        if ("PAID".equals(currentStatus)) {
+            statusSpinner.setSelection(1);
+        } else if ("CANCELLED".equals(currentStatus)) {
             statusSpinner.setSelection(2);
+        }
 
         Button update = new Button(this);
-        update.setText("تغییر وضعیت");
+        update.setText("ثبت تغییر وضعیت");
         listLayout.addView(update);
 
         update.setOnClickListener(v -> {
             String newStatus;
             int selected = statusSpinner.getSelectedItemPosition();
-            if (selected == 1) newStatus = "PAID";
-            else if (selected == 2) newStatus = "CANCELLED";
-            else newStatus = "PENDING";
+
+            if (selected == 1) {
+                newStatus = "PAID";
+            } else if (selected == 2) {
+                newStatus = "CANCELLED";
+            } else {
+                newStatus = "PENDING";
+            }
 
             boolean ok = db.updateRemittanceStatus(id, newStatus);
-            message(ok ? "وضعیت حواله تغییر کرد" : "تغییر وضعیت انجام نشد");
+
+            message(ok ? "وضعیت حواله تغییر کرد"
+                    : "تغییر وضعیت انجام نشد");
+
             loadRemittances();
         });
 
         View line = new View(this);
         line.setBackgroundColor(Color.LTGRAY);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 2);
-        params.setMargins(0, 15, 0, 15);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 2);
+
+        params.setMargins(0, 18, 0, 18);
         listLayout.addView(line, params);
+    }
+
+    private void editRemittance(long id) {
+        try (Cursor cursor = db.getRemittanceById(id)) {
+            if (cursor == null || !cursor.moveToFirst()) {
+                message("حواله پیدا نشد");
+                return;
+            }
+
+            editingId = id;
+
+            tracking.setText(getString(cursor, "tracking_number"));
+
+            direction.setSelection(
+                    "INCOMING".equals(getString(cursor, "direction")) ? 1 : 0);
+
+            sender.setText(getString(cursor, "sender_name"));
+            senderPhone.setText(getString(cursor, "sender_phone"));
+
+            receiver.setText(getString(cursor, "receiver_name"));
+            receiverPhone.setText(getString(cursor, "receiver_phone"));
+
+            country.setText(getString(cursor, "destination_country"));
+            city.setText(getString(cursor, "destination_city"));
+
+            amount.setText(String.valueOf(cursor.getDouble(
+                    cursor.getColumnIndexOrThrow("amount"))));
+
+            rate.setText(String.valueOf(cursor.getDouble(
+                    cursor.getColumnIndexOrThrow("exchange_rate"))));
+
+            fee.setText(String.valueOf(cursor.getDouble(
+                    cursor.getColumnIndexOrThrow("fee"))));
+
+            date.setText(getString(cursor, "date"));
+            note.setText(getString(cursor, "note"));
+
+            selectSpinner(currency, getString(cursor, "currency_code"));
+            selectSpinner(feeCurrency, getString(cursor, "fee_currency_code"));
+
+            long senderId = cursor.getLong(
+                    cursor.getColumnIndexOrThrow("sender_customer_id"));
+
+            long receiverId = cursor.getLong(
+                    cursor.getColumnIndexOrThrow("receiver_customer_id"));
+
+            selectCustomer(senderCustomer, senderId);
+            selectCustomer(receiverCustomer, receiverId);
+
+            saveButton.setText("ذخیره تغییرات حواله");
+
+            message("حواله برای ویرایش آماده شد");
+        }
+    }
+
+    private String getString(Cursor cursor, String column) {
+        int index = cursor.getColumnIndexOrThrow(column);
+        String value = cursor.getString(index);
+        return value == null ? "" : value;
+    }
+
+    private void selectSpinner(Spinner spinner, String value) {
+        for (int i = 0; i < spinner.getCount(); i++) {
+            if (spinner.getItemAtPosition(i).toString().equals(value)) {
+                spinner.setSelection(i);
+                return;
+            }
+        }
+    }
+
+    private void selectCustomer(Spinner spinner, long customerId) {
+        for (int i = 0; i < customerIds.size(); i++) {
+            if (customerIds.get(i) == customerId) {
+                spinner.setSelection(i);
+                return;
+            }
+        }
+        spinner.setSelection(0);
     }
 
     private String statusText(String status) {
@@ -283,15 +597,10 @@ public class RemittanceActivity extends Activity {
         return "در انتظار";
     }
 
-    private void addText(LinearLayout layout, String text) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextSize(16);
-        view.setTextColor(Color.DKGRAY);
-        layout.addView(view);
-    }
+    private void clearForm() {
+        editingId = -1;
 
-    private void clearInputs() {
+        tracking.setText("");
         sender.setText("");
         senderPhone.setText("");
         receiver.setText("");
@@ -302,12 +611,27 @@ public class RemittanceActivity extends Activity {
         rate.setText("");
         fee.setText("");
         note.setText("");
+
+        date.setText(today());
+
         direction.setSelection(0);
         currency.setSelection(0);
         feeCurrency.setSelection(1);
+        senderCustomer.setSelection(0);
+        receiverCustomer.setSelection(0);
+
+        saveButton.setText("ثبت حواله");
     }
 
     private void message(String text) {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (db != null) {
+            db.close();
+        }
+        super.onDestroy();
     }
 }
