@@ -30,6 +30,14 @@ public class MainActivity extends Activity {
         }
 
         setContentView(R.layout.activity_main);
+        
+Button btnCustomers = findViewById(R.id.btnCustomers);
+
+btnCustomers.setOnClickListener(v -> {
+    Intent intent = new Intent(MainActivity.this, CustomersActivity.class);
+    startActivity(intent);
+});
+        
 
         spinnerLanguage = findViewById(R.id.spinnerLanguage);
         spinnerCurrency = findViewById(R.id.spinnerCurrency);
