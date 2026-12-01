@@ -19,6 +19,7 @@
         <activity android:name=".SarafiActivity" />
         <activity android:name=".DokanActivity" />
         <activity android:name=".CustomersActivity" />
+        <activity android:name=".ProductsActivity" />
 
     </application>
 </manifest>
