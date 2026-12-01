@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#FFF3E0"
+    android:padding="20dp"
+    android:gravity="right">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="حساب کتاب - بخش دکانداری"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:textColor="#E65100"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#FFFFFF"
+        android:padding="16dp"
+        android:text="خلاصه دفتر دکان:\n• مجموع طلب از مشتریان: ۰\n• فروش نقدی امروز: ۰"
+        android:textSize="16sp"
+        android:textColor="#263238"
+        android:layout_marginBottom="20dp" />
+
+    <Button
+        android:id="@+id/btnChangeModeDokan"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="تغییر بخش / تنظیمات اولیه"
+        android:backgroundTint="#EF6C00"
+        android:textColor="#FFFFFF" />
+</LinearLayout>
