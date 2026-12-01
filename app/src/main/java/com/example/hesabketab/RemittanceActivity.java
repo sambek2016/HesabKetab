@@ -139,7 +139,7 @@ public class RemittanceActivity extends Activity {
             String date = new SimpleDateFormat(
                     "yyyy-MM-dd", Locale.getDefault()).format(new Date());
 
-            boolean result = db.addRemittance(
+            long result = db.addRemittance(
                     tracking,
                     direction.getSelectedItemPosition() == 0
                             ? "OUTGOING" : "INCOMING",
@@ -158,7 +158,7 @@ public class RemittanceActivity extends Activity {
                     note.getText().toString().trim()
             );
 
-            if (result) {
+            if (result != -1) {
                 message("حواله ثبت شد. شماره پیگیری: " + tracking);
                 clearInputs();
                 loadRemittances();
