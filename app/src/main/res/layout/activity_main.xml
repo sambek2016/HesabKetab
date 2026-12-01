@@ -11,6 +11,13 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="right">
+        <Button
+    android:id="@+id/btnProducts"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="مدیریت کالا و انبار"
+    android:textSize="18sp"
+    android:layout_margin="12dp" />
 
         <TextView
             android:layout_width="wrap_content"
