@@ -12,6 +12,16 @@ public class SarafiActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_sarafi);
+        
+Button btnCustomers = findViewById(R.id.btnCustomersSarafi);
+Button btnProducts = findViewById(R.id.btnProductsSarafi);
+
+btnCustomers.setOnClickListener(v ->
+        startActivity(new Intent(this, CustomersActivity.class)));
+
+btnProducts.setOnClickListener(v ->
+        startActivity(new Intent(this, ProductsActivity.class)));
+        
 
         Button btnChange = findViewById(R.id.btnChangeModeSarafi);
         btnChange.setOnClickListener(new View.OnClickListener() {
