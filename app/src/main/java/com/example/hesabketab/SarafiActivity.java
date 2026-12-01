@@ -20,9 +20,7 @@ public class SarafiActivity extends Activity {
                 startActivity(new Intent(this, CustomersActivity.class)));
 
         btnRemittances.setOnClickListener(v ->
-                Toast.makeText(this,
-                        "بخش حواله در مرحله بعد فعال می‌شود",
-                        Toast.LENGTH_SHORT).show());
+                startActivity(new Intent(this, RemittanceActivity.class)));
 
         int[] futureButtons = {
                 R.id.btnExchangeSarafi,
