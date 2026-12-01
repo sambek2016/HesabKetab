@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://android.com"
+    
+<Button
+    android:id="@+id/btnCustomersSarafi"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="مدیریت مشتریان" />
+
+<Button
+    android:id="@+id/btnProductsSarafi"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="مدیریت کالا و انبار" />
+    
 
     android:layout_width="match_parent"
     android:layout_height="match_parent"
