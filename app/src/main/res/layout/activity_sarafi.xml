@@ -1,19 +1,6 @@
+
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://android.com"
-    
-<Button
-    android:id="@+id/btnCustomersSarafi"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:text="مدیریت مشتریان" />
-
-<Button
-    android:id="@+id/btnProductsSarafi"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:text="مدیریت کالا و انبار" />
-    
-
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -22,29 +9,44 @@
     android:gravity="right">
 
     <TextView
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="حساب کتاب - بخش دکانداری"
+        android:text="حساب کتاب - بخش صرافی"
         android:textSize="22sp"
         android:textStyle="bold"
         android:textColor="#E65100"
+        android:gravity="center"
         android:layout_marginBottom="16dp" />
 
     <TextView
+        android:id="@+id/txtBalances"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#FFFFFF"
         android:padding="16dp"
-        android:text="خلاصه دفتر دکان:\n• مجموع طلب از مشتریان: ۰\n• فروش نقدی امروز: ۰"
+        android:text="خلاصه حساب صرافی"
         android:textSize="16sp"
         android:textColor="#263238"
         android:layout_marginBottom="20dp" />
 
     <Button
-        android:id="@+id/btnChangeModeDokan"
+        android:id="@+id/btnCustomersSarafi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="مدیریت مشتریان" />
+
+    <Button
+        android:id="@+id/btnProductsSarafi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="مدیریت کالا و انبار" />
+
+    <Button
+        android:id="@+id/btnChangeModeSarafi"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:text="تغییر بخش / تنظیمات اولیه"
         android:backgroundTint="#EF6C00"
         android:textColor="#FFFFFF" />
+
 </LinearLayout>
