@@ -1,0 +1,53 @@
+
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F5F5"
+    android:layoutDirection="rtl">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="بخش عمده‌فروشی"
+            android:textSize="26sp"
+            android:textStyle="bold"
+            android:textColor="#1565C0"
+            android:gravity="center"
+            android:padding="20dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مدیریت خرید، فروش و حساب مشتریان عمده"
+            android:textSize="17sp"
+            android:gravity="center"
+            android:padding="12dp" />
+
+        <Button
+            android:id="@+id/btnCustomersOmdeh"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مدیریت مشتریان عمده" />
+
+        <Button
+            android:id="@+id/btnProductsOmdeh"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مدیریت کالا و انبار" />
+
+        <Button
+            android:id="@+id/btnChangeModeOmdeh"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تغییر بخش برنامه"
+            android:layout_marginTop="20dp" />
+
+    </LinearLayout>
+</ScrollView>
