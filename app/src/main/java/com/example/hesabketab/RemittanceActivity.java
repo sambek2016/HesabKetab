@@ -298,7 +298,8 @@ public class RemittanceActivity extends Activity {
                     ? 1 : Double.parseDouble(rateText);
 
             if (rateValue <= 0) {
-                paymentPreview.setText("نرخ تبدیل باید بیشتر از صفر باشد");
+                paymentPreview.setText(
+                        "نرخ تبدیل باید بیشتر از صفر باشد");
                 return;
             }
 
@@ -315,7 +316,8 @@ public class RemittanceActivity extends Activity {
                             paymentAmount,
                             paymentCode));
         } catch (Exception e) {
-            paymentPreview.setText("مبلغ پرداختی: قابل محاسبه نیست");
+            paymentPreview.setText(
+                    "مبلغ پرداختی: قابل محاسبه نیست");
         }
     }
 
@@ -425,13 +427,16 @@ public class RemittanceActivity extends Activity {
             double amountValue = Double.parseDouble(amountText);
 
             double rateValue = rate.getText().toString().trim().isEmpty()
-                    ? 1 : Double.parseDouble(rate.getText().toString().trim());
+                    ? 1 : Double.parseDouble(
+                            rate.getText().toString().trim());
 
             double feeValue = fee.getText().toString().trim().isEmpty()
-                    ? 0 : Double.parseDouble(fee.getText().toString().trim());
+                    ? 0 : Double.parseDouble(
+                            fee.getText().toString().trim());
 
             if (amountValue <= 0 || rateValue <= 0 || feeValue < 0) {
-                message("مبلغ و نرخ باید مثبت و کارمزد صفر یا بیشتر باشد");
+                message(
+                        "مبلغ و نرخ باید مثبت و کارمزد صفر یا بیشتر باشد");
                 return;
             }
 
@@ -442,10 +447,12 @@ public class RemittanceActivity extends Activity {
                         UUID.randomUUID().toString()
                                 .substring(0, 8)
                                 .toUpperCase(Locale.ROOT);
+
                 tracking.setText(trackingNumber);
             }
 
             String dateValue = date.getText().toString().trim();
+
             if (dateValue.isEmpty()) {
                 dateValue = today();
             }
@@ -458,13 +465,17 @@ public class RemittanceActivity extends Activity {
             long receiverId = selectedCustomer(receiverCustomer);
             long brokerId = selectedBroker();
 
-            String currencyValue = currency.getSelectedItem().toString();
+            String currencyValue =
+                    currency.getSelectedItem().toString();
+
             String paymentCurrencyValue =
                     paymentCurrency.getSelectedItem().toString();
+
             String feeCurrencyValue =
                     feeCurrency.getSelectedItem().toString();
 
             if (editingId == -1) {
+
                 long result = db.addRemittance(
                         trackingNumber,
                         directionValue,
@@ -476,8 +487,6 @@ public class RemittanceActivity extends Activity {
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
-                        paymentCurrencyValue,
-                        paymentAmount,
                         rateValue,
                         feeValue,
                         feeCurrencyValue,
@@ -485,7 +494,9 @@ public class RemittanceActivity extends Activity {
                         note.getText().toString().trim(),
                         senderId,
                         receiverId,
-                        brokerId
+                        brokerId,
+                        paymentCurrencyValue,
+                        paymentAmount
                 );
 
                 if (result != -1) {
@@ -497,6 +508,7 @@ public class RemittanceActivity extends Activity {
                 }
 
             } else {
+
                 boolean success = db.updateRemittance(
                         editingId,
                         trackingNumber,
@@ -509,8 +521,6 @@ public class RemittanceActivity extends Activity {
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
-                        paymentCurrencyValue,
-                        paymentAmount,
                         rateValue,
                         feeValue,
                         feeCurrencyValue,
@@ -518,7 +528,9 @@ public class RemittanceActivity extends Activity {
                         note.getText().toString().trim(),
                         senderId,
                         receiverId,
-                        brokerId
+                        brokerId,
+                        paymentCurrencyValue,
+                        paymentAmount
                 );
 
                 if (success) {
@@ -580,8 +592,10 @@ public class RemittanceActivity extends Activity {
         String senderName = getString(cursor, "sender_name");
         String receiverName = getString(cursor, "receiver_name");
         String currencyCode = getString(cursor, "currency_code");
+
         String paymentCurrencyCode =
                 getString(cursor, "payment_currency_code");
+
         String feeCode = getString(cursor, "fee_currency_code");
         String currentStatus = getString(cursor, "status");
         String dateValue = getString(cursor, "date");
@@ -602,13 +616,15 @@ public class RemittanceActivity extends Activity {
 
         String details =
                 "نمبر حواله: " + trackingNumber +
-                "\nنوع: " + ("OUTGOING".equals(dir) ? "ارسالی" : "دریافتی") +
+                "\nنوع: " + ("OUTGOING".equals(dir)
+                        ? "ارسالی" : "دریافتی") +
                 "\nفرستنده: " + senderName +
                 "\nگیرنده: " + receiverName +
                 "\nصراف: " + brokerName +
                 "\nمقصد: " + getString(cursor, "destination_city") +
                 "\nمبلغ حواله: " + amountValue + " " + currencyCode +
-                "\nمبلغ پرداختی: " + paymentAmount + " " + paymentCurrencyCode +
+                "\nمبلغ پرداختی: " + paymentAmount +
+                        " " + paymentCurrencyCode +
                 "\nکارمزد: " + feeValue + " " + feeCode +
                 "\nتاریخ: " + dateValue +
                 "\nوضعیت: " + statusText(currentStatus);
@@ -671,7 +687,9 @@ public class RemittanceActivity extends Activity {
     }
 
     private String getBrokerName(long brokerId) {
-        if (brokerId <= 0) return "بدون صراف";
+        if (brokerId <= 0) {
+            return "بدون صراف";
+        }
 
         try (Cursor cursor = db.getAllBrokers()) {
             while (cursor.moveToNext()) {
@@ -700,7 +718,8 @@ public class RemittanceActivity extends Activity {
             tracking.setText(getString(cursor, "tracking_number"));
 
             direction.setSelection(
-                    "INCOMING".equals(getString(cursor, "direction")) ? 1 : 0);
+                    "INCOMING".equals(getString(cursor, "direction"))
+                            ? 1 : 0);
 
             sender.setText(getString(cursor, "sender_name"));
             receiver.setText(getString(cursor, "receiver_name"));
@@ -719,10 +738,17 @@ public class RemittanceActivity extends Activity {
             date.setText(getString(cursor, "date"));
             note.setText(getString(cursor, "note"));
 
-            selectSpinner(currency, getString(cursor, "currency_code"));
-            selectSpinner(paymentCurrency,
+            selectSpinner(
+                    currency,
+                    getString(cursor, "currency_code"));
+
+            selectSpinner(
+                    paymentCurrency,
                     getString(cursor, "payment_currency_code"));
-            selectSpinner(feeCurrency, getString(cursor, "fee_currency_code"));
+
+            selectSpinner(
+                    feeCurrency,
+                    getString(cursor, "fee_currency_code"));
 
             long senderId = cursor.getLong(
                     cursor.getColumnIndexOrThrow("sender_customer_id"));
@@ -742,6 +768,7 @@ public class RemittanceActivity extends Activity {
             saveButton.setText("ذخیره تغییرات حواله");
 
             message("حواله برای ویرایش آماده شد");
+
         } catch (Exception e) {
             message("خطا در باز کردن حواله: " + e.getMessage());
         }
@@ -754,6 +781,7 @@ public class RemittanceActivity extends Activity {
                 return;
             }
         }
+
         brokerSpinner.setSelection(0);
     }
 
@@ -779,12 +807,19 @@ public class RemittanceActivity extends Activity {
                 return;
             }
         }
+
         spinner.setSelection(0);
     }
 
     private String statusText(String status) {
-        if ("PAID".equals(status)) return "پرداخت شده";
-        if ("CANCELLED".equals(status)) return "لغو شده";
+        if ("PAID".equals(status)) {
+            return "پرداخت شده";
+        }
+
+        if ("CANCELLED".equals(status)) {
+            return "لغو شده";
+        }
+
         return "در انتظار";
     }
 
@@ -806,6 +841,7 @@ public class RemittanceActivity extends Activity {
         currency.setSelection(0);
         paymentCurrency.setSelection(0);
         feeCurrency.setSelection(1);
+
         senderCustomer.setSelection(0);
         receiverCustomer.setSelection(0);
         brokerSpinner.setSelection(0);
@@ -816,7 +852,10 @@ public class RemittanceActivity extends Activity {
     }
 
     private void message(String text) {
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+        Toast.makeText(
+                this,
+                text,
+                Toast.LENGTH_LONG).show();
     }
 
     @Override
@@ -833,6 +872,7 @@ public class RemittanceActivity extends Activity {
         if (db != null) {
             db.close();
         }
+
         super.onDestroy();
     }
 }
