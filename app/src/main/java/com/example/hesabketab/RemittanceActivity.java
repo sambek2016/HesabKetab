@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.*;
 import android.database.Cursor;
@@ -21,11 +23,12 @@ public class RemittanceActivity extends Activity {
     private EditText tracking, sender, receiver;
     private EditText city, amount, rate, fee, date, note, search;
 
-    private Spinner direction, currency, feeCurrency;
+    private Spinner direction, currency, paymentCurrency, feeCurrency;
     private Spinner senderCustomer, receiverCustomer, brokerSpinner;
 
     private LinearLayout listLayout;
     private Button saveButton;
+    private TextView paymentPreview;
 
     private final ArrayList<Long> customerIds = new ArrayList<>();
     private final ArrayList<String> customerNames = new ArrayList<>();
@@ -82,10 +85,26 @@ public class RemittanceActivity extends Activity {
 
         city = addInput(root, "مقصد");
 
+        addText(root, "مبلغ حواله:");
         amount = addInput(root, "مبلغ حواله", true);
+
+        addText(root, "ارز حواله:");
         currency = addSpinner(root, currencies);
 
-        rate = addInput(root, "نرخ تبدیل", true);
+        addText(root, "ارز پرداخت:");
+        paymentCurrency = addSpinner(root, currencies);
+
+        rate = addInput(root,
+                "نرخ تبدیل: ۱ واحد ارز پرداخت چند واحد ارز حواله است",
+                true);
+
+        paymentPreview = new TextView(this);
+        paymentPreview.setText("مبلغ پرداختی: 0");
+        paymentPreview.setTextSize(18);
+        paymentPreview.setTextColor(Color.rgb(20, 110, 50));
+        paymentPreview.setPadding(0, 12, 0, 12);
+        root.addView(paymentPreview);
+
         fee = addInput(root, "کارمزد (اختیاری)", true);
         feeCurrency = addSpinner(root, currencies);
         feeCurrency.setSelection(1);
@@ -135,12 +154,48 @@ public class RemittanceActivity extends Activity {
         loadBrokers();
         loadRemittances();
 
+        TextWatcher calculationWatcher = new TextWatcher() {
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s, int start, int before, int count) {
+                updatePaymentPreview();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        };
+
+        amount.addTextChangedListener(calculationWatcher);
+        rate.addTextChangedListener(calculationWatcher);
+
+        paymentCurrency.setOnItemSelectedListener(
+                new AdapterView.OnItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(
+                            AdapterView<?> parent, View view,
+                            int position, long id) {
+                        updatePaymentPreview();
+                    }
+
+                    @Override
+                    public void onNothingSelected(AdapterView<?> parent) {
+                    }
+                });
+
         senderCustomer.setOnItemSelectedListener(
                 new AdapterView.OnItemSelectedListener() {
                     @Override
-                    public void onItemSelected(AdapterView<?> parent,
-                                               View view, int position, long id) {
-                        if (position > 0 && position < customerNames.size()) {
+                    public void onItemSelected(
+                            AdapterView<?> parent, View view,
+                            int position, long id) {
+                        if (position > 0 &&
+                                position < customerNames.size()) {
                             sender.setText(customerNames.get(position));
                         }
                     }
@@ -153,9 +208,11 @@ public class RemittanceActivity extends Activity {
         receiverCustomer.setOnItemSelectedListener(
                 new AdapterView.OnItemSelectedListener() {
                     @Override
-                    public void onItemSelected(AdapterView<?> parent,
-                                               View view, int position, long id) {
-                        if (position > 0 && position < customerNames.size()) {
+                    public void onItemSelected(
+                            AdapterView<?> parent, View view,
+                            int position, long id) {
+                        if (position > 0 &&
+                                position < customerNames.size()) {
                             receiver.setText(customerNames.get(position));
                         }
                     }
@@ -164,6 +221,8 @@ public class RemittanceActivity extends Activity {
                     public void onNothingSelected(AdapterView<?> parent) {
                     }
                 });
+
+        updatePaymentPreview();
     }
 
     private String today() {
@@ -192,8 +251,9 @@ public class RemittanceActivity extends Activity {
         return addInput(layout, hint, false);
     }
 
-    private EditText addInput(LinearLayout layout,
-                              String hint, boolean number) {
+    private EditText addInput(
+            LinearLayout layout, String hint, boolean number) {
+
         EditText input = new EditText(this);
         input.setHint(hint);
         input.setSingleLine(true);
@@ -224,6 +284,39 @@ public class RemittanceActivity extends Activity {
         layout.addView(spinner);
 
         return spinner;
+    }
+
+    private void updatePaymentPreview() {
+        try {
+            String amountText = amount.getText().toString().trim();
+            String rateText = rate.getText().toString().trim();
+
+            double amountValue = amountText.isEmpty()
+                    ? 0 : Double.parseDouble(amountText);
+
+            double rateValue = rateText.isEmpty()
+                    ? 1 : Double.parseDouble(rateText);
+
+            if (rateValue <= 0) {
+                paymentPreview.setText("نرخ تبدیل باید بیشتر از صفر باشد");
+                return;
+            }
+
+            double paymentAmount = amountValue / rateValue;
+
+            String paymentCode = paymentCurrency.getSelectedItem() == null
+                    ? "AFN"
+                    : paymentCurrency.getSelectedItem().toString();
+
+            paymentPreview.setText(
+                    String.format(
+                            Locale.US,
+                            "مبلغ پرداختی: %.2f %s",
+                            paymentAmount,
+                            paymentCode));
+        } catch (Exception e) {
+            paymentPreview.setText("مبلغ پرداختی: قابل محاسبه نیست");
+        }
     }
 
     private void loadCustomers() {
@@ -342,6 +435,8 @@ public class RemittanceActivity extends Activity {
                 return;
             }
 
+            double paymentAmount = amountValue / rateValue;
+
             if (trackingNumber.isEmpty()) {
                 trackingNumber = "HK-" +
                         UUID.randomUUID().toString()
@@ -364,7 +459,10 @@ public class RemittanceActivity extends Activity {
             long brokerId = selectedBroker();
 
             String currencyValue = currency.getSelectedItem().toString();
-            String feeCurrencyValue = feeCurrency.getSelectedItem().toString();
+            String paymentCurrencyValue =
+                    paymentCurrency.getSelectedItem().toString();
+            String feeCurrencyValue =
+                    feeCurrency.getSelectedItem().toString();
 
             if (editingId == -1) {
                 long result = db.addRemittance(
@@ -378,6 +476,8 @@ public class RemittanceActivity extends Activity {
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
+                        paymentCurrencyValue,
+                        paymentAmount,
                         rateValue,
                         feeValue,
                         feeCurrencyValue,
@@ -409,6 +509,8 @@ public class RemittanceActivity extends Activity {
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
+                        paymentCurrencyValue,
+                        paymentAmount,
                         rateValue,
                         feeValue,
                         feeCurrencyValue,
@@ -478,6 +580,8 @@ public class RemittanceActivity extends Activity {
         String senderName = getString(cursor, "sender_name");
         String receiverName = getString(cursor, "receiver_name");
         String currencyCode = getString(cursor, "currency_code");
+        String paymentCurrencyCode =
+                getString(cursor, "payment_currency_code");
         String feeCode = getString(cursor, "fee_currency_code");
         String currentStatus = getString(cursor, "status");
         String dateValue = getString(cursor, "date");
@@ -490,6 +594,9 @@ public class RemittanceActivity extends Activity {
         double amountValue = cursor.getDouble(
                 cursor.getColumnIndexOrThrow("amount"));
 
+        double paymentAmount = cursor.getDouble(
+                cursor.getColumnIndexOrThrow("payment_amount"));
+
         double feeValue = cursor.getDouble(
                 cursor.getColumnIndexOrThrow("fee"));
 
@@ -500,7 +607,8 @@ public class RemittanceActivity extends Activity {
                 "\nگیرنده: " + receiverName +
                 "\nصراف: " + brokerName +
                 "\nمقصد: " + getString(cursor, "destination_city") +
-                "\nمبلغ: " + amountValue + " " + currencyCode +
+                "\nمبلغ حواله: " + amountValue + " " + currencyCode +
+                "\nمبلغ پرداختی: " + paymentAmount + " " + paymentCurrencyCode +
                 "\nکارمزد: " + feeValue + " " + feeCode +
                 "\nتاریخ: " + dateValue +
                 "\nوضعیت: " + statusText(currentStatus);
@@ -612,6 +720,8 @@ public class RemittanceActivity extends Activity {
             note.setText(getString(cursor, "note"));
 
             selectSpinner(currency, getString(cursor, "currency_code"));
+            selectSpinner(paymentCurrency,
+                    getString(cursor, "payment_currency_code"));
             selectSpinner(feeCurrency, getString(cursor, "fee_currency_code"));
 
             long senderId = cursor.getLong(
@@ -627,9 +737,13 @@ public class RemittanceActivity extends Activity {
             selectCustomer(receiverCustomer, receiverId);
             selectBroker(brokerId);
 
+            updatePaymentPreview();
+
             saveButton.setText("ذخیره تغییرات حواله");
 
             message("حواله برای ویرایش آماده شد");
+        } catch (Exception e) {
+            message("خطا در باز کردن حواله: " + e.getMessage());
         }
     }
 
@@ -690,12 +804,15 @@ public class RemittanceActivity extends Activity {
 
         direction.setSelection(0);
         currency.setSelection(0);
+        paymentCurrency.setSelection(0);
         feeCurrency.setSelection(1);
         senderCustomer.setSelection(0);
         receiverCustomer.setSelection(0);
         brokerSpinner.setSelection(0);
 
         saveButton.setText("ثبت حواله");
+
+        updatePaymentPreview();
     }
 
     private void message(String text) {
