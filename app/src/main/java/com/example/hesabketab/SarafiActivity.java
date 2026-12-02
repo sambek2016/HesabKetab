@@ -16,6 +16,7 @@ public class SarafiActivity extends Activity {
         Button btnCustomers = findViewById(R.id.btnCustomersSarafi);
         Button btnRemittances = findViewById(R.id.btnRemittancesSarafi);
         Button btnRates = findViewById(R.id.btnRatesSarafi);
+        Button btnBrokers = findViewById(R.id.btnBrokersSarafi);
 
         btnCustomers.setOnClickListener(v ->
                 startActivity(new Intent(this, CustomersActivity.class)));
@@ -25,6 +26,9 @@ public class SarafiActivity extends Activity {
 
         btnRates.setOnClickListener(v ->
                 startActivity(new Intent(this, ExchangeRatesActivity.class)));
+
+        btnBrokers.setOnClickListener(v ->
+                startActivity(new Intent(this, BrokersActivity.class)));
 
         int[] futureButtons = {
                 R.id.btnExchangeSarafi,
