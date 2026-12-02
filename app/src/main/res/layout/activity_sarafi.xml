@@ -42,6 +42,12 @@
         android:text="حواله‌های ارسالی و دریافتی" />
 
     <Button
+        android:id="@+id/btnBrokersSarafi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="مدیریت صراف‌ها" />
+
+    <Button
         android:id="@+id/btnRatesSarafi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
