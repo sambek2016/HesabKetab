@@ -7,19 +7,19 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
-
 import android.database.Cursor;
 
-import java.util.ArrayList;
 import java.util.Locale;
 
 public class BrokersActivity extends Activity {
 
     private DatabaseHelper db;
     private LinearLayout listLayout;
-    private EditText nameInput;
+    private LinearLayout root;
 
-    private final ArrayList<Long> brokerIds = new ArrayList<>();
+    private final String[] currencies = {
+            "USD", "AFN", "PKR", "IRR", "SAR", "TRY"
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,21 +27,42 @@ public class BrokersActivity extends Activity {
 
         db = new DatabaseHelper(this);
 
-        LinearLayout root = new LinearLayout(this);
+        ScrollView scroll = new ScrollView(this);
+
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
         root.setBackgroundColor(Color.WHITE);
 
-        setContentView(root);
+        scroll.addView(root);
+        setContentView(scroll);
 
-        TextView title = new TextView(this);
-        title.setText("مدیریت صراف‌ها");
-        title.setTextSize(24);
-        title.setTextColor(Color.rgb(20, 80, 130));
+        showBrokerList();
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+
+    private TextView makeText(String value, int size) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(Color.BLACK);
+        text.setPadding(0, dp(6), 0, dp(6));
+        return text;
+    }
+
+    private void showBrokerList() {
+        root.removeAllViews();
+
+        TextView title = makeText("مدیریت صراف‌ها", 24);
         title.setGravity(Gravity.CENTER);
+        title.setTextColor(Color.rgb(20, 80, 130));
         root.addView(title);
 
-        nameInput = new EditText(this);
+        EditText nameInput = new EditText(this);
         nameInput.setHint("نام صراف را وارد کنید");
         nameInput.setSingleLine(true);
         root.addView(nameInput);
@@ -50,63 +71,40 @@ public class BrokersActivity extends Activity {
         addButton.setText("ثبت صراف");
         root.addView(addButton);
 
-        addButton.setOnClickListener(v -> addBroker());
+        addButton.setOnClickListener(v -> {
+            String name = nameInput.getText().toString().trim();
 
-        Button refreshButton = new Button(this);
-        refreshButton.setText("تازه‌سازی فهرست");
-        root.addView(refreshButton);
-        refreshButton.setOnClickListener(v -> loadBrokers());
+            if (name.isEmpty()) {
+                nameInput.setError("نام صراف را وارد کنید");
+                return;
+            }
 
-        ScrollView scroll = new ScrollView(this);
+            long result = db.addBroker(name);
+
+            if (result > 0) {
+                Toast.makeText(this, "صراف ثبت شد",
+                        Toast.LENGTH_SHORT).show();
+                showBrokerList();
+            } else {
+                Toast.makeText(this, "ثبت صراف انجام نشد",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
 
         listLayout = new LinearLayout(this);
         listLayout.setOrientation(LinearLayout.VERTICAL);
-
-        scroll.addView(listLayout);
-
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(listLayout);
 
         loadBrokers();
     }
 
-    private int dp(int value) {
-        return (int) (value * getResources()
-                .getDisplayMetrics().density + 0.5f);
-    }
-
-    private void addBroker() {
-        String name = nameInput.getText().toString().trim();
-
-        if (name.isEmpty()) {
-            nameInput.setError("نام صراف را وارد کنید");
-            return;
-        }
-
-        long result = db.addBroker(name);
-
-        if (result > 0) {
-            Toast.makeText(this,
-                    "صراف ثبت شد",
-                    Toast.LENGTH_LONG).show();
-
-            nameInput.setText("");
-            loadBrokers();
-        } else {
-            Toast.makeText(this,
-                    "ثبت صراف انجام نشد",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
     private void loadBrokers() {
         listLayout.removeAllViews();
-        brokerIds.clear();
 
         try (Cursor cursor = db.getAllBrokers()) {
-
             if (cursor == null || !cursor.moveToFirst()) {
-                addText("هنوز صرافی ثبت نشده است");
+                listLayout.addView(makeText(
+                        "هنوز صرافی ثبت نشده است", 16));
                 return;
             }
 
@@ -117,40 +115,17 @@ public class BrokersActivity extends Activity {
                 String name = cursor.getString(
                         cursor.getColumnIndexOrThrow("name"));
 
-                brokerIds.add(id);
-
-                double balance = 0;
-
-                if (cursor.getColumnIndex("balance") >= 0) {
-                    balance = cursor.getDouble(
-                            cursor.getColumnIndexOrThrow("balance"));
-                }
-
-                String currency = "AFN";
-
-                String status;
-
-                if (balance < 0) {
-                    status = "ما باقی‌دار";
-                } else if (balance > 0) {
-                    status = "طلبکار";
-                } else {
-                    status = "تسویه";
-                }
-
-                addBrokerItem(id, name, balance, currency, status);
+                addBrokerCard(id, name);
 
             } while (cursor.moveToNext());
 
         } catch (Exception e) {
-            addText("خطا در دریافت فهرست: " + e.getMessage());
+            listLayout.addView(makeText(
+                    "خطا: " + e.getMessage(), 14));
         }
     }
 
-    private void addBrokerItem(long id, String name,
-                               double balance, String currency,
-                               String status) {
-
+    private void addBrokerCard(long brokerId, String name) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -161,56 +136,150 @@ public class BrokersActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT);
 
-        cardParams.setMargins(0, dp(8), 0, dp(8));
-
+        cardParams.setMargins(0, dp(10), 0, dp(10));
         listLayout.addView(card, cardParams);
 
-        TextView title = new TextView(this);
-        title.setText("نام صراف: " + name);
-        title.setTextSize(18);
-        title.setTextColor(Color.BLACK);
-        card.addView(title);
+        TextView brokerName = makeText("نام صراف: " + name, 19);
+        brokerName.setTextColor(Color.rgb(20, 80, 130));
+        card.addView(brokerName);
 
-        TextView balanceText = new TextView(this);
-        balanceText.setText(
-                "مانده حساب: " +
-                String.format(Locale.US, "%.2f", balance) +
-                " " + currency);
+        card.addView(makeText("مانده حساب به تفکیک ارز:", 16));
 
-        balanceText.setTextSize(16);
-        balanceText.setTextColor(Color.DKGRAY);
-        card.addView(balanceText);
+        for (String currency : currencies) {
+            double balance =
+                    db.getBrokerBalance(brokerId, currency);
 
-        TextView statusText = new TextView(this);
-        statusText.setText("وضعیت: " + status);
-        statusText.setTextSize(16);
-        statusText.setTextColor(Color.rgb(20, 80, 130));
-        card.addView(statusText);
+            String status;
+
+            if (balance < -0.000001) {
+                status = "ما باقی‌دار";
+            } else if (balance > 0.000001) {
+                status = "صراف طلبکار است";
+            } else {
+                status = "تسویه";
+            }
+
+            String line = currency + ": " +
+                    String.format(Locale.US, "%,.2f", Math.abs(balance))
+                    + " — " + status;
+
+            TextView balanceText = makeText(line, 15);
+            card.addView(balanceText);
+        }
 
         Button detailsButton = new Button(this);
         detailsButton.setText("مشاهده حواله‌های این صراف");
         card.addView(detailsButton);
 
-        detailsButton.setOnClickListener(v -> {
-            Toast.makeText(this,
-                    "صراف: " + name,
-                    Toast.LENGTH_SHORT).show();
-        });
+        detailsButton.setOnClickListener(v ->
+                showBrokerLedger(brokerId, name));
 
-        View line = new View(this);
-        line.setBackgroundColor(Color.LTGRAY);
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.LTGRAY);
 
-        listLayout.addView(line, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        listLayout.addView(divider,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
     }
 
-    private void addText(String text) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextSize(16);
-        view.setTextColor(Color.DKGRAY);
-        view.setPadding(dp(8), dp(12), dp(8), dp(12));
-        listLayout.addView(view);
+    private void showBrokerLedger(long brokerId, String name) {
+        root.removeAllViews();
+
+        TextView title = makeText(
+                "دفتر حساب صراف: " + name, 22);
+        title.setTextColor(Color.rgb(20, 80, 130));
+        root.addView(title);
+
+        Button back = new Button(this);
+        back.setText("بازگشت به فهرست صراف‌ها");
+        root.addView(back);
+        back.setOnClickListener(v -> showBrokerList());
+
+        root.addView(makeText("مانده حساب:", 18));
+
+        for (String currency : currencies) {
+            double balance =
+                    db.getBrokerBalance(brokerId, currency);
+
+            String status;
+
+            if (balance < -0.000001) {
+                status = "ما باقی‌دار";
+            } else if (balance > 0.000001) {
+                status = "صراف طلبکار است";
+            } else {
+                status = "تسویه";
+            }
+
+            root.addView(makeText(
+                    currency + ": " +
+                    String.format(Locale.US, "%,.2f",
+                            Math.abs(balance)) +
+                    " — " + status, 16));
+        }
+
+        root.addView(makeText("فهرست حواله‌ها:", 19));
+
+        try (Cursor cursor = db.getBrokerLedger(brokerId)) {
+            if (cursor == null || !cursor.moveToFirst()) {
+                root.addView(makeText(
+                        "هنوز حواله‌ای برای این صراف ثبت نشده است", 16));
+                return;
+            }
+
+            do {
+                String tracking = getColumn(cursor, "tracking_number");
+                String direction = getColumn(cursor, "direction");
+                String currency = getColumn(cursor, "currency_code");
+                String description = getColumn(cursor, "description");
+                String date = getColumn(cursor, "date");
+
+                double amount = cursor.getDouble(
+                        cursor.getColumnIndexOrThrow("amount"));
+
+                String type = "OUTGOING".equals(direction)
+                        ? "ارسالی" : "دریافتی";
+
+                String details =
+                        "نمبر حواله: " + tracking +
+                        "\nنوع: " + type +
+                        "\nشرح: " + description +
+                        "\nمبلغ: " +
+                        String.format(Locale.US, "%,.2f",
+                                Math.abs(amount)) + " " + currency +
+                        "\nتاریخ: " + date;
+
+                TextView item = makeText(details, 15);
+                item.setBackgroundColor(
+                        Color.rgb(245, 245, 245));
+
+                root.addView(item);
+
+                View divider = new View(this);
+                divider.setBackgroundColor(Color.LTGRAY);
+
+                root.addView(divider,
+                        new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                dp(1)));
+
+            } while (cursor.moveToNext());
+
+        } catch (Exception e) {
+            root.addView(makeText(
+                    "خطا در نمایش دفتر: " + e.getMessage(), 14));
+        }
+    }
+
+    private String getColumn(Cursor cursor, String column) {
+        int index = cursor.getColumnIndex(column);
+
+        if (index < 0) {
+            return "";
+        }
+
+        String value = cursor.getString(index);
+        return value == null ? "" : value;
     }
 
     @Override
@@ -227,7 +296,6 @@ public class BrokersActivity extends Activity {
         if (db != null) {
             db.close();
         }
-
         super.onDestroy();
     }
 }
