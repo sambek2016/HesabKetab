@@ -6,8 +6,8 @@ import android.graphics.Color;
 import android.text.InputType;
 import android.view.View;
 import android.widget.*;
-
 import android.database.Cursor;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -18,18 +18,20 @@ public class RemittanceActivity extends Activity {
 
     private DatabaseHelper db;
 
-    private EditText tracking, sender, senderPhone;
-    private EditText receiver, receiverPhone;
-    private EditText country, city, amount, rate, fee, date, note, search;
+    private EditText tracking, sender, receiver;
+    private EditText city, amount, rate, fee, date, note, search;
 
     private Spinner direction, currency, feeCurrency;
-    private Spinner senderCustomer, receiverCustomer;
+    private Spinner senderCustomer, receiverCustomer, brokerSpinner;
 
     private LinearLayout listLayout;
     private Button saveButton;
 
     private final ArrayList<Long> customerIds = new ArrayList<>();
     private final ArrayList<String> customerNames = new ArrayList<>();
+
+    private final ArrayList<Long> brokerIds = new ArrayList<>();
+    private final ArrayList<String> brokerNames = new ArrayList<>();
 
     private long editingId = -1;
 
@@ -63,7 +65,6 @@ public class RemittanceActivity extends Activity {
         addTitle(root, "مشخصات فرستنده");
 
         sender = addInput(root, "نام فرستنده");
-        senderPhone = addInput(root, "تلفن فرستنده");
 
         addText(root, "حساب مشتری فرستنده:");
         senderCustomer = addSpinner(root,
@@ -72,7 +73,6 @@ public class RemittanceActivity extends Activity {
         addTitle(root, "مشخصات گیرنده");
 
         receiver = addInput(root, "نام گیرنده");
-        receiverPhone = addInput(root, "تلفن گیرنده");
 
         addText(root, "حساب مشتری گیرنده:");
         receiverCustomer = addSpinner(root,
@@ -80,8 +80,7 @@ public class RemittanceActivity extends Activity {
 
         addTitle(root, "مشخصات حواله");
 
-        country = addInput(root, "کشور مقصد");
-        city = addInput(root, "شهر مقصد");
+        city = addInput(root, "مقصد");
 
         amount = addInput(root, "مبلغ حواله", true);
         currency = addSpinner(root, currencies);
@@ -96,10 +95,15 @@ public class RemittanceActivity extends Activity {
 
         note = addInput(root, "یادداشت");
 
+        addTitle(root, "ارتباط با صراف");
+        addText(root, "انتخاب صراف (اختیاری):");
+
+        brokerSpinner = addSpinner(root,
+                new String[]{"بدون صراف"});
+
         saveButton = new Button(this);
         saveButton.setText("ثبت حواله");
         root.addView(saveButton);
-
         saveButton.setOnClickListener(v -> saveRemittance());
 
         Button cancelEdit = new Button(this);
@@ -109,8 +113,7 @@ public class RemittanceActivity extends Activity {
 
         addTitle(root, "جستجوی حواله");
 
-        search = addInput(root,
-                "نام، مبلغ، تاریخ، نمبر حواله، تلفن، کشور یا شهر");
+        search = addInput(root, "نام، مبلغ، تاریخ یا نمبر حواله");
 
         Button searchButton = new Button(this);
         searchButton.setText("جستجو");
@@ -129,6 +132,7 @@ public class RemittanceActivity extends Activity {
         root.addView(listLayout);
 
         loadCustomers();
+        loadBrokers();
         loadRemittances();
 
         senderCustomer.setOnItemSelectedListener(
@@ -255,6 +259,34 @@ public class RemittanceActivity extends Activity {
         spinner.setAdapter(adapter);
     }
 
+    private void loadBrokers() {
+        brokerIds.clear();
+        brokerNames.clear();
+
+        brokerIds.add(0L);
+        brokerNames.add("بدون صراف");
+
+        try (Cursor cursor = db.getAllBrokers()) {
+            while (cursor.moveToNext()) {
+                brokerIds.add(cursor.getLong(
+                        cursor.getColumnIndexOrThrow("id")));
+
+                brokerNames.add(cursor.getString(
+                        cursor.getColumnIndexOrThrow("name")));
+            }
+        }
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                brokerNames);
+
+        adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item);
+
+        brokerSpinner.setAdapter(adapter);
+    }
+
     private long selectedCustomer(Spinner spinner) {
         int position = spinner.getSelectedItemPosition();
 
@@ -263,6 +295,16 @@ public class RemittanceActivity extends Activity {
         }
 
         return customerIds.get(position);
+    }
+
+    private long selectedBroker() {
+        int position = brokerSpinner.getSelectedItemPosition();
+
+        if (position < 1 || position >= brokerIds.size()) {
+            return 0;
+        }
+
+        return brokerIds.get(position);
     }
 
     private void saveRemittance() {
@@ -319,21 +361,20 @@ public class RemittanceActivity extends Activity {
 
             long senderId = selectedCustomer(senderCustomer);
             long receiverId = selectedCustomer(receiverCustomer);
+            long brokerId = selectedBroker();
 
             String currencyValue = currency.getSelectedItem().toString();
             String feeCurrencyValue = feeCurrency.getSelectedItem().toString();
 
-            long result;
-
             if (editingId == -1) {
-                result = db.addRemittance(
+                long result = db.addRemittance(
                         trackingNumber,
                         directionValue,
                         senderName,
-                        senderPhone.getText().toString().trim(),
+                        "",
                         receiverName,
-                        receiverPhone.getText().toString().trim(),
-                        country.getText().toString().trim(),
+                        "",
+                        "",
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
@@ -343,7 +384,8 @@ public class RemittanceActivity extends Activity {
                         dateValue,
                         note.getText().toString().trim(),
                         senderId,
-                        receiverId
+                        receiverId,
+                        brokerId
                 );
 
                 if (result != -1) {
@@ -360,10 +402,10 @@ public class RemittanceActivity extends Activity {
                         trackingNumber,
                         directionValue,
                         senderName,
-                        senderPhone.getText().toString().trim(),
+                        "",
                         receiverName,
-                        receiverPhone.getText().toString().trim(),
-                        country.getText().toString().trim(),
+                        "",
+                        "",
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
@@ -373,11 +415,12 @@ public class RemittanceActivity extends Activity {
                         dateValue,
                         note.getText().toString().trim(),
                         senderId,
-                        receiverId
+                        receiverId,
+                        brokerId
                 );
 
                 if (success) {
-                    message("حواله و حساب مشتری اصلاح شد");
+                    message("حواله و حساب‌ها اصلاح شد");
                     clearForm();
                     loadRemittances();
                 } else {
@@ -439,6 +482,11 @@ public class RemittanceActivity extends Activity {
         String currentStatus = getString(cursor, "status");
         String dateValue = getString(cursor, "date");
 
+        long brokerId = cursor.getLong(
+                cursor.getColumnIndexOrThrow("broker_id"));
+
+        String brokerName = getBrokerName(brokerId);
+
         double amountValue = cursor.getDouble(
                 cursor.getColumnIndexOrThrow("amount"));
 
@@ -450,6 +498,8 @@ public class RemittanceActivity extends Activity {
                 "\nنوع: " + ("OUTGOING".equals(dir) ? "ارسالی" : "دریافتی") +
                 "\nفرستنده: " + senderName +
                 "\nگیرنده: " + receiverName +
+                "\nصراف: " + brokerName +
+                "\nمقصد: " + getString(cursor, "destination_city") +
                 "\nمبلغ: " + amountValue + " " + currencyCode +
                 "\nکارمزد: " + feeValue + " " + feeCode +
                 "\nتاریخ: " + dateValue +
@@ -512,6 +562,24 @@ public class RemittanceActivity extends Activity {
         listLayout.addView(line, params);
     }
 
+    private String getBrokerName(long brokerId) {
+        if (brokerId <= 0) return "بدون صراف";
+
+        try (Cursor cursor = db.getAllBrokers()) {
+            while (cursor.moveToNext()) {
+                long id = cursor.getLong(
+                        cursor.getColumnIndexOrThrow("id"));
+
+                if (id == brokerId) {
+                    return cursor.getString(
+                            cursor.getColumnIndexOrThrow("name"));
+                }
+            }
+        }
+
+        return "بدون صراف";
+    }
+
     private void editRemittance(long id) {
         try (Cursor cursor = db.getRemittanceById(id)) {
             if (cursor == null || !cursor.moveToFirst()) {
@@ -527,12 +595,8 @@ public class RemittanceActivity extends Activity {
                     "INCOMING".equals(getString(cursor, "direction")) ? 1 : 0);
 
             sender.setText(getString(cursor, "sender_name"));
-            senderPhone.setText(getString(cursor, "sender_phone"));
-
             receiver.setText(getString(cursor, "receiver_name"));
-            receiverPhone.setText(getString(cursor, "receiver_phone"));
 
-            country.setText(getString(cursor, "destination_country"));
             city.setText(getString(cursor, "destination_city"));
 
             amount.setText(String.valueOf(cursor.getDouble(
@@ -556,13 +620,27 @@ public class RemittanceActivity extends Activity {
             long receiverId = cursor.getLong(
                     cursor.getColumnIndexOrThrow("receiver_customer_id"));
 
+            long brokerId = cursor.getLong(
+                    cursor.getColumnIndexOrThrow("broker_id"));
+
             selectCustomer(senderCustomer, senderId);
             selectCustomer(receiverCustomer, receiverId);
+            selectBroker(brokerId);
 
             saveButton.setText("ذخیره تغییرات حواله");
 
             message("حواله برای ویرایش آماده شد");
         }
+    }
+
+    private void selectBroker(long brokerId) {
+        for (int i = 0; i < brokerIds.size(); i++) {
+            if (brokerIds.get(i) == brokerId) {
+                brokerSpinner.setSelection(i);
+                return;
+            }
+        }
+        brokerSpinner.setSelection(0);
     }
 
     private String getString(Cursor cursor, String column) {
@@ -601,10 +679,7 @@ public class RemittanceActivity extends Activity {
 
         tracking.setText("");
         sender.setText("");
-        senderPhone.setText("");
         receiver.setText("");
-        receiverPhone.setText("");
-        country.setText("");
         city.setText("");
         amount.setText("");
         rate.setText("");
@@ -618,12 +693,22 @@ public class RemittanceActivity extends Activity {
         feeCurrency.setSelection(1);
         senderCustomer.setSelection(0);
         receiverCustomer.setSelection(0);
+        brokerSpinner.setSelection(0);
 
         saveButton.setText("ثبت حواله");
     }
 
     private void message(String text) {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (db != null && brokerSpinner != null) {
+            loadBrokers();
+        }
     }
 
     @Override
