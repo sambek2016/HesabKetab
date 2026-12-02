@@ -1,3 +1,4 @@
+
 package com.example.hesabketab;
 
 import android.content.ContentValues;
@@ -12,7 +13,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 5;
+    private static final int DATABASE_VERSION = 6;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -125,6 +126,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "exchange_rate REAL DEFAULT 1," +
                 "fee REAL DEFAULT 0," +
                 "fee_currency_code TEXT NOT NULL DEFAULT 'AFN'," +
+                "sender_customer_id INTEGER DEFAULT 0," +
+                "receiver_customer_id INTEGER DEFAULT 0," +
                 "status TEXT NOT NULL DEFAULT 'PENDING'," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
@@ -134,7 +137,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "ON remittances(date)");
     }
 
-    // گردش حساب مشتریان؛ مقدار مثبت یعنی افزایش و منفی یعنی کاهش
     private void createCustomerLedgerTable(SQLiteDatabase db) {
 
         db.execSQL("CREATE TABLE IF NOT EXISTS customer_ledger (" +
@@ -162,31 +164,29 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         if (oldVersion < 3) {
             createRemittanceTable(db);
+        } else {
+            if (oldVersion < 4) {
+                db.execSQL(
+                        "ALTER TABLE remittances ADD COLUMN " +
+                        "fee_currency_code TEXT NOT NULL DEFAULT 'AFN'");
+            }
+
+            if (oldVersion < 5) {
+                db.execSQL(
+                        "ALTER TABLE remittances ADD COLUMN " +
+                        "sender_customer_id INTEGER DEFAULT 0");
+
+                db.execSQL(
+                        "ALTER TABLE remittances ADD COLUMN " +
+                        "receiver_customer_id INTEGER DEFAULT 0");
+            }
         }
 
-        if (oldVersion < 4) {
-            db.execSQL(
-                    "ALTER TABLE remittances ADD COLUMN " +
-                    "fee_currency_code TEXT NOT NULL DEFAULT 'AFN'"
-            );
-        }
-
-        if (oldVersion < 5) {
-            db.execSQL(
-                    "ALTER TABLE remittances ADD COLUMN " +
-                    "sender_customer_id INTEGER DEFAULT 0"
-            );
-
-            db.execSQL(
-                    "ALTER TABLE remittances ADD COLUMN " +
-                    "receiver_customer_id INTEGER DEFAULT 0"
-            );
-
+        if (oldVersion < 6) {
             createCustomerLedgerTable(db);
         }
     }
 
-    // ثبت مشتری
     public long addCustomer(String name, String phone, String address) {
 
         ContentValues values = new ContentValues();
@@ -197,7 +197,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return getWritableDatabase().insert("customers", null, values);
     }
 
-    // ثبت کالا
     public long addProduct(String name, String barcode,
                            double quantity, double purchasePrice,
                            double salePrice) {
@@ -212,7 +211,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return getWritableDatabase().insert("products", null, values);
     }
 
-    // ثبت معامله
     public long addTransaction(String type, String mode,
                                long customerId, double total,
                                double paid, String date, String note) {
@@ -233,7 +231,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "account_transactions", null, values);
     }
 
-    // ثبت پرداخت
     public long addPayment(long customerId, long transactionId,
                            String type, double amount,
                            String date, String note) {
@@ -254,7 +251,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return getWritableDatabase().insert("payments", null, values);
     }
 
-    // ثبت یا تغییر نرخ ارز
     public boolean saveExchangeRate(String code, String name,
                                     double buyRate, double sellRate) {
 
@@ -283,6 +279,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             history.put("sell_rate", sellRate);
 
             db.insert("rate_history", null, history);
+
             db.setTransactionSuccessful();
             return true;
 
@@ -297,7 +294,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 null);
     }
 
-    // ثبت خرید یا فروش ارز
     public long addExchangeTransaction(
             String direction, String currencyCode,
             double foreignAmount, double exchangeRate,
@@ -327,7 +323,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 .substring(0, 8).toUpperCase(Locale.ROOT);
     }
 
-    // ساخت اطلاعات حواله
     private ContentValues remittanceValues(
             String trackingNumber, String direction,
             String senderName, String senderPhone,
@@ -361,7 +356,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return values;
     }
 
-    // ثبت حواله با امکان اتصال به حساب مشتری
     public long addRemittance(
             String trackingNumber, String direction,
             String senderName, String senderPhone,
@@ -408,9 +402,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
             if (id == -1) return -1;
 
-            if (!"CANCELLED".equals("PENDING")) {
-                applyRemittanceToLedger(db, id);
-            }
+            applyRemittanceToLedger(db, id);
 
             db.setTransactionSuccessful();
             return id;
@@ -420,7 +412,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
-    // سازگاری با کدهای قدیمی
     public long addRemittance(
             String trackingNumber, String direction,
             String senderName, String senderPhone,
@@ -437,7 +428,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 date, note, 0, 0);
     }
 
-    // ثبت اثر مالی حواله در حساب مشتری
     private void applyRemittanceToLedger(SQLiteDatabase db, long remittanceId) {
 
         Cursor cursor = db.rawQuery(
@@ -449,6 +439,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
             String direction = cursor.getString(
                     cursor.getColumnIndexOrThrow("direction"));
+
+            String status = cursor.getString(
+                    cursor.getColumnIndexOrThrow("status"));
+
+            if ("CANCELLED".equals(status)) return;
 
             double amount = cursor.getDouble(
                     cursor.getColumnIndexOrThrow("amount"));
@@ -472,6 +467,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     cursor.getColumnIndexOrThrow("receiver_customer_id"));
 
             if ("OUTGOING".equals(direction) && senderId > 0) {
+
                 insertLedgerEntry(db, senderId, remittanceId,
                         currency, -amount, "مبلغ حواله ارسالی", date);
 
@@ -481,6 +477,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 }
 
             } else if ("INCOMING".equals(direction) && receiverId > 0) {
+
                 insertLedgerEntry(db, receiverId, remittanceId,
                         currency, amount, "مبلغ حواله دریافتی", date);
             }
@@ -505,7 +502,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.insertOrThrow("customer_ledger", null, values);
     }
 
-    // ویرایش کامل حواله؛ اثر قبلی برگشت و اثر جدید اعمال می‌شود
     public boolean updateRemittance(
             long id, String trackingNumber, String direction,
             String senderName, String senderPhone,
@@ -550,10 +546,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             String oldStatus = old.getString(0);
             old.close();
 
-            // حذف اثر مالی قبلی
-            db.delete("customer_ledger", "remittance_id = ?",
-                    new String[]{String.valueOf(id)});
-
             ContentValues values = remittanceValues(
                     trackingNumber.trim(), direction,
                     senderName, senderPhone,
@@ -567,7 +559,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
             if (changed <= 0) return false;
 
-            // اگر حواله لغو نشده باشد، اثر جدید اعمال می‌شود
+            db.delete("customer_ledger", "remittance_id = ?",
+                    new String[]{String.valueOf(id)});
+
             if (!"CANCELLED".equals(oldStatus)) {
                 applyRemittanceToLedger(db, id);
             }
@@ -585,36 +579,47 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "SELECT * FROM remittances ORDER BY id DESC", null);
     }
 
+    public Cursor getRemittanceById(long id) {
+        return getReadableDatabase().rawQuery(
+                "SELECT * FROM remittances WHERE id = ?",
+                new String[]{String.valueOf(id)});
+    }
+
     public Cursor getRemittanceByTrackingNumber(String trackingNumber) {
         return getReadableDatabase().rawQuery(
                 "SELECT * FROM remittances WHERE tracking_number = ?",
                 new String[]{trackingNumber});
     }
 
-    // جستجو در نمبر، نام‌ها، مبلغ، تاریخ، تلفن، شهر و کشور
     public Cursor searchRemittances(String query) {
 
-        String q = query == null ? "" : query.trim();
-        String like = "%" + q + "%";
+        String value = "%" + query.trim() + "%";
 
         return getReadableDatabase().rawQuery(
                 "SELECT * FROM remittances WHERE " +
                 "tracking_number LIKE ? OR " +
-                "sender_name LIKE ? OR receiver_name LIKE ? OR " +
-                "sender_phone LIKE ? OR receiver_phone LIKE ? OR " +
-                "destination_country LIKE ? OR destination_city LIKE ? OR " +
-                "date LIKE ? OR CAST(amount AS TEXT) LIKE ? " +
+                "sender_name LIKE ? OR " +
+                "sender_phone LIKE ? OR " +
+                "receiver_name LIKE ? OR " +
+                "receiver_phone LIKE ? OR " +
+                "destination_country LIKE ? OR " +
+                "destination_city LIKE ? OR " +
+                "date LIKE ? OR " +
+                "CAST(amount AS TEXT) LIKE ? OR " +
+                "note LIKE ? " +
                 "ORDER BY id DESC",
-                new String[]{like, like, like, like, like,
-                        like, like, like, like});
+                new String[]{
+                        value, value, value, value, value,
+                        value, value, value, value, value
+                });
     }
 
-    // تغییر وضعیت حواله؛ لغو اثر مالی را برمی‌گرداند
     public boolean updateRemittanceStatus(long id, String status) {
 
-        if (!"PENDING".equals(status) &&
-                !"PAID".equals(status) &&
-                !"CANCELLED".equals(status)) {
+        if (id <= 0 || status == null ||
+                (!"PENDING".equals(status) &&
+                 !"PAID".equals(status) &&
+                 !"CANCELLED".equals(status))) {
             return false;
         }
 
@@ -643,9 +648,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             if (changed <= 0) return false;
 
             if ("CANCELLED".equals(status)) {
+
                 db.delete("customer_ledger", "remittance_id = ?",
                         new String[]{String.valueOf(id)});
+
             } else if ("CANCELLED".equals(oldStatus)) {
+
                 applyRemittanceToLedger(db, id);
             }
 
@@ -657,19 +665,19 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
-    // فهرست مشتریان
     public Cursor getAllCustomers() {
         return getReadableDatabase().rawQuery(
                 "SELECT * FROM customers ORDER BY id DESC", null);
     }
 
-    // دریافت موجودی مشتری در یک ارز مشخص
     public double getCustomerBalance(long customerId, String currencyCode) {
 
         Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT COALESCE(SUM(amount), 0) FROM customer_ledger " +
                 "WHERE customer_id = ? AND currency_code = ?",
-                new String[]{String.valueOf(customerId), currencyCode});
+                new String[]{
+                        String.valueOf(customerId), currencyCode
+                });
 
         try {
             if (cursor.moveToFirst()) return cursor.getDouble(0);
@@ -679,7 +687,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
-    // دریافت گردش حساب مشتری
     public Cursor getCustomerLedger(long customerId) {
 
         return getReadableDatabase().rawQuery(
