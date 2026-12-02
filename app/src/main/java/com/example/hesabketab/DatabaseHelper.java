@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 7;
+    private static final int DATABASE_VERSION = 8;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -120,6 +120,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "destination_city TEXT," +
                 "amount REAL NOT NULL," +
                 "currency_code TEXT NOT NULL," +
+                "payment_currency_code TEXT NOT NULL DEFAULT 'AFN'," +
+                "payment_amount REAL DEFAULT 0," +
                 "exchange_rate REAL DEFAULT 1," +
                 "fee REAL DEFAULT 0," +
                 "fee_currency_code TEXT NOT NULL DEFAULT 'AFN'," +
@@ -224,6 +226,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "broker_id INTEGER DEFAULT 0");
             }
             createBrokerTables(db);
+        }
+
+        if (oldVersion < 8) {
+            if (!hasColumn(db, "remittances", "payment_currency_code")) {
+                db.execSQL("ALTER TABLE remittances ADD COLUMN " +
+                        "payment_currency_code TEXT NOT NULL DEFAULT 'AFN'");
+            }
+
+            if (!hasColumn(db, "remittances", "payment_amount")) {
+                db.execSQL("ALTER TABLE remittances ADD COLUMN " +
+                        "payment_amount REAL DEFAULT 0");
+            }
+
+            db.execSQL("UPDATE remittances SET " +
+                    "payment_currency_code = currency_code, " +
+                    "payment_amount = amount");
         }
     }
 
@@ -340,7 +358,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             String currencyCode, double exchangeRate,
             double fee, String feeCurrencyCode,
             String date, String note,
-            long senderCustomerId, long receiverCustomerId) {
+            long senderCustomerId, long receiverCustomerId,
+            String paymentCurrencyCode, double paymentAmount) {
 
         ContentValues v = new ContentValues();
         v.put("tracking_number", trackingNumber);
@@ -353,6 +372,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         v.put("destination_city", city);
         v.put("amount", amount);
         v.put("currency_code", currencyCode);
+        v.put("payment_currency_code", paymentCurrencyCode);
+        v.put("payment_amount", paymentAmount);
         v.put("exchange_rate", exchangeRate);
         v.put("fee", fee);
         v.put("fee_currency_code", feeCurrencyCode);
@@ -388,17 +409,39 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             String date, String note,
             long senderCustomerId, long receiverCustomerId, long brokerId) {
 
+        return addRemittance(trackingNumber, direction, senderName, senderPhone,
+                receiverName, receiverPhone, country, city, amount, currencyCode,
+                exchangeRate, fee, feeCurrencyCode, date, note,
+                senderCustomerId, receiverCustomerId, brokerId,
+                currencyCode, amount);
+    }
+
+    public long addRemittance(
+            String trackingNumber, String direction,
+            String senderName, String senderPhone,
+            String receiverName, String receiverPhone,
+            String country, String city, double amount,
+            String currencyCode, double exchangeRate,
+            double fee, String feeCurrencyCode,
+            String date, String note,
+            long senderCustomerId, long receiverCustomerId, long brokerId,
+            String paymentCurrencyCode, double paymentAmount) {
+
         if (trackingNumber == null || trackingNumber.trim().isEmpty()) {
             trackingNumber = makeTrackingNumber();
         }
+
         if (senderName == null || senderName.trim().isEmpty() ||
                 receiverName == null || receiverName.trim().isEmpty() ||
                 amount <= 0 || exchangeRate <= 0 || fee < 0 ||
+                paymentAmount <= 0 ||
                 currencyCode == null || currencyCode.trim().isEmpty() ||
+                paymentCurrencyCode == null || paymentCurrencyCode.trim().isEmpty() ||
                 date == null || date.trim().isEmpty() ||
                 (!"OUTGOING".equals(direction) && !"INCOMING".equals(direction))) {
             return -1;
         }
+
         if (feeCurrencyCode == null || feeCurrencyCode.trim().isEmpty()) {
             feeCurrencyCode = "AFN";
         }
@@ -410,7 +453,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     senderName, senderPhone, receiverName, receiverPhone,
                     country, city, amount, currencyCode, exchangeRate,
                     fee, feeCurrencyCode, date, note,
-                    senderCustomerId, receiverCustomerId);
+                    senderCustomerId, receiverCustomerId,
+                    paymentCurrencyCode, paymentAmount);
+
             v.put("broker_id", Math.max(0, brokerId));
             v.put("status", "PENDING");
 
@@ -542,14 +587,35 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             String date, String note,
             long senderCustomerId, long receiverCustomerId, long brokerId) {
 
+        return updateRemittance(id, trackingNumber, direction, senderName,
+                senderPhone, receiverName, receiverPhone, country, city,
+                amount, currencyCode, exchangeRate, fee, feeCurrencyCode,
+                date, note, senderCustomerId, receiverCustomerId, brokerId,
+                currencyCode, amount);
+    }
+
+    public boolean updateRemittance(
+            long id, String trackingNumber, String direction,
+            String senderName, String senderPhone,
+            String receiverName, String receiverPhone,
+            String country, String city, double amount,
+            String currencyCode, double exchangeRate,
+            double fee, String feeCurrencyCode,
+            String date, String note,
+            long senderCustomerId, long receiverCustomerId, long brokerId,
+            String paymentCurrencyCode, double paymentAmount) {
+
         if (id <= 0 || senderName == null || senderName.trim().isEmpty() ||
                 receiverName == null || receiverName.trim().isEmpty() ||
                 amount <= 0 || exchangeRate <= 0 || fee < 0 ||
+                paymentAmount <= 0 ||
                 currencyCode == null || currencyCode.trim().isEmpty() ||
+                paymentCurrencyCode == null || paymentCurrencyCode.trim().isEmpty() ||
                 date == null || date.trim().isEmpty() ||
                 (!"OUTGOING".equals(direction) && !"INCOMING".equals(direction))) {
             return false;
         }
+
         if (trackingNumber == null || trackingNumber.trim().isEmpty()) {
             trackingNumber = makeTrackingNumber();
         }
@@ -572,7 +638,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             ContentValues v = remittanceValues(trackingNumber.trim(), direction,
                     senderName, senderPhone, receiverName, receiverPhone,
                     country, city, amount, currencyCode, exchangeRate,
-                    fee, feeCurrencyCode, date, note, senderCustomerId, receiverCustomerId);
+                    fee, feeCurrencyCode, date, note,
+                    senderCustomerId, receiverCustomerId,
+                    paymentCurrencyCode, paymentAmount);
+
             v.put("broker_id", Math.max(0, brokerId));
 
             int changed = db.update("remittances", v, "id=?",
