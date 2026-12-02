@@ -25,6 +25,7 @@
         <activity android:name=".ProductsActivity" />
         <activity android:name=".RemittanceActivity" />
         <activity android:name=".ExchangeRatesActivity" />
+        <activity android:name=".BrokersActivity" />
 
     </application>
 
