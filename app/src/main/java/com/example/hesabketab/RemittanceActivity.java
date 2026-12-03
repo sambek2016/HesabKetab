@@ -1,6 +1,6 @@
 package com.example.hesabketab;
 
-import android.app.Activity;
+import android.app.Activity;\nimport android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Bitmap;
@@ -40,7 +40,7 @@ public class RemittanceActivity extends Activity {
     private LinearLayout photoSection;
     private ImageView photoPreview;
     private String remittanceImagePath = null;
-    private String cameraTempPath = null;
+    private String cameraTempPath = null;\n    private long photoForRemittanceId = -1;
     private static final int REQUEST_GALLERY_IMAGE = 4101;
     private static final int REQUEST_CAMERA_IMAGE = 4102;
 
@@ -271,9 +271,16 @@ public class RemittanceActivity extends Activity {
             } else if (requestCode == REQUEST_CAMERA_IMAGE && cameraTempPath != null) {
                 File cameraFile = new File(cameraTempPath);
                 if (cameraFile.exists() && cameraFile.length() > 0) {
-                    remittanceImagePath = cameraTempPath;
-                    showSelectedPhoto();
-                    message("عکس گرفته شد");
+                    if (photoForRemittanceId > 0) {
+                        db.setRemittanceImage(photoForRemittanceId, cameraTempPath);
+                        photoForRemittanceId = -1;
+                        message("عکس به حواله ذخیره شد");
+                        loadRemittances();
+                    } else {
+                        remittanceImagePath = cameraTempPath;
+                        showSelectedPhoto();
+                        message("عکس گرفته شد");
+                    }
                 } else {
                     message("عکس کمره ذخیره نشد");
                 }
@@ -294,9 +301,16 @@ public class RemittanceActivity extends Activity {
             int count;
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
         }
-        remittanceImagePath = destination.getAbsolutePath();
-        showSelectedPhoto();
-        message("عکس انتخاب شد");
+        if (photoForRemittanceId > 0) {
+            db.setRemittanceImage(photoForRemittanceId, destination.getAbsolutePath());
+            photoForRemittanceId = -1;
+            message("عکس به حواله ذخیره شد");
+            loadRemittances();
+        } else {
+            remittanceImagePath = destination.getAbsolutePath();
+            showSelectedPhoto();
+            message("عکس انتخاب شد");
+        }
     }
 
     private void showSelectedPhoto() {
@@ -782,6 +796,9 @@ public class RemittanceActivity extends Activity {
                     : "تغییر وضعیت انجام نشد");
 
             loadRemittances();
+            if (ok && "INCOMING".equals(dir) && "PAID".equals(newStatus)) {
+                showPaidIncomingPhotoDialog(id);
+            }
         });
 
         View line = new View(this);
@@ -793,6 +810,22 @@ public class RemittanceActivity extends Activity {
 
         params.setMargins(0, 18, 0, 18);
         listLayout.addView(line, params);
+    }
+
+    private void showPaidIncomingPhotoDialog(long remittanceId) {
+        new AlertDialog.Builder(this)
+                .setTitle("عکس حواله دریافتی")
+                .setMessage("آیا می‌خواهید عکس رسید پرداخت یا تذکره شخص را ضمیمه کنید؟ (اختیاری)")
+                .setPositiveButton("گرفتن عکس با کمره", (dialog, which) -> {
+                    photoForRemittanceId = remittanceId;
+                    takeRemittancePhoto();
+                })
+                .setNeutralButton("انتخاب از گالری", (dialog, which) -> {
+                    photoForRemittanceId = remittanceId;
+                    chooseRemittancePhoto();
+                })
+                .setNegativeButton("فعلاً نه", (dialog, which) -> photoForRemittanceId = -1)
+                .show();
     }
 
     private String getBrokerName(long brokerId) {
