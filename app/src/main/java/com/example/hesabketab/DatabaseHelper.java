@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 13;
+    private static final int DATABASE_VERSION = 14;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -163,6 +163,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE IF NOT EXISTS brokers (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
                 "name TEXT NOT NULL COLLATE NOCASE UNIQUE," +
+                "phone TEXT," +
+                "address TEXT," +
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
 
         db.execSQL("CREATE TABLE IF NOT EXISTS broker_ledger (" +
@@ -276,6 +278,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 db.execSQL("ALTER TABLE payments ADD COLUMN broker_id INTEGER DEFAULT 0");
             }
             createBrokerPaymentLedgerTable(db);
+        }
+
+        if (oldVersion < 14) {
+            if (!hasColumn(db, "brokers", "phone")) db.execSQL("ALTER TABLE brokers ADD COLUMN phone TEXT");
+            if (!hasColumn(db, "brokers", "address")) db.execSQL("ALTER TABLE brokers ADD COLUMN address TEXT");
         }
 
         if (oldVersion < 12 && !hasColumn(db, "payments", "currency_code")) {
@@ -974,9 +981,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public long addBroker(String name) {
+        return addBroker(name, "", "");
+    }
+
+    public long addBroker(String name, String phone, String address) {
         if (name == null || name.trim().isEmpty()) return -1;
         ContentValues v = new ContentValues();
         v.put("name", name.trim());
+        v.put("phone", phone == null ? "" : phone.trim());
+        v.put("address", address == null ? "" : address.trim());
         long id = getWritableDatabase().insertWithOnConflict(
                 "brokers", null, v, SQLiteDatabase.CONFLICT_IGNORE);
         if (id != -1) return id;
