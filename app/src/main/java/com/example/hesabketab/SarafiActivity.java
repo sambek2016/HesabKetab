@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
-import android.widget.Toast;
 
 public class SarafiActivity extends Activity {
 
@@ -30,19 +29,16 @@ public class SarafiActivity extends Activity {
         btnBrokers.setOnClickListener(v ->
                 startActivity(new Intent(this, BrokersActivity.class)));
 
+        Button btnExchange = findViewById(R.id.btnExchangeSarafi);
+        btnExchange.setOnClickListener(v ->
+                startActivity(new Intent(this, ExchangeActivity.class)));
+
         int[] futureButtons = {
-                R.id.btnExchangeSarafi,
                 R.id.btnPaymentsSarafi,
                 R.id.btnReportsSarafi,
                 R.id.btnProfitSarafi
         };
+        // Other menu sections will be connected separately.
 
-        for (int id : futureButtons) {
-            Button button = findViewById(id);
-            button.setOnClickListener(v ->
-                    Toast.makeText(this,
-                            "این بخش در مرحله بعد فعال می‌شود",
-                            Toast.LENGTH_SHORT).show());
-        }
     }
 }
