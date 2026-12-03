@@ -96,12 +96,12 @@ public class CustomersActivity extends Activity {
                 balanceView.setTextColor(Color.rgb(20, 80, 130));
                 balanceView.setPadding(0, 10, 0, 8);
                 card.addView(balanceView);
-                balanceView.setOnClickListener(v -> showCustomerRemittances(id, name));
+                balanceView.setOnClickListener(v -> showCustomerLedger(id, name));
 
                 Button details = new Button(this);
-                details.setText("دفتر حساب مشتری");
+                details.setText("حواله‌های مشتری");
                 card.addView(details);
-                details.setOnClickListener(v -> showCustomerLedger(id, name));
+                details.setOnClickListener(v -> showCustomerRemittances(id, name));
 
                 card.setOnClickListener(v -> showCustomerLedger(id, name));
                 customerList.addView(card);
