@@ -21,6 +21,13 @@
             android:gravity="center"
             android:padding="15dp" />
 
+        <Button
+            android:id="@+id/btnAddCustomer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="+"
+            android:textSize="24sp" />
+
         <EditText
             android:id="@+id/edtCustomerName"
             android:layout_width="match_parent"
