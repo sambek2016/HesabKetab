@@ -15,6 +15,7 @@ import java.util.Locale;
 
 public class ExchangeActivity extends Activity {
     private DatabaseHelper db;
+    private boolean addFormOnly = false;
     private Spinner directionSpinner, currencySpinner, brokerSpinner, customerSpinner;
     private long[] brokerIds = new long[0];
     private long[] customerIds = new long[0];
@@ -26,6 +27,7 @@ public class ExchangeActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         db = new DatabaseHelper(this);
+        addFormOnly = getIntent().getBooleanExtra("add_form_only", false);
         buildScreen();
         loadHistory();
         loadSavedRate();
@@ -74,10 +76,8 @@ public class ExchangeActivity extends Activity {
         formLayout.setOrientation(LinearLayout.VERTICAL);
         root.addView(formLayout);
         formLayout.setVisibility(View.GONE);
-        plusButton.setOnClickListener(v -> {
-            boolean show = formLayout.getVisibility() != View.VISIBLE;
-            formLayout.setVisibility(show ? View.VISIBLE : View.GONE);
-        });
+        plusButton.setOnClickListener(v -> startActivity(
+                new Intent(this, ExchangeActivity.class).putExtra("add_form_only", true)));
 
         formLayout.addView(text("نوع معامله",16));
         directionSpinner = new Spinner(this);
@@ -131,6 +131,13 @@ public class ExchangeActivity extends Activity {
         root.addView(text("معاملات ثبت‌شده",20));
         history = text("",15);
         root.addView(history);
+        if (addFormOnly) {
+            plusButton.setVisibility(View.GONE);
+            formLayout.setVisibility(View.VISIBLE);
+            refresh.setVisibility(View.GONE);
+            root.getChildAt(4).setVisibility(View.GONE);
+            history.setVisibility(View.GONE);
+        }
 
         android.text.TextWatcher watcher = new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int st,int count,int after) {}
@@ -250,6 +257,7 @@ public class ExchangeActivity extends Activity {
                 : db.addExchangeTransaction(direction,code,amount,rate,customerId,date,note);
         if (id > 0) {
             Toast.makeText(this,"معامله ثبت شد",Toast.LENGTH_SHORT).show();
+            if (addFormOnly) { finish(); return; }
             amountInput.setText("");
             noteInput.setText("");
             loadHistory();
