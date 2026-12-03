@@ -65,48 +65,62 @@ public class ExchangeActivity extends Activity {
         title.setTextColor(Color.rgb(20,80,130));
         root.addView(title);
 
-        root.addView(text("نوع معامله",16));
+        Button plusButton = new Button(this);
+        plusButton.setText("+");
+        plusButton.setTextSize(24);
+        root.addView(plusButton);
+
+        LinearLayout formLayout = new LinearLayout(this);
+        formLayout.setOrientation(LinearLayout.VERTICAL);
+        root.addView(formLayout);
+        formLayout.setVisibility(View.GONE);
+        plusButton.setOnClickListener(v -> {
+            boolean show = formLayout.getVisibility() != View.VISIBLE;
+            formLayout.setVisibility(show ? View.VISIBLE : View.GONE);
+        });
+
+        formLayout.addView(text("نوع معامله",16));
         directionSpinner = new Spinner(this);
         directionSpinner.setAdapter(new ArrayAdapter<String>(this,
                 android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"من از صراف ارز می‌خرم","من به صراف ارز می‌فروشم"}));
-        root.addView(directionSpinner);
+        formLayout.addView(directionSpinner);
 
-        root.addView(text("انتخاب صراف",16));
+        formLayout.addView(text("انتخاب صراف",16));
         brokerSpinner = new Spinner(this);
-        root.addView(brokerSpinner);
+        formLayout.addView(brokerSpinner);
         loadBrokers();
 
-        root.addView(text("انتخاب مشتری",16));
+        formLayout.addView(text("انتخاب مشتری",16));
         customerSpinner = new Spinner(this);
-        root.addView(customerSpinner);
+        formLayout.addView(customerSpinner);
         loadCustomers();
 
-        root.addView(text("انتخاب ارز",16));
+        formLayout.addView(text("انتخاب ارز",16));
         currencySpinner = new Spinner(this);
         currencySpinner.setAdapter(new ArrayAdapter<String>(this,
                 android.R.layout.simple_spinner_dropdown_item,codes));
-        root.addView(currencySpinner);
+        formLayout.addView(currencySpinner);
 
-        root.addView(text("مقدار ارز خارجی",16));
+        formLayout.addView(text("مقدار ارز خارجی",16));
         amountInput = input("مبلغ ارز را وارد کنید");
-        root.addView(amountInput);
+        formLayout.addView(amountInput);
 
-        root.addView(text("نرخ هر واحد به افغانی",16));
+        formLayout.addView(text("نرخ هر واحد به افغانی",16));
         rateInput = input("نرخ را وارد کنید");
-        root.addView(rateInput);
+        formLayout.addView(rateInput);
 
         afnPreview = text("مبلغ افغانی: 0.00",17);
-        root.addView(afnPreview);
+        formLayout.addView(afnPreview);
 
-        root.addView(text("یادداشت (اختیاری)",16));
+        formLayout.addView(text("یادداشت (اختیاری)",16));
         noteInput = input("یادداشت");
         noteInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        root.addView(noteInput);
+        formLayout.addView(noteInput);
 
         Button save = new Button(this);
         save.setText("ثبت معامله");
-        root.addView(save);
+        formLayout.addView(save);
         save.setOnClickListener(v -> saveTransaction());
 
         Button refresh = new Button(this);
