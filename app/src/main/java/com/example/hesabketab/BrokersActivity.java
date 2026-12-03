@@ -219,7 +219,7 @@ public class BrokersActivity extends Activity {
 
             hasBrokerBalance = true;
             String status = balance < 0
-                    ? "من به این صراف باقی‌دار هستم" : "من از این صراف طلبکار هستم";
+                    ? "طلبکار" : "بدهکار";
             String line = currency + ": " +
                     String.format(Locale.US, "%,.2f", Math.abs(balance))
                     + " — " + status;
@@ -259,7 +259,7 @@ public class BrokersActivity extends Activity {
             message.append(currency).append(": ")
                     .append(String.format(Locale.US, "%,.2f", Math.abs(balance)))
                     .append(" — ")
-                    .append(balance < 0 ? "من به صراف باقی‌دار هستم" : "من از صراف طلبکار هستم")
+                    .append(balance < 0 ? "صراف طلبکار است" : "صراف بدهکار است")
                     .append("\n");
         }
         if (!any) message.append("بیلانس صفر است؛ حساب تسویه می‌باشد.");
@@ -313,7 +313,7 @@ public class BrokersActivity extends Activity {
             if (Math.abs(balance) <= 0.000001) continue;
             hasLedgerBalance = true;
             String status = balance < 0
-                    ? "ما باقی‌دار" : "صراف طلبکار است";
+                    ? "طلبکار" : "بدهکار";
             root.addView(makeText(
                     currency + ": " +
                     String.format(Locale.US, "%,.2f", Math.abs(balance)) +
