@@ -133,6 +133,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "status TEXT NOT NULL DEFAULT 'PENDING'," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
+                "image_path TEXT," +
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
 
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_remittance_date " +
