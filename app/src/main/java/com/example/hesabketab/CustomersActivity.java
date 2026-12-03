@@ -51,11 +51,6 @@ public class CustomersActivity extends Activity {
         loadCustomers();
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        if (!addFormOnly && customerList != null) loadCustomers();
-    }
-
     private void saveCustomer() {
         String name = edtName.getText().toString().trim();
         String phone = edtPhone.getText().toString().trim();
