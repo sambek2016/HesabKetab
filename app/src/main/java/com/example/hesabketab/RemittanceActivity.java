@@ -54,6 +54,7 @@ public class RemittanceActivity extends Activity {
     private final ArrayList<String> brokerNames = new ArrayList<>();
 
     private long editingId = -1;
+    private boolean addFormOnly = false;
 
     private final String[] currencies = {
             "USD", "AFN", "PKR", "IRR", "SAR", "TRY"
@@ -64,6 +65,7 @@ public class RemittanceActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         db = new DatabaseHelper(this);
+        addFormOnly = getIntent().getBooleanExtra("add_form_only", false);
 
         ScrollView scroll = new ScrollView(this);
 
@@ -86,10 +88,9 @@ public class RemittanceActivity extends Activity {
         formLayout.setOrientation(LinearLayout.VERTICAL);
         root.addView(formLayout);
         formLayout.setVisibility(View.GONE);
-        plusButton.setOnClickListener(v -> {
-            boolean show = formLayout.getVisibility() != View.VISIBLE;
-            formLayout.setVisibility(show ? View.VISIBLE : View.GONE);
-        });
+        plusButton.setOnClickListener(v ->
+                startActivity(new Intent(this, RemittanceActivity.class)
+                        .putExtra("add_form_only", true)));
 
         tracking = addInput(formLayout, "نمبر حواله");
 
@@ -214,6 +215,13 @@ public class RemittanceActivity extends Activity {
         loadCustomers();
         loadBrokers();
         loadRemittances();
+        if (addFormOnly) {
+            plusButton.setVisibility(View.GONE);
+            formLayout.setVisibility(View.VISIBLE);
+            for (int i = 3; i < root.getChildCount(); i++) {
+                root.getChildAt(i).setVisibility(View.GONE);
+            }
+        }
 
         senderCustomer.setOnItemSelectedListener(
                 new AdapterView.OnItemSelectedListener() {
@@ -249,6 +257,11 @@ public class RemittanceActivity extends Activity {
                     }
                 });
 
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (!addFormOnly && listLayout != null) loadRemittances();
     }
 
     private void takeRemittancePhoto() {
@@ -617,6 +630,7 @@ public class RemittanceActivity extends Activity {
                         db.setRemittanceImage(result, remittanceImagePath);
                     }
                     message("حواله ثبت شد. نمبر: " + displayTrackingNumber(trackingNumber, directionValue));
+                    if (addFormOnly) { finish(); return; }
                     clearForm();
                     loadRemittances();
                 } else {
