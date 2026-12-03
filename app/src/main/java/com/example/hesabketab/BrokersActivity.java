@@ -62,6 +62,8 @@ public class BrokersActivity extends Activity {
         title.setTextColor(Color.rgb(20, 80, 130));
         root.addView(title);
 
+        showAllBrokersBalance();
+
         EditText nameInput = new EditText(this);
         nameInput.setHint("نام صراف را وارد کنید");
         nameInput.setSingleLine(true);
@@ -96,6 +98,56 @@ public class BrokersActivity extends Activity {
         root.addView(listLayout);
 
         loadBrokers();
+    }
+
+    private void showAllBrokersBalance() {
+        double[] owedByMe = new double[currencies.length];
+        double[] owedToMe = new double[currencies.length];
+
+        try (Cursor cursor = db.getAllBrokers()) {
+            if (cursor != null && cursor.moveToFirst()) {
+                do {
+                    long brokerId = cursor.getLong(
+                            cursor.getColumnIndexOrThrow("id"));
+
+                    for (int i = 0; i < currencies.length; i++) {
+                        double balance = db.getBrokerBalance(
+                                brokerId, currencies[i]);
+
+                        if (balance < -0.000001) {
+                            owedByMe[i] += Math.abs(balance);
+                        } else if (balance > 0.000001) {
+                            owedToMe[i] += balance;
+                        }
+                    }
+                } while (cursor.moveToNext());
+            }
+        }
+
+        LinearLayout summary = new LinearLayout(this);
+        summary.setOrientation(LinearLayout.VERTICAL);
+        summary.setPadding(dp(12), dp(10), dp(12), dp(10));
+        summary.setBackgroundColor(Color.rgb(232, 242, 250));
+
+        TextView heading = makeText("بیلانس مجموعی همه صراف‌ها", 19);
+        heading.setTextColor(Color.rgb(20, 80, 130));
+        summary.addView(heading);
+
+        for (int i = 0; i < currencies.length; i++) {
+            summary.addView(makeText(
+                    currencies[i] + " — من بدهکار هستم: " +
+                    String.format(Locale.US, "%,.2f", owedByMe[i]), 15));
+            summary.addView(makeText(
+                    currencies[i] + " — صراف‌ها از من طلب دارند: " +
+                    String.format(Locale.US, "%,.2f", owedToMe[i]), 15));
+        }
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, dp(10), 0, dp(10));
+        root.addView(summary, params);
     }
 
     private void loadBrokers() {
