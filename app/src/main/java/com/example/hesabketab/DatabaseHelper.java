@@ -941,8 +941,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "WHERE customer_id=? AND currency_code=?),0) + " +
                         "COALESCE((SELECT SUM(CASE WHEN direction='BUY' THEN -foreign_amount " +
                         "ELSE foreign_amount END) FROM exchange_transactions " +
-                        "WHERE customer_id=? AND currency_code=?),0)",
+                        "WHERE customer_id=? AND currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN -amount ELSE amount END) " +
+                        "FROM payments WHERE customer_id=? AND currency_code=?),0)",
                 new String[]{String.valueOf(customerId), currencyCode,
+                        String.valueOf(customerId), currencyCode,
                         String.valueOf(customerId), currencyCode});
         try {
             return c.moveToFirst() ? c.getDouble(0) : 0;
@@ -970,7 +973,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END AS amount," +
                 "CASE WHEN direction='BUY' THEN 'خرید ارز در معامله' ELSE 'فروش ارز در معامله' END AS description," +
                 "date FROM exchange_transactions WHERE customer_id=? " +
+                "UNION ALL " +
+                "SELECT id,customer_id,0 AS remittance_id,currency_code," +
+                "CASE WHEN type='RECEIVE' THEN -amount ELSE amount END AS amount," +
+                "CASE WHEN type='RECEIVE' THEN 'دریافت پول از مشتری' ELSE 'پرداخت پول به مشتری' END AS description," +
+                "date FROM payments WHERE customer_id=? " +
                 "ORDER BY date DESC,id DESC",
-                new String[]{String.valueOf(customerId), String.valueOf(customerId)});
+                new String[]{String.valueOf(customerId), String.valueOf(customerId),
+                        String.valueOf(customerId)});
     }
 }
