@@ -451,10 +451,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "SELECT " +
                 "COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) " +
                 "FROM payments WHERE currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(CASE WHEN direction='BUY' THEN " +
-                "CASE WHEN currency_code='AFN' THEN -afn_amount ELSE foreign_amount END " +
-                "ELSE CASE WHEN currency_code='AFN' THEN afn_amount ELSE -foreign_amount END END " +
-                "FROM exchange_transactions WHERE currency_code=? OR ?='AFN'),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN ?='AFN' THEN " +
+                "CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END " +
+                "ELSE CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END END) " +
+                "FROM exchange_transactions WHERE ?='AFN' OR currency_code=?),0) + " +
                 "COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? " +
                 "AND status!='CANCELLED'),0)",
                 new String[]{currencyCode,currencyCode,currencyCode,currencyCode});
