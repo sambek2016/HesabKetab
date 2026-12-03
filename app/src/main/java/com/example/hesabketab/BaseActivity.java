@@ -11,11 +11,11 @@ import android.widget.Spinner;
 import android.widget.TextView;
 
 public class BaseActivity extends Activity {
-    private static final int BG = Color.rgb(7, 19, 38);
-    private static final int CARD = Color.rgb(21, 52, 95);
-    private static final int BLUE = Color.rgb(22, 119, 210);
-    private static final int TEXT = Color.rgb(235, 243, 255);
-    private static final int MUTED = Color.rgb(173, 198, 228);
+    private static final int BG = Color.rgb(5, 12, 26);
+    private static final int CARD = Color.rgb(25, 57, 96);
+    private static final int BLUE = Color.rgb(0, 132, 230);
+    private static final int TEXT = Color.WHITE;
+    private static final int MUTED = Color.rgb(215, 230, 248);
 
     @Override protected void onResume() {
         super.onResume();
@@ -51,7 +51,7 @@ public class BaseActivity extends Activity {
             GradientDrawable shape = new GradientDrawable();
             shape.setColor(CARD);
             shape.setCornerRadius(16f);
-            shape.setStroke(1, Color.rgb(64, 112, 170));
+            shape.setStroke(1, Color.rgb(105, 185, 245));
             e.setBackground(shape);
         } else if (view instanceof Spinner) {
             Spinner s = (Spinner) view;
@@ -67,7 +67,7 @@ public class BaseActivity extends Activity {
                 GradientDrawable card = new GradientDrawable();
                 card.setColor(CARD);
                 card.setCornerRadius(18f);
-                card.setStroke(1, Color.rgb(36, 77, 128));
+                card.setStroke(1, Color.rgb(75, 145, 210));
                 t.setBackground(card);
                 t.setPadding(16, 14, 16, 14);
             }
