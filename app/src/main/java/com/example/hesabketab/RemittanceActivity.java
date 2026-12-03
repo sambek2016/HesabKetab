@@ -37,6 +37,7 @@ public class RemittanceActivity extends Activity {
     private Spinner senderCustomer, receiverCustomer, brokerSpinner;
 
     private LinearLayout listLayout;
+    private LinearLayout formLayout;
     private Button saveButton;
     private LinearLayout photoSection;
     private ImageView photoPreview;
@@ -81,7 +82,7 @@ public class RemittanceActivity extends Activity {
         plusButton.setTextSize(24);
         root.addView(plusButton);
 
-        LinearLayout formLayout = new LinearLayout(this);
+        formLayout = new LinearLayout(this);
         formLayout.setOrientation(LinearLayout.VERTICAL);
         root.addView(formLayout);
         formLayout.setVisibility(View.GONE);
@@ -952,6 +953,7 @@ public class RemittanceActivity extends Activity {
             }
 
             editingId = id;
+            formLayout.setVisibility(View.VISIBLE);
 
             tracking.setText(displayTrackingNumber(
                     getString(cursor, "tracking_number"),
