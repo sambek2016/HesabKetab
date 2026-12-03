@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 9;
+    private static final int DATABASE_VERSION = 10;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -77,6 +77,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         createRemittanceTable(db);
         createCustomerLedgerTable(db);
         createBrokerTables(db);
+        createBrokerExchangeLedgerTable(db);
     }
 
     private void createExchangeTables(SQLiteDatabase db) {
@@ -175,6 +176,21 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "ON broker_ledger(broker_id, currency_code)");
     }
 
+    private void createBrokerExchangeLedgerTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS broker_exchange_ledger (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "broker_id INTEGER NOT NULL," +
+                "exchange_transaction_id INTEGER NOT NULL," +
+                "currency_code TEXT NOT NULL," +
+                "amount REAL NOT NULL," +
+                "description TEXT," +
+                "date TEXT NOT NULL," +
+                "FOREIGN KEY(broker_id) REFERENCES brokers(id)," +
+                "FOREIGN KEY(exchange_transaction_id) REFERENCES exchange_transactions(id))");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_broker_exchange_ledger " +
+                "ON broker_exchange_ledger(broker_id, currency_code)");
+    }
+
     private boolean hasColumn(SQLiteDatabase db, String table, String column) {
         Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null);
         try {
@@ -227,6 +243,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "broker_id INTEGER DEFAULT 0");
             }
             createBrokerTables(db);
+        }
+
+        if (oldVersion < 10) {
+            createBrokerExchangeLedgerTable(db);
         }
 
         if (oldVersion < 9) {
@@ -350,6 +370,42 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         v.put("date", date);
         v.put("note", note);
         return getWritableDatabase().insert("exchange_transactions", null, v);
+    }
+
+    public long addBrokerExchangeTransaction(String direction, long brokerId,
+                                               String currencyCode, double foreignAmount,
+                                               double exchangeRate, String date, String note) {
+        if (brokerId <= 0 || foreignAmount <= 0 || exchangeRate <= 0) return -1;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues transaction = new ContentValues();
+            transaction.put("direction", direction);
+            transaction.put("currency_code", currencyCode);
+            transaction.put("foreign_amount", foreignAmount);
+            transaction.put("exchange_rate", exchangeRate);
+            transaction.put("afn_amount", foreignAmount * exchangeRate);
+            transaction.putNull("customer_id");
+            transaction.put("date", date);
+            transaction.put("note", note);
+            long transactionId = db.insert("exchange_transactions", null, transaction);
+            if (transactionId <= 0) return -1;
+
+            ContentValues ledger = new ContentValues();
+            ledger.put("broker_id", brokerId);
+            ledger.put("exchange_transaction_id", transactionId);
+            ledger.put("currency_code", currencyCode);
+            ledger.put("amount", "BUY".equals(direction) ? -foreignAmount : foreignAmount);
+            ledger.put("description", "BUY".equals(direction)
+                    ? "خرید ارز از صراف" : "فروش ارز به صراف");
+            ledger.put("date", date);
+            db.insertOrThrow("broker_exchange_ledger", null, ledger);
+
+            db.setTransactionSuccessful();
+            return transactionId;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     private String makeTrackingNumber() {
@@ -770,9 +826,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public double getBrokerBalance(long brokerId, String currencyCode) {
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COALESCE(SUM(amount),0) FROM broker_ledger " +
-                        "WHERE broker_id=? AND currency_code=?",
-                new String[]{String.valueOf(brokerId), currencyCode});
+                "SELECT " +
+                "COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?),0)",
+                new String[]{String.valueOf(brokerId), currencyCode,
+                        String.valueOf(brokerId), currencyCode});
         try {
             return c.moveToFirst() ? c.getDouble(0) : 0;
         } finally {
