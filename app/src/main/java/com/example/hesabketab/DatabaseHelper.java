@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 11;
+    private static final int DATABASE_VERSION = 12;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -68,6 +68,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "transaction_id INTEGER," +
                 "type TEXT NOT NULL," +
                 "amount REAL NOT NULL," +
+                "currency_code TEXT NOT NULL DEFAULT 'AFN'," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
                 "FOREIGN KEY(customer_id) REFERENCES customers(id)," +
@@ -254,6 +255,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE remittances ADD COLUMN image_path TEXT");
         }
 
+        if (oldVersion < 12 && !hasColumn(db, "payments", "currency_code")) {
+            db.execSQL("ALTER TABLE payments ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'AFN'");
+        }
+
         if (oldVersion < 9) {
             if (!hasColumn(db, "remittances", "source_city")) {
                 db.execSQL("ALTER TABLE remittances ADD COLUMN source_city TEXT");
@@ -312,6 +317,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public long addPayment(long customerId, long transactionId, String type,
                            double amount, String date, String note) {
+        return addPayment(customerId, transactionId, type, amount, "AFN", date, note);
+    }
+
+    public long addPayment(long customerId, long transactionId, String type,
+                           double amount, String currencyCode, String date, String note) {
+        if (amount <= 0 || currencyCode == null || currencyCode.trim().isEmpty()) return -1;
         ContentValues v = new ContentValues();
         if (customerId > 0) v.put("customer_id", customerId);
         else v.putNull("customer_id");
@@ -319,9 +330,24 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         else v.putNull("transaction_id");
         v.put("type", type);
         v.put("amount", amount);
+        v.put("currency_code", currencyCode);
         v.put("date", date);
         v.put("note", note);
         return getWritableDatabase().insert("payments", null, v);
+    }
+
+    public Cursor getFinancialReport(String datePattern) {
+        return getReadableDatabase().rawQuery(
+                "SELECT CASE WHEN type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END AS category," +
+                "currency_code,amount,date FROM payments WHERE date LIKE ? " +
+                "UNION ALL " +
+                "SELECT CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END," +
+                "currency_code,foreign_amount,date FROM exchange_transactions WHERE date LIKE ? " +
+                "UNION ALL " +
+                "SELECT CASE WHEN direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END," +
+                "currency_code,amount,date FROM remittances WHERE date LIKE ? AND status!='CANCELLED' " +
+                "ORDER BY date DESC",
+                new String[]{datePattern, datePattern, datePattern});
     }
 
     public boolean saveExchangeRate(String code, String name,
