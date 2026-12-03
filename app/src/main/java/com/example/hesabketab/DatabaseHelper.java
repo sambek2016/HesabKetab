@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 10;
+    private static final int DATABASE_VERSION = 11;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -247,6 +247,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         if (oldVersion < 10) {
             createBrokerExchangeLedgerTable(db);
+        }
+
+        if (oldVersion < 11 && !hasColumn(db, "remittances", "image_path")) {
+            db.execSQL("ALTER TABLE remittances ADD COLUMN image_path TEXT");
         }
 
         if (oldVersion < 9) {
@@ -726,6 +730,17 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         } finally {
             db.endTransaction();
         }
+    }
+
+    public boolean setRemittanceImage(long remittanceId, String imagePath) {
+        ContentValues values = new ContentValues();
+        if (imagePath == null || imagePath.trim().isEmpty()) {
+            values.putNull("image_path");
+        } else {
+            values.put("image_path", imagePath);
+        }
+        return getWritableDatabase().update("remittances", values,
+                "id=?", new String[]{String.valueOf(remittanceId)}) > 0;
     }
 
     public Cursor getAllRemittances() {
