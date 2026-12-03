@@ -742,7 +742,16 @@ public class RemittanceActivity extends Activity {
         Button share = new Button(this);
         share.setText("اشتراک حواله");
         listLayout.addView(share);
-        final String shareText = "مشخصات حواله\\n\\n" + details;
+        String shareDate = dateValue == null ? "" : dateValue.trim();
+        String solarDate = toJalaliDate(shareDate);
+        String shareText = "تاریخ: " + shareDate +
+                (solarDate.isEmpty() ? "" : " (شمسی: " + solarDate + ")") +
+                "\\nحواله: " + trackingNumber +
+                "\\nفرستنده: " + senderName +
+                "\\nگیرنده: " + receiverName +
+                "\\nمبدأ حواله: " + getString(cursor, "source_city") +
+                "\\nمقصد حواله: " + getString(cursor, "destination_city") +
+                "\\nمبلغ حواله: " + amountValue + " " + currencyCode;
         share.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_SEND);
             intent.setType("text/plain");
@@ -815,6 +824,45 @@ public class RemittanceActivity extends Activity {
 
         params.setMargins(0, 18, 0, 18);
         listLayout.addView(line, params);
+    }
+
+    private String toJalaliDate(String value) {
+        if (value == null || value.length() < 10) return "";
+        try {
+            String[] parts = value.substring(0, 10).split("-");
+            int gy = Integer.parseInt(parts[0]);
+            int gm = Integer.parseInt(parts[1]);
+            int gd = Integer.parseInt(parts[2]);
+            int[] gdm = {31,28,31,30,31,30,31,31,30,31,30,31};
+            int gy2 = gy - 1600;
+            int gm2 = gm - 1;
+            int gd2 = gd - 1;
+            int dayNo = 365 * gy2 + (gy2 + 3) / 4 - (gy2 + 99) / 100
+                    + (gy2 + 399) / 400;
+            for (int i = 0; i < gm2; i++) dayNo += gdm[i];
+            if (gm2 > 1 && ((gy % 4 == 0 && gy % 100 != 0) || gy % 400 == 0)) dayNo++;
+            dayNo += gd2;
+            int jDayNo = dayNo - 79;
+            int jNp = jDayNo / 12053;
+            jDayNo %= 12053;
+            int jy = 979 + 33 * jNp + 4 * (jDayNo / 1461);
+            jDayNo %= 1461;
+            if (jDayNo >= 366) {
+                jy += (jDayNo - 1) / 365;
+                jDayNo = (jDayNo - 1) % 365;
+            }
+            int jm, jd;
+            if (jDayNo < 186) {
+                jm = 1 + jDayNo / 31;
+                jd = 1 + jDayNo % 31;
+            } else {
+                jm = 7 + (jDayNo - 186) / 30;
+                jd = 1 + (jDayNo - 186) % 30;
+            }
+            return String.format(Locale.US, "%04d-%02d-%02d", jy, jm, jd);
+        } catch (Exception ex) {
+            return "";
+        }
     }
 
     private void showPaidIncomingPhotoDialog(long remittanceId) {
