@@ -2,6 +2,14 @@ package com.example.hesabketab;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.widget.ImageView;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.InputStream;
+import java.io.FileOutputStream;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.text.InputType;
@@ -29,6 +37,12 @@ public class RemittanceActivity extends Activity {
 
     private LinearLayout listLayout;
     private Button saveButton;
+    private LinearLayout photoSection;
+    private ImageView photoPreview;
+    private String remittanceImagePath = null;
+    private String cameraTempPath = null;
+    private static final int REQUEST_GALLERY_IMAGE = 4101;
+    private static final int REQUEST_CAMERA_IMAGE = 4102;
 
     private final ArrayList<Long> customerIds = new ArrayList<>();
     private final ArrayList<String> customerNames = new ArrayList<>();
@@ -107,6 +121,43 @@ public class RemittanceActivity extends Activity {
 
         note = addInput(root, "یادداشت");
 
+        photoSection = new LinearLayout(this);
+        photoSection.setOrientation(LinearLayout.VERTICAL);
+        addTitle(photoSection, "عکس حواله دریافتی (اختیاری)");
+        Button cameraButton = new Button(this);
+        cameraButton.setText("گرفتن عکس با کمره");
+        photoSection.addView(cameraButton);
+        cameraButton.setOnClickListener(v -> takeRemittancePhoto());
+
+        Button galleryButton = new Button(this);
+        galleryButton.setText("انتخاب عکس از گالری");
+        photoSection.addView(galleryButton);
+        galleryButton.setOnClickListener(v -> chooseRemittancePhoto());
+
+        photoPreview = new ImageView(this);
+        photoPreview.setAdjustViewBounds(true);
+        photoPreview.setMaxHeight(420);
+        photoPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        photoSection.addView(photoPreview);
+
+        Button removePhotoButton = new Button(this);
+        removePhotoButton.setText("حذف عکس");
+        photoSection.addView(removePhotoButton);
+        removePhotoButton.setOnClickListener(v -> {
+            remittanceImagePath = null;
+            photoPreview.setImageDrawable(null);
+            message("عکس انتخاب‌شده حذف شد");
+        });
+        root.addView(photoSection);
+        photoSection.setVisibility(View.GONE);
+
+        direction.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                photoSection.setVisibility(position == 1 ? View.VISIBLE : View.GONE);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+
         addTitle(root, "ارتباط با صراف");
         addText(root, "انتخاب صراف:");
 
@@ -181,6 +232,97 @@ public class RemittanceActivity extends Activity {
                     }
                 });
 
+    }
+
+    private void takeRemittancePhoto() {
+        try {
+            File folder = new File(getExternalFilesDir(null), "remittance_photos");
+            if (!folder.exists() && !folder.mkdirs()) {
+                message("ساخت پوشه عکس انجام نشد");
+                return;
+            }
+            File photo = new File(folder, "camera_" + System.currentTimeMillis() + ".jpg");
+            cameraTempPath = photo.getAbsolutePath();
+            Uri photoUri = FileProvider.getUriForFile(this,
+                    getPackageName() + ".fileprovider", photo);
+            Intent intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+            intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, photoUri);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(intent, REQUEST_CAMERA_IMAGE);
+        } catch (Exception e) {
+            message("باز کردن کمره ممکن نشد: " + e.getMessage());
+        }
+    }
+
+    private void chooseRemittancePhoto() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        startActivityForResult(intent, REQUEST_GALLERY_IMAGE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK) return;
+        try {
+            if (requestCode == REQUEST_GALLERY_IMAGE && data != null && data.getData() != null) {
+                saveImageFromUri(data.getData());
+            } else if (requestCode == REQUEST_CAMERA_IMAGE && cameraTempPath != null) {
+                File cameraFile = new File(cameraTempPath);
+                if (cameraFile.exists() && cameraFile.length() > 0) {
+                    remittanceImagePath = cameraTempPath;
+                    showSelectedPhoto();
+                    message("عکس گرفته شد");
+                } else {
+                    message("عکس کمره ذخیره نشد");
+                }
+            }
+        } catch (Exception e) {
+            message("ذخیره عکس انجام نشد: " + e.getMessage());
+        }
+    }
+
+    private void saveImageFromUri(Uri uri) throws Exception {
+        File folder = new File(getFilesDir(), "remittance_photos");
+        if (!folder.exists()) folder.mkdirs();
+        File destination = new File(folder, "photo_" + System.currentTimeMillis() + ".jpg");
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            if (input == null) throw new Exception("خواندن عکس ممکن نشد");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        }
+        remittanceImagePath = destination.getAbsolutePath();
+        showSelectedPhoto();
+        message("عکس انتخاب شد");
+    }
+
+    private void showSelectedPhoto() {
+        if (photoPreview == null) return;
+        if (remittanceImagePath == null || remittanceImagePath.isEmpty()) {
+            photoPreview.setImageDrawable(null);
+            return;
+        }
+        Bitmap bitmap = BitmapFactory.decodeFile(remittanceImagePath);
+        if (bitmap != null) photoPreview.setImageBitmap(bitmap);
+        else photoPreview.setImageDrawable(null);
+    }
+
+    private void showLargePhoto(String path) {
+        Bitmap bitmap = BitmapFactory.decodeFile(path);
+        if (bitmap == null) {
+            message("باز کردن عکس ممکن نشد");
+            return;
+        }
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(bitmap);
+        image.setAdjustViewBounds(true);
+        new android.app.AlertDialog.Builder(this)
+                .setView(image)
+                .setPositiveButton("بستن", null)
+                .show();
     }
 
     private String today() {
@@ -426,6 +568,9 @@ public class RemittanceActivity extends Activity {
                 );
 
                 if (result != -1) {
+                    if ("INCOMING".equals(directionValue)) {
+                        db.setRemittanceImage(result, remittanceImagePath);
+                    }
                     message("حواله ثبت شد. نمبر: " + trackingNumber);
                     clearForm();
                     loadRemittances();
@@ -460,6 +605,9 @@ public class RemittanceActivity extends Activity {
                 );
 
                 if (success) {
+                    if ("INCOMING".equals(directionValue)) {
+                        db.setRemittanceImage(editingId, remittanceImagePath);
+                    }
                     message("حواله و حساب‌ها اصلاح شد");
                     clearForm();
                     loadRemittances();
@@ -584,6 +732,20 @@ public class RemittanceActivity extends Activity {
             startActivity(Intent.createChooser(intent, "اشتراک حواله از طریق"));
         });
 
+        String savedImage = getString(cursor, "image_path");
+        if (!savedImage.isEmpty()) {
+            ImageView savedPreview = new ImageView(this);
+            savedPreview.setAdjustViewBounds(true);
+            savedPreview.setMaxHeight(360);
+            savedPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            Bitmap savedBitmap = BitmapFactory.decodeFile(savedImage);
+            if (savedBitmap != null) {
+                savedPreview.setImageBitmap(savedBitmap);
+                listLayout.addView(savedPreview);
+                savedPreview.setOnClickListener(v -> showLargePhoto(savedImage));
+            }
+        }
+
         Button edit = new Button(this);
         edit.setText("ویرایش حواله");
         listLayout.addView(edit);
@@ -685,6 +847,8 @@ public class RemittanceActivity extends Activity {
 
             date.setText(getString(cursor, "date"));
             note.setText(getString(cursor, "note"));
+            remittanceImagePath = getString(cursor, "image_path");
+            showSelectedPhoto();
 
             selectSpinner(
                     currency,
@@ -781,6 +945,8 @@ public class RemittanceActivity extends Activity {
         originAmount.setText("");
         fee.setText("");
         note.setText("");
+        remittanceImagePath = null;
+        if (photoPreview != null) photoPreview.setImageDrawable(null);
 
         date.setText(today());
 
