@@ -5,7 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
 
-public class SarafiActivity extends Activity {
+public class SarafiActivity extends BaseActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
