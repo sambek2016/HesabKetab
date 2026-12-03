@@ -68,7 +68,7 @@ public class ExchangeActivity extends Activity {
         directionSpinner = new Spinner(this);
         directionSpinner.setAdapter(new ArrayAdapter<String>(this,
                 android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"خرید ارز توسط صراف","فروش ارز توسط صراف"}));
+                new String[]{"من از صراف ارز می‌خرم","من به صراف ارز می‌فروشم"}));
         root.addView(directionSpinner);
 
         root.addView(text("انتخاب صراف",16));
