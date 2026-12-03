@@ -137,13 +137,13 @@ public class BrokersActivity extends Activity {
         for (int i = 0; i < currencies.length; i++) {
             if (owedByMe[i] > 0.000001) {
                 summary.addView(makeText(
-                        currencies[i] + " — من بدهکار هستم: " +
+                        currencies[i] + " — من به صراف‌ها باقی‌دار هستم: "+
                         String.format(Locale.US, "%,.2f", owedByMe[i]), 15));
                 hasAnyBalance = true;
             }
             if (owedToMe[i] > 0.000001) {
                 summary.addView(makeText(
-                        currencies[i] + " — صراف‌ها از من طلب دارند: " +
+                        currencies[i] + " — من از صراف‌ها طلبکار هستم: "+
                         String.format(Locale.US, "%,.2f", owedToMe[i]), 15));
                 hasAnyBalance = true;
             }
@@ -214,7 +214,7 @@ public class BrokersActivity extends Activity {
 
             hasBrokerBalance = true;
             String status = balance < 0
-                    ? "ما باقی‌دار" : "صراف طلبکار است";
+                    ? "من به این صراف باقی‌دار هستم" : "من از این صراف طلبکار هستم";
             String line = currency + ": " +
                     String.format(Locale.US, "%,.2f", Math.abs(balance))
                     + " — " + status;
