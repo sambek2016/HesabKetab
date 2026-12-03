@@ -84,8 +84,7 @@ public class CustomersActivity extends Activity {
                     if (Math.abs(balance) < 0.000001) continue;
                     hasBalance = true;
                     String state = balance < 0
-                            ? "مشتری به ما باقی‌دار است"
-                            : "ما به مشتری باقی‌دار هستیم";
+                            ? "بدهکار" : "طلبکار";
                     balanceText.append("\n").append(currency).append(": ")
                             .append(String.format(Locale.US, "%,.2f", Math.abs(balance)))
                             .append(" — ").append(state);
@@ -130,7 +129,7 @@ public class CustomersActivity extends Activity {
             message.append(currency).append(": ")
                     .append(String.format(Locale.US, "%,.2f", Math.abs(balance)))
                     .append(" — ")
-                    .append(balance < 0 ? "مشتری به ما باقی‌دار است" : "ما به مشتری باقی‌دار هستیم")
+                    .append(balance < 0 ? "بدهکار" : "طلبکار")
                     .append("\n");
         }
         if (!any) message.append("بیلانس صفر است؛ حساب تسویه می‌باشد.");
