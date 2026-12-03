@@ -21,14 +21,13 @@ public class RemittanceActivity extends Activity {
     private DatabaseHelper db;
 
     private EditText tracking, sender, receiver;
-    private EditText city, amount, rate, fee, date, note, search;
+    private EditText city, amount, originAmount, fee, date, note, search;
 
-    private Spinner direction, currency, paymentCurrency, feeCurrency;
+    private Spinner direction, currency, originCurrency, feeCurrency;
     private Spinner senderCustomer, receiverCustomer, brokerSpinner;
 
     private LinearLayout listLayout;
     private Button saveButton;
-    private TextView paymentPreview;
 
     private final ArrayList<Long> customerIds = new ArrayList<>();
     private final ArrayList<String> customerNames = new ArrayList<>();
@@ -60,7 +59,7 @@ public class RemittanceActivity extends Activity {
 
         addTitle(root, "ثبت و مدیریت حواله");
 
-        tracking = addInput(root, "نمبر حواله (اختیاری)");
+        tracking = addInput(root, "نمبر حواله");
 
         direction = addSpinner(root,
                 new String[]{"حواله ارسالی", "حواله دریافتی"});
@@ -91,21 +90,13 @@ public class RemittanceActivity extends Activity {
         addText(root, "ارز حواله:");
         currency = addSpinner(root, currencies);
 
-        addText(root, "ارز پرداخت:");
-        paymentCurrency = addSpinner(root, currencies);
+        addText(root, "مبلغ مبدأ:");
+        originAmount = addInput(root, "مبلغ مبدأ", true);
 
-        rate = addInput(root,
-                "نرخ تبدیل: ۱ واحد ارز پرداخت چند واحد ارز حواله است",
-                true);
+        addText(root, "ارز مبدأ:");
+        originCurrency = addSpinner(root, currencies);
 
-        paymentPreview = new TextView(this);
-        paymentPreview.setText("مبلغ پرداختی: 0");
-        paymentPreview.setTextSize(18);
-        paymentPreview.setTextColor(Color.rgb(20, 110, 50));
-        paymentPreview.setPadding(0, 12, 0, 12);
-        root.addView(paymentPreview);
-
-        fee = addInput(root, "کارمزد (اختیاری)", true);
+        fee = addInput(root, "کارمزد", true);
         feeCurrency = addSpinner(root, currencies);
         feeCurrency.setSelection(1);
 
@@ -115,7 +106,7 @@ public class RemittanceActivity extends Activity {
         note = addInput(root, "یادداشت");
 
         addTitle(root, "ارتباط با صراف");
-        addText(root, "انتخاب صراف (اختیاری):");
+        addText(root, "انتخاب صراف:");
 
         brokerSpinner = addSpinner(root,
                 new String[]{"بدون صراف"});
@@ -154,40 +145,6 @@ public class RemittanceActivity extends Activity {
         loadBrokers();
         loadRemittances();
 
-        TextWatcher calculationWatcher = new TextWatcher() {
-            @Override
-            public void beforeTextChanged(
-                    CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(
-                    CharSequence s, int start, int before, int count) {
-                updatePaymentPreview();
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-            }
-        };
-
-        amount.addTextChangedListener(calculationWatcher);
-        rate.addTextChangedListener(calculationWatcher);
-
-        paymentCurrency.setOnItemSelectedListener(
-                new AdapterView.OnItemSelectedListener() {
-                    @Override
-                    public void onItemSelected(
-                            AdapterView<?> parent, View view,
-                            int position, long id) {
-                        updatePaymentPreview();
-                    }
-
-                    @Override
-                    public void onNothingSelected(AdapterView<?> parent) {
-                    }
-                });
-
         senderCustomer.setOnItemSelectedListener(
                 new AdapterView.OnItemSelectedListener() {
                     @Override
@@ -222,7 +179,6 @@ public class RemittanceActivity extends Activity {
                     }
                 });
 
-        updatePaymentPreview();
     }
 
     private String today() {
@@ -284,41 +240,6 @@ public class RemittanceActivity extends Activity {
         layout.addView(spinner);
 
         return spinner;
-    }
-
-    private void updatePaymentPreview() {
-        try {
-            String amountText = amount.getText().toString().trim();
-            String rateText = rate.getText().toString().trim();
-
-            double amountValue = amountText.isEmpty()
-                    ? 0 : Double.parseDouble(amountText);
-
-            double rateValue = rateText.isEmpty()
-                    ? 1 : Double.parseDouble(rateText);
-
-            if (rateValue <= 0) {
-                paymentPreview.setText(
-                        "نرخ تبدیل باید بیشتر از صفر باشد");
-                return;
-            }
-
-            double paymentAmount = amountValue / rateValue;
-
-            String paymentCode = paymentCurrency.getSelectedItem() == null
-                    ? "AFN"
-                    : paymentCurrency.getSelectedItem().toString();
-
-            paymentPreview.setText(
-                    String.format(
-                            Locale.US,
-                            "مبلغ پرداختی: %.2f %s",
-                            paymentAmount,
-                            paymentCode));
-        } catch (Exception e) {
-            paymentPreview.setText(
-                    "مبلغ پرداختی: قابل محاسبه نیست");
-        }
     }
 
     private void loadCustomers() {
@@ -426,21 +347,24 @@ public class RemittanceActivity extends Activity {
 
             double amountValue = Double.parseDouble(amountText);
 
-            double rateValue = rate.getText().toString().trim().isEmpty()
-                    ? 1 : Double.parseDouble(
-                            rate.getText().toString().trim());
+            double originAmountValue =
+                    originAmount.getText().toString().trim().isEmpty()
+                            ? 0 : Double.parseDouble(
+                                    originAmount.getText().toString().trim());
+
+            double rateValue = 1;
 
             double feeValue = fee.getText().toString().trim().isEmpty()
                     ? 0 : Double.parseDouble(
                             fee.getText().toString().trim());
 
-            if (amountValue <= 0 || rateValue <= 0 || feeValue < 0) {
+            if (amountValue <= 0 || originAmountValue < 0 || feeValue < 0) {
                 message(
                         "مبلغ و نرخ باید مثبت و کارمزد صفر یا بیشتر باشد");
                 return;
             }
 
-            double paymentAmount = amountValue / rateValue;
+            double paymentAmount = originAmountValue;
 
             if (trackingNumber.isEmpty()) {
                 trackingNumber = "HK-" +
@@ -469,7 +393,7 @@ public class RemittanceActivity extends Activity {
                     currency.getSelectedItem().toString();
 
             String paymentCurrencyValue =
-                    paymentCurrency.getSelectedItem().toString();
+                    originCurrency.getSelectedItem().toString();
 
             String feeCurrencyValue =
                     feeCurrency.getSelectedItem().toString();
@@ -593,7 +517,7 @@ public class RemittanceActivity extends Activity {
         String receiverName = getString(cursor, "receiver_name");
         String currencyCode = getString(cursor, "currency_code");
 
-        String paymentCurrencyCode =
+        String originCurrencyCode =
                 getString(cursor, "payment_currency_code");
 
         String feeCode = getString(cursor, "fee_currency_code");
@@ -623,11 +547,14 @@ public class RemittanceActivity extends Activity {
                 "\nصراف: " + brokerName +
                 "\nمقصد: " + getString(cursor, "destination_city") +
                 "\nمبلغ حواله: " + amountValue + " " + currencyCode +
-                "\nمبلغ پرداختی: " + paymentAmount +
-                        " " + paymentCurrencyCode +
                 "\nکارمزد: " + feeValue + " " + feeCode +
                 "\nتاریخ: " + dateValue +
                 "\nوضعیت: " + statusText(currentStatus);
+
+        if (paymentAmount > 0) {
+            details += "\nمبلغ مبدأ: " + paymentAmount +
+                    " " + originCurrencyCode;
+        }
 
         TextView item = new TextView(this);
         item.setText(details);
@@ -729,8 +656,8 @@ public class RemittanceActivity extends Activity {
             amount.setText(String.valueOf(cursor.getDouble(
                     cursor.getColumnIndexOrThrow("amount"))));
 
-            rate.setText(String.valueOf(cursor.getDouble(
-                    cursor.getColumnIndexOrThrow("exchange_rate"))));
+            originAmount.setText(String.valueOf(cursor.getDouble(
+                    cursor.getColumnIndexOrThrow("payment_amount"))));
 
             fee.setText(String.valueOf(cursor.getDouble(
                     cursor.getColumnIndexOrThrow("fee"))));
@@ -743,7 +670,7 @@ public class RemittanceActivity extends Activity {
                     getString(cursor, "currency_code"));
 
             selectSpinner(
-                    paymentCurrency,
+                    originCurrency,
                     getString(cursor, "payment_currency_code"));
 
             selectSpinner(
@@ -762,8 +689,6 @@ public class RemittanceActivity extends Activity {
             selectCustomer(senderCustomer, senderId);
             selectCustomer(receiverCustomer, receiverId);
             selectBroker(brokerId);
-
-            updatePaymentPreview();
 
             saveButton.setText("ذخیره تغییرات حواله");
 
@@ -831,7 +756,7 @@ public class RemittanceActivity extends Activity {
         receiver.setText("");
         city.setText("");
         amount.setText("");
-        rate.setText("");
+        originAmount.setText("");
         fee.setText("");
         note.setText("");
 
@@ -839,7 +764,7 @@ public class RemittanceActivity extends Activity {
 
         direction.setSelection(0);
         currency.setSelection(0);
-        paymentCurrency.setSelection(0);
+        originCurrency.setSelection(0);
         feeCurrency.setSelection(1);
 
         senderCustomer.setSelection(0);
@@ -848,7 +773,6 @@ public class RemittanceActivity extends Activity {
 
         saveButton.setText("ثبت حواله");
 
-        updatePaymentPreview();
     }
 
     private void message(String text) {
