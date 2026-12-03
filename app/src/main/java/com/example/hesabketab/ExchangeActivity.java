@@ -1,6 +1,7 @@
 package com.example.hesabketab;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
