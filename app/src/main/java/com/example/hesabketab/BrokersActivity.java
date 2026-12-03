@@ -16,6 +16,7 @@ public class BrokersActivity extends Activity {
 
     private DatabaseHelper db;
     private LinearLayout listLayout;
+    private boolean addFormOnly = false;
     private LinearLayout root;
 
     private final String[] currencies = {
@@ -27,6 +28,7 @@ public class BrokersActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         db = new DatabaseHelper(this);
+        addFormOnly = getIntent().getBooleanExtra("add_form_only", false);
 
         ScrollView scroll = new ScrollView(this);
 
@@ -80,12 +82,8 @@ public class BrokersActivity extends Activity {
         root.addView(addButton);
         nameInput.setVisibility(View.GONE);
         addButton.setVisibility(View.GONE);
-        plusButton.setOnClickListener(v -> {
-            boolean show = nameInput.getVisibility() != View.VISIBLE;
-            nameInput.setVisibility(show ? View.VISIBLE : View.GONE);
-            addButton.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show) nameInput.requestFocus();
-        });
+        plusButton.setOnClickListener(v -> startActivity(
+                new Intent(this, BrokersActivity.class).putExtra("add_form_only", true)));
 
         addButton.setOnClickListener(v -> {
             String name = nameInput.getText().toString().trim();
@@ -100,6 +98,7 @@ public class BrokersActivity extends Activity {
             if (result > 0) {
                 Toast.makeText(this, "صراف ثبت شد",
                         Toast.LENGTH_SHORT).show();
+                if (addFormOnly) { finish(); return; }
                 showBrokerList();
             } else {
                 Toast.makeText(this, "ثبت صراف انجام نشد",
@@ -112,6 +111,18 @@ public class BrokersActivity extends Activity {
         root.addView(listLayout);
 
         loadBrokers();
+        if (addFormOnly) {
+            plusButton.setVisibility(View.GONE);
+            root.getChildAt(2).setVisibility(View.GONE);
+            nameInput.setVisibility(View.VISIBLE);
+            addButton.setVisibility(View.VISIBLE);
+            listLayout.setVisibility(View.GONE);
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (!addFormOnly && listLayout != null) showBrokerList();
     }
 
     private void showAllBrokersBalance() {
