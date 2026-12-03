@@ -17,6 +17,7 @@ import java.util.Locale;
 public class CustomersActivity extends Activity {
 
     private DatabaseHelper database;
+    private boolean addFormOnly = false;
     private EditText edtName, edtPhone, edtAddress;
     private LinearLayout customerList;
     private final String[] currencies = {"AFN", "USD", "PKR", "IRR", "SAR", "TRY"};
@@ -26,26 +27,32 @@ public class CustomersActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_customers);
         database = new DatabaseHelper(this);
+        addFormOnly = getIntent().getBooleanExtra("add_form_only", false);
         edtName = findViewById(R.id.edtCustomerName);
         edtPhone = findViewById(R.id.edtCustomerPhone);
         edtAddress = findViewById(R.id.edtCustomerAddress);
         customerList = findViewById(R.id.customerList);
         Button btnSave = findViewById(R.id.btnSaveCustomer);
         Button btnAdd = findViewById(R.id.btnAddCustomer);
-        edtName.setVisibility(View.GONE);
-        edtPhone.setVisibility(View.GONE);
-        edtAddress.setVisibility(View.GONE);
-        btnSave.setVisibility(View.GONE);
-        btnAdd.setOnClickListener(v -> {
-            boolean show = edtName.getVisibility() != View.VISIBLE;
-            edtName.setVisibility(show ? View.VISIBLE : View.GONE);
-            edtPhone.setVisibility(show ? View.VISIBLE : View.GONE);
-            edtAddress.setVisibility(show ? View.VISIBLE : View.GONE);
-            btnSave.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show) edtName.requestFocus();
-        });
+        edtName.setVisibility(addFormOnly ? View.VISIBLE : View.GONE);
+        edtPhone.setVisibility(addFormOnly ? View.VISIBLE : View.GONE);
+        edtAddress.setVisibility(addFormOnly ? View.VISIBLE : View.GONE);
+        btnSave.setVisibility(addFormOnly ? View.VISIBLE : View.GONE);
+        btnAdd.setOnClickListener(v -> startActivity(
+                new Intent(this, CustomersActivity.class).putExtra("add_form_only", true)));
+        if (addFormOnly) {
+            btnAdd.setVisibility(View.GONE);
+            ViewGroup parent = (ViewGroup) customerList.getParent();
+            parent.getChildAt(6).setVisibility(View.GONE);
+            customerList.setVisibility(View.GONE);
+        }
         btnSave.setOnClickListener(v -> saveCustomer());
         loadCustomers();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (!addFormOnly && customerList != null) loadCustomers();
     }
 
     private void saveCustomer() {
@@ -59,6 +66,7 @@ public class CustomersActivity extends Activity {
         long result = database.addCustomer(name, phone, address);
         if (result != -1) {
             Toast.makeText(this, "مشتری با موفقیت ذخیره شد", Toast.LENGTH_SHORT).show();
+            if (addFormOnly) { finish(); return; }
             edtName.setText("");
             edtPhone.setText("");
             edtAddress.setText("");
