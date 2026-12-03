@@ -529,15 +529,6 @@ public class RemittanceActivity extends Activity {
 
             double paymentAmount = originAmountValue;
 
-            if (trackingNumber.isEmpty()) {
-                trackingNumber = "HK-" +
-                        UUID.randomUUID().toString()
-                                .substring(0, 8)
-                                .toUpperCase(Locale.ROOT);
-
-                tracking.setText(trackingNumber);
-            }
-
             String dateValue = date.getText().toString().trim();
 
             if (dateValue.isEmpty()) {
@@ -560,6 +551,26 @@ public class RemittanceActivity extends Activity {
 
             String feeCurrencyValue =
                     feeCurrency.getSelectedItem().toString();
+
+            if ("OUTGOING".equals(directionValue)) {
+                int outgoingNumber;
+                if (editingId == -1) {
+                    outgoingNumber = db.getNextOutgoingRemittanceNumber(brokerId);
+                } else {
+                    long oldBrokerId = db.getRemittanceBrokerId(editingId);
+                    if (oldBrokerId == brokerId && trackingNumber.matches("\\d+")) {
+                        outgoingNumber = Integer.parseInt(trackingNumber);
+                    } else {
+                        outgoingNumber = db.getNextOutgoingRemittanceNumber(brokerId);
+                    }
+                }
+                trackingNumber = "OUT-" + brokerId + "-" + outgoingNumber;
+                tracking.setText(String.valueOf(outgoingNumber));
+            } else if (trackingNumber.isEmpty() || trackingNumber.startsWith("OUT-")) {
+                trackingNumber = "HK-" + UUID.randomUUID().toString()
+                        .substring(0, 8).toUpperCase(Locale.ROOT);
+                tracking.setText(trackingNumber);
+            }
 
             if (editingId == -1) {
 
@@ -680,8 +691,9 @@ public class RemittanceActivity extends Activity {
         long id = cursor.getLong(
                 cursor.getColumnIndexOrThrow("id"));
 
-        String trackingNumber = getString(cursor, "tracking_number");
+        String storedTrackingNumber = getString(cursor, "tracking_number");
         String dir = getString(cursor, "direction");
+        String trackingNumber = displayTrackingNumber(storedTrackingNumber, dir);
         String senderName = getString(cursor, "sender_name");
         String receiverName = getString(cursor, "receiver_name");
         String currencyCode = getString(cursor, "currency_code");
@@ -927,7 +939,9 @@ public class RemittanceActivity extends Activity {
 
             editingId = id;
 
-            tracking.setText(getString(cursor, "tracking_number"));
+            tracking.setText(displayTrackingNumber(
+                    getString(cursor, "tracking_number"),
+                    getString(cursor, "direction")));
 
             direction.setSelection(
                     "INCOMING".equals(getString(cursor, "direction"))
@@ -996,6 +1010,16 @@ public class RemittanceActivity extends Activity {
         }
 
         brokerSpinner.setSelection(0);
+    }
+
+    private String displayTrackingNumber(String stored, String directionValue) {
+        if ("OUTGOING".equals(directionValue) && stored != null && stored.startsWith("OUT-")) {
+            int lastDash = stored.lastIndexOf('-');
+            if (lastDash >= 0 && lastDash + 1 < stored.length()) {
+                return stored.substring(lastDash + 1);
+            }
+        }
+        return stored == null ? "" : stored;
     }
 
     private String getString(Cursor cursor, String column) {
