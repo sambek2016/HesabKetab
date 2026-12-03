@@ -457,7 +457,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "FROM exchange_transactions WHERE ?='AFN' OR currency_code=?),0) + " +
                 "COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? " +
                 "AND status!='CANCELLED'),0)",
-                new String[]{currencyCode,currencyCode,currencyCode,currencyCode});
+                new String[]{currencyCode,currencyCode,currencyCode,currencyCode,currencyCode});
         try { return c.moveToFirst() ? c.getDouble(0) : 0; }
         finally { c.close(); }
     }
