@@ -12,7 +12,7 @@ import android.database.Cursor;
 
 import java.util.Locale;
 
-public class BrokersActivity extends Activity {
+public class BrokersActivity extends BaseActivity {
 
     private DatabaseHelper db;
     private LinearLayout listLayout;
