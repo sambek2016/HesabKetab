@@ -259,11 +259,6 @@ public class RemittanceActivity extends Activity {
 
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        if (!addFormOnly && listLayout != null) loadRemittances();
-    }
-
     private void takeRemittancePhoto() {
         try {
             File folder = new File(getExternalFilesDir(null), "remittance_photos");
@@ -1133,6 +1128,7 @@ public class RemittanceActivity extends Activity {
 
         if (db != null && brokerSpinner != null) {
             loadBrokers();
+            if (!addFormOnly && listLayout != null) loadRemittances();
         }
     }
 
