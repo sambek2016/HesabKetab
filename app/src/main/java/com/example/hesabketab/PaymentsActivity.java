@@ -20,9 +20,10 @@ import java.util.Locale;
 
 public class PaymentsActivity extends Activity {
     private DatabaseHelper db;
-    private Spinner typeSpinner, currencySpinner, customerSpinner;
+    private Spinner typeSpinner, currencySpinner, customerSpinner, brokerSpinner;
     private EditText amountInput, noteInput;
     private final ArrayList<Long> customerIds = new ArrayList<>();
+    private final ArrayList<Long> brokerIds = new ArrayList<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -46,6 +47,8 @@ public class PaymentsActivity extends Activity {
         currencySpinner = addSpinner(root, new String[]{"AFN", "USD", "PKR", "IRR", "SAR", "TRY"});
         customerSpinner = addSpinner(root, new String[]{"بدون انتخاب مشتری"});
         loadCustomers();
+        brokerSpinner = addSpinner(root, new String[]{"بدون انتخاب صراف"});
+        loadBrokers();
 
         amountInput = addInput(root, "مبلغ");
         amountInput.setInputType(8194);
@@ -100,6 +103,23 @@ public class PaymentsActivity extends Activity {
         customerSpinner.setAdapter(adapter);
     }
 
+    private void loadBrokers() {
+        brokerIds.clear();
+        brokerIds.add(0L);
+        ArrayList<String> names = new ArrayList<>();
+        names.add("بدون انتخاب صراف");
+        try (Cursor c = db.getAllBrokers()) {
+            while (c.moveToNext()) {
+                brokerIds.add(c.getLong(c.getColumnIndexOrThrow("id")));
+                names.add(c.getString(c.getColumnIndexOrThrow("name")));
+            }
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        brokerSpinner.setAdapter(adapter);
+    }
+
     private void savePayment() {
         String raw = amountInput.getText().toString().trim().replace(",", "");
         double amount;
@@ -112,8 +132,9 @@ public class PaymentsActivity extends Activity {
         String type = typeSpinner.getSelectedItemPosition() == 0 ? "RECEIVE" : "PAY";
         String currency = currencySpinner.getSelectedItem().toString();
         long customerId = customerIds.get(customerSpinner.getSelectedItemPosition());
+        long brokerId = brokerIds.get(brokerSpinner.getSelectedItemPosition());
         String date = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
-        long id = db.addPayment(customerId, 0, type, amount, currency, date,
+        long id = db.addPayment(customerId, brokerId, 0, type, amount, currency, date,
                 noteInput.getText().toString().trim());
         if (id > 0) {
             Toast.makeText(this, "با موفقیت ثبت شد", Toast.LENGTH_SHORT).show();
