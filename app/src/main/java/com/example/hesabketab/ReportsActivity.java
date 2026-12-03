@@ -105,7 +105,7 @@ public class ReportsActivity extends Activity {
                 out.append("ارز: ").append(currency)
                         .append("\nدرآمد ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", income))
                         .append("\nمصارف ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", expense))
-                        .append("\\n").append(net >= 0 ? "سود خالص ثبت‌شده: " : "زیان خالص ثبت‌شده: ")
+                        .append("\n").append(net >= 0 ? "سود خالص ثبت‌شده: " : "زیان خالص ثبت‌شده: ")
                         .append(String.format(Locale.US, "%,.2f", Math.abs(net)))
                         .append("\n--------------------\n");
             }
