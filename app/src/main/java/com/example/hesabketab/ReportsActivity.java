@@ -59,7 +59,11 @@ public class ReportsActivity extends Activity {
         profitLoss.setOnClickListener(v -> showProfitLoss(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%",
                 "سود و زیان ماه جاری"));
-        daily.performClick();
+        if (getIntent().getBooleanExtra("show_profit_loss", false)) {
+            profitLoss.performClick();
+        } else {
+            daily.performClick();
+        }
     }
 
     private void showReport(String pattern, String heading) {
@@ -87,7 +91,7 @@ public class ReportsActivity extends Activity {
     }
 
     private void showProfitLoss(String pattern, String heading) {
-        StringBuilder out = new StringBuilder(heading).append("\\n\\n");
+        StringBuilder out = new StringBuilder(heading).append("\n\n");
         double totalNet = 0;
         boolean found = false;
         try (Cursor c = db.getProfitLossReport(pattern)) {
@@ -99,15 +103,15 @@ public class ReportsActivity extends Activity {
                 double net = c.getDouble(c.getColumnIndexOrThrow("net"));
                 totalNet += net;
                 out.append("ارز: ").append(currency)
-                        .append("\\nدرآمد ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", income))
-                        .append("\\nمصارف ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", expense))
+                        .append("\nدرآمد ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", income))
+                        .append("\nمصارف ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", expense))
                         .append("\\n").append(net >= 0 ? "سود خالص ثبت‌شده: " : "زیان خالص ثبت‌شده: ")
                         .append(String.format(Locale.US, "%,.2f", Math.abs(net)))
-                        .append("\\n--------------------\\n");
+                        .append("\n--------------------\n");
             }
         }
         if (!found) out.append("برای این ماه درآمد، مصرف یا کارمزد حواله ثبت نشده است.");
-        out.append("\\nتوجه: این گزارش بر اساس دریافت/پرداخت‌های عمومی و کارمزد حواله است. معاملات خریدوفروش ارز در آن سود/زیان واقعی ندارند، چون قیمت تمام‌شدهٔ ارز در برنامه ثبت نمی‌شود.");
+        out.append("\nتوجه: این گزارش بر اساس دریافت/پرداخت‌های عمومی و کارمزد حواله است. معاملات خریدوفروش ارز در آن سود/زیان واقعی ندارند، چون قیمت تمام‌شدهٔ ارز در برنامه ثبت نمی‌شود.");
         reportText.setText(out.toString());
     }
 
