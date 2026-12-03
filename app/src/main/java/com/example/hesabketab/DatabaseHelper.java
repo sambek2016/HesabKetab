@@ -842,6 +842,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "id=?", new String[]{String.valueOf(remittanceId)}) > 0;
     }
 
+    public int getNextOutgoingRemittanceNumber(long brokerId) {
+        String prefix = "OUT-" + Math.max(0, brokerId) + "-";
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT COALESCE(MAX(CAST(SUBSTR(tracking_number, ?) AS INTEGER)),0)+1 " +
+                "FROM remittances WHERE direction='OUTGOING' AND broker_id=? AND tracking_number LIKE ?",
+                new String[]{String.valueOf(prefix.length() + 1),
+                        String.valueOf(Math.max(0, brokerId)), prefix + "%"});
+        try {
+            return c.moveToFirst() ? c.getInt(0) : 1;
+        } finally {
+            c.close();
+        }
+    }
+
     public Cursor getAllRemittances() {
         return getReadableDatabase().rawQuery(
                 "SELECT * FROM remittances ORDER BY id DESC", null);
