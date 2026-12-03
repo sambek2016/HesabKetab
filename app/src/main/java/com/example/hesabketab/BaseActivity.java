@@ -22,10 +22,6 @@ public class BaseActivity extends Activity {
         styleScreen();
     }
 
-    @Override public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) styleScreen();
-    }
 
     private void styleScreen() {
         ViewGroup content = findViewById(android.R.id.content);
