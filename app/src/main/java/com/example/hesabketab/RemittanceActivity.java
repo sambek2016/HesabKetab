@@ -728,7 +728,7 @@ public class RemittanceActivity extends Activity {
 
         String noteValue = getString(cursor, "note");
         if (!noteValue.trim().isEmpty()) {
-            details += "\\nیادداشت: " + noteValue;
+            details += "\nیادداشت: " + noteValue;
         }
 
         TextView item = new TextView(this);
@@ -747,15 +747,15 @@ public class RemittanceActivity extends Activity {
         String gregorianDate = shareDate.length() >= 10 ? shareDate.substring(0, 10) : shareDate;
         String dateText = solarDate.isEmpty()
                 ? "تاریخ: " + gregorianDate
-                : "تاریخ: " + solarDate + "\\n       " + gregorianDate;
+                : "تاریخ: " + solarDate + "\n       " + gregorianDate;
         String currencyName = getPersianCurrencyName(currencyCode);
         String shareText = dateText +
-                "\\nحواله: " + trackingNumber +
-                "\\nفرستنده: " + senderName +
-                "\\nگیرنده: " + receiverName +
-                "\\nمبدأ حواله: " + getString(cursor, "source_city") +
-                "\\nمقصد حواله: " + getString(cursor, "destination_city") +
-                "\\nمبلغ حواله: " + amountValue + " " + currencyName;
+                "\nحواله: " + trackingNumber +
+                "\nفرستنده: " + senderName +
+                "\nگیرنده: " + receiverName +
+                "\nمبدأ حواله: " + getString(cursor, "source_city") +
+                "\nمقصد حواله: " + getString(cursor, "destination_city") +
+                "\nمبلغ حواله: " + amountValue + " " + currencyName;
         share.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_SEND);
             intent.setType("text/plain");
