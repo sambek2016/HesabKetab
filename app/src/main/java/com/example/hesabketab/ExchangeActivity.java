@@ -14,7 +14,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-public class ExchangeActivity extends Activity {
+public class ExchangeActivity extends BaseActivity {
     private DatabaseHelper db;
     private boolean addFormOnly = false;
     private Spinner directionSpinner, currencySpinner, brokerSpinner, customerSpinner;
