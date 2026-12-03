@@ -1,18 +1,13 @@
 package com.example.hesabketab;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -22,131 +17,165 @@ public class PaymentsActivity extends Activity {
     private DatabaseHelper db;
     private Spinner typeSpinner, currencySpinner, customerSpinner, brokerSpinner;
     private EditText amountInput, noteInput;
+    private LinearLayout root, formLayout, listLayout;
+    private Button plusButton;
+    private boolean addFormOnly;
     private final ArrayList<Long> customerIds = new ArrayList<>();
     private final ArrayList<Long> brokerIds = new ArrayList<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         db = new DatabaseHelper(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(20, 20, 20, 20);
-        root.setBackgroundColor(Color.rgb(255, 243, 224));
+        addFormOnly = getIntent().getBooleanExtra("add_form_only", false);
         ScrollView scroll = new ScrollView(this);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(20,20,20,20);
+        root.setBackgroundColor(Color.rgb(255,243,224));
         scroll.addView(root);
         setContentView(scroll);
 
         TextView title = new TextView(this);
-        title.setText("ثبت دریافت و پرداخت");
+        title.setText("مدیریت دریافت و پرداخت");
         title.setTextSize(22);
-        title.setTextColor(Color.rgb(230, 81, 0));
-        title.setPadding(0, 0, 0, 18);
+        title.setTextColor(Color.rgb(230,81,0));
         root.addView(title);
 
-        typeSpinner = addSpinner(root, new String[]{"دریافت پول", "پرداخت پول"});
-        currencySpinner = addSpinner(root, new String[]{"AFN", "USD", "PKR", "IRR", "SAR", "TRY"});
-        customerSpinner = addSpinner(root, new String[]{"بدون انتخاب مشتری"});
+        plusButton = new Button(this);
+        plusButton.setText("+");
+        plusButton.setTextSize(24);
+        root.addView(plusButton);
+        plusButton.setOnClickListener(v -> startActivity(
+                new Intent(this, PaymentsActivity.class).putExtra("add_form_only", true)));
+
+        formLayout = new LinearLayout(this);
+        formLayout.setOrientation(LinearLayout.VERTICAL);
+        root.addView(formLayout);
+        formLayout.setVisibility(View.GONE);
+        buildForm();
+
+        TextView listTitle = new TextView(this);
+        listTitle.setText("فهرست دریافت‌ها و پرداخت‌ها");
+        listTitle.setTextSize(19);
+        listTitle.setTextColor(Color.rgb(230,81,0));
+        root.addView(listTitle);
+        listLayout = new LinearLayout(this);
+        listLayout.setOrientation(LinearLayout.VERTICAL);
+        root.addView(listLayout);
+        loadPayments();
+
+        if (addFormOnly) {
+            plusButton.setVisibility(View.GONE);
+            listTitle.setVisibility(View.GONE);
+            listLayout.setVisibility(View.GONE);
+            formLayout.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void buildForm() {
+        TextView heading = new TextView(this);
+        heading.setText("ثبت دریافت یا پرداخت");
+        heading.setTextSize(20);
+        formLayout.addView(heading);
+        typeSpinner = addSpinner(formLayout, new String[]{"دریافت پول","پرداخت پول"});
+        currencySpinner = addSpinner(formLayout, new String[]{"AFN","USD","PKR","IRR","SAR","TRY"});
+        customerSpinner = addSpinner(formLayout, new String[]{"بدون انتخاب مشتری"});
         loadCustomers();
-        brokerSpinner = addSpinner(root, new String[]{"بدون انتخاب صراف"});
+        brokerSpinner = addSpinner(formLayout, new String[]{"بدون انتخاب صراف"});
         loadBrokers();
-
-        amountInput = addInput(root, "مبلغ");
+        amountInput = addInput(formLayout, "مبلغ");
         amountInput.setInputType(8194);
-        noteInput = addInput(root, "توضیحات (اختیاری)");
-
+        noteInput = addInput(formLayout, "توضیحات (اختیاری)");
         Button save = new Button(this);
         save.setText("ثبت دریافت / پرداخت");
-        root.addView(save);
+        formLayout.addView(save);
         save.setOnClickListener(v -> savePayment());
-
+        Button cancel = new Button(this);
+        cancel.setText("بازگشت");
+        formLayout.addView(cancel);
+        cancel.setOnClickListener(v -> finish());
         TextView hint = new TextView(this);
-        hint.setText("دریافت: پولی که از مشتری یا شخص می‌گیرید. پرداخت: پولی که به مشتری یا شخص می‌دهید.");
-        hint.setTextSize(14);
-        hint.setTextColor(Color.DKGRAY);
-        hint.setPadding(0, 14, 0, 0);
-        root.addView(hint);
+        hint.setText("دریافت: پولی که می‌گیرید. پرداخت: پولی که می‌دهید.");
+        formLayout.addView(hint);
     }
 
-    private Spinner addSpinner(LinearLayout root, String[] items) {
+    private Spinner addSpinner(LinearLayout parent, String[] items) {
         Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, items);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, items);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
-        root.addView(spinner, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        parent.addView(spinner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return spinner;
     }
-
-    private EditText addInput(LinearLayout root, String hint) {
+    private EditText addInput(LinearLayout parent, String hint) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setHint(hint);
-        root.addView(input);
+        parent.addView(input);
         return input;
     }
-
     private void loadCustomers() {
-        customerIds.clear();
-        customerIds.add(0L);
-        ArrayList<String> names = new ArrayList<>();
-        names.add("بدون انتخاب مشتری");
-        try (Cursor c = db.getAllCustomers()) {
-            while (c.moveToNext()) {
-                customerIds.add(c.getLong(c.getColumnIndexOrThrow("id")));
-                names.add(c.getString(c.getColumnIndexOrThrow("name")));
-            }
+        customerIds.clear(); customerIds.add(0L);
+        ArrayList<String> names = new ArrayList<>(); names.add("بدون انتخاب مشتری");
+        try (Cursor c=db.getAllCustomers()) {
+            while(c.moveToNext()) { customerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, names);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        customerSpinner.setAdapter(adapter);
+        customerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
     }
-
     private void loadBrokers() {
-        brokerIds.clear();
-        brokerIds.add(0L);
-        ArrayList<String> names = new ArrayList<>();
-        names.add("بدون انتخاب صراف");
-        try (Cursor c = db.getAllBrokers()) {
-            while (c.moveToNext()) {
-                brokerIds.add(c.getLong(c.getColumnIndexOrThrow("id")));
-                names.add(c.getString(c.getColumnIndexOrThrow("name")));
-            }
+        brokerIds.clear(); brokerIds.add(0L);
+        ArrayList<String> names = new ArrayList<>(); names.add("بدون انتخاب صراف");
+        try (Cursor c=db.getAllBrokers()) {
+            while(c.moveToNext()) { brokerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, names);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        brokerSpinner.setAdapter(adapter);
+        brokerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
     }
-
     private void savePayment() {
-        String raw = amountInput.getText().toString().trim().replace(",", "");
+        String raw=amountInput.getText().toString().trim().replace(",","");
         double amount;
-        try { amount = Double.parseDouble(raw); }
-        catch (Exception e) { amount = 0; }
-        if (amount <= 0) {
-            amountInput.setError("مبلغ درست وارد کنید");
-            return;
-        }
-        String type = typeSpinner.getSelectedItemPosition() == 0 ? "RECEIVE" : "PAY";
-        String currency = currencySpinner.getSelectedItem().toString();
-        long customerId = customerIds.get(customerSpinner.getSelectedItemPosition());
-        long brokerId = brokerIds.get(brokerSpinner.getSelectedItemPosition());
-        String date = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
-        long id = db.addPayment(customerId, brokerId, 0, type, amount, currency, date,
-                noteInput.getText().toString().trim());
-        if (id > 0) {
-            Toast.makeText(this, "با موفقیت ثبت شد", Toast.LENGTH_SHORT).show();
-            amountInput.setText("");
-            noteInput.setText("");
-        } else {
-            Toast.makeText(this, "ثبت انجام نشد", Toast.LENGTH_SHORT).show();
+        try { amount=Double.parseDouble(raw); } catch(Exception e) { amount=0; }
+        if(amount<=0) { amountInput.setError("مبلغ درست وارد کنید"); return; }
+        String type=typeSpinner.getSelectedItemPosition()==0?"RECEIVE":"PAY";
+        String currency=currencySpinner.getSelectedItem().toString();
+        long customerId=customerIds.get(customerSpinner.getSelectedItemPosition());
+        long brokerId=brokerIds.get(brokerSpinner.getSelectedItemPosition());
+        String date=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
+        long id=db.addPayment(customerId,brokerId,0,type,amount,currency,date,noteInput.getText().toString().trim());
+        if(id>0) {
+            Toast.makeText(this,"با موفقیت ثبت شد",Toast.LENGTH_SHORT).show();
+            if(addFormOnly) { finish(); return; }
+            amountInput.setText(""); noteInput.setText(""); loadPayments();
+        } else Toast.makeText(this,"ثبت انجام نشد",Toast.LENGTH_SHORT).show();
+    }
+    private void loadPayments() {
+        listLayout.removeAllViews();
+        String sql="SELECT p.*,c.name AS customer_name,b.name AS broker_name FROM payments p " +
+                "LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ORDER BY p.id DESC";
+        try(Cursor c=db.getReadableDatabase().rawQuery(sql,null)) {
+            if(!c.moveToFirst()) {
+                TextView empty=new TextView(this); empty.setText("هنوز دریافت یا پرداختی ثبت نشده است"); listLayout.addView(empty); return;
+            }
+            do {
+                String type="RECEIVE".equals(c.getString(c.getColumnIndexOrThrow("type")))? "دریافت پول":"پرداخت پول";
+                double amount=c.getDouble(c.getColumnIndexOrThrow("amount"));
+                String currency=c.getString(c.getColumnIndexOrThrow("currency_code"));
+                String date=c.getString(c.getColumnIndexOrThrow("date"));
+                String note=c.getString(c.getColumnIndexOrThrow("note"));
+                String customer=c.getString(c.getColumnIndexOrThrow("customer_name"));
+                String brokerName=c.getString(c.getColumnIndexOrThrow("broker_name"));
+                TextView item=new TextView(this);
+                item.setText(type+"\nمبلغ: "+String.format(Locale.US,"%,.2f",amount)+" "+currency+
+                        "\nمشتری: "+(customer==null?"—":customer)+"\nصراف: "+(brokerName==null?"—":brokerName)+
+                        "\nتاریخ: "+date+(note==null||note.trim().isEmpty()?"":"\nتوضیحات: "+note));
+                item.setTextSize(16); item.setTextColor(Color.BLACK); item.setPadding(14,14,14,14);
+                item.setBackgroundColor(Color.WHITE);
+                LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+                params.setMargins(0,8,0,8); listLayout.addView(item,params);
+            } while(c.moveToNext());
+        } catch(Exception e) {
+            TextView error=new TextView(this); error.setText("خطا در نمایش فهرست: "+e.getMessage()); listLayout.addView(error);
         }
     }
-
-    @Override protected void onDestroy() {
-        if (db != null) db.close();
-        super.onDestroy();
-    }
+    @Override protected void onResume() { super.onResume(); if(!addFormOnly && db!=null && listLayout!=null) loadPayments(); }
+    @Override protected void onDestroy() { if(db!=null) db.close(); super.onDestroy(); }
 }
