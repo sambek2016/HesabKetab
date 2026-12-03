@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
 
-public class RemittanceActivity extends Activity {
+public class RemittanceActivity extends BaseActivity {
 
     private DatabaseHelper db;
 
