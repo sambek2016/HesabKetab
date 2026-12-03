@@ -1,6 +1,7 @@
 package com.example.hesabketab;
 
-import android.app.Activity;\nimport android.app.AlertDialog;
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Bitmap;
@@ -40,7 +41,8 @@ public class RemittanceActivity extends Activity {
     private LinearLayout photoSection;
     private ImageView photoPreview;
     private String remittanceImagePath = null;
-    private String cameraTempPath = null;\n    private long photoForRemittanceId = -1;
+    private String cameraTempPath = null;
+    private long photoForRemittanceId = -1;
     private static final int REQUEST_GALLERY_IMAGE = 4101;
     private static final int REQUEST_CAMERA_IMAGE = 4102;
 
@@ -264,7 +266,10 @@ public class RemittanceActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK) {\n            photoForRemittanceId = -1;\n            return;\n        }
+        if (resultCode != RESULT_OK) {
+            photoForRemittanceId = -1;
+            return;
+        }
         try {
             if (requestCode == REQUEST_GALLERY_IMAGE && data != null && data.getData() != null) {
                 saveImageFromUri(data.getData());
