@@ -290,6 +290,11 @@ public class ExchangeActivity extends Activity {
         history.setText(out.length()==0 ? "هنوز معامله‌ای ثبت نشده است" : out.toString());
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (!addFormOnly && history != null) loadHistory();
+    }
+
     @Override protected void onDestroy() {
         if (db != null) db.close();
         super.onDestroy();
