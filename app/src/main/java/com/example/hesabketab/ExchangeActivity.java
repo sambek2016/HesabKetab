@@ -139,9 +139,17 @@ public class ExchangeActivity extends Activity {
                 names.add(c.getString(c.getColumnIndexOrThrow("name")));
             }
         } finally { c.close(); }
-        brokerIds = new long[ids.size()];
-        for (int i = 0; i < ids.size(); i++) brokerIds[i] = ids.get(i);
-        if (names.isEmpty()) names.add("هیچ صرافی ثبت نشده است");
+        brokerIds = new long[ids.size() + 1];
+        names.add("بدون انتخاب صراف");
+        for (int i = 0; i < ids.size(); i++) {
+            brokerIds[i + 1] = ids.get(i);
+        }
+        Cursor namesCursor = db.getAllBrokers();
+        try {
+            while (namesCursor.moveToNext()) {
+                names.add(namesCursor.getString(namesCursor.getColumnIndexOrThrow("name")));
+            }
+        } finally { namesCursor.close(); }
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, names);
         brokerSpinner.setAdapter(adapter);
@@ -188,15 +196,15 @@ public class ExchangeActivity extends Activity {
             Toast.makeText(this,"مبلغ و نرخ معتبر وارد کنید",Toast.LENGTH_LONG).show();
             return;
         }
-        if (brokerIds.length == 0 || brokerSpinner.getSelectedItemPosition() < 0) {
-            Toast.makeText(this,"ابتدا یک صراف ثبت کنید",Toast.LENGTH_LONG).show();
-            return;
-        }
         String direction = directionSpinner.getSelectedItemPosition()==0 ? "BUY" : "SELL";
-        long brokerId = brokerIds[brokerSpinner.getSelectedItemPosition()];
+        int brokerPosition = brokerSpinner.getSelectedItemPosition();
+        long brokerId = brokerPosition >= 0 && brokerPosition < brokerIds.length
+                ? brokerIds[brokerPosition] : 0;
         String date = new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
-        long id = db.addBrokerExchangeTransaction(direction,brokerId,code,amount,rate,date,
-                noteInput.getText().toString().trim());
+        String note = noteInput.getText().toString().trim();
+        long id = brokerId > 0
+                ? db.addBrokerExchangeTransaction(direction,brokerId,code,amount,rate,date,note)
+                : db.addExchangeTransaction(direction,code,amount,rate,0,date,note);
         if (id > 0) {
             Toast.makeText(this,"معامله ثبت شد",Toast.LENGTH_SHORT).show();
             amountInput.setText("");
