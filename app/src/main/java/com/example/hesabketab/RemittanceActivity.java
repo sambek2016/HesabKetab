@@ -601,7 +601,7 @@ public class RemittanceActivity extends Activity {
                     if ("INCOMING".equals(directionValue)) {
                         db.setRemittanceImage(result, remittanceImagePath);
                     }
-                    message("حواله ثبت شد. نمبر: " + trackingNumber);
+                    message("حواله ثبت شد. نمبر: " + displayTrackingNumber(trackingNumber, directionValue));
                     clearForm();
                     loadRemittances();
                 } else {
