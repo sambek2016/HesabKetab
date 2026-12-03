@@ -1,6 +1,7 @@
 package com.example.hesabketab;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
@@ -151,6 +152,10 @@ public class BrokersActivity extends Activity {
         if (!hasAnyBalance) {
             summary.addView(makeText("فعلاً هیچ بیلانس باقی‌دار وجود ندارد", 15));
         }
+        Button shareAll = new Button(this);
+        shareAll.setText("اشتراک بیلانس مجموعی صراف‌ها");
+        summary.addView(shareAll);
+        shareAll.setOnClickListener(v -> shareAllBrokerBalances(owedByMe, owedToMe));
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
@@ -224,8 +229,13 @@ public class BrokersActivity extends Activity {
             card.addView(makeText("بیلانس: 0 (تسویه)", 15));
         }
 
+        Button shareButton = new Button(this);
+        shareButton.setText("اشتراک بیلانس صراف");
+        card.addView(shareButton);
+        shareButton.setOnClickListener(v -> shareBrokerBalance(brokerId, name));
+
         Button detailsButton = new Button(this);
-        detailsButton.setText("مشاهده حواله‌های این صراف");
+        detailsButton.setText("مشاهده حواله‌ها و حساب این صراف");
         card.addView(detailsButton);
 
         detailsButton.setOnClickListener(v ->
@@ -237,6 +247,49 @@ public class BrokersActivity extends Activity {
         listLayout.addView(divider,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+    }
+
+    private void shareBrokerBalance(long brokerId, String name) {
+        StringBuilder message = new StringBuilder("بیلانس صراف: ").append(name).append("\n\n");
+        boolean any = false;
+        for (String currency : currencies) {
+            double balance = db.getBrokerBalance(brokerId, currency);
+            if (Math.abs(balance) <= 0.000001) continue;
+            any = true;
+            message.append(currency).append(": ")
+                    .append(String.format(Locale.US, "%,.2f", Math.abs(balance)))
+                    .append(" — ")
+                    .append(balance < 0 ? "من به صراف باقی‌دار هستم" : "من از صراف طلبکار هستم")
+                    .append("\n");
+        }
+        if (!any) message.append("بیلانس صفر است؛ حساب تسویه می‌باشد.");
+        shareText(message.toString(), "اشتراک بیلانس صراف");
+    }
+
+    private void shareAllBrokerBalances(double[] owedByMe, double[] owedToMe) {
+        StringBuilder message = new StringBuilder("بیلانس مجموعی همه صراف‌ها\n\n");
+        boolean any = false;
+        for (int i = 0; i < currencies.length; i++) {
+            if (owedByMe[i] > 0.000001) {
+                any = true;
+                message.append(currencies[i]).append(": من به صراف‌ها باقی‌دار هستم: ")
+                        .append(String.format(Locale.US, "%,.2f", owedByMe[i])).append("\n");
+            }
+            if (owedToMe[i] > 0.000001) {
+                any = true;
+                message.append(currencies[i]).append(": من از صراف‌ها طلبکار هستم: ")
+                        .append(String.format(Locale.US, "%,.2f", owedToMe[i])).append("\n");
+            }
+        }
+        if (!any) message.append("بیلانس صفر است؛ حساب‌ها تسویه می‌باشد.");
+        shareText(message.toString(), "اشتراک بیلانس مجموعی");
+    }
+
+    private void shareText(String text, String title) {
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(intent, title));
     }
 
     private void showBrokerLedger(long brokerId, String name) {
