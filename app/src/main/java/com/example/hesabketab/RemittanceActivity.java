@@ -76,52 +76,66 @@ public class RemittanceActivity extends Activity {
 
         addTitle(root, "ثبت و مدیریت حواله");
 
-        tracking = addInput(root, "نمبر حواله");
+        Button plusButton = new Button(this);
+        plusButton.setText("+");
+        plusButton.setTextSize(24);
+        root.addView(plusButton);
 
-        direction = addSpinner(root,
+        LinearLayout formLayout = new LinearLayout(this);
+        formLayout.setOrientation(LinearLayout.VERTICAL);
+        root.addView(formLayout);
+        formLayout.setVisibility(View.GONE);
+        plusButton.setOnClickListener(v -> {
+            boolean show = formLayout.getVisibility() != View.VISIBLE;
+            formLayout.setVisibility(show ? View.VISIBLE : View.GONE);
+        });
+
+        tracking = addInput(formLayout, "نمبر حواله");
+
+        direction = addSpinner(formLayout,
                 new String[]{"حواله ارسالی", "حواله دریافتی"});
 
-        addTitle(root, "مشخصات فرستنده");
+        addTitle(formLayout, "مشخصات فرستنده");
 
-        sender = addInput(root, "نام فرستنده");
+        sender = addInput(formLayout, "نام فرستنده");
 
-        addText(root, "حساب مشتری فرستنده:");
-        senderCustomer = addSpinner(root,
+        addText(formLayout, "حساب مشتری فرستنده:");
+        senderCustomer = addSpinner(formLayout,
                 new String[]{"بدون اتصال به حساب"});
 
-        addTitle(root, "مشخصات گیرنده");
+        addTitle(formLayout, "مشخصات گیرنده");
 
-        receiver = addInput(root, "نام گیرنده");
+        receiver = addInput(formLayout, "نام گیرنده");
 
-        addText(root, "حساب مشتری گیرنده:");
-        receiverCustomer = addSpinner(root,
+        addText(formLayout, "حساب مشتری گیرنده:");
+        receiverCustomer = addSpinner(formLayout,
                 new String[]{"بدون اتصال به حساب"});
 
-        addTitle(root, "مشخصات حواله");
+        addTitle(formLayout, "مشخصات حواله");
 
-        originCity = addInput(root, "مبدأ حواله (از کجا آمده)");
-        city = addInput(root, "مقصد حواله (به کجا می‌رود)");
+        originCity = addInput(formLayout, "مبدأ حواله (از کجا آمده)");
+        city = addInput(formLayout, "مقصد حواله (به کجا می‌رود)");
 
-        addText(root, "مبلغ حواله:");
-        amount = addInput(root, "مبلغ حواله", true);
+        addText(formLayout, "مبلغ حواله:");
+        amount = addInput(formLayout, "مبلغ حواله", true);
 
-        addText(root, "ارز حواله:");
-        currency = addSpinner(root, currencies);
+        addText(formLayout, "ارز حواله:");
+        currency = addSpinner(formLayout, currencies);
 
-        addText(root, "مبلغ مبدأ:");
-        originAmount = addInput(root, "مبلغ مبدأ", true);
+        addText(formLayout, "مبلغ مبدأ:");
+        originAmount = addInput(formLayout, "مبلغ مبدأ", true);
 
-        addText(root, "ارز مبدأ:");
-        originCurrency = addSpinner(root, currencies);
+        addText(formLayout, "ارز مبدأ:");
+        originCurrency = addSpinner(formLayout, currencies);
 
-        fee = addInput(root, "کارمزد", true);
-        feeCurrency = addSpinner(root, currencies);
+        fee = addInput(formLayout, "کارمزد", true);
+        feeCurrency = addSpinner(formLayout, currencies);
         feeCurrency.setSelection(1);
 
-        date = addInput(root, "تاریخ (مثلاً 2026-12-02)");
+        date = addInput(formLayout, "تاریخ (مثلاً 2026-12-02)");
         date.setText(today());
 
-        note = addInput(root, "یادداشت");
+        note = addInput(formLayout, "یادداشت");
 
         photoSection = new LinearLayout(this);
         photoSection.setOrientation(LinearLayout.VERTICAL);
@@ -150,7 +164,7 @@ public class RemittanceActivity extends Activity {
             photoPreview.setImageDrawable(null);
             message("عکس انتخاب‌شده حذف شد");
         });
-        root.addView(photoSection);
+        formLayout.addView(photoSection);
         photoSection.setVisibility(View.GONE);
 
         direction.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -160,20 +174,20 @@ public class RemittanceActivity extends Activity {
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
 
-        addTitle(root, "ارتباط با صراف");
-        addText(root, "انتخاب صراف:");
+        addTitle(formLayout, "ارتباط با صراف");
+        addText(formLayout, "انتخاب صراف:");
 
-        brokerSpinner = addSpinner(root,
+        brokerSpinner = addSpinner(formLayout,
                 new String[]{"بدون صراف"});
 
         saveButton = new Button(this);
         saveButton.setText("ثبت حواله");
-        root.addView(saveButton);
+        formLayout.addView(saveButton);
         saveButton.setOnClickListener(v -> saveRemittance());
 
         Button cancelEdit = new Button(this);
         cancelEdit.setText("لغو ویرایش");
-        root.addView(cancelEdit);
+        formLayout.addView(cancelEdit);
         cancelEdit.setOnClickListener(v -> clearForm());
 
         addTitle(root, "جستجوی حواله");
