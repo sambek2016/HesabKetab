@@ -444,6 +444,50 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
+
+    // نقد خالص: دریافت و پرداخت نقدی، خرید و فروش ارز و کارمزد حواله‌ها
+    public double getCashBalance(String currencyCode) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT " +
+                "COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) " +
+                "FROM payments WHERE currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN direction='BUY' THEN " +
+                "CASE WHEN currency_code='AFN' THEN -afn_amount ELSE foreign_amount END " +
+                "ELSE CASE WHEN currency_code='AFN' THEN afn_amount ELSE -foreign_amount END END " +
+                "FROM exchange_transactions WHERE currency_code=? OR ?='AFN'),0) + " +
+                "COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? " +
+                "AND status!='CANCELLED'),0)",
+                new String[]{currencyCode,currencyCode,currencyCode,currencyCode});
+        try { return c.moveToFirst() ? c.getDouble(0) : 0; }
+        finally { c.close(); }
+    }
+
+    // مثبت: صراف به ما بدهکار است؛ منفی: ما به صراف بدهکار هستیم
+    public double getTotalBrokerBalance(String currencyCode) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT " +
+                "COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(amount) FROM broker_payment_ledger WHERE currency_code=?),0)",
+                new String[]{currencyCode,currencyCode,currencyCode});
+        try { return c.moveToFirst() ? c.getDouble(0) : 0; }
+        finally { c.close(); }
+    }
+
+    // منفی: مشتری به ما بدهکار است؛ مثبت: ما به مشتری بدهکار هستیم
+    public double getTotalCustomerBalance(String currencyCode) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT " +
+                "COALESCE((SELECT SUM(amount) FROM customer_ledger WHERE currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END) " +
+                "FROM exchange_transactions WHERE currency_code=? AND customer_id IS NOT NULL),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN -amount ELSE amount END) " +
+                "FROM payments WHERE currency_code=? AND customer_id IS NOT NULL),0)",
+                new String[]{currencyCode,currencyCode,currencyCode});
+        try { return c.moveToFirst() ? c.getDouble(0) : 0; }
+        finally { c.close(); }
+    }
+
     public Cursor getAllExchangeRates() {
         return getReadableDatabase().rawQuery(
                 "SELECT * FROM exchange_rates ORDER BY currency_code", null);
