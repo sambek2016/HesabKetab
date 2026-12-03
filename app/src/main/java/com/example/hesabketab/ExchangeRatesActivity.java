@@ -15,7 +15,7 @@ import android.database.Cursor;
 
 import java.util.Locale;
 
-public class ExchangeRatesActivity extends Activity {
+public class ExchangeRatesActivity extends BaseActivity {
 
     private DatabaseHelper db;
 
