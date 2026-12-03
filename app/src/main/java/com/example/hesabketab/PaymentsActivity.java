@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 
-public class PaymentsActivity extends Activity {
+public class PaymentsActivity extends BaseActivity {
     private DatabaseHelper db;
     private Spinner typeSpinner, currencySpinner, customerSpinner, brokerSpinner;
     private EditText amountInput, noteInput;
