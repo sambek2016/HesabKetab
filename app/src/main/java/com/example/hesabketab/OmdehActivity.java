@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.widget.Button;
 
-public class OmdehActivity extends Activity {
+public class OmdehActivity extends BaseActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
