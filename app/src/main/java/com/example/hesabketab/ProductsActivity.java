@@ -9,7 +9,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.database.Cursor;
 
-public class ProductsActivity extends Activity {
+public class ProductsActivity extends BaseActivity {
 
     private DatabaseHelper database;
     private EditText edtName, edtBarcode, edtQuantity;
