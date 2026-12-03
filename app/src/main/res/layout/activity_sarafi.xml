@@ -33,19 +33,19 @@
         android:id="@+id/btnExchangeSarafi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="خرید و فروش ارز +" />
+        android:text="خرید و فروش ارز" />
 
     <Button
         android:id="@+id/btnRemittancesSarafi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="حواله +" />
+        android:text="حواله‌های ارسالی و دریافتی" />
 
     <Button
         android:id="@+id/btnBrokersSarafi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="صراف +" />
+        android:text="مدیریت صراف‌ها" />
 
     <Button
         android:id="@+id/btnRatesSarafi"
@@ -57,7 +57,7 @@
         android:id="@+id/btnCustomersSarafi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="مشتری +" />
+        android:text="مدیریت مشتریان و حساب‌ها" />
 
     <Button
         android:id="@+id/btnPaymentsSarafi"
