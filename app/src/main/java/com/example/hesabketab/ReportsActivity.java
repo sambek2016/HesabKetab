@@ -39,7 +39,7 @@ public class ReportsActivity extends Activity {
         monthly.setText("گزارش ماه جاری");
         root.addView(monthly);
         Button profitLoss = new Button(this);
-        profitLoss.setText("گزارش سود و زیان");
+        profitLoss.setText("بیلانس");
         root.addView(profitLoss);
 
         reportText = new TextView(this);
@@ -56,9 +56,7 @@ public class ReportsActivity extends Activity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
-        profitLoss.setOnClickListener(v -> showProfitLoss(
-                new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%",
-                "سود و زیان ماه جاری"));
+        profitLoss.setOnClickListener(v -> showBalance());
         if (getIntent().getBooleanExtra("show_profit_loss", false)) {
             profitLoss.performClick();
         } else {
@@ -88,6 +86,43 @@ public class ReportsActivity extends Activity {
             }
         }
         reportText.setText(out.toString());
+    }
+
+
+    private void showBalance() {
+        String[] currencies = {"AFN", "USD", "PKR", "IRR", "SAR", "TRY"};
+        StringBuilder out = new StringBuilder("بیلانس عمومی حساب\n\n");
+        appendBalanceSection(out, "پول نقد", currencies, 0);
+        appendBalanceSection(out, "طلب از صرافی‌ها", currencies, 1);
+        appendBalanceSection(out, "بدهی به صرافی‌ها", currencies, 2);
+        appendBalanceSection(out, "طلب از مشتریان", currencies, 3);
+        appendBalanceSection(out, "بدهی به مشتریان", currencies, 4);
+        out.append("\nیادداشت: پول نقد از دریافت و پرداخت‌ها، خریدوفروش ارز و کارمزد حواله‌ها محاسبه شده است. اصل حواله‌ها در حساب طلب و بدهی صراف‌ها و مشتریان حساب می‌شود.");
+        reportText.setText(out.toString());
+    }
+
+    private void appendBalanceSection(StringBuilder out, String title,
+                                      String[] currencies, int type) {
+        out.append(title).append(":\n");
+        boolean found = false;
+        for (String currency : currencies) {
+            double value;
+            if (type == 0) {
+                value = db.getCashBalance(currency);
+            } else if (type == 1 || type == 2) {
+                double balance = db.getTotalBrokerBalance(currency);
+                value = type == 1 ? Math.max(0, balance) : Math.max(0, -balance);
+            } else {
+                double balance = db.getTotalCustomerBalance(currency);
+                value = type == 3 ? Math.max(0, -balance) : Math.max(0, balance);
+            }
+            if (Math.abs(value) < 0.000001) continue;
+            found = true;
+            out.append("  ").append(currency).append(": ")
+                    .append(String.format(Locale.US, "%,.2f", value)).append("\n");
+        }
+        if (!found) out.append("  0 (تسویه)\n");
+        out.append("\n");
     }
 
     private void showProfitLoss(String pattern, String heading) {
