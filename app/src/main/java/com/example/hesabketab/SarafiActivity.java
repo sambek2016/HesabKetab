@@ -33,12 +33,13 @@ public class SarafiActivity extends Activity {
         btnExchange.setOnClickListener(v ->
                 startActivity(new Intent(this, ExchangeActivity.class)));
 
-        int[] futureButtons = {
-                R.id.btnPaymentsSarafi,
-                R.id.btnReportsSarafi,
-                R.id.btnProfitSarafi
-        };
-        // Other menu sections will be connected separately.
+        Button btnPayments = findViewById(R.id.btnPaymentsSarafi);
+        btnPayments.setOnClickListener(v ->
+                startActivity(new Intent(this, PaymentsActivity.class)));
+
+        Button btnReports = findViewById(R.id.btnReportsSarafi);
+        btnReports.setOnClickListener(v ->
+                startActivity(new Intent(this, ReportsActivity.class)));
 
     }
 }
