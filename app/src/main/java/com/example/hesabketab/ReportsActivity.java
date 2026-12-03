@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -21,6 +22,7 @@ public class ReportsActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         db = new DatabaseHelper(this);
+        boolean balanceScreen = getIntent().getBooleanExtra("show_balance", false);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(18, 18, 18, 18);
@@ -30,14 +32,14 @@ public class ReportsActivity extends Activity {
         title.setText("گزارش مالی روزانه و ماهانه");
         title.setTextSize(21);
         title.setTextColor(Color.rgb(230, 81, 0));
-        root.addView(title);
+        if (!balanceScreen) root.addView(title);
 
         Button daily = new Button(this);
         daily.setText("گزارش امروز");
-        root.addView(daily);
+        if (!balanceScreen) root.addView(daily);
         Button monthly = new Button(this);
         monthly.setText("گزارش ماه جاری");
-        root.addView(monthly);
+        if (!balanceScreen) root.addView(monthly);
         reportText = new TextView(this);
         reportText.setTextSize(16);
         reportText.setTextColor(Color.BLACK);
@@ -52,7 +54,7 @@ public class ReportsActivity extends Activity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
-        if (getIntent().getBooleanExtra("show_balance", false)) {
+        if (balanceScreen) {
             showBalance();
         } else {
             daily.performClick();
