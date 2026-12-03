@@ -380,6 +380,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public long addBrokerExchangeTransaction(String direction, long brokerId,
                                                String currencyCode, double foreignAmount,
                                                double exchangeRate, String date, String note) {
+        return addBrokerExchangeTransaction(direction, brokerId, currencyCode,
+                foreignAmount, exchangeRate, date, note, 0);
+    }
+
+    public long addBrokerExchangeTransaction(String direction, long brokerId,
+                                               String currencyCode, double foreignAmount,
+                                               double exchangeRate, String date, String note,
+                                               long customerId) {
         if (brokerId <= 0 || foreignAmount <= 0 || exchangeRate <= 0) return -1;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
@@ -390,7 +398,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             transaction.put("foreign_amount", foreignAmount);
             transaction.put("exchange_rate", exchangeRate);
             transaction.put("afn_amount", foreignAmount * exchangeRate);
-            transaction.putNull("customer_id");
+            if (customerId > 0) transaction.put("customer_id", customerId);
+            else transaction.putNull("customer_id");
             transaction.put("date", date);
             transaction.put("note", note);
             long transactionId = db.insert("exchange_transactions", null, transaction);
@@ -902,9 +911,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public double getCustomerBalance(long customerId, String currencyCode) {
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COALESCE(SUM(amount),0) FROM customer_ledger " +
-                        "WHERE customer_id=? AND currency_code=?",
-                new String[]{String.valueOf(customerId), currencyCode});
+                "SELECT COALESCE((SELECT SUM(amount) FROM customer_ledger " +
+                        "WHERE customer_id=? AND currency_code=?),0) + " +
+                        "COALESCE((SELECT SUM(CASE WHEN direction='BUY' THEN -foreign_amount " +
+                        "ELSE foreign_amount END) FROM exchange_transactions " +
+                        "WHERE customer_id=? AND currency_code=?),0)",
+                new String[]{String.valueOf(customerId), currencyCode,
+                        String.valueOf(customerId), currencyCode});
         try {
             return c.moveToFirst() ? c.getDouble(0) : 0;
         } finally {
@@ -914,7 +927,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public Cursor getCustomerLedger(long customerId) {
         return getReadableDatabase().rawQuery(
-                "SELECT * FROM customer_ledger WHERE customer_id=? ORDER BY id DESC",
-                new String[]{String.valueOf(customerId)});
+                "SELECT id,customer_id,remittance_id,currency_code,amount,description,date " +
+                "FROM customer_ledger WHERE customer_id=? " +
+                "UNION ALL " +
+                "SELECT id,customer_id,0 AS remittance_id,currency_code," +
+                "CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END AS amount," +
+                "CASE WHEN direction='BUY' THEN 'خرید ارز در معامله' ELSE 'فروش ارز در معامله' END AS description," +
+                "date FROM exchange_transactions WHERE customer_id=? " +
+                "ORDER BY date DESC,id DESC",
+                new String[]{String.valueOf(customerId), String.valueOf(customerId)});
     }
 }
