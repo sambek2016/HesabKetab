@@ -925,6 +925,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
+
+    public Cursor getCustomerRemittances(long customerId) {
+        return getReadableDatabase().rawQuery(
+                "SELECT id,tracking_number,direction,sender_name,receiver_name," +
+                "amount,currency_code,date,status FROM remittances " +
+                "WHERE sender_customer_id=? OR receiver_customer_id=? " +
+                "ORDER BY date DESC,id DESC",
+                new String[]{String.valueOf(customerId), String.valueOf(customerId)});
+    }
+
     public Cursor getCustomerLedger(long customerId) {
         return getReadableDatabase().rawQuery(
                 "SELECT id,customer_id,remittance_id,currency_code,amount,description,date " +
