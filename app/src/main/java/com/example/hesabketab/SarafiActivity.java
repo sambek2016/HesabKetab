@@ -41,5 +41,11 @@ public class SarafiActivity extends Activity {
         btnReports.setOnClickListener(v ->
                 startActivity(new Intent(this, ReportsActivity.class)));
 
+        Button btnProfit = findViewById(R.id.btnProfitSarafi);
+        btnProfit.setOnClickListener(v -> {
+            Intent intent = new Intent(this, ReportsActivity.class);
+            intent.putExtra("show_profit_loss", true);
+            startActivity(intent);
+        });
     }
 }
