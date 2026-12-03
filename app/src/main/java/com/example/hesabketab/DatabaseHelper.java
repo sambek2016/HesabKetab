@@ -434,7 +434,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (senderName == null || senderName.trim().isEmpty() ||
                 receiverName == null || receiverName.trim().isEmpty() ||
                 amount <= 0 || exchangeRate <= 0 || fee < 0 ||
-                paymentAmount <= 0 ||
+                paymentAmount < 0 ||
                 currencyCode == null || currencyCode.trim().isEmpty() ||
                 paymentCurrencyCode == null || paymentCurrencyCode.trim().isEmpty() ||
                 date == null || date.trim().isEmpty() ||
@@ -608,7 +608,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (id <= 0 || senderName == null || senderName.trim().isEmpty() ||
                 receiverName == null || receiverName.trim().isEmpty() ||
                 amount <= 0 || exchangeRate <= 0 || fee < 0 ||
-                paymentAmount <= 0 ||
+                paymentAmount < 0 ||
                 currencyCode == null || currencyCode.trim().isEmpty() ||
                 paymentCurrencyCode == null || paymentCurrencyCode.trim().isEmpty() ||
                 date == null || date.trim().isEmpty() ||
