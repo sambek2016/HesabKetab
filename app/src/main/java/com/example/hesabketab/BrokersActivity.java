@@ -138,13 +138,13 @@ public class BrokersActivity extends Activity {
         for (int i = 0; i < currencies.length; i++) {
             if (owedByMe[i] > 0.000001) {
                 summary.addView(makeText(
-                        currencies[i] + " — من به صراف‌ها باقی‌دار هستم: "+
+                        currencies[i] + " — صراف‌ها طلبکار هستند: "+
                         String.format(Locale.US, "%,.2f", owedByMe[i]), 15));
                 hasAnyBalance = true;
             }
             if (owedToMe[i] > 0.000001) {
                 summary.addView(makeText(
-                        currencies[i] + " — من از صراف‌ها طلبکار هستم: "+
+                        currencies[i] + " — صراف‌ها بدهکار هستند: "+
                         String.format(Locale.US, "%,.2f", owedToMe[i]), 15));
                 hasAnyBalance = true;
             }
