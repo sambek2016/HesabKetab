@@ -38,10 +38,6 @@ public class ReportsActivity extends Activity {
         Button monthly = new Button(this);
         monthly.setText("گزارش ماه جاری");
         root.addView(monthly);
-        Button profitLoss = new Button(this);
-        profitLoss.setText("بیلانس");
-        root.addView(profitLoss);
-
         reportText = new TextView(this);
         reportText.setTextSize(16);
         reportText.setTextColor(Color.BLACK);
@@ -56,12 +52,7 @@ public class ReportsActivity extends Activity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
-        profitLoss.setOnClickListener(v -> showBalance());
-        if (getIntent().getBooleanExtra("show_profit_loss", false)) {
-            profitLoss.performClick();
-        } else {
-            daily.performClick();
-        }
+        daily.performClick();
     }
 
     private void showReport(String pattern, String heading) {
