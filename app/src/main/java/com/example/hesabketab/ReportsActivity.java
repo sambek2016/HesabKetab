@@ -15,7 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-public class ReportsActivity extends Activity {
+public class ReportsActivity extends BaseActivity {
     private DatabaseHelper db;
     private TextView reportText;
 
