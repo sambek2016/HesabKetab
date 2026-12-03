@@ -1,6 +1,7 @@
 package com.example.hesabketab;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.text.InputType;
@@ -558,6 +559,11 @@ public class RemittanceActivity extends Activity {
                     " " + originCurrencyCode;
         }
 
+        String noteValue = getString(cursor, "note");
+        if (!noteValue.trim().isEmpty()) {
+            details += "\\nیادداشت: " + noteValue;
+        }
+
         TextView item = new TextView(this);
         item.setText(details);
         item.setTextSize(16);
@@ -565,6 +571,18 @@ public class RemittanceActivity extends Activity {
         item.setPadding(14, 14, 14, 14);
         item.setBackgroundColor(Color.rgb(240, 245, 250));
         listLayout.addView(item);
+
+        Button share = new Button(this);
+        share.setText("اشتراک حواله");
+        listLayout.addView(share);
+        final String shareText = "مشخصات حواله\\n\\n" + details;
+        share.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_SEND);
+            intent.setType("text/plain");
+            intent.putExtra(Intent.EXTRA_SUBJECT, "مشخصات حواله " + trackingNumber);
+            intent.putExtra(Intent.EXTRA_TEXT, shareText);
+            startActivity(Intent.createChooser(intent, "اشتراک حواله از طریق"));
+        });
 
         Button edit = new Button(this);
         edit.setText("ویرایش حواله");
