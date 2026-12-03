@@ -120,11 +120,6 @@ public class BrokersActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        if (!addFormOnly && listLayout != null) showBrokerList();
-    }
-
     private void showAllBrokersBalance() {
         double[] owedByMe = new double[currencies.length];
         double[] owedToMe = new double[currencies.length];
@@ -415,8 +410,8 @@ public class BrokersActivity extends Activity {
     protected void onResume() {
         super.onResume();
 
-        if (db != null && listLayout != null) {
-            loadBrokers();
+        if (!addFormOnly && db != null && listLayout != null) {
+            showBrokerList();
         }
     }
 
