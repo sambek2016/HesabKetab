@@ -77,32 +77,41 @@ public class BrokersActivity extends Activity {
         nameInput.setSingleLine(true);
         root.addView(nameInput);
 
+        EditText phoneInput = new EditText(this);
+        phoneInput.setHint("شماره تماس صراف");
+        phoneInput.setSingleLine(true);
+        phoneInput.setInputType(3);
+        root.addView(phoneInput);
+
+        EditText addressInput = new EditText(this);
+        addressInput.setHint("آدرس صراف");
+        addressInput.setSingleLine(true);
+        root.addView(addressInput);
+
         Button addButton = new Button(this);
         addButton.setText("ثبت صراف");
         root.addView(addButton);
         nameInput.setVisibility(View.GONE);
+        phoneInput.setVisibility(View.GONE);
+        addressInput.setVisibility(View.GONE);
         addButton.setVisibility(View.GONE);
         plusButton.setOnClickListener(v -> startActivity(
                 new Intent(this, BrokersActivity.class).putExtra("add_form_only", true)));
 
         addButton.setOnClickListener(v -> {
             String name = nameInput.getText().toString().trim();
-
             if (name.isEmpty()) {
                 nameInput.setError("نام صراف را وارد کنید");
                 return;
             }
-
-            long result = db.addBroker(name);
-
+            long result = db.addBroker(name, phoneInput.getText().toString(),
+                    addressInput.getText().toString());
             if (result > 0) {
-                Toast.makeText(this, "صراف ثبت شد",
-                        Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "صراف ثبت شد", Toast.LENGTH_SHORT).show();
                 if (addFormOnly) { finish(); return; }
                 showBrokerList();
             } else {
-                Toast.makeText(this, "ثبت صراف انجام نشد",
-                        Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "ثبت صراف انجام نشد", Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -115,6 +124,8 @@ public class BrokersActivity extends Activity {
             plusButton.setVisibility(View.GONE);
             root.getChildAt(2).setVisibility(View.GONE);
             nameInput.setVisibility(View.VISIBLE);
+            phoneInput.setVisibility(View.VISIBLE);
+            addressInput.setVisibility(View.VISIBLE);
             addButton.setVisibility(View.VISIBLE);
             listLayout.setVisibility(View.GONE);
         }
@@ -198,10 +209,11 @@ public class BrokersActivity extends Activity {
                 long id = cursor.getLong(
                         cursor.getColumnIndexOrThrow("id"));
 
-                String name = cursor.getString(
-                        cursor.getColumnIndexOrThrow("name"));
+                String name = cursor.getString(cursor.getColumnIndexOrThrow("name"));
+                String phone = cursor.getString(cursor.getColumnIndexOrThrow("phone"));
+                String address = cursor.getString(cursor.getColumnIndexOrThrow("address"));
 
-                addBrokerCard(id, name);
+                addBrokerCard(id, name, phone, address);
 
             } while (cursor.moveToNext());
 
@@ -211,7 +223,7 @@ public class BrokersActivity extends Activity {
         }
     }
 
-    private void addBrokerCard(long brokerId, String name) {
+    private void addBrokerCard(long brokerId, String name, String phone, String address) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -228,6 +240,8 @@ public class BrokersActivity extends Activity {
         TextView brokerName = makeText("نام صراف: " + name, 19);
         brokerName.setTextColor(Color.rgb(20, 80, 130));
         card.addView(brokerName);
+        if (phone != null && !phone.trim().isEmpty()) card.addView(makeText("شماره: " + phone, 15));
+        if (address != null && !address.trim().isEmpty()) card.addView(makeText("آدرس: " + address, 15));
 
         card.addView(makeText("مانده حساب به تفکیک ارز:", 16));
 
