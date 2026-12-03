@@ -264,7 +264,7 @@ public class RemittanceActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK) return;
+        if (resultCode != RESULT_OK) {\n            photoForRemittanceId = -1;\n            return;\n        }
         try {
             if (requestCode == REQUEST_GALLERY_IMAGE && data != null && data.getData() != null) {
                 saveImageFromUri(data.getData());
