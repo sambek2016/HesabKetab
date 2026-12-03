@@ -15,8 +15,9 @@ import java.util.Locale;
 
 public class ExchangeActivity extends Activity {
     private DatabaseHelper db;
-    private Spinner directionSpinner, currencySpinner, brokerSpinner;
+    private Spinner directionSpinner, currencySpinner, brokerSpinner, customerSpinner;
     private long[] brokerIds = new long[0];
+    private long[] customerIds = new long[0];
     private EditText amountInput, rateInput, noteInput;
     private TextView afnPreview, history;
     private final String[] codes = {"USD","AFN","PKR","IRR","SAR","TRY"};
@@ -75,6 +76,11 @@ public class ExchangeActivity extends Activity {
         brokerSpinner = new Spinner(this);
         root.addView(brokerSpinner);
         loadBrokers();
+
+        root.addView(text("انتخاب مشتری",16));
+        customerSpinner = new Spinner(this);
+        root.addView(customerSpinner);
+        loadCustomers();
 
         root.addView(text("انتخاب ارز",16));
         currencySpinner = new Spinner(this);
@@ -156,6 +162,25 @@ public class ExchangeActivity extends Activity {
         brokerSpinner.setSelection(0);
     }
 
+    private void loadCustomers() {
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+        names.add("بدون انتخاب مشتری");
+        ids.add(0L);
+        Cursor c = db.getAllCustomers();
+        try {
+            while (c.moveToNext()) {
+                ids.add(c.getLong(c.getColumnIndexOrThrow("id")));
+                names.add(c.getString(c.getColumnIndexOrThrow("name")));
+            }
+        } finally { c.close(); }
+        customerIds = new long[ids.size()];
+        for (int i = 0; i < ids.size(); i++) customerIds[i] = ids.get(i);
+        customerSpinner.setAdapter(new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_dropdown_item, names));
+        customerSpinner.setSelection(0);
+    }
+
     private void loadSavedRate() {
         if (rateInput == null || currencySpinner == null) return;
         String code = (String)currencySpinner.getSelectedItem();
@@ -201,11 +226,14 @@ public class ExchangeActivity extends Activity {
         int brokerPosition = brokerSpinner.getSelectedItemPosition();
         long brokerId = brokerPosition >= 0 && brokerPosition < brokerIds.length
                 ? brokerIds[brokerPosition] : 0;
+        int customerPosition = customerSpinner.getSelectedItemPosition();
+        long customerId = customerPosition >= 0 && customerPosition < customerIds.length
+                ? customerIds[customerPosition] : 0;
         String date = new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
         String note = noteInput.getText().toString().trim();
         long id = brokerId > 0
-                ? db.addBrokerExchangeTransaction(direction,brokerId,code,amount,rate,date,note)
-                : db.addExchangeTransaction(direction,code,amount,rate,0,date,note);
+                ? db.addBrokerExchangeTransaction(direction,brokerId,code,amount,rate,date,note,customerId)
+                : db.addExchangeTransaction(direction,code,amount,rate,customerId,date,note);
         if (id > 0) {
             Toast.makeText(this,"معامله ثبت شد",Toast.LENGTH_SHORT).show();
             amountInput.setText("");
