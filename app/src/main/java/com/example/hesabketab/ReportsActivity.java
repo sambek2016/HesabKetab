@@ -40,6 +40,9 @@ public class ReportsActivity extends Activity {
         Button monthly = new Button(this);
         monthly.setText("گزارش ماه جاری");
         if (!balanceScreen) root.addView(monthly);
+        Button profitLoss = new Button(this);
+        profitLoss.setText("سود و زیان");
+        if (!balanceScreen) root.addView(profitLoss);
         reportText = new TextView(this);
         reportText.setTextSize(16);
         reportText.setTextColor(Color.BLACK);
@@ -54,6 +57,7 @@ public class ReportsActivity extends Activity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
+        profitLoss.setOnClickListener(v -> showProfitLossScreen());
         if (balanceScreen) {
             showBalance();
         } else {
@@ -122,6 +126,17 @@ public class ReportsActivity extends Activity {
         }
         if (!found) out.append("  0 (تسویه)\n");
         out.append("\n");
+    }
+
+    private void showProfitLossScreen() {
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%";
+        String month = new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%";
+        StringBuilder out = new StringBuilder("گزارش سود و زیان\\n\\n");
+        out.append("========== سود و زیان روزانه ==========\\n");
+        appendProfitLoss(out, today);
+        out.append("\\n\\n========== سود و زیان ماهانه ==========\\n");
+        appendProfitLoss(out, month);
+        reportText.setText(out.toString());
     }
 
     private void appendProfitLoss(StringBuilder out, String pattern) {
