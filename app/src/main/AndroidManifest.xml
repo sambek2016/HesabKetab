@@ -27,6 +27,8 @@
         <activity android:name=".ExchangeRatesActivity" />
         <activity android:name=".ExchangeActivity" />
         <activity android:name=".BrokersActivity" />
+        <activity android:name=".PaymentsActivity" />
+        <activity android:name=".ReportsActivity" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
