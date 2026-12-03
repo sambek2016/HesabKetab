@@ -15,7 +15,8 @@ import java.util.Locale;
 
 public class ExchangeActivity extends Activity {
     private DatabaseHelper db;
-    private Spinner directionSpinner, currencySpinner;
+    private Spinner directionSpinner, currencySpinner, brokerSpinner;
+    private long[] brokerIds = new long[0];
     private EditText amountInput, rateInput, noteInput;
     private TextView afnPreview, history;
     private final String[] codes = {"USD","AFN","PKR","IRR","SAR","TRY"};
@@ -70,6 +71,11 @@ public class ExchangeActivity extends Activity {
                 new String[]{"خرید ارز توسط صراف","فروش ارز توسط صراف"}));
         root.addView(directionSpinner);
 
+        root.addView(text("انتخاب صراف",16));
+        brokerSpinner = new Spinner(this);
+        root.addView(brokerSpinner);
+        loadBrokers();
+
         root.addView(text("انتخاب ارز",16));
         currencySpinner = new Spinner(this);
         currencySpinner.setAdapter(new ArrayAdapter<String>(this,
@@ -123,6 +129,24 @@ public class ExchangeActivity extends Activity {
         });
     }
 
+    private void loadBrokers() {
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+        Cursor c = db.getAllBrokers();
+        try {
+            while (c.moveToNext()) {
+                ids.add(c.getLong(c.getColumnIndexOrThrow("id")));
+                names.add(c.getString(c.getColumnIndexOrThrow("name")));
+            }
+        } finally { c.close(); }
+        brokerIds = new long[ids.size()];
+        for (int i = 0; i < ids.size(); i++) brokerIds[i] = ids.get(i);
+        if (names.isEmpty()) names.add("هیچ صرافی ثبت نشده است");
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, names);
+        brokerSpinner.setAdapter(adapter);
+    }
+
     private void loadSavedRate() {
         if (rateInput == null || currencySpinner == null) return;
         String code = (String)currencySpinner.getSelectedItem();
@@ -164,9 +188,14 @@ public class ExchangeActivity extends Activity {
             Toast.makeText(this,"مبلغ و نرخ معتبر وارد کنید",Toast.LENGTH_LONG).show();
             return;
         }
+        if (brokerIds.length == 0 || brokerSpinner.getSelectedItemPosition() < 0) {
+            Toast.makeText(this,"ابتدا یک صراف ثبت کنید",Toast.LENGTH_LONG).show();
+            return;
+        }
         String direction = directionSpinner.getSelectedItemPosition()==0 ? "BUY" : "SELL";
+        long brokerId = brokerIds[brokerSpinner.getSelectedItemPosition()];
         String date = new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
-        long id = db.addExchangeTransaction(direction,code,amount,rate,0,date,
+        long id = db.addBrokerExchangeTransaction(direction,brokerId,code,amount,rate,date,
                 noteInput.getText().toString().trim());
         if (id > 0) {
             Toast.makeText(this,"معامله ثبت شد",Toast.LENGTH_SHORT).show();
