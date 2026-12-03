@@ -1,6 +1,7 @@
 package com.example.hesabketab;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -9,102 +10,140 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.database.Cursor;
+import android.graphics.Color;
+import java.util.Locale;
 
 public class CustomersActivity extends Activity {
 
     private DatabaseHelper database;
     private EditText edtName, edtPhone, edtAddress;
     private LinearLayout customerList;
+    private final String[] currencies = {"AFN", "USD", "PKR", "IRR", "SAR", "TRY"};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_customers);
-
         database = new DatabaseHelper(this);
-
         edtName = findViewById(R.id.edtCustomerName);
         edtPhone = findViewById(R.id.edtCustomerPhone);
         edtAddress = findViewById(R.id.edtCustomerAddress);
         customerList = findViewById(R.id.customerList);
-
         Button btnSave = findViewById(R.id.btnSaveCustomer);
-
         btnSave.setOnClickListener(v -> saveCustomer());
-
         loadCustomers();
     }
 
     private void saveCustomer() {
-
         String name = edtName.getText().toString().trim();
         String phone = edtPhone.getText().toString().trim();
         String address = edtAddress.getText().toString().trim();
-
         if (name.isEmpty()) {
             edtName.setError("نام مشتری را وارد کنید");
             return;
         }
-
         long result = database.addCustomer(name, phone, address);
-
         if (result != -1) {
-            Toast.makeText(this,
-                    "مشتری با موفقیت ذخیره شد",
-                    Toast.LENGTH_SHORT).show();
-
+            Toast.makeText(this, "مشتری با موفقیت ذخیره شد", Toast.LENGTH_SHORT).show();
             edtName.setText("");
             edtPhone.setText("");
             edtAddress.setText("");
-
             loadCustomers();
         } else {
-            Toast.makeText(this,
-                    "ذخیره مشتری انجام نشد",
-                    Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "ذخیره مشتری انجام نشد", Toast.LENGTH_SHORT).show();
         }
     }
 
     private void loadCustomers() {
-
         customerList.removeAllViews();
-
         try (Cursor cursor = database.getAllCustomers()) {
-
             while (cursor.moveToNext()) {
+                long id = cursor.getLong(cursor.getColumnIndexOrThrow("id"));
+                String name = cursor.getString(cursor.getColumnIndexOrThrow("name"));
+                String phone = cursor.getString(cursor.getColumnIndexOrThrow("phone"));
+                String address = cursor.getString(cursor.getColumnIndexOrThrow("address"));
 
-                String name = cursor.getString(
-                        cursor.getColumnIndexOrThrow("name"));
-
-                String phone = cursor.getString(
-                        cursor.getColumnIndexOrThrow("phone"));
-
-                String address = cursor.getString(
-                        cursor.getColumnIndexOrThrow("address"));
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(16, 14, 16, 14);
+                card.setBackgroundColor(Color.rgb(240, 245, 250));
 
                 TextView item = new TextView(this);
-
                 item.setText("نام: " + name +
                         "\nشماره: " + (phone == null ? "" : phone) +
                         "\nآدرس: " + (address == null ? "" : address));
-
                 item.setTextSize(16);
-                item.setPadding(15, 15, 15, 15);
+                item.setTextColor(Color.BLACK);
+                card.addView(item);
 
-                customerList.addView(item);
+                StringBuilder balanceText = new StringBuilder("حساب مشتری:");
+                boolean hasBalance = false;
+                for (String currency : currencies) {
+                    double balance = database.getCustomerBalance(id, currency);
+                    if (Math.abs(balance) < 0.000001) continue;
+                    hasBalance = true;
+                    String state = balance < 0
+                            ? "مشتری به ما باقی‌دار است"
+                            : "ما به مشتری باقی‌دار هستیم";
+                    balanceText.append("\n").append(currency).append(": ")
+                            .append(String.format(Locale.US, "%,.2f", Math.abs(balance)))
+                            .append(" — ").append(state);
+                }
+                if (!hasBalance) balanceText.append("\nبیلانس: 0 (تسویه)");
+                TextView balanceView = new TextView(this);
+                balanceView.setText(balanceText.toString());
+                balanceView.setTextSize(15);
+                balanceView.setTextColor(Color.rgb(20, 80, 130));
+                balanceView.setPadding(0, 10, 0, 8);
+                card.addView(balanceView);
 
+                Button details = new Button(this);
+                details.setText("دفتر حساب مشتری");
+                card.addView(details);
+                details.setOnClickListener(v -> showCustomerLedger(id, name));
+
+                customerList.addView(card);
                 View line = new View(this);
                 line.setBackgroundColor(0xFFCCCCCC);
-                customerList.addView(line,
-                        new LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT, 2));
+                customerList.addView(line, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 2));
             }
         }
     }
 
+    private void showCustomerLedger(long customerId, String name) {
+        StringBuilder text = new StringBuilder("دفتر حساب: ").append(name).append("\n\n");
+        boolean hasRows = false;
+        try (Cursor cursor = database.getCustomerLedger(customerId)) {
+            while (cursor.moveToNext()) {
+                hasRows = true;
+                String currency = cursor.getString(cursor.getColumnIndexOrThrow("currency_code"));
+                String description = cursor.getString(cursor.getColumnIndexOrThrow("description"));
+                String date = cursor.getString(cursor.getColumnIndexOrThrow("date"));
+                double amount = cursor.getDouble(cursor.getColumnIndexOrThrow("amount"));
+                text.append(date).append("\n")
+                        .append(description == null ? "" : description).append("\n")
+                        .append(String.format(Locale.US, "%,.2f", amount))
+                        .append(" ").append(currency).append("\n\n");
+            }
+        }
+        if (!hasRows) text.append("برای این مشتری هنوز حسابی ثبت نشده است.");
+        new AlertDialog.Builder(this)
+                .setTitle("دفتر حساب مشتری")
+                .setMessage(text.toString())
+                .setPositiveButton("بستن", null)
+                .show();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (database != null && customerList != null) loadCustomers();
+    }
+
     @Override
     protected void onDestroy() {
-        database.close();
+        if (database != null) database.close();
         super.onDestroy();
     }
 }
