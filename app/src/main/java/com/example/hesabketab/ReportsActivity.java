@@ -52,7 +52,11 @@ public class ReportsActivity extends Activity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
-        daily.performClick();
+        if (getIntent().getBooleanExtra("show_balance", false)) {
+            showBalance();
+        } else {
+            daily.performClick();
+        }
     }
 
     private void showReport(String pattern, String heading) {
