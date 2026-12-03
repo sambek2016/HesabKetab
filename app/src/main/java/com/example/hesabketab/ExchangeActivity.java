@@ -132,27 +132,28 @@ public class ExchangeActivity extends Activity {
     private void loadBrokers() {
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
         java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+        names.add("بدون انتخاب صراف");
+        ids.add(0L);
+
         Cursor c = db.getAllBrokers();
         try {
             while (c.moveToNext()) {
                 ids.add(c.getLong(c.getColumnIndexOrThrow("id")));
                 names.add(c.getString(c.getColumnIndexOrThrow("name")));
             }
-        } finally { c.close(); }
-        brokerIds = new long[ids.size() + 1];
-        names.add("بدون انتخاب صراف");
-        for (int i = 0; i < ids.size(); i++) {
-            brokerIds[i + 1] = ids.get(i);
+        } finally {
+            c.close();
         }
-        Cursor namesCursor = db.getAllBrokers();
-        try {
-            while (namesCursor.moveToNext()) {
-                names.add(namesCursor.getString(namesCursor.getColumnIndexOrThrow("name")));
-            }
-        } finally { namesCursor.close(); }
+
+        brokerIds = new long[ids.size()];
+        for (int i = 0; i < ids.size(); i++) {
+            brokerIds[i] = ids.get(i);
+        }
+
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, names);
         brokerSpinner.setAdapter(adapter);
+        brokerSpinner.setSelection(0);
     }
 
     private void loadSavedRate() {
