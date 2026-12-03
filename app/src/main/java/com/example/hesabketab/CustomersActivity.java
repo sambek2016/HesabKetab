@@ -15,7 +15,7 @@ import android.database.Cursor;
 import android.graphics.Color;
 import java.util.Locale;
 
-public class CustomersActivity extends Activity {
+public class CustomersActivity extends BaseActivity {
 
     private DatabaseHelper database;
     private boolean addFormOnly = false;
