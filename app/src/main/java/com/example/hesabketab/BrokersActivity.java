@@ -133,13 +133,23 @@ public class BrokersActivity extends Activity {
         heading.setTextColor(Color.rgb(20, 80, 130));
         summary.addView(heading);
 
+        boolean hasAnyBalance = false;
         for (int i = 0; i < currencies.length; i++) {
-            summary.addView(makeText(
-                    currencies[i] + " — من بدهکار هستم: " +
-                    String.format(Locale.US, "%,.2f", owedByMe[i]), 15));
-            summary.addView(makeText(
-                    currencies[i] + " — صراف‌ها از من طلب دارند: " +
-                    String.format(Locale.US, "%,.2f", owedToMe[i]), 15));
+            if (owedByMe[i] > 0.000001) {
+                summary.addView(makeText(
+                        currencies[i] + " — من بدهکار هستم: " +
+                        String.format(Locale.US, "%,.2f", owedByMe[i]), 15));
+                hasAnyBalance = true;
+            }
+            if (owedToMe[i] > 0.000001) {
+                summary.addView(makeText(
+                        currencies[i] + " — صراف‌ها از من طلب دارند: " +
+                        String.format(Locale.US, "%,.2f", owedToMe[i]), 15));
+                hasAnyBalance = true;
+            }
+        }
+        if (!hasAnyBalance) {
+            summary.addView(makeText("فعلاً هیچ بیلانس باقی‌دار وجود ندارد", 15));
         }
 
         LinearLayout.LayoutParams params =
@@ -197,26 +207,21 @@ public class BrokersActivity extends Activity {
 
         card.addView(makeText("مانده حساب به تفکیک ارز:", 16));
 
+        boolean hasBrokerBalance = false;
         for (String currency : currencies) {
-            double balance =
-                    db.getBrokerBalance(brokerId, currency);
+            double balance = db.getBrokerBalance(brokerId, currency);
+            if (Math.abs(balance) <= 0.000001) continue;
 
-            String status;
-
-            if (balance < -0.000001) {
-                status = "ما باقی‌دار";
-            } else if (balance > 0.000001) {
-                status = "صراف طلبکار است";
-            } else {
-                status = "تسویه";
-            }
-
+            hasBrokerBalance = true;
+            String status = balance < 0
+                    ? "ما باقی‌دار" : "صراف طلبکار است";
             String line = currency + ": " +
                     String.format(Locale.US, "%,.2f", Math.abs(balance))
                     + " — " + status;
-
-            TextView balanceText = makeText(line, 15);
-            card.addView(balanceText);
+            card.addView(makeText(line, 15));
+        }
+        if (!hasBrokerBalance) {
+            card.addView(makeText("بیلانس: 0 (تسویه)", 15));
         }
 
         Button detailsButton = new Button(this);
@@ -249,25 +254,20 @@ public class BrokersActivity extends Activity {
 
         root.addView(makeText("مانده حساب:", 18));
 
+        boolean hasLedgerBalance = false;
         for (String currency : currencies) {
-            double balance =
-                    db.getBrokerBalance(brokerId, currency);
-
-            String status;
-
-            if (balance < -0.000001) {
-                status = "ما باقی‌دار";
-            } else if (balance > 0.000001) {
-                status = "صراف طلبکار است";
-            } else {
-                status = "تسویه";
-            }
-
+            double balance = db.getBrokerBalance(brokerId, currency);
+            if (Math.abs(balance) <= 0.000001) continue;
+            hasLedgerBalance = true;
+            String status = balance < 0
+                    ? "ما باقی‌دار" : "صراف طلبکار است";
             root.addView(makeText(
                     currency + ": " +
-                    String.format(Locale.US, "%,.2f",
-                            Math.abs(balance)) +
+                    String.format(Locale.US, "%,.2f", Math.abs(balance)) +
                     " — " + status, 16));
+        }
+        if (!hasLedgerBalance) {
+            root.addView(makeText("بیلانس: 0 (تسویه)", 16));
         }
 
         root.addView(makeText("فهرست حواله‌ها:", 19));
