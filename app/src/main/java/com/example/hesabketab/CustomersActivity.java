@@ -96,6 +96,7 @@ public class CustomersActivity extends Activity {
                 balanceView.setTextColor(Color.rgb(20, 80, 130));
                 balanceView.setPadding(0, 10, 0, 8);
                 card.addView(balanceView);
+                balanceView.setOnClickListener(v -> showCustomerRemittances(id, name));
 
                 Button details = new Button(this);
                 details.setText("دفتر حساب مشتری");
@@ -110,6 +111,39 @@ public class CustomersActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT, 2));
             }
         }
+    }
+
+
+    private void showCustomerRemittances(long customerId, String name) {
+        StringBuilder text = new StringBuilder("حواله‌های مشتری: ").append(name).append("\n\n");
+        boolean hasRows = false;
+        try (Cursor cursor = database.getCustomerRemittances(customerId)) {
+            while (cursor.moveToNext()) {
+                hasRows = true;
+                String direction = cursor.getString(cursor.getColumnIndexOrThrow("direction"));
+                String tracking = cursor.getString(cursor.getColumnIndexOrThrow("tracking_number"));
+                String sender = cursor.getString(cursor.getColumnIndexOrThrow("sender_name"));
+                String receiver = cursor.getString(cursor.getColumnIndexOrThrow("receiver_name"));
+                String currency = cursor.getString(cursor.getColumnIndexOrThrow("currency_code"));
+                String date = cursor.getString(cursor.getColumnIndexOrThrow("date"));
+                String status = cursor.getString(cursor.getColumnIndexOrThrow("status"));
+                double amount = cursor.getDouble(cursor.getColumnIndexOrThrow("amount"));
+                text.append("حواله: ").append(tracking).append("\n")
+                        .append("نوع: ").append("INCOMING".equals(direction) ? "دریافتی" : "ارسالی").append("\n")
+                        .append("فرستنده: ").append(sender).append("\n")
+                        .append("گیرنده: ").append(receiver).append("\n")
+                        .append("مبلغ: ").append(String.format(Locale.US, "%,.2f", amount)).append(" ").append(currency).append("\n")
+                        .append("تاریخ: ").append(date).append("\n")
+                        .append("وضعیت: ").append("PAID".equals(status) ? "پرداخت شده" : ("CANCELLED".equals(status) ? "لغو شده" : "در انتظار"))
+                        .append("\n--------------------\n");
+            }
+        }
+        if (!hasRows) text.append("برای این مشتری حواله‌ای ثبت نشده است.");
+        new AlertDialog.Builder(this)
+                .setTitle("حواله‌های مشتری")
+                .setMessage(text.toString())
+                .setPositiveButton("بستن", null)
+                .show();
     }
 
     private void showCustomerLedger(long customerId, String name) {
