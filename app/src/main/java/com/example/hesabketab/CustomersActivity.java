@@ -2,6 +2,7 @@ package com.example.hesabketab;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -98,6 +99,11 @@ public class CustomersActivity extends Activity {
                 card.addView(balanceView);
                 balanceView.setOnClickListener(v -> showCustomerLedger(id, name));
 
+                Button shareBalance = new Button(this);
+                shareBalance.setText("اشتراک بیلانس مشتری");
+                card.addView(shareBalance);
+                shareBalance.setOnClickListener(v -> shareCustomerBalance(id, name));
+
                 Button details = new Button(this);
                 details.setText("حواله‌های مشتری");
                 card.addView(details);
@@ -113,6 +119,26 @@ public class CustomersActivity extends Activity {
         }
     }
 
+
+    private void shareCustomerBalance(long customerId, String name) {
+        StringBuilder message = new StringBuilder("بیلانس مشتری: ").append(name).append("\n\n");
+        boolean any = false;
+        for (String currency : currencies) {
+            double balance = database.getCustomerBalance(customerId, currency);
+            if (Math.abs(balance) < 0.000001) continue;
+            any = true;
+            message.append(currency).append(": ")
+                    .append(String.format(Locale.US, "%,.2f", Math.abs(balance)))
+                    .append(" — ")
+                    .append(balance < 0 ? "مشتری به ما باقی‌دار است" : "ما به مشتری باقی‌دار هستیم")
+                    .append("\n");
+        }
+        if (!any) message.append("بیلانس صفر است؛ حساب تسویه می‌باشد.");
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TEXT, message.toString());
+        startActivity(Intent.createChooser(intent, "اشتراک بیلانس مشتری"));
+    }
 
     private void showCustomerRemittances(long customerId, String name) {
         StringBuilder text = new StringBuilder("حواله‌های مشتری: ").append(name).append("\n\n");
