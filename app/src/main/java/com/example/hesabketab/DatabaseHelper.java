@@ -398,6 +398,21 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 new String[]{datePattern, datePattern, datePattern});
     }
 
+    public Cursor getProfitLossReport(String datePattern) {
+        return getReadableDatabase().rawQuery(
+                "SELECT currency_code, SUM(income) AS income, SUM(expense) AS expense, " +
+                "SUM(income)-SUM(expense) AS net FROM (" +
+                "SELECT currency_code, CASE WHEN type='RECEIVE' THEN amount ELSE 0 END AS income, " +
+                "CASE WHEN type='PAY' THEN amount ELSE 0 END AS expense " +
+                "FROM payments WHERE date LIKE ? AND COALESCE(broker_id,0)=0 " +
+                "AND customer_id IS NULL " +
+                "UNION ALL " +
+                "SELECT fee_currency_code AS currency_code, fee AS income, 0 AS expense " +
+                "FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0" +
+                ") GROUP BY currency_code ORDER BY currency_code",
+                new String[]{datePattern, datePattern});
+    }
+
     public boolean saveExchangeRate(String code, String name,
                                     double buyRate, double sellRate) {
         if (code == null || name == null || code.trim().isEmpty() ||
