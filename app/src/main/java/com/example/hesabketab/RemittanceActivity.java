@@ -21,7 +21,7 @@ public class RemittanceActivity extends Activity {
     private DatabaseHelper db;
 
     private EditText tracking, sender, receiver;
-    private EditText city, amount, originAmount, fee, date, note, search;
+    private EditText originCity, city, amount, originAmount, fee, date, note, search;
 
     private Spinner direction, currency, originCurrency, feeCurrency;
     private Spinner senderCustomer, receiverCustomer, brokerSpinner;
@@ -82,7 +82,8 @@ public class RemittanceActivity extends Activity {
 
         addTitle(root, "مشخصات حواله");
 
-        city = addInput(root, "مقصد");
+        originCity = addInput(root, "مبدأ حواله (از کجا آمده)");
+        city = addInput(root, "مقصد حواله (به کجا می‌رود)");
 
         addText(root, "مبلغ حواله:");
         amount = addInput(root, "مبلغ حواله", true);
@@ -407,7 +408,7 @@ public class RemittanceActivity extends Activity {
                         "",
                         receiverName,
                         "",
-                        "",
+                        originCity.getText().toString().trim(),
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
@@ -545,7 +546,8 @@ public class RemittanceActivity extends Activity {
                 "\nفرستنده: " + senderName +
                 "\nگیرنده: " + receiverName +
                 "\nصراف: " + brokerName +
-                "\nمقصد: " + getString(cursor, "destination_city") +
+                "\nمبدأ حواله: " + getString(cursor, "source_city") +
+                "\nمقصد حواله: " + getString(cursor, "destination_city") +
                 "\nمبلغ حواله: " + amountValue + " " + currencyCode +
                 "\nکارمزد: " + feeValue + " " + feeCode +
                 "\nتاریخ: " + dateValue +
@@ -651,6 +653,7 @@ public class RemittanceActivity extends Activity {
             sender.setText(getString(cursor, "sender_name"));
             receiver.setText(getString(cursor, "receiver_name"));
 
+            originCity.setText(getString(cursor, "source_city"));
             city.setText(getString(cursor, "destination_city"));
 
             amount.setText(String.valueOf(cursor.getDouble(
@@ -754,6 +757,7 @@ public class RemittanceActivity extends Activity {
         tracking.setText("");
         sender.setText("");
         receiver.setText("");
+        originCity.setText("");
         city.setText("");
         amount.setText("");
         originAmount.setText("");
