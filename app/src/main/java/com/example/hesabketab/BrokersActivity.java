@@ -65,6 +65,11 @@ public class BrokersActivity extends Activity {
 
         showAllBrokersBalance();
 
+        Button plusButton = new Button(this);
+        plusButton.setText("+");
+        plusButton.setTextSize(24);
+        root.addView(plusButton);
+
         EditText nameInput = new EditText(this);
         nameInput.setHint("نام صراف را وارد کنید");
         nameInput.setSingleLine(true);
@@ -73,6 +78,14 @@ public class BrokersActivity extends Activity {
         Button addButton = new Button(this);
         addButton.setText("ثبت صراف");
         root.addView(addButton);
+        nameInput.setVisibility(View.GONE);
+        addButton.setVisibility(View.GONE);
+        plusButton.setOnClickListener(v -> {
+            boolean show = nameInput.getVisibility() != View.VISIBLE;
+            nameInput.setVisibility(show ? View.VISIBLE : View.GONE);
+            addButton.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) nameInput.requestFocus();
+        });
 
         addButton.setOnClickListener(v -> {
             String name = nameInput.getText().toString().trim();
