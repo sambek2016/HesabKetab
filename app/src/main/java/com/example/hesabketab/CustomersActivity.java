@@ -31,6 +31,19 @@ public class CustomersActivity extends Activity {
         edtAddress = findViewById(R.id.edtCustomerAddress);
         customerList = findViewById(R.id.customerList);
         Button btnSave = findViewById(R.id.btnSaveCustomer);
+        Button btnAdd = findViewById(R.id.btnAddCustomer);
+        edtName.setVisibility(View.GONE);
+        edtPhone.setVisibility(View.GONE);
+        edtAddress.setVisibility(View.GONE);
+        btnSave.setVisibility(View.GONE);
+        btnAdd.setOnClickListener(v -> {
+            boolean show = edtName.getVisibility() != View.VISIBLE;
+            edtName.setVisibility(show ? View.VISIBLE : View.GONE);
+            edtPhone.setVisibility(show ? View.VISIBLE : View.GONE);
+            edtAddress.setVisibility(show ? View.VISIBLE : View.GONE);
+            btnSave.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) edtName.requestFocus();
+        });
         btnSave.setOnClickListener(v -> saveCustomer());
         loadCustomers();
     }
@@ -49,6 +62,10 @@ public class CustomersActivity extends Activity {
             edtName.setText("");
             edtPhone.setText("");
             edtAddress.setText("");
+            edtName.setVisibility(View.GONE);
+            edtPhone.setVisibility(View.GONE);
+            edtAddress.setVisibility(View.GONE);
+            findViewById(R.id.btnSaveCustomer).setVisibility(View.GONE);
             loadCustomers();
         } else {
             Toast.makeText(this, "ذخیره مشتری انجام نشد", Toast.LENGTH_SHORT).show();
