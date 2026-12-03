@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 12;
+    private static final int DATABASE_VERSION = 13;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -69,6 +69,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "type TEXT NOT NULL," +
                 "amount REAL NOT NULL," +
                 "currency_code TEXT NOT NULL DEFAULT 'AFN'," +
+                "broker_id INTEGER DEFAULT 0," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
                 "FOREIGN KEY(customer_id) REFERENCES customers(id)," +
@@ -79,6 +80,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         createCustomerLedgerTable(db);
         createBrokerTables(db);
         createBrokerExchangeLedgerTable(db);
+        createBrokerPaymentLedgerTable(db);
     }
 
     private void createExchangeTables(SQLiteDatabase db) {
@@ -193,6 +195,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "ON broker_exchange_ledger(broker_id, currency_code)");
     }
 
+
+    private void createBrokerPaymentLedgerTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS broker_payment_ledger (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "broker_id INTEGER NOT NULL," +
+                "payment_id INTEGER NOT NULL," +
+                "currency_code TEXT NOT NULL," +
+                "amount REAL NOT NULL," +
+                "description TEXT," +
+                "date TEXT NOT NULL," +
+                "FOREIGN KEY(broker_id) REFERENCES brokers(id)," +
+                "FOREIGN KEY(payment_id) REFERENCES payments(id))");
+    }
+
     private boolean hasColumn(SQLiteDatabase db, String table, String column) {
         Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null);
         try {
@@ -253,6 +269,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         if (oldVersion < 11 && !hasColumn(db, "remittances", "image_path")) {
             db.execSQL("ALTER TABLE remittances ADD COLUMN image_path TEXT");
+        }
+
+        if (oldVersion < 13) {
+            if (!hasColumn(db, "payments", "broker_id")) {
+                db.execSQL("ALTER TABLE payments ADD COLUMN broker_id INTEGER DEFAULT 0");
+            }
+            createBrokerPaymentLedgerTable(db);
         }
 
         if (oldVersion < 12 && !hasColumn(db, "payments", "currency_code")) {
@@ -322,18 +345,43 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public long addPayment(long customerId, long transactionId, String type,
                            double amount, String currencyCode, String date, String note) {
+        return addPayment(customerId, 0, transactionId, type, amount, currencyCode, date, note);
+    }
+
+    public long addPayment(long customerId, long brokerId, long transactionId, String type,
+                           double amount, String currencyCode, String date, String note) {
         if (amount <= 0 || currencyCode == null || currencyCode.trim().isEmpty()) return -1;
-        ContentValues v = new ContentValues();
-        if (customerId > 0) v.put("customer_id", customerId);
-        else v.putNull("customer_id");
-        if (transactionId > 0) v.put("transaction_id", transactionId);
-        else v.putNull("transaction_id");
-        v.put("type", type);
-        v.put("amount", amount);
-        v.put("currency_code", currencyCode);
-        v.put("date", date);
-        v.put("note", note);
-        return getWritableDatabase().insert("payments", null, v);
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues v = new ContentValues();
+            if (customerId > 0) v.put("customer_id", customerId);
+            else v.putNull("customer_id");
+            if (transactionId > 0) v.put("transaction_id", transactionId);
+            else v.putNull("transaction_id");
+            v.put("broker_id", Math.max(0, brokerId));
+            v.put("type", type);
+            v.put("amount", amount);
+            v.put("currency_code", currencyCode);
+            v.put("date", date);
+            v.put("note", note);
+            long paymentId = db.insert("payments", null, v);
+            if (paymentId <= 0) return -1;
+            if (brokerId > 0) {
+                ContentValues ledger = new ContentValues();
+                ledger.put("broker_id", brokerId);
+                ledger.put("payment_id", paymentId);
+                ledger.put("currency_code", currencyCode);
+                ledger.put("amount", "RECEIVE".equals(type) ? -amount : amount);
+                ledger.put("description", "RECEIVE".equals(type) ? "دریافت پول از صراف" : "پرداخت پول به صراف");
+                ledger.put("date", date);
+                db.insertOrThrow("broker_payment_ledger", null, ledger);
+            }
+            db.setTransactionSuccessful();
+            return paymentId;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public Cursor getFinancialReport(String datePattern) {
@@ -879,8 +927,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
                 "COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?),0)",
+                "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(amount) FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?),0)",
                 new String[]{String.valueOf(brokerId), currencyCode,
+                        String.valueOf(brokerId), currencyCode,
                         String.valueOf(brokerId), currencyCode});
         try {
             return c.moveToFirst() ? c.getDouble(0) : 0;
@@ -891,11 +941,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public Cursor getBrokerLedger(long brokerId) {
         return getReadableDatabase().rawQuery(
-                "SELECT l.*,r.tracking_number,r.direction,r.sender_name," +
-                        "r.receiver_name,r.status FROM broker_ledger l " +
-                        "LEFT JOIN remittances r ON r.id=l.remittance_id " +
-                        "WHERE l.broker_id=? ORDER BY l.id DESC",
-                new String[]{String.valueOf(brokerId)});
+                "SELECT l.id,l.broker_id,l.remittance_id,l.currency_code,l.amount,l.description,l.date," +
+                        "r.tracking_number,r.direction,r.sender_name,r.receiver_name,r.status " +
+                        "FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id " +
+                        "WHERE l.broker_id=? UNION ALL " +
+                        "SELECT p.id,p.broker_id,0,p.currency_code,p.amount,p.description,p.date," +
+                        "'' AS tracking_number,'PAYMENT' AS direction,'' AS sender_name,'' AS receiver_name," +
+                        "'PAYMENT' AS status FROM broker_payment_ledger p WHERE p.broker_id=? " +
+                        "ORDER BY date DESC,id DESC",
+                new String[]{String.valueOf(brokerId), String.valueOf(brokerId)});
     }
 
     public long getRemittanceBrokerId(long remittanceId) {
