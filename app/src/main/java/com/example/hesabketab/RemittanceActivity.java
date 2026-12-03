@@ -442,7 +442,7 @@ public class RemittanceActivity extends Activity {
                         "",
                         receiverName,
                         "",
-                        "",
+                        originCity.getText().toString().trim(),
                         city.getText().toString().trim(),
                         amountValue,
                         currencyValue,
