@@ -82,6 +82,8 @@ public class ReportsActivity extends Activity {
                         .append("\n");
             }
         }
+        out.append("\\n\\n========== سود و زیان ==========\\n\\n");
+        appendProfitLoss(out, pattern);
         reportText.setText(out.toString());
     }
 
@@ -122,9 +124,7 @@ public class ReportsActivity extends Activity {
         out.append("\n");
     }
 
-    private void showProfitLoss(String pattern, String heading) {
-        StringBuilder out = new StringBuilder(heading).append("\n\n");
-        double totalNet = 0;
+    private void appendProfitLoss(StringBuilder out, String pattern) {
         boolean found = false;
         try (Cursor c = db.getProfitLossReport(pattern)) {
             while (c.moveToNext()) {
@@ -133,18 +133,18 @@ public class ReportsActivity extends Activity {
                 double income = c.getDouble(c.getColumnIndexOrThrow("income"));
                 double expense = c.getDouble(c.getColumnIndexOrThrow("expense"));
                 double net = c.getDouble(c.getColumnIndexOrThrow("net"));
-                totalNet += net;
                 out.append("ارز: ").append(currency)
-                        .append("\nدرآمد ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", income))
-                        .append("\nمصارف ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", expense))
-                        .append("\n").append(net >= 0 ? "سود خالص ثبت‌شده: " : "زیان خالص ثبت‌شده: ")
+                        .append("\\nدرآمد ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", income))
+                        .append("\\nمصارف ثبت‌شده: ").append(String.format(Locale.US, "%,.2f", expense))
+                        .append("\\n").append(net >= 0 ? "سود خالص ثبت‌شده: " : "زیان خالص ثبت‌شده: ")
                         .append(String.format(Locale.US, "%,.2f", Math.abs(net)))
-                        .append("\n--------------------\n");
+                        .append("\\n--------------------\\n");
             }
         }
-        if (!found) out.append("برای این ماه درآمد، مصرف یا کارمزد حواله ثبت نشده است.");
-        out.append("\nتوجه: این گزارش بر اساس دریافت/پرداخت‌های عمومی و کارمزد حواله است. معاملات خریدوفروش ارز در آن سود/زیان واقعی ندارند، چون قیمت تمام‌شدهٔ ارز در برنامه ثبت نمی‌شود.");
-        reportText.setText(out.toString());
+        if (!found) {
+            out.append("برای این مدت درآمد، مصرف یا کارمزد حواله ثبت نشده است.\\n");
+        }
+        out.append("\\nتوجه: این محاسبه بر اساس دریافت و پرداخت‌های عمومی و کارمزد حواله است. سود و زیان واقعی خریدوفروش ارز محاسبه نمی‌شود، چون قیمت تمام‌شده ارز ثبت نشده است.");
     }
 
     @Override protected void onDestroy() {
