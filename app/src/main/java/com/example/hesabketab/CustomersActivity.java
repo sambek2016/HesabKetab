@@ -102,6 +102,7 @@ public class CustomersActivity extends Activity {
                 card.addView(details);
                 details.setOnClickListener(v -> showCustomerLedger(id, name));
 
+                card.setOnClickListener(v -> showCustomerLedger(id, name));
                 customerList.addView(card);
                 View line = new View(this);
                 line.setBackgroundColor(0xFFCCCCCC);
