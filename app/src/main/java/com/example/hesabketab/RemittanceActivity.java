@@ -744,14 +744,18 @@ public class RemittanceActivity extends Activity {
         listLayout.addView(share);
         String shareDate = dateValue == null ? "" : dateValue.trim();
         String solarDate = toJalaliDate(shareDate);
-        String shareText = "تاریخ: " + shareDate +
-                (solarDate.isEmpty() ? "" : " (شمسی: " + solarDate + ")") +
+        String gregorianDate = shareDate.length() >= 10 ? shareDate.substring(0, 10) : shareDate;
+        String dateText = solarDate.isEmpty()
+                ? "تاریخ: " + gregorianDate
+                : "تاریخ: " + solarDate + "\\n       " + gregorianDate;
+        String currencyName = getPersianCurrencyName(currencyCode);
+        String shareText = dateText +
                 "\\nحواله: " + trackingNumber +
                 "\\nفرستنده: " + senderName +
                 "\\nگیرنده: " + receiverName +
                 "\\nمبدأ حواله: " + getString(cursor, "source_city") +
                 "\\nمقصد حواله: " + getString(cursor, "destination_city") +
-                "\\nمبلغ حواله: " + amountValue + " " + currencyCode;
+                "\\nمبلغ حواله: " + amountValue + " " + currencyName;
         share.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_SEND);
             intent.setType("text/plain");
@@ -824,6 +828,19 @@ public class RemittanceActivity extends Activity {
 
         params.setMargins(0, 18, 0, 18);
         listLayout.addView(line, params);
+    }
+
+    private String getPersianCurrencyName(String code) {
+        if (code == null) return "";
+        switch (code.toUpperCase(Locale.US)) {
+            case "USD": return "دالر";
+            case "AFN": return "افغانی";
+            case "PKR": return "کلدار";
+            case "IRR": return "تومان";
+            case "SAR": return "ریال سعودی";
+            case "TRY": return "لیره ترکی";
+            default: return code;
+        }
     }
 
     private String toJalaliDate(String value) {
