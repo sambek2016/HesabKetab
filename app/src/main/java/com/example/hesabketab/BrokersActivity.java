@@ -63,12 +63,12 @@ public class BrokersActivity extends Activity {
         title.setTextColor(Color.rgb(20, 80, 130));
         root.addView(title);
 
-        showAllBrokersBalance();
-
         Button plusButton = new Button(this);
         plusButton.setText("+");
         plusButton.setTextSize(24);
         root.addView(plusButton);
+
+        showAllBrokersBalance();
 
         EditText nameInput = new EditText(this);
         nameInput.setHint("نام صراف را وارد کنید");
