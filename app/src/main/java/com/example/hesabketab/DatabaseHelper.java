@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 8;
+    private static final int DATABASE_VERSION = 9;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -118,6 +118,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "receiver_phone TEXT," +
                 "destination_country TEXT," +
                 "destination_city TEXT," +
+                "source_city TEXT," +
                 "amount REAL NOT NULL," +
                 "currency_code TEXT NOT NULL," +
                 "payment_currency_code TEXT NOT NULL DEFAULT 'AFN'," +
@@ -226,6 +227,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "broker_id INTEGER DEFAULT 0");
             }
             createBrokerTables(db);
+        }
+
+        if (oldVersion < 9) {
+            if (!hasColumn(db, "remittances", "source_city")) {
+                db.execSQL("ALTER TABLE remittances ADD COLUMN source_city TEXT");
+            }
         }
 
         if (oldVersion < 8) {
@@ -368,7 +375,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         v.put("sender_phone", senderPhone);
         v.put("receiver_name", receiverName);
         v.put("receiver_phone", receiverPhone);
-        v.put("destination_country", country);
+        v.put("source_city", country);
         v.put("destination_city", city);
         v.put("amount", amount);
         v.put("currency_code", currencyCode);
@@ -689,10 +696,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "sender_name LIKE ? OR sender_phone LIKE ? OR " +
                         "receiver_name LIKE ? OR receiver_phone LIKE ? OR " +
                         "destination_country LIKE ? OR destination_city LIKE ? OR " +
+                        "source_city LIKE ? OR " +
                         "date LIKE ? OR CAST(amount AS TEXT) LIKE ? OR note LIKE ? " +
                         "ORDER BY id DESC",
                 new String[]{value, value, value, value, value,
-                        value, value, value, value, value});
+                        value, value, value, value, value, value});
     }
 
     public boolean updateRemittanceStatus(long id, String status) {
