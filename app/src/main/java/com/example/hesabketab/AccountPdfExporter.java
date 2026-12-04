@@ -78,32 +78,92 @@ public final class AccountPdfExporter {
     }
 
     private static void appendHistory(StringBuilder out, DatabaseHelper db, boolean broker, long id) {
-        out.append("\nتمام معاملات و سوابق\n");
+        out.append("\nتمام معاملات و سوابق با جزئیات\n");
         boolean any = false;
-        if (broker) {
-            String sql = "SELECT date,description,currency_code,amount,'حواله' kind FROM broker_ledger WHERE broker_id=? " +
-                    "UNION ALL SELECT date,description,currency_code,amount,'دریافت/پرداخت' FROM broker_payment_ledger WHERE broker_id=? " +
-                    "UNION ALL SELECT date,description,currency_code,amount,'معامله ارز' FROM broker_exchange_ledger WHERE broker_id=? ORDER BY date DESC";
-            try (Cursor c = db.getReadableDatabase().rawQuery(sql, new String[]{""+id,""+id,""+id})) {
-                while (c.moveToNext()) {
-                    any = true;
-                    out.append(c.getString(0)).append(" | ").append(c.getString(4)).append("\n")
-                       .append(safe(c.getString(1))).append("\n")
-                       .append(String.format(Locale.US, "%,.2f", c.getDouble(3))).append(" ").append(c.getString(2)).append("\n\n");
-                }
+        android.database.sqlite.SQLiteDatabase sqlDb = db.getReadableDatabase();
+
+        String remittanceSql = broker
+                ? "SELECT tracking_number,direction,sender_name,sender_phone,receiver_name,receiver_phone," +
+                  "source_city,destination_country,destination_city,amount,currency_code,payment_amount," +
+                  "payment_currency_code,exchange_rate,fee,fee_currency_code,status,date,note " +
+                  "FROM remittances WHERE broker_id=? AND status!='CANCELLED' ORDER BY date DESC"
+                : "SELECT tracking_number,direction,sender_name,sender_phone,receiver_name,receiver_phone," +
+                  "source_city,destination_country,destination_city,amount,currency_code,payment_amount," +
+                  "payment_currency_code,exchange_rate,fee,fee_currency_code,status,date,note," +
+                  "sender_customer_id,receiver_customer_id FROM remittances " +
+                  "WHERE (sender_customer_id=? OR receiver_customer_id=?) AND status!='CANCELLED' ORDER BY date DESC";
+        String[] remittanceArgs = broker ? new String[]{String.valueOf(id)}
+                : new String[]{String.valueOf(id),String.valueOf(id)};
+        try (Cursor c = sqlDb.rawQuery(remittanceSql, remittanceArgs)) {
+            while (c.moveToNext()) {
+                any = true;
+                String direction = "OUTGOING".equals(c.getString(1)) ? "حواله ارسالی" : "حواله دریافتی";
+                out.append("\n--- حواله ---\n");
+                out.append("شماره حواله: ").append(safe(c.getString(0))).append("\n");
+                out.append("نوع: ").append(direction).append("\n");
+                out.append("فرستنده: ").append(safe(c.getString(2)));
+                if (!safe(c.getString(3)).isEmpty()) out.append(" | تماس: ").append(c.getString(3));
+                out.append("\nگیرنده: ").append(safe(c.getString(4)));
+                if (!safe(c.getString(5)).isEmpty()) out.append(" | تماس: ").append(c.getString(5));
+                out.append("\nاز شهر/کشور: ").append(safe(c.getString(6)));
+                if (!safe(c.getString(7)).isEmpty()) out.append(" | کشور مقصد: ").append(c.getString(7));
+                out.append("\nشهر مقصد: ").append(safe(c.getString(8)));
+                out.append("\nمبلغ حواله: ").append(money(c.getDouble(9))).append(" ").append(safe(c.getString(10)));
+                out.append("\nمبلغ پرداختی: ").append(money(c.getDouble(11))).append(" ").append(safe(c.getString(12)));
+                out.append("\nنرخ: ").append(money(c.getDouble(13)));
+                out.append("\nکارمزد: ").append(money(c.getDouble(14))).append(" ").append(safe(c.getString(15)));
+                out.append("\nوضعیت: ").append(safe(c.getString(16)));
+                out.append("\nتاریخ: ").append(safe(c.getString(17)));
+                if (!safe(c.getString(18)).trim().isEmpty()) out.append("\nیادداشت: ").append(c.getString(18));
+                if (!broker) out.append("\nارتباط این حساب: ").append(c.getLong(19)==id ? "فرستنده" : "گیرنده");
+                out.append("\n");
             }
-        } else {
-            try (Cursor c = db.getCustomerLedger(id)) {
-                while (c.moveToNext()) {
-                    any = true;
-                    out.append(c.getString(c.getColumnIndexOrThrow("date"))).append("\n")
-                       .append(safe(c.getString(c.getColumnIndexOrThrow("description")))).append("\n")
-                       .append(String.format(Locale.US, "%,.2f", c.getDouble(c.getColumnIndexOrThrow("amount"))))
-                       .append(" ").append(c.getString(c.getColumnIndexOrThrow("currency_code"))).append("\n\n");
-                }
+        }
+
+        String paymentSql = broker
+                ? "SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name " +
+                  "FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE p.broker_id=? ORDER BY p.date DESC"
+                : "SELECT p.type,p.amount,p.currency_code,p.date,p.note,b.name " +
+                  "FROM payments p LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.customer_id=? ORDER BY p.date DESC";
+        try (Cursor c = sqlDb.rawQuery(paymentSql,new String[]{String.valueOf(id)})) {
+            while (c.moveToNext()) {
+                any = true;
+                out.append("\n--- دریافت / پرداخت ---\n");
+                out.append("نوع: ").append("RECEIVE".equals(c.getString(0)) ? "دریافت پول" : "پرداخت پول").append("\n");
+                out.append("مبلغ: ").append(money(c.getDouble(1))).append(" ").append(safe(c.getString(2))).append("\n");
+                out.append(broker ? "مشتری مرتبط: " : "صراف مرتبط: ").append(safe(c.getString(5)).isEmpty() ? "ندارد" : c.getString(5)).append("\n");
+                out.append("تاریخ: ").append(safe(c.getString(3)));
+                if (!safe(c.getString(4)).trim().isEmpty()) out.append("\nتوضیحات: ").append(c.getString(4));
+                out.append("\n");
+            }
+        }
+
+        String exchangeSql = broker
+                ? "SELECT e.direction,e.currency_code,e.foreign_amount,e.exchange_rate,e.afn_amount,e.date,e.note,c.name " +
+                  "FROM broker_exchange_ledger l JOIN exchange_transactions e ON e.id=l.exchange_transaction_id " +
+                  "LEFT JOIN customers c ON c.id=e.customer_id WHERE l.broker_id=? ORDER BY e.date DESC"
+                : "SELECT e.direction,e.currency_code,e.foreign_amount,e.exchange_rate,e.afn_amount,e.date,e.note,b.name " +
+                  "FROM exchange_transactions e LEFT JOIN broker_exchange_ledger l ON l.exchange_transaction_id=e.id " +
+                  "LEFT JOIN brokers b ON b.id=l.broker_id WHERE e.customer_id=? ORDER BY e.date DESC";
+        try (Cursor c = sqlDb.rawQuery(exchangeSql,new String[]{String.valueOf(id)})) {
+            while (c.moveToNext()) {
+                any = true;
+                out.append("\n--- خرید و فروش ارز ---\n");
+                out.append("نوع معامله: ").append("BUY".equals(c.getString(0)) ? "خرید ارز" : "فروش ارز").append("\n");
+                out.append("مقدار ارز: ").append(money(c.getDouble(2))).append(" ").append(safe(c.getString(1))).append("\n");
+                out.append("نرخ تبدیل: ").append(money(c.getDouble(3))).append("\n");
+                out.append("معادل افغانی: ").append(money(c.getDouble(4))).append(" AFN\n");
+                out.append(broker ? "مشتری مرتبط: " : "صراف مرتبط: ").append(safe(c.getString(7)).isEmpty() ? "ندارد" : c.getString(7)).append("\n");
+                out.append("تاریخ: ").append(safe(c.getString(5)));
+                if (!safe(c.getString(6)).trim().isEmpty()) out.append("\nیادداشت: ").append(c.getString(6));
+                out.append("\n");
             }
         }
         if (!any) out.append("هنوز معامله‌ای ثبت نشده است.\n");
+    }
+
+    private static String money(double value) {
+        return String.format(Locale.US, "%,.2f", value);
     }
 
     private static String safe(String value) { return value == null ? "" : value; }
