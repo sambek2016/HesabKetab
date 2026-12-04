@@ -41,6 +41,9 @@ public class ReportsActivity extends BaseActivity {
         Button monthly = new Button(this);
         monthly.setText("گزارش ماه جاری");
         if (!balanceScreen) root.addView(monthly);
+        Button audit = new Button(this);
+        audit.setText("تاریخچه تغییرات");
+        if (!balanceScreen) root.addView(audit);
         Button pending = new Button(this);
         pending.setText("حواله‌های پرداخت‌نشده");
         if (!balanceScreen) root.addView(pending);
@@ -61,6 +64,7 @@ public class ReportsActivity extends BaseActivity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
+        audit.setOnClickListener(v -> showAuditHistory());
         pending.setOnClickListener(v -> showPendingRemittances());
         profitLoss.setOnClickListener(v -> showProfitLossScreen());
         if (balanceScreen) {
@@ -99,6 +103,33 @@ public class ReportsActivity extends BaseActivity {
                         .append("\\n--------------------\\n");
             } while (c.moveToNext());
         }
+        reportText.setText(out.toString());
+    }
+
+    private void showAuditHistory() {
+        StringBuilder out = new StringBuilder("تاریخچه ثبت، ویرایش و حذف\\n\\n");
+        int count = 0;
+        try (Cursor c = db.getAuditLogs(500)) {
+            while (c.moveToNext()) {
+                count++;
+                String table = c.getString(c.getColumnIndexOrThrow("table_name"));
+                String label;
+                if ("customers".equals(table)) label = "مشتری";
+                else if ("brokers".equals(table)) label = "صراف";
+                else if ("payments".equals(table)) label = "دریافت / پرداخت";
+                else if ("remittances".equals(table)) label = "حواله";
+                else if ("exchange_transactions".equals(table)) label = "خرید و فروش ارز";
+                else label = table;
+                out.append("بخش: ").append(label)
+                        .append("\\nعملیات: ").append(c.getString(c.getColumnIndexOrThrow("operation")))
+                        .append("\\nشماره رکورد: ").append(c.getString(c.getColumnIndexOrThrow("record_id")))
+                        .append("\\nجزئیات: ").append(c.getString(c.getColumnIndexOrThrow("details")))
+                        .append("\\nزمان: ").append(c.getString(c.getColumnIndexOrThrow("created_at")))
+                        .append("\\n--------------------\\n");
+            }
+        }
+        if (count == 0) out.append("هنوز تغییری ثبت نشده است. تغییرات جدید از این نسخه به بعد ثبت می‌شوند.");
+        else out.insert(0, "تعداد رویدادها: " + count + " (آخرین ۵۰۰ مورد)\\n\\n");
         reportText.setText(out.toString());
     }
 
