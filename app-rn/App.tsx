@@ -147,6 +147,7 @@ function AppShell() {
        screen === 'exchange' ? <ExchangeScreen onBack={() => setScreen(null)} /> :
        screen === 'brokers' ? <BrokersScreen onBack={() => setScreen(null)} /> :
        screen === 'remittances' ? <RemittancesScreen onBack={() => setScreen(null)} /> :
+       screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
        <Dashboard onOpen={setScreen} />}
     </View>
@@ -545,6 +546,78 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
     </Portal>
   </View>;
 }
+
+
+type PaymentRow = { id: number; customer_id: number | null; broker_id: number; type: string; amount: number; currency_code: string; date: string; note: string | null; customer_name: string | null; broker_name: string | null };
+function PaymentsScreen({ onBack }: { onBack: () => void }) {
+  const db = useSQLiteContext();
+  const [rows, setRows] = useState<PaymentRow[]>([]);
+  const [customers, setCustomers] = useState<ExchangeParty[]>([]);
+  const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<'RECEIVE' | 'PAY'>('RECEIVE');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState('AFN');
+  const [customerId, setCustomerId] = useState<number | null>(null);
+  const [brokerId, setBrokerId] = useState(0);
+  const [date, setDate] = useState(today());
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const currencies = ['AFN','USD','PKR','IRR','SAR','TRY'];
+  const load = useCallback(async () => {
+    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ORDER BY p.id DESC LIMIT 150`));
+    setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
+    setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
+  }, [db]);
+  useEffect(() => { load(); }, [load]);
+  const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
+  const save = async () => {
+    const n=Number(amount.replace(/,/g,''));
+    if (!Number.isFinite(n)||n<=0||saving) return;
+    setSaving(true);
+    try {
+      await db.withTransactionAsync(async () => {
+        const result=await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(?,NULL,?,?,?,?,?,?)',customerId,n===0?0:kind,n,currency,brokerId,date,note.trim()||null);
+        if (brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,result.lastInsertRowId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+      });
+      setOpen(false); setAmount(''); setNote(''); setCustomerId(null); setBrokerId(0); setDate(today()); await load();
+    } finally { setSaving(false); }
+  };
+  const start = () => { setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote(''); setOpen(true); };
+  return <View style={styles.screen}>
+    <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/></Appbar.Header>
+    <ScrollView contentContainerStyle={{padding:16,paddingBottom:110}}>
+      <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+        <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت گردش نقدی</Text>
+        <Text style={{color:colors.muted,textAlign:'right',marginTop:5}}>دریافت یا پرداخت پول با ثبت ارز و ارتباط با مشتری یا صراف</Text>
+        <View style={{flexDirection:'row-reverse',gap:8,marginTop:14}}>
+          <Button mode="contained" icon="cash-plus" onPress={()=>{start();setKind('RECEIVE');}} style={{flex:1}}>دریافت پول</Button>
+          <Button mode="outlined" icon="cash-minus" onPress={()=>{start();setKind('PAY');}} style={{flex:1}}>پرداخت پول</Button>
+        </View>
+      </Surface>
+      <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سوابق دریافت و پرداخت</Text><Chip compact>{rows.length} مورد</Chip></View>
+      {rows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز دریافت یا پرداختی ثبت نشده است.</Text></Surface>:rows.map(p=><Card key={p.id} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{p.type==='RECEIVE'?'دریافت پول':'پرداخت پول'} • {p.customer_name||p.broker_name||'حساب عمومی'}</Text><Text style={styles.customerMeta}>{p.date} • {p.broker_name?'صراف: '+p.broker_name+' • ':''}{p.note||'بدون یادداشت'}</Text></View>
+        <Text style={{fontWeight:'700',color:p.type==='RECEIVE'?'#70DDB6':'#FF9B9B'}}>{money(p.amount)} {p.currency_code}</Text>
+      </Card.Content></Card>)}
+    </ScrollView>
+    <FAB icon="plus" label="ثبت گردش" style={styles.fab} color="#fff" onPress={start}/>
+    <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}>
+      <Dialog.Title style={styles.dialogTitle}>ثبت {kind==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Dialog.Title>
+      <Dialog.ScrollArea style={{maxHeight:500}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10}}>
+        <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
+        <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+        <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
+        <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>setCustomerId(x.id)}>{x.name}</Chip>)}</View>
+        <Text style={{color:colors.muted,textAlign:'right'}}>صراف (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>setBrokerId(0)}>بدون صراف</Chip>{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>setBrokerId(x.id)}>{x.name}</Chip>)}</View>
+        <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
+        <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
+      </ScrollView></Dialog.ScrollArea>
+      <Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!amount.trim()||saving}>ثبت</Button></Dialog.Actions>
+    </Dialog></Portal>
+  </View>;
+}
+function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
   return (
