@@ -1,4 +1,4 @@
-package c\n\n        if (oldVersion < 15) {\n            createAuditLog(db);\n        }om.example.hesabketab;
+package com.example.hesabketab;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -356,6 +356,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.execSQL("UPDATE remittances SET " +
                     "payment_currency_code = currency_code, " +
                     "payment_amount = amount");
+        }
+
+        if (oldVersion < 15) {
+            createAuditLog(db);
         }
     }
 
