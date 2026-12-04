@@ -13,7 +13,7 @@ public class AccountDetailsActivity extends BaseActivity {
     private DatabaseHelper db;
     private String type, name;
     private long accountId;
-    private LinearLayout root, history;
+    private LinearLayout root, history, balance;
     private final String[] currencies={"AFN","USD","PKR","IRR","SAR","TRY"};
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);t.setPadding(dp(10),dp(8),dp(10),dp(8));return t;}
@@ -27,7 +27,7 @@ public class AccountDetailsActivity extends BaseActivity {
         addAction(actions,"ثبت دریافت",PaymentsActivity.class);
         addAction(actions,"ثبت پرداخت",PaymentsActivity.class);
         addAction(actions,"خرید و فروش ارز",ExchangeActivity.class);
-        root.addView(text("بیلانس حساب",19)); refreshBalance();
+        root.addView(text("بیلانس حساب",19)); balance=new LinearLayout(this);balance.setOrientation(LinearLayout.VERTICAL);root.addView(balance); refreshBalance();
         root.addView(text("تمام معاملات و سوابق",19)); history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);root.addView(history);
     }
     private void addAction(LinearLayout parent,String label,Class<?> target){
@@ -65,6 +65,6 @@ public class AccountDetailsActivity extends BaseActivity {
         }
         if(history.getChildCount()==0) addHistory("هنوز معامله‌ای ثبت نشده است.");
     }
-    @Override protected void onResume(){super.onResume();if(db!=null&&history!=null){history.removeAllViews();refreshBalance();loadHistory();}}
+    @Override protected void onResume(){super.onResume();if(db!=null&&history!=null){refreshBalance();loadHistory();}}
     @Override protected void onDestroy(){if(db!=null)db.close();super.onDestroy();}
 }
