@@ -282,7 +282,7 @@ public class BrokersActivity extends BaseActivity {
         card.addView(detailsButton);
 
         detailsButton.setOnClickListener(v ->
-                showBrokerLedger(brokerId, name));
+                startActivity(new Intent(this, AccountDetailsActivity.class).putExtra("account_type","broker").putExtra("account_id",brokerId).putExtra("account_name",name)));
 
         View divider = new View(this);
         divider.setBackgroundColor(BORDER);
