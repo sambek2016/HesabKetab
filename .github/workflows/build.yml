@@ -1,5 +1,6 @@
 name: Build HesabKetab APK
 # Rebuild after premium RTL dashboard redesign
+# Include embedded Vazirmatn Persian typography
 
 on:
   push:
