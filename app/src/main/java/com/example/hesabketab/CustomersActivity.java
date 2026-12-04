@@ -33,6 +33,14 @@ public class CustomersActivity extends BaseActivity {
         edtPhone = findViewById(R.id.edtCustomerPhone);
         edtAddress = findViewById(R.id.edtCustomerAddress);
         customerList = findViewById(R.id.customerList);
+        LinearLayout customerRoot = (LinearLayout) customerList.getParent();
+        Button exportAllPdf = new Button(this);
+        exportAllPdf.setText("PDF تمام حساب‌های مشتریان");
+        customerRoot.addView(exportAllPdf, 7);
+        exportAllPdf.setOnClickListener(v -> {
+            try { AccountPdfExporter.exportAll(this, database, "customer"); }
+            catch (Exception e) { Toast.makeText(this, "ساخت PDF انجام نشد: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+        });
         Button btnSave = findViewById(R.id.btnSaveCustomer);
         Button btnAdd = findViewById(R.id.btnAddCustomer);
         edtName.setVisibility(addFormOnly ? View.VISIBLE : View.GONE);
