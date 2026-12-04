@@ -1033,7 +1033,12 @@ public class RemittanceActivity extends BaseActivity {
         }
     }
 
-    private void applyProfileCustomerPreset(int directionPosition) {\n        long customerId=getIntent().getLongExtra("preset_customer_id",0);\n        if(customerId<=0)return;\n        Spinner target=directionPosition==1?receiverCustomer:senderCustomer;\n        selectCustomer(target,customerId);\n    }
+    private void applyProfileCustomerPreset(int directionPosition) {
+        long customerId=getIntent().getLongExtra("preset_customer_id",0);
+        if(customerId<=0)return;
+        Spinner target=directionPosition==1?receiverCustomer:senderCustomer;
+        selectCustomer(target,customerId);
+    }
 
     private void selectBroker(long brokerId) {
         for (int i = 0; i < brokerIds.size(); i++) {
