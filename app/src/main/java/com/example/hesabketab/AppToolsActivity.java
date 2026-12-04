@@ -55,7 +55,8 @@ public class AppToolsActivity extends BaseActivity {
   if(count==0)out.append("موردی پیدا نشد.");else out.insert(0,"تعداد نتایج: "+count+"\\n");
   output.setText(out.toString());
  }
-\n private void backup(){
+
+ private void backup(){
   try{db.close();File src=getDatabasePath("HesabKetab.db"),dir=new File(getCacheDir(),"pdf_exports");if(!dir.exists()&&!dir.mkdirs())throw new IOException("پوشه ساخته نشد");
    String stamp=new SimpleDateFormat("yyyyMMdd_HHmm",Locale.US).format(new Date());File copy=new File(dir,"HesabKetab_Backup_"+stamp+".db");
    try(InputStream in=new FileInputStream(src);OutputStream out=new FileOutputStream(copy)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}
