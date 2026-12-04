@@ -56,7 +56,7 @@ public class AppToolsActivity extends BaseActivity {
   output.setText(out.toString());
  }
 \n private void backup(){
-  try{db.close();File src=getDatabasePath("HesabKetab.db"),dir=new File(getCacheDir(),"backups");if(!dir.exists()&&!dir.mkdirs())throw new IOException("پوشه ساخته نشد");
+  try{db.close();File src=getDatabasePath("HesabKetab.db"),dir=new File(getCacheDir(),"pdf_exports");if(!dir.exists()&&!dir.mkdirs())throw new IOException("پوشه ساخته نشد");
    String stamp=new SimpleDateFormat("yyyyMMdd_HHmm",Locale.US).format(new Date());File copy=new File(dir,"HesabKetab_Backup_"+stamp+".db");
    try(InputStream in=new FileInputStream(src);OutputStream out=new FileOutputStream(copy)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}
    Uri uri=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",copy);Intent send=new Intent(Intent.ACTION_SEND);send.setType("application/octet-stream");send.putExtra(Intent.EXTRA_STREAM,uri);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"ذخیره یا ارسال نسخه پشتیبان"));
