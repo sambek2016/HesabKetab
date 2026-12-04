@@ -249,6 +249,9 @@ public class BrokersActivity extends BaseActivity {
 
         TextView brokerName = makeText("نام صراف: " + name, 19);
         brokerName.setTextColor(Color.WHITE);
+        brokerName.setClickable(true);
+        brokerName.setFocusable(true);
+        brokerName.setOnClickListener(v -> openBrokerProfile(brokerId, name));
         card.addView(brokerName);
         if (phone != null && !phone.trim().isEmpty()) card.addView(makeText("شماره: " + phone, 15));
         if (address != null && !address.trim().isEmpty()) card.addView(makeText("آدرس: " + address, 15));
@@ -281,8 +284,7 @@ public class BrokersActivity extends BaseActivity {
         detailsButton.setText("مشاهده حواله‌ها و حساب این صراف");
         card.addView(detailsButton);
 
-        detailsButton.setOnClickListener(v ->
-                startActivity(new Intent(this, AccountDetailsActivity.class).putExtra("account_type","broker").putExtra("account_id",brokerId).putExtra("account_name",name)));
+        detailsButton.setOnClickListener(v -> openBrokerProfile(brokerId, name));
 
         View divider = new View(this);
         divider.setBackgroundColor(BORDER);
@@ -290,6 +292,14 @@ public class BrokersActivity extends BaseActivity {
         listLayout.addView(divider,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+    }
+
+    private void openBrokerProfile(long brokerId, String name) {
+        Intent intent = new Intent(this, AccountDetailsActivity.class);
+        intent.putExtra("account_type", "broker");
+        intent.putExtra("account_id", brokerId);
+        intent.putExtra("account_name", name == null ? "" : name);
+        startActivity(intent);
     }
 
     private void shareBrokerBalance(long brokerId, String name) {
