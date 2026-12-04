@@ -156,7 +156,10 @@ public class PaymentsActivity extends BaseActivity {
         brokerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
         selectId(brokerSpinner, brokerIds, getIntent().getLongExtra("preset_broker_id", 0));
     }
-    private void selectId(Spinner spinner, ArrayList<Long> ids, long id) {\n        if(id<=0)return; for(int i=0;i<ids.size();i++) if(ids.get(i)==id){spinner.setSelection(i);return;}\n    }
+    private void selectId(Spinner spinner, ArrayList<Long> ids, long id) {
+        if(id<=0)return;
+        for(int i=0;i<ids.size();i++) if(ids.get(i)==id){spinner.setSelection(i);return;}
+    }
     private void savePayment() {
         String raw=amountInput.getText().toString().trim().replace(",","");
         double amount;
