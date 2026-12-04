@@ -1,4 +1,4 @@
-package com.example.hesabketab;
+package c\n\n        if (oldVersion < 15) {\n            createAuditLog(db);\n        }om.example.hesabketab;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 14;
+    private static final int DATABASE_VERSION = 15;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -209,6 +209,53 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "date TEXT NOT NULL," +
                 "FOREIGN KEY(broker_id) REFERENCES brokers(id)," +
                 "FOREIGN KEY(payment_id) REFERENCES payments(id))");
+    }
+
+    private void createAuditLog(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS audit_logs (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "table_name TEXT NOT NULL," +
+                "operation TEXT NOT NULL," +
+                "record_id TEXT," +
+                "details TEXT," +
+                "created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC)");
+        createAuditTriggers(db, "customers",
+                "COALESCE(NEW.name,'') || ' | ' || COALESCE(NEW.phone,'')",
+                "COALESCE(OLD.name,'') || ' | ' || COALESCE(OLD.phone,'')");
+        createAuditTriggers(db, "brokers",
+                "COALESCE(NEW.name,'') || ' | ' || COALESCE(NEW.phone,'')",
+                "COALESCE(OLD.name,'') || ' | ' || COALESCE(OLD.phone,'')");
+        createAuditTriggers(db, "payments",
+                "COALESCE(NEW.type,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.date,'')",
+                "COALESCE(OLD.type,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.date,'')");
+        createAuditTriggers(db, "remittances",
+                "COALESCE(NEW.tracking_number,'') || ' | ' || COALESCE(NEW.direction,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.status,'')",
+                "COALESCE(OLD.tracking_number,'') || ' | ' || COALESCE(OLD.direction,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.status,'')");
+        createAuditTriggers(db, "exchange_transactions",
+                "COALESCE(NEW.direction,'') || ' | ' || CAST(NEW.foreign_amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | نرخ ' || CAST(NEW.exchange_rate AS TEXT) || ' | ' || COALESCE(NEW.date,'')",
+                "COALESCE(OLD.direction,'') || ' | ' || CAST(OLD.foreign_amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | نرخ ' || CAST(OLD.exchange_rate AS TEXT) || ' | ' || COALESCE(OLD.date,'')");
+    }
+
+    private void createAuditTriggers(SQLiteDatabase db, String table,
+                                     String newDetails, String oldDetails) {
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS audit_" + table + "_insert AFTER INSERT ON " + table +
+                " BEGIN INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('" +
+                table + "','ثبت',CAST(NEW.id AS TEXT)," + newDetails + "); END");
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS audit_" + table + "_update AFTER UPDATE ON " + table +
+                " BEGIN INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('" +
+                table + "','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || " + oldDetails +
+                " || ' | بعد: ' || " + newDetails + "); END");
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS audit_" + table + "_delete AFTER DELETE ON " + table +
+                " BEGIN INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('" +
+                table + "','حذف',CAST(OLD.id AS TEXT)," + oldDetails + "); END");
+    }
+
+    public Cursor getAuditLogs(int limit) {
+        return getReadableDatabase().rawQuery(
+                "SELECT id,table_name,operation,record_id,details,created_at " +
+                "FROM audit_logs ORDER BY id DESC LIMIT ?",
+                new String[]{String.valueOf(Math.max(1, Math.min(limit, 1000)))});
     }
 
     private boolean hasColumn(SQLiteDatabase db, String table, String column) {
