@@ -1,6 +1,5 @@
 package com.example.hesabketab;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
@@ -13,6 +12,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import java.util.Locale;
 
 public class CustomersActivity extends BaseActivity {
@@ -76,8 +76,17 @@ public class CustomersActivity extends BaseActivity {
         }
     }
 
+    private GradientDrawable rounded(int color, int stroke) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(24f);
+        shape.setStroke(2, stroke);
+        return shape;
+    }
+
     private void loadCustomers() {
         customerList.removeAllViews();
+        customerList.setBackgroundColor(LIST_DARK);
         try (Cursor cursor = database.getAllCustomers()) {
             while (cursor.moveToNext()) {
                 long id = cursor.getLong(cursor.getColumnIndexOrThrow("id"));
@@ -87,25 +96,24 @@ public class CustomersActivity extends BaseActivity {
 
                 LinearLayout card = new LinearLayout(this);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setPadding(16, 14, 16, 14);
-                card.setBackgroundColor(Color.rgb(240, 245, 250));
+                card.setPadding(18, 16, 18, 16);
+                card.setBackground(rounded(CARD_DARK, BORDER));
 
                 TextView item = new TextView(this);
                 item.setText("نام: " + name +
                         "\nشماره: " + (phone == null ? "" : phone) +
                         "\nآدرس: " + (address == null ? "" : address));
                 item.setTextSize(16);
-                item.setTextColor(Color.BLACK);
+                item.setTextColor(Color.WHITE);
                 card.addView(item);
 
-                StringBuilder balanceText = new StringBuilder("حساب مشتری:");
+                StringBuilder balanceText = new StringBuilder("بیلانس مشتری");
                 boolean hasBalance = false;
                 for (String currency : currencies) {
                     double balance = database.getCustomerBalance(id, currency);
                     if (Math.abs(balance) < 0.000001) continue;
                     hasBalance = true;
-                    String state = balance < 0
-                            ? "بدهکار" : "طلبکار";
+                    String state = balance < 0 ? "بدهکار" : "طلبکار";
                     balanceText.append("\n").append(currency).append(": ")
                             .append(String.format(Locale.US, "%,.2f", Math.abs(balance)))
                             .append(" — ").append(state);
@@ -113,9 +121,9 @@ public class CustomersActivity extends BaseActivity {
                 if (!hasBalance) balanceText.append("\nبیلانس: 0 (تسویه)");
                 TextView balanceView = new TextView(this);
                 balanceView.setText(balanceText.toString());
-                balanceView.setTextSize(15);
-                balanceView.setTextColor(Color.rgb(20, 80, 130));
-                balanceView.setPadding(0, 10, 0, 8);
+                balanceView.setTextSize(16);
+                balanceView.setTextColor(Color.rgb(135, 230, 190));
+                balanceView.setPadding(0, 12, 0, 10);
                 card.addView(balanceView);
                 balanceView.setOnClickListener(v -> showCustomerLedger(id, name));
 
@@ -130,15 +138,13 @@ public class CustomersActivity extends BaseActivity {
                 details.setOnClickListener(v -> showCustomerRemittances(id, name));
 
                 card.setOnClickListener(v -> showCustomerLedger(id, name));
-                customerList.addView(card);
-                View line = new View(this);
-                line.setBackgroundColor(0xFFCCCCCC);
-                customerList.addView(line, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, 2));
+                LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                cardParams.setMargins(12, 10, 12, 10);
+                customerList.addView(card, cardParams);
             }
         }
     }
-
 
     private void shareCustomerBalance(long customerId, String name) {
         StringBuilder message = new StringBuilder("بیلانس مشتری: ").append(name).append("\n\n");
