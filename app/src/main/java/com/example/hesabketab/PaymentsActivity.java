@@ -144,8 +144,12 @@ public class PaymentsActivity extends BaseActivity {
         try (Cursor c=db.getAllCustomers()) {
             while(c.moveToNext()) { customerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        customerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
-        selectId(customerSpinner, customerIds, getIntent().getLongExtra("preset_customer_id", 0));
+        long presetId = getIntent().getLongExtra("preset_customer_id", 0);
+        ensurePresetAccount(customerIds, names, presetId, getIntent().getStringExtra("preset_account_name"));
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        customerSpinner.setAdapter(adapter);
+        selectId(customerSpinner, customerIds, presetId);
     }
     private void loadBrokers() {
         brokerIds.clear(); brokerIds.add(0L);
@@ -153,12 +157,30 @@ public class PaymentsActivity extends BaseActivity {
         try (Cursor c=db.getAllBrokers()) {
             while(c.moveToNext()) { brokerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        brokerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
-        selectId(brokerSpinner, brokerIds, getIntent().getLongExtra("preset_broker_id", 0));
+        long presetId = getIntent().getLongExtra("preset_broker_id", 0);
+        ensurePresetAccount(brokerIds, names, presetId, getIntent().getStringExtra("preset_account_name"));
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        brokerSpinner.setAdapter(adapter);
+        selectId(brokerSpinner, brokerIds, presetId);
+    }
+    private void ensurePresetAccount(ArrayList<Long> ids, ArrayList<String> names, long id, String presetName) {
+        if (id <= 0) return;
+        for (Long existing : ids) if (existing != null && existing.longValue() == id) return;
+        if (presetName != null && !presetName.trim().isEmpty()) {
+            ids.add(id);
+            names.add(presetName.trim());
+        }
     }
     private void selectId(Spinner spinner, ArrayList<Long> ids, long id) {
-        if(id<=0)return;
-        for(int i=0;i<ids.size();i++) if(ids.get(i)==id){spinner.setSelection(i);return;}
+        if (id <= 0) return;
+        for (int i = 0; i < ids.size(); i++) {
+            if (ids.get(i) != null && ids.get(i).longValue() == id) {
+                final int position = i;
+                spinner.post(() -> spinner.setSelection(position));
+                return;
+            }
+        }
     }
     private void savePayment() {
         String raw=amountInput.getText().toString().trim().replace(",","");
