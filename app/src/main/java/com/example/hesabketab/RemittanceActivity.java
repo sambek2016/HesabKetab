@@ -217,6 +217,8 @@ public class RemittanceActivity extends BaseActivity {
 
         loadCustomers();
         loadBrokers();
+        selectBroker(getIntent().getLongExtra("preset_broker_id", 0));
+        applyProfileCustomerPreset(direction.getSelectedItemPosition());
         loadRemittances();
         if (addFormOnly) {
             plusButton.setVisibility(View.GONE);
@@ -1140,9 +1142,9 @@ public class RemittanceActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
 
-        if (db != null && brokerSpinner != null) {
+        if (db != null && brokerSpinner != null && !addFormOnly) {
             loadBrokers();
-            if (!addFormOnly && listLayout != null) loadRemittances();
+            if (listLayout != null) loadRemittances();
         }
     }
 
