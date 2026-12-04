@@ -124,7 +124,7 @@ public class BrokersActivity extends BaseActivity {
         loadBrokers();
         if (addFormOnly) {
             plusButton.setVisibility(View.GONE);
-            root.getChildAt(2).setVisibility(View.GONE);
+            root.getChildAt(3).setVisibility(View.GONE);
             nameInput.setVisibility(View.VISIBLE);
             phoneInput.setVisibility(View.VISIBLE);
             addressInput.setVisibility(View.VISIBLE);
