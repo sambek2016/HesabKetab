@@ -14,38 +14,40 @@ import android.widget.TextView;
 import android.widget.RadioButton;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
+import android.widget.LinearLayout;
 
 public class BaseActivity extends Activity {
-    private static final int BG = Color.rgb(5, 12, 26);
-    private static final int CARD = Color.rgb(25, 57, 96);
-    private static final int BLUE = Color.rgb(0, 132, 230);
-    private static final int TEXT = Color.WHITE;
-    private static final int MUTED = Color.rgb(225, 238, 252);
-    private static final int BORDER = Color.rgb(115, 195, 250);
+    protected static final int PAGE_TEAL = Color.rgb(55, 169, 163);
+    protected static final int LIST_DARK = Color.rgb(8, 17, 22);
+    protected static final int CARD_DARK = Color.rgb(17, 39, 45);
+    protected static final int ACCENT = Color.rgb(0, 190, 174);
+    protected static final int TEXT = Color.WHITE;
+    protected static final int MUTED = Color.rgb(195, 211, 211);
+    protected static final int BORDER = Color.rgb(71, 190, 181);
 
     @Override protected void onResume() {
         super.onResume();
         styleScreen();
     }
 
-    private void styleScreen() {
+    protected void styleScreen() {
         ViewGroup content = findViewById(android.R.id.content);
         if (content == null || content.getChildCount() == 0) return;
         View root = content.getChildAt(0);
-        root.setBackgroundColor(BG);
+        root.setBackgroundColor(PAGE_TEAL);
         styleTree(root);
     }
 
-    private void styleTree(View view) {
+    protected void styleTree(View view) {
         if (view instanceof Button) {
             Button b = (Button) view;
-            b.setTextColor(Color.WHITE);
+            b.setTextColor(Color.rgb(5, 25, 28));
             b.setAllCaps(false);
             b.setTextSize(15);
             GradientDrawable shape = new GradientDrawable();
-            shape.setColor(BLUE);
+            shape.setColor(ACCENT);
             shape.setCornerRadius(22f);
-            shape.setStroke(1, BORDER);
+            shape.setStroke(1, Color.rgb(13, 92, 88));
             b.setBackground(shape);
             b.setPadding(18, 12, 18, 12);
         } else if (view instanceof EditText) {
@@ -55,19 +57,19 @@ public class BaseActivity extends Activity {
             e.setTextSize(16);
             e.setPadding(14, 12, 14, 12);
             GradientDrawable shape = new GradientDrawable();
-            shape.setColor(CARD);
+            shape.setColor(CARD_DARK);
             shape.setCornerRadius(16f);
             shape.setStroke(2, BORDER);
             e.setBackground(shape);
         } else if (view instanceof Spinner) {
             Spinner s = (Spinner) view;
             GradientDrawable shape = new GradientDrawable();
-            shape.setColor(CARD);
+            shape.setColor(CARD_DARK);
             shape.setCornerRadius(14f);
             shape.setStroke(2, BORDER);
             s.setBackground(shape);
             GradientDrawable popup = new GradientDrawable();
-            popup.setColor(CARD);
+            popup.setColor(LIST_DARK);
             popup.setStroke(1, BORDER);
             s.setPopupBackgroundDrawable(popup);
             SpinnerAdapter adapter = s.getAdapter();
@@ -87,17 +89,17 @@ public class BaseActivity extends Activity {
             TextView t = (TextView) view;
             t.setTextColor(TEXT);
             t.setHintTextColor(MUTED);
-            if (t.getBackground() != null) {
-                GradientDrawable card = new GradientDrawable();
-                card.setColor(CARD);
-                card.setCornerRadius(18f);
-                card.setStroke(1, Color.rgb(75, 145, 210));
-                t.setBackground(card);
-                t.setPadding(16, 14, 16, 14);
-            }
         }
+
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
+            int id = group.getId();
+            if (id != View.NO_ID) {
+                try {
+                    String name = getResources().getResourceEntryName(id).toLowerCase();
+                    if (name.contains("list")) group.setBackgroundColor(LIST_DARK);
+                } catch (Exception ignored) { }
+            }
             for (int i = 0; i < group.getChildCount(); i++) styleTree(group.getChildAt(i));
         }
     }
@@ -112,7 +114,7 @@ public class BaseActivity extends Activity {
             t.setTextColor(Color.WHITE);
             t.setTextSize(16);
             t.setPadding(14, 12, 14, 12);
-            t.setBackgroundColor(CARD);
+            t.setBackgroundColor(CARD_DARK);
             return t;
         }
         @Override public View getDropDownView(int position, View convertView, ViewGroup parent) {
@@ -120,7 +122,7 @@ public class BaseActivity extends Activity {
             t.setTextColor(Color.WHITE);
             t.setTextSize(16);
             t.setPadding(18, 14, 18, 14);
-            t.setBackgroundColor(CARD);
+            t.setBackgroundColor(LIST_DARK);
             return t;
         }
     }
