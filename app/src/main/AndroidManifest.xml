@@ -26,7 +26,7 @@
         <activity android:name=".RemittanceActivity" />
         <activity android:name=".ExchangeRatesActivity" />
         <activity android:name=".ExchangeActivity" />
-        <activity android:name=".BrokersActivity" />
+        <activity android:name=".BrokersActivity" />\n        <activity android:name=".AccountDetailsActivity" />
         <activity android:name=".PaymentsActivity" />
         <activity android:name=".ReportsActivity" />
 
