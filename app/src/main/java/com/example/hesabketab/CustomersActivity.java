@@ -126,17 +126,11 @@ public class CustomersActivity extends BaseActivity {
                 balanceView.setTextColor(Color.rgb(135, 230, 190));
                 balanceView.setPadding(0, 12, 0, 10);
                 card.addView(balanceView);
-                balanceView.setOnClickListener(v -> showCustomerLedger(id, name));
 
                 Button shareBalance = new Button(this);
                 shareBalance.setText("اشتراک بیلانس مشتری");
                 card.addView(shareBalance);
                 shareBalance.setOnClickListener(v -> shareCustomerBalance(id, name));
-
-                Button details = new Button(this);
-                details.setText("مشاهده حساب و تمام معاملات");
-                card.addView(details);
-                details.setOnClickListener(v -> openCustomerProfile(id, name));
 
                 card.setOnClickListener(v -> openCustomerProfile(id, name));
                 LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
