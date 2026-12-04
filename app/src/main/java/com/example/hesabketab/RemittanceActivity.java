@@ -171,7 +171,8 @@ public class RemittanceActivity extends BaseActivity {
 
         direction.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                photoSection.setVisibility(position == 1 ? View.VISIBLE : View.GONE);\n                applyProfileCustomerPreset(position);
+                photoSection.setVisibility(position == 1 ? View.VISIBLE : View.GONE);
+                applyProfileCustomerPreset(position);
             }
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
@@ -1032,7 +1033,9 @@ public class RemittanceActivity extends BaseActivity {
         }
     }
 
-    private void applyProfileCustomerPreset(int directionPosition) {\n        long customerId=getIntent().getLongExtra("preset_customer_id",0);\n        if(customerId<=0)return;\n        Spinner target=directionPosition==1?receiverCustomer:senderCustomer;\n        selectCustomer(target,customerId);\n    }\n\n    private void selectBroker(long brokerId) {
+    private void applyProfileCustomerPreset(int directionPosition) {\n        long customerId=getIntent().getLongExtra("preset_customer_id",0);\n        if(customerId<=0)return;\n        Spinner target=directionPosition==1?receiverCustomer:senderCustomer;\n        selectCustomer(target,customerId);\n    }
+
+    private void selectBroker(long brokerId) {
         for (int i = 0; i < brokerIds.size(); i++) {
             if (brokerIds.get(i) == brokerId) {
                 brokerSpinner.setSelection(i);
