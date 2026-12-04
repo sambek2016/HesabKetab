@@ -81,6 +81,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         createBrokerTables(db);
         createBrokerExchangeLedgerTable(db);
         createBrokerPaymentLedgerTable(db);
+        createAuditLog(db);
     }
 
     private void createExchangeTables(SQLiteDatabase db) {
