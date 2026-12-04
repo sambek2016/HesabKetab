@@ -43,7 +43,8 @@ public class ReportsActivity extends BaseActivity {
         if (!balanceScreen) root.addView(monthly);
         Button pending = new Button(this);
         pending.setText("حواله‌های پرداخت‌نشده");
-        if (!balanceScreen) root.addView(pending);\n        Button profitLoss = new Button(this);
+        if (!balanceScreen) root.addView(pending);
+        Button profitLoss = new Button(this);
         profitLoss.setText("سود و زیان");
         if (!balanceScreen) root.addView(profitLoss);
         reportText = new TextView(this);
