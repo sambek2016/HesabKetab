@@ -65,6 +65,14 @@ public class BrokersActivity extends BaseActivity {
         title.setTextColor(Color.WHITE);
         root.addView(title);
 
+        Button exportAllPdf = new Button(this);
+        exportAllPdf.setText("PDF تمام حساب‌های صراف‌ها");
+        root.addView(exportAllPdf);
+        exportAllPdf.setOnClickListener(v -> {
+            try { AccountPdfExporter.exportAll(this, db, "broker"); }
+            catch (Exception e) { Toast.makeText(this, "ساخت PDF انجام نشد: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+        });
+
         Button plusButton = new Button(this);
         plusButton.setText("+");
         plusButton.setTextSize(24);
