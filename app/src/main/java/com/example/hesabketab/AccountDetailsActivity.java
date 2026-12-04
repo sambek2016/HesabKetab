@@ -21,7 +21,8 @@ public class AccountDetailsActivity extends BaseActivity {
         super.onCreate(b); db=new DatabaseHelper(this);
         type=getIntent().getStringExtra("account_type"); accountId=getIntent().getLongExtra("account_id",0); name=getIntent().getStringExtra("account_name");
         ScrollView scroll=new ScrollView(this); root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(16),dp(16),dp(16),dp(24)); root.setBackgroundColor(LIST_DARK); scroll.addView(root); setContentView(scroll);
-        TextView title=text(("broker".equals(type)?"حساب صراف: ":"حساب مشتری: ")+name,22);title.setGravity(Gravity.CENTER);root.addView(title);\n        Button pdfButton=new Button(this);pdfButton.setText("تبدیل این حساب به PDF");root.addView(pdfButton);pdfButton.setOnClickListener(v->{try{AccountPdfExporter.exportOne(this,db,type,accountId,name);}catch(Exception e){Toast.makeText(this,"ساخت PDF انجام نشد: "+e.getMessage(),Toast.LENGTH_LONG).show();}});
+        TextView title=text(("broker".equals(type)?"حساب صراف: ":"حساب مشتری: ")+name,22);title.setGravity(Gravity.CENTER);root.addView(title);
+        Button pdfButton=new Button(this);pdfButton.setText("تبدیل این حساب به PDF");root.addView(pdfButton);pdfButton.setOnClickListener(v->{try{AccountPdfExporter.exportOne(this,db,type,accountId,name);}catch(Exception e){Toast.makeText(this,"ساخت PDF انجام نشد: "+e.getMessage(),Toast.LENGTH_LONG).show();}});
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);actions.setGravity(Gravity.CENTER);actions.setPadding(0,dp(10),0,dp(12));actions.setWeightSum(3);root.addView(actions);
         addAction(actions,"ثبت حواله",RemittanceActivity.class);
         addPaymentAction(actions);
