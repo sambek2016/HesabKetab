@@ -1,6 +1,6 @@
 package com.example.hesabketab;
 
-import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -65,7 +65,7 @@ public class ReportsActivity extends BaseActivity {
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
         audit.setOnClickListener(v -> showAuditHistory());
-        pending.setOnClickListener(v -> showPendingRemittances());
+        pending.setOnClickListener(v -> startActivity(new Intent(this, PendingRemittancesActivity.class)));
         profitLoss.setOnClickListener(v -> showProfitLossScreen());
         if (balanceScreen) {
             showBalance();
