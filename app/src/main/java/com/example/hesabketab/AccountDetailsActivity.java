@@ -3,6 +3,7 @@ package com.example.hesabketab;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.*;
@@ -21,7 +22,7 @@ public class AccountDetailsActivity extends BaseActivity {
         type=getIntent().getStringExtra("account_type"); accountId=getIntent().getLongExtra("account_id",0); name=getIntent().getStringExtra("account_name");
         ScrollView scroll=new ScrollView(this); root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(16),dp(16),dp(16),dp(24)); root.setBackgroundColor(LIST_DARK); scroll.addView(root); setContentView(scroll);
         TextView title=text(("broker".equals(type)?"حساب صراف: ":"حساب مشتری: ")+name,22);title.setGravity(Gravity.CENTER);root.addView(title);
-        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);root.addView(actions);
+        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);actions.setGravity(Gravity.CENTER);actions.setPadding(0,dp(10),0,dp(12));actions.setWeightSum(3);root.addView(actions);
         addAction(actions,"ثبت حواله",RemittanceActivity.class);
         addPaymentAction(actions);
         addAction(actions,"خرید و فروش ارز",ExchangeActivity.class);
@@ -29,10 +30,32 @@ public class AccountDetailsActivity extends BaseActivity {
         root.addView(text("تمام معاملات و سوابق",19));history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);root.addView(history);
         refreshBalance();loadHistory();
     }
-    private void addPaymentAction(LinearLayout parent) {
+    private GradientDrawable actionBackground(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(28));
+        d.setStroke(dp(1), Color.rgb(105,190,255));
+        return d;
+    }
+
+    private Button makeActionButton(LinearLayout parent, String label, int color) {
         Button b = new Button(this);
-        b.setText("ثبت دریافت / پرداخت");
-        parent.addView(b);
+        b.setText(label);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(12);
+        b.setAllCaps(false);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(3), dp(4), dp(3), dp(4));
+        b.setMinHeight(dp(52));
+        b.setBackground(actionBackground(color));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(54), 1f);
+        p.setMargins(dp(3), 0, dp(3), 0);
+        parent.addView(b, p);
+        return b;
+    }
+
+    private void addPaymentAction(LinearLayout parent) {
+        Button b = makeActionButton(parent, "دریافت / پرداخت", Color.rgb(0,125,190));
         b.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
                 .setTitle("نوع عملیات را انتخاب کنید")
                 .setItems(new String[]{"دریافت", "پرداخت"}, (dialog, which) -> {
@@ -47,12 +70,12 @@ public class AccountDetailsActivity extends BaseActivity {
     }
 
     private void addAction(LinearLayout parent,String label,Class<?> target){
-        Button b=new Button(this);b.setText(label);parent.addView(b);
+        int color = target == RemittanceActivity.class ? Color.rgb(0,105,170) : Color.rgb(25,85,155);
+        String shortLabel = target == RemittanceActivity.class ? "ثبت حواله" : "خرید / فروش ارز";
+        Button b = makeActionButton(parent, shortLabel, color);
         b.setOnClickListener(v->{Intent i=new Intent(this,target).putExtra("add_form_only",true);
             i.putExtra("preset_account_name", name == null ? "" : name);
             if("broker".equals(type))i.putExtra("preset_broker_id",accountId);else i.putExtra("preset_customer_id",accountId);
-            if(target==PaymentsActivity.class&&"ثبت دریافت".equals(label))i.putExtra("preset_payment_type","RECEIVE");
-            if(target==PaymentsActivity.class&&"ثبت پرداخت".equals(label))i.putExtra("preset_payment_type","PAY");
             startActivity(i);});
     }
     private void refreshBalance(){
