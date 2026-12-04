@@ -3,4 +3,7 @@
     <external-files-path
         name="remittance_camera_photos"
         path="." />
+    <cache-path
+        name="pdf_exports"
+        path="pdf_exports/" />
 </paths>
