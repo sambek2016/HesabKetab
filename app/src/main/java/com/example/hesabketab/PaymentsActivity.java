@@ -105,6 +105,8 @@ public class PaymentsActivity extends BaseActivity {
         loadCustomers();
         brokerSpinner = addSpinner(formLayout, new String[]{"بدون انتخاب صراف"});
         loadBrokers();
+        String presetType=getIntent().getStringExtra("preset_payment_type");
+        if ("PAY".equals(presetType)) typeSpinner.setSelection(1);
         amountInput = addInput(formLayout, "مبلغ");
         amountInput.setInputType(8194);
         noteInput = addInput(formLayout, "توضیحات (اختیاری)");
@@ -142,7 +144,8 @@ public class PaymentsActivity extends BaseActivity {
         try (Cursor c=db.getAllCustomers()) {
             while(c.moveToNext()) { customerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        customerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));\n        selectId(customerSpinner, customerIds, getIntent().getLongExtra("preset_customer_id", 0));
+        customerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
+        selectId(customerSpinner, customerIds, getIntent().getLongExtra("preset_customer_id", 0));
     }
     private void loadBrokers() {
         brokerIds.clear(); brokerIds.add(0L);
@@ -150,9 +153,11 @@ public class PaymentsActivity extends BaseActivity {
         try (Cursor c=db.getAllBrokers()) {
             while(c.moveToNext()) { brokerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        brokerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));\n        selectId(brokerSpinner, brokerIds, getIntent().getLongExtra("preset_broker_id", 0));
+        brokerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
+        selectId(brokerSpinner, brokerIds, getIntent().getLongExtra("preset_broker_id", 0));
     }
-    private void selectId(Spinner spinner, ArrayList<Long> ids, long id) {\n        if(id<=0)return; for(int i=0;i<ids.size();i++) if(ids.get(i)==id){spinner.setSelection(i);return;}\n    }\n    private void savePayment() {
+    private void selectId(Spinner spinner, ArrayList<Long> ids, long id) {\n        if(id<=0)return; for(int i=0;i<ids.size();i++) if(ids.get(i)==id){spinner.setSelection(i);return;}\n    }
+    private void savePayment() {
         String raw=amountInput.getText().toString().trim().replace(",","");
         double amount;
         try { amount=Double.parseDouble(raw); } catch(Exception e) { amount=0; }
