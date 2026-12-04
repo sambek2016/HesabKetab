@@ -131,6 +131,7 @@ public class BrokersActivity extends BaseActivity {
 
         loadBrokers();
         if (addFormOnly) {
+            exportAllPdf.setVisibility(View.GONE);
             plusButton.setVisibility(View.GONE);
             root.getChildAt(3).setVisibility(View.GONE);
             nameInput.setVisibility(View.VISIBLE);
