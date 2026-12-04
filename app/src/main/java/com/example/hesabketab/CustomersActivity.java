@@ -146,7 +146,11 @@ public class CustomersActivity extends BaseActivity {
         }
     }
 
-    private void openCustomerProfile(long id, String name) {\n        startActivity(new Intent(this, AccountDetailsActivity.class).putExtra("account_type","customer").putExtra("account_id",id).putExtra("account_name",name));\n    }\n\n    private void shareCustomerBalance(long customerId, String name) {
+    private void openCustomerProfile(long id, String name) {
+        startActivity(new Intent(this, AccountDetailsActivity.class).putExtra("account_type","customer").putExtra("account_id",id).putExtra("account_name",name));
+    }
+
+    private void shareCustomerBalance(long customerId, String name) {
         StringBuilder message = new StringBuilder("بیلانس مشتری: ").append(name).append("\n\n");
         boolean any = false;
         for (String currency : currencies) {
