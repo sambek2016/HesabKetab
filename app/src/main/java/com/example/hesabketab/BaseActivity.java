@@ -69,6 +69,11 @@ public class BaseActivity extends Activity {
     }
 
     protected void styleTree(View view) {
+        if (view instanceof TextView) {
+            TextView textView = (TextView) view;
+            boolean bold = textView.getTypeface() != null && textView.getTypeface().isBold();
+            textView.setTypeface(Typeface.create(loadVazirmatn(), bold ? Typeface.BOLD : Typeface.NORMAL));
+        }
         if (view instanceof Button) {
             Button b = (Button) view;
             b.setTextColor(Color.WHITE);
