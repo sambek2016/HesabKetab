@@ -169,6 +169,11 @@ public class PaymentsActivity extends BaseActivity {
         String currency=currencySpinner.getSelectedItem().toString();
         long customerId=customerIds.get(customerSpinner.getSelectedItemPosition());
         long brokerId=brokerIds.get(brokerSpinner.getSelectedItemPosition());
+        // When launched from an account profile, always bind the transaction to that exact account.
+        long presetCustomerId=getIntent().getLongExtra("preset_customer_id",0);
+        long presetBrokerId=getIntent().getLongExtra("preset_broker_id",0);
+        if(presetCustomerId>0) customerId=presetCustomerId;
+        if(presetBrokerId>0) brokerId=presetBrokerId;
         String date=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
         long id=db.addPayment(customerId,brokerId,0,type,amount,currency,date,noteInput.getText().toString().trim());
         if(id>0) {
