@@ -66,6 +66,41 @@ async function initializeDatabase(db: SQLiteDatabase) {
     CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, transaction_id INTEGER, type TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', broker_id INTEGER DEFAULT 0, date TEXT NOT NULL, note TEXT);
     CREATE TABLE IF NOT EXISTS customer_manual_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS idx_customer_manual_ledger ON customer_manual_ledger(customer_id, currency_code, date);
+    CREATE TABLE IF NOT EXISTS remittances (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, tracking_number TEXT NOT NULL UNIQUE,
+      direction TEXT NOT NULL, sender_name TEXT NOT NULL, sender_phone TEXT,
+      receiver_name TEXT NOT NULL, receiver_phone TEXT, destination_country TEXT,
+      destination_city TEXT, source_city TEXT, amount REAL NOT NULL,
+      currency_code TEXT NOT NULL, payment_currency_code TEXT NOT NULL DEFAULT 'AFN',
+      payment_amount REAL DEFAULT 0, exchange_rate REAL DEFAULT 1, fee REAL DEFAULT 0,
+      fee_currency_code TEXT NOT NULL DEFAULT 'AFN', sender_customer_id INTEGER DEFAULT 0,
+      receiver_customer_id INTEGER DEFAULT 0, broker_id INTEGER DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'PENDING', date TEXT NOT NULL, note TEXT,
+      image_path TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_remittance_date ON remittances(date);
+    CREATE TABLE IF NOT EXISTS brokers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      phone TEXT, address TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS broker_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, broker_id INTEGER NOT NULL,
+      remittance_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL,
+      description TEXT, date TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_broker_ledger ON broker_ledger(broker_id,currency_code);
+    CREATE TABLE IF NOT EXISTS broker_exchange_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, broker_id INTEGER NOT NULL,
+      exchange_transaction_id INTEGER NOT NULL, currency_code TEXT NOT NULL,
+      amount REAL NOT NULL, description TEXT, date TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_broker_exchange_ledger ON broker_exchange_ledger(broker_id,currency_code);
+    CREATE TABLE IF NOT EXISTS broker_payment_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, broker_id INTEGER NOT NULL,
+      payment_id INTEGER NOT NULL, currency_code TEXT NOT NULL,
+      amount REAL NOT NULL, description TEXT, date TEXT NOT NULL
+    );
+
   `);
 }
 
@@ -99,6 +134,7 @@ function AppShell() {
   return (
     <View style={styles.root}>
       {screen === 'customers' ? <CustomersScreen onBack={() => setScreen(null)} /> :
+       screen === 'brokers' ? <BrokersScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
        <Dashboard onOpen={setScreen} />}
     </View>
@@ -177,7 +213,74 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
    <Dialog visible={addOpen} onDismiss={()=>setAddOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت مشتری جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام مشتری *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setAddOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveCustomer} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog>
    <Dialog visible={entryOpen} onDismiss={()=>setEntryOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت گردش حساب</Dialog.Title><Dialog.Content><View style={styles.entryKinds}><Button compact mode={kind==='OWES_US'?'contained':'outlined'} onPress={()=>setKind('OWES_US')}>مشتری بدهکار شد</Button><Button compact mode={kind==='WE_OWE'?'contained':'outlined'} onPress={()=>setKind('WE_OWE')}>ما بدهکار شدیم</Button></View><Text style={styles.customerMeta}>انتخاب ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View><TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="شرح / یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setEntryOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveEntry} loading={saving} disabled={!amount.trim()||saving}>ثبت گردش</Button></Dialog.Actions></Dialog>
   </Portal></View>;
-}function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
+}
+type Broker = { id:number; name:string; phone:string|null; address:string|null };
+type BrokerBalance = { currency_code:string; balance:number };
+type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string };
+function BrokersScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [brokers,setBrokers]=useState<Broker[]>([]);
+ const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
+ const [selected,setSelected]=useState<Broker|null>(null);
+ const [entries,setEntries]=useState<BrokerEntry[]>([]);
+ const [query,setQuery]=useState('');
+ const [dialog,setDialog]=useState(false);
+ const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState('');
+ const [saving,setSaving]=useState(false);
+ const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
+ const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ const load=useCallback(async()=>{
+  setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address FROM brokers ORDER BY name COLLATE NOCASE'));
+  const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
+   SELECT broker_id,currency_code,amount FROM broker_ledger
+   UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
+   UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
+  ) GROUP BY broker_id,currency_code`);
+  const grouped:Record<number,BrokerBalance[]>={};
+  rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:r.balance});});
+  setBalances(grouped);
+ },[db]);
+ const loadEntries=useCallback(async(id:number)=>{
+  setEntries(await db.getAllAsync<BrokerEntry>(`SELECT id,currency_code,amount,description,date,tracking_number FROM (
+   SELECT l.id,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number
+   FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.broker_id=?
+   UNION ALL SELECT id,currency_code,amount,description,date,'' tracking_number FROM broker_exchange_ledger WHERE broker_id=?
+   UNION ALL SELECT id,currency_code,amount,description,date,'' tracking_number FROM broker_payment_ledger WHERE broker_id=?
+  ) ORDER BY date DESC,id DESC`,id,id,id));
+ },[db]);
+ useEffect(()=>{load();},[load]);
+ useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
+ const save=async()=>{
+  if(!name.trim()||saving)return;
+  setSaving(true);
+  try{
+   const exists=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',name.trim());
+   if(exists){return;}
+   await db.runAsync('INSERT INTO brokers(name,phone,address) VALUES(?,?,?)',name.trim(),phone.trim(),address.trim());
+   setName('');setPhone('');setAddress('');setDialog(false);await load();
+  }finally{setSaving(false);}
+ };
+ const filtered=brokers.filter(b=>(b.name+' '+(b.phone||'')+' '+(b.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
+ const all=currencies.map(c=>({code:c,owed:brokers.reduce((sum,b)=>sum+Math.max(0,-((balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0)),0),due:brokers.reduce((sum,b)=>sum+Math.max(0,(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0),0)}));
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{!selected&&<Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/>}</Appbar.Header>
+  {selected?<ScrollView contentContainerStyle={styles.customerDetail}>
+   <Surface style={styles.detailHero}><Avatar.Text size={56} label={selected.name.slice(0,1)} style={styles.customerAvatar}/><Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><Text style={styles.detailSectionTitle}>مانده حساب به تفکیک ارز</Text>
+    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'صراف طلبکار است':v>0?'صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>
+   </Surface>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب صراف</Text><Chip compact>{entries.length} گردش</Chip></View>
+   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز گردش حسابی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.id} style={styles.entryCard}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'گردش حساب'}</Text><Text style={styles.customerMeta}>{e.date}{e.tracking_number?' • حواله '+e.tracking_number:''} • {e.currency_code}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
+  </ScrollView>:<View style={styles.customerBody}>
+   <Searchbar placeholder="جستجوی نام، شماره یا آدرس صراف" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
+   <Surface style={[styles.detailHero,{marginTop:14,alignItems:'stretch'}]}><Text style={styles.detailSectionTitle}>بیلانس مجموعی همه صراف‌ها</Text>{all.filter(x=>x.owed>0.000001||x.due>0.000001).map(x=><Text key={x.code} style={styles.customerMeta}>{x.code} • صراف‌ها از ما طلبکار: {money(x.owed)} | صراف‌ها به ما بدهکار: {money(x.due)}</Text>)}{all.every(x=>x.owed<0.000001&&x.due<0.000001)&&<Text style={styles.customerMeta}>همه حساب‌ها تسویه است.</Text>}</Surface>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست صراف‌ها</Text><Chip compact>{brokers.length} صراف</Chip></View>
+   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>صرافی پیدا نشد</Text><Button onPress={()=>setDialog(true)}>ثبت صراف</Button></Surface>:filtered.map(b=><Card key={b.id} style={styles.customerCard} onPress={()=>setSelected(b)}><Card.Content style={styles.customerRow}><Avatar.Text size={44} label={b.name.slice(0,1)} style={styles.customerAvatar}/><View style={styles.customerInfo}><Text style={styles.customerName}>{b.name}</Text>{!!b.phone&&<Text style={styles.customerMeta}>{b.phone}</Text>}<Text style={styles.customerMeta}>{currencies.map(c=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0;return Math.abs(v)>0.000001?c+': '+money(Math.abs(v))+' '+(v<0?'طلبکار':'بدهکار'):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}</ScrollView>
+  </View>}
+  <Portal><Dialog visible={dialog} onDismiss={()=>setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت صراف جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setDialog(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog></Portal>
+ </View>;
+}
+
+function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
   return (
     <View style={styles.screen}>
       <Appbar.Header style={styles.appbar}>
