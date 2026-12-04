@@ -105,6 +105,7 @@ public class CustomersActivity extends BaseActivity {
                         "\nآدرس: " + (address == null ? "" : address));
                 item.setTextSize(16);
                 item.setTextColor(Color.WHITE);
+                item.setOnClickListener(v -> openCustomerProfile(id, name));
                 card.addView(item);
 
                 StringBuilder balanceText = new StringBuilder("بیلانس مشتری");
