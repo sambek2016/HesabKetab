@@ -487,6 +487,14 @@ public class RemittanceActivity extends BaseActivity {
             }
         }
 
+        long presetBrokerId = getIntent().getLongExtra("preset_broker_id", 0);
+        String presetBrokerName = getIntent().getStringExtra("preset_account_name");
+        if (presetBrokerId > 0 && !brokerIds.contains(presetBrokerId)) {
+            brokerIds.add(presetBrokerId);
+            brokerNames.add(presetBrokerName == null || presetBrokerName.trim().isEmpty()
+                    ? "صراف انتخاب‌شده" : presetBrokerName.trim());
+        }
+
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this,
                 android.R.layout.simple_spinner_item,
@@ -574,6 +582,8 @@ public class RemittanceActivity extends BaseActivity {
             long senderId = selectedCustomer(senderCustomer);
             long receiverId = selectedCustomer(receiverCustomer);
             long brokerId = selectedBroker();
+            long presetBrokerId = getIntent().getLongExtra("preset_broker_id", 0);
+            if (presetBrokerId > 0) brokerId = presetBrokerId;
 
             String currencyValue =
                     currency.getSelectedItem().toString();
@@ -1047,13 +1057,17 @@ public class RemittanceActivity extends BaseActivity {
     }
 
     private void selectBroker(long brokerId) {
+        if (brokerId <= 0 || brokerSpinner == null) {
+            if (brokerSpinner != null) brokerSpinner.setSelection(0);
+            return;
+        }
         for (int i = 0; i < brokerIds.size(); i++) {
-            if (brokerIds.get(i) == brokerId) {
-                brokerSpinner.setSelection(i);
+            if (brokerIds.get(i) != null && brokerIds.get(i).longValue() == brokerId) {
+                final int position = i;
+                brokerSpinner.post(() -> brokerSpinner.setSelection(position));
                 return;
             }
         }
-
         brokerSpinner.setSelection(0);
     }
 
