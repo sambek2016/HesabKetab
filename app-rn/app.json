@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "حساب کتاب",
+    "slug": "hesab-ketab-rn",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.example.hesabketab.rn",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#061326"
+      }
+    },
+    "plugins": [
+      ["expo-sqlite", { "enableFTS": false }]
+    ]
+  }
+}
