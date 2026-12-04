@@ -62,6 +62,16 @@ async function initializeDatabase(db: SQLiteDatabase) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS customer_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, remittance_id INTEGER NOT NULL DEFAULT 0, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS exchange_rates (
+      currency_code TEXT PRIMARY KEY, currency_name TEXT NOT NULL,
+      buy_rate REAL NOT NULL, sell_rate REAL NOT NULL,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS rate_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, currency_code TEXT NOT NULL,
+      buy_rate REAL NOT NULL, sell_rate REAL NOT NULL,
+      recorded_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS exchange_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT NOT NULL, currency_code TEXT NOT NULL, foreign_amount REAL NOT NULL, exchange_rate REAL NOT NULL, afn_amount REAL NOT NULL, customer_id INTEGER, date TEXT NOT NULL, note TEXT);
     CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, transaction_id INTEGER, type TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', broker_id INTEGER DEFAULT 0, date TEXT NOT NULL, note TEXT);
     CREATE TABLE IF NOT EXISTS customer_manual_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE);
@@ -134,6 +144,7 @@ function AppShell() {
   return (
     <View style={styles.root}>
       {screen === 'customers' ? <CustomersScreen onBack={() => setScreen(null)} /> :
+       screen === 'exchange' ? <ExchangeScreen onBack={() => setScreen(null)} /> :
        screen === 'brokers' ? <BrokersScreen onBack={() => setScreen(null)} /> :
        screen === 'remittances' ? <RemittancesScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
@@ -383,6 +394,156 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
   </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>setDialog(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!amount.trim()||saving}>ثبت حواله</Button></Dialog.Actions></Dialog></Portal>
  </View>;
+}
+
+type ExchangeRate = { currency_code: string; currency_name: string; buy_rate: number; sell_rate: number };
+type ExchangeTrade = { id: number; direction: string; currency_code: string; foreign_amount: number; exchange_rate: number; afn_amount: number; customer_id: number | null; date: string; note: string | null };
+type ExchangeParty = { id: number; name: string };
+
+function ExchangeScreen({ onBack }: { onBack: () => void }) {
+  const db = useSQLiteContext();
+  const [rates, setRates] = useState<ExchangeRate[]>([]);
+  const [trades, setTrades] = useState<ExchangeTrade[]>([]);
+  const [customers, setCustomers] = useState<ExchangeParty[]>([]);
+  const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
+  const [tradeOpen, setTradeOpen] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [direction, setDirection] = useState<'BUY' | 'SELL'>('BUY');
+  const [currency, setCurrency] = useState('USD');
+  const [foreignAmount, setForeignAmount] = useState('');
+  const [exchangeRate, setExchangeRate] = useState('');
+  const [customerId, setCustomerId] = useState<number | null>(null);
+  const [brokerId, setBrokerId] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+  const [rateCode, setRateCode] = useState('USD');
+  const [rateName, setRateName] = useState('دالر آمریکا');
+  const [buyRate, setBuyRate] = useState('');
+  const [sellRate, setSellRate] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
+    setTrades(await db.getAllAsync<ExchangeTrade>('SELECT id,direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note FROM exchange_transactions ORDER BY id DESC LIMIT 100'));
+    setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
+    setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
+  }, [db]);
+  useEffect(() => { load(); }, [load]);
+
+  const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+  const chooseCurrency = (code: string) => {
+    setCurrency(code);
+    const found = rates.find(x => x.currency_code === code);
+    if (found) setExchangeRate(String(direction === 'BUY' ? found.buy_rate : found.sell_rate));
+  };
+  const chooseDirection = (next: 'BUY' | 'SELL') => {
+    setDirection(next);
+    const found = rates.find(x => x.currency_code === currency);
+    if (found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
+  };
+  const openTrade = () => {
+    setDirection('BUY'); setCurrency(rates[0]?.currency_code || 'USD');
+    setForeignAmount(''); setNote(''); setCustomerId(null); setBrokerId(null);
+    const r = rates[0]; setExchangeRate(r ? String(r.buy_rate) : '');
+    setTradeOpen(true);
+  };
+  const saveRate = async () => {
+    const code = rateCode.trim().toUpperCase();
+    const b = Number(buyRate.replace(/,/g,'')), s = Number(sellRate.replace(/,/g,''));
+    if (!code || !rateName.trim() || !Number.isFinite(b) || !Number.isFinite(s) || b <= 0 || s <= 0 || saving) return;
+    setSaving(true);
+    try {
+      await db.withTransactionAsync(async () => {
+        await db.runAsync('INSERT INTO exchange_rates(currency_code,currency_name,buy_rate,sell_rate,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(currency_code) DO UPDATE SET currency_name=excluded.currency_name,buy_rate=excluded.buy_rate,sell_rate=excluded.sell_rate,updated_at=CURRENT_TIMESTAMP', code, rateName.trim(), b, s);
+        await db.runAsync('INSERT INTO rate_history(currency_code,buy_rate,sell_rate) VALUES(?,?,?)', code, b, s);
+      });
+      setRateOpen(false); setRateCode(''); setRateName(''); setBuyRate(''); setSellRate('');
+      await load();
+    } finally { setSaving(false); }
+  };
+  const saveTrade = async () => {
+    const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving) return;
+    setSaving(true);
+    try {
+      await db.withTransactionAsync(async () => {
+        const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note) VALUES(?,?,?,?,?,?,?,?)', direction, currency, amount, rate, amount * rate, customerId, today(), note.trim() || null);
+        if (brokerId !== null) {
+          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, result.lastInsertRowId, currency, direction === 'BUY' ? -amount : amount, direction === 'BUY' ? 'خرید ارز از صراف' : 'فروش ارز به صراف', today());
+        }
+      });
+      setTradeOpen(false); setForeignAmount(''); setExchangeRate(''); setNote('');
+      await load();
+    } finally { setSaving(false); }
+  };
+
+  return <View style={styles.screen}>
+    <Appbar.Header style={styles.appbar}>
+      <Appbar.BackAction onPress={onBack} iconColor={colors.text}/>
+      <Appbar.Content title="خرید و فروش ارز" titleStyle={styles.appbarTitle}/>
+      <Appbar.Action icon="chart-line" onPress={() => setRateOpen(true)} iconColor={colors.text}/>
+    </Appbar.Header>
+    <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
+      <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+        <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نرخ‌های ارز در برابر افغانی</Text>
+        <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>نرخ خرید و فروش را ثبت و به‌روزرسانی کنید.</Text>
+        {rates.length === 0 ? <Text style={{color:colors.muted,textAlign:'center',marginVertical:18}}>هنوز نرخی ثبت نشده است.</Text> : rates.map(r=><View key={r.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:11,borderBottomWidth:1,borderBottomColor:colors.outline}}>
+          <View style={{alignItems:'flex-end',flex:1}}><Text style={{color:colors.text,fontWeight:'700'}}>{r.currency_code} • {r.currency_name}</Text><Text style={{color:colors.muted,fontSize:12,marginTop:3}}>خرید: {money(r.buy_rate)} افغانی  |  فروش: {money(r.sell_rate)} افغانی</Text></View>
+          <Button compact onPress={()=>{setRateCode(r.currency_code);setRateName(r.currency_name);setBuyRate(String(r.buy_rate));setSellRate(String(r.sell_rate));setRateOpen(true);}}>ویرایش</Button>
+        </View>)}
+        <Button mode="outlined" icon="plus" onPress={()=>{setRateCode('');setRateName('');setBuyRate('');setSellRate('');setRateOpen(true);}} style={{marginTop:12}}>ثبت نرخ جدید</Button>
+      </Surface>
+      <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:22,marginBottom:12}}>
+        <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
+        <Chip compact>{trades.length} معامله</Chip>
+      </View>
+      {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{t.date} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'}</Text></View>
+        <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} AFN</Text></View>
+      </Card.Content></Card>)}
+    </ScrollView>
+    <FAB icon="plus" label="ثبت معامله" style={styles.fab} color="#fff" onPress={openTrade}/>
+    <Portal>
+      <Dialog visible={rateOpen} onDismiss={()=>setRateOpen(false)} style={styles.dialog}>
+        <Dialog.Title style={styles.dialogTitle}>ثبت یا ویرایش نرخ ارز</Dialog.Title>
+        <Dialog.Content>
+          <TextInput mode="outlined" label="کد ارز (مانند USD)" value={rateCode} onChangeText={setRateCode} autoCapitalize="characters" style={styles.formInput}/>
+          <TextInput mode="outlined" label="نام ارز" value={rateName} onChangeText={setRateName} style={styles.formInput}/>
+          <TextInput mode="outlined" label="نرخ خرید به افغانی" value={buyRate} onChangeText={setBuyRate} keyboardType="decimal-pad" style={styles.formInput}/>
+          <TextInput mode="outlined" label="نرخ فروش به افغانی" value={sellRate} onChangeText={setSellRate} keyboardType="decimal-pad" style={styles.formInput}/>
+        </Dialog.Content>
+        <Dialog.Actions><Button onPress={()=>setRateOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveRate} loading={saving} disabled={!rateCode.trim()||!rateName.trim()||!buyRate||!sellRate||saving}>ذخیره نرخ</Button></Dialog.Actions>
+      </Dialog>
+      <Dialog visible={tradeOpen} onDismiss={()=>setTradeOpen(false)} style={styles.dialog}>
+        <Dialog.Title style={styles.dialogTitle}>ثبت معامله ارز</Dialog.Title>
+        <Dialog.Content>
+          <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}>
+            <Button compact mode={direction==='BUY'?'contained':'outlined'} onPress={()=>chooseDirection('BUY')}>خرید ارز</Button>
+            <Button compact mode={direction==='SELL'?'contained':'outlined'} onPress={()=>chooseDirection('SELL')}>فروش ارز</Button>
+          </View>
+          <Text style={{color:colors.muted,textAlign:'right'}}>انتخاب ارز</Text>
+          <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:8}}>
+            {rates.map(r=><Chip key={r.currency_code} selected={currency===r.currency_code} onPress={()=>chooseCurrency(r.currency_code)}>{r.currency_code}</Chip>)}
+          </View>
+          <TextInput mode="outlined" label="مبلغ ارز" value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+          <TextInput mode="outlined" label="نرخ تبدیل به افغانی" value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
+          <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ افغانی: {money((Number(foreignAmount.replace(/,/g,''))||0)*(Number(exchangeRate.replace(/,/g,''))||0))} AFN</Text>
+          <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text>
+          <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
+            <Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>
+            {customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>setCustomerId(x.id)}>{x.name}</Chip>)}
+          </View>
+          <Text style={{color:colors.muted,textAlign:'right'}}>صراف (اختیاری)</Text>
+          <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
+            <Chip selected={brokerId===null} onPress={()=>setBrokerId(null)}>بدون صراف</Chip>
+            {brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>setBrokerId(x.id)}>{x.name}</Chip>)}
+          </View>
+          <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
+        </Dialog.Content>
+        <Dialog.Actions><Button onPress={()=>setTradeOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveTrade} loading={saving} disabled={!foreignAmount||!exchangeRate||rates.length===0||saving}>ثبت معامله</Button></Dialog.Actions>
+      </Dialog>
+    </Portal>
+  </View>;
 }
 
 function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
