@@ -23,13 +23,29 @@ public class AccountDetailsActivity extends BaseActivity {
         TextView title=text(("broker".equals(type)?"حساب صراف: ":"حساب مشتری: ")+name,22);title.setGravity(Gravity.CENTER);root.addView(title);
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);root.addView(actions);
         addAction(actions,"ثبت حواله",RemittanceActivity.class);
-        addAction(actions,"ثبت دریافت",PaymentsActivity.class);
-        addAction(actions,"ثبت پرداخت",PaymentsActivity.class);
+        addPaymentAction(actions);
         addAction(actions,"خرید و فروش ارز",ExchangeActivity.class);
         root.addView(text("بیلانس حساب",19));balance=new LinearLayout(this);balance.setOrientation(LinearLayout.VERTICAL);root.addView(balance);
         root.addView(text("تمام معاملات و سوابق",19));history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);root.addView(history);
         refreshBalance();loadHistory();
     }
+    private void addPaymentAction(LinearLayout parent) {
+        Button b = new Button(this);
+        b.setText("ثبت دریافت / پرداخت");
+        parent.addView(b);
+        b.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("نوع عملیات را انتخاب کنید")
+                .setItems(new String[]{"دریافت", "پرداخت"}, (dialog, which) -> {
+                    Intent i = new Intent(this, PaymentsActivity.class)
+                            .putExtra("add_form_only", true)
+                            .putExtra("preset_account_name", name == null ? "" : name);
+                    if ("broker".equals(type)) i.putExtra("preset_broker_id", accountId);
+                    else i.putExtra("preset_customer_id", accountId);
+                    i.putExtra("preset_payment_type", which == 0 ? "RECEIVE" : "PAY");
+                    startActivity(i);
+                }).show());
+    }
+
     private void addAction(LinearLayout parent,String label,Class<?> target){
         Button b=new Button(this);b.setText(label);parent.addView(b);
         b.setOnClickListener(v->{Intent i=new Intent(this,target).putExtra("add_form_only",true);
