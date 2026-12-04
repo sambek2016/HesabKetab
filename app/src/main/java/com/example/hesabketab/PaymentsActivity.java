@@ -142,7 +142,7 @@ public class PaymentsActivity extends BaseActivity {
         try (Cursor c=db.getAllCustomers()) {
             while(c.moveToNext()) { customerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        customerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
+        customerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));\n        selectId(customerSpinner, customerIds, getIntent().getLongExtra("preset_customer_id", 0));
     }
     private void loadBrokers() {
         brokerIds.clear(); brokerIds.add(0L);
@@ -150,9 +150,9 @@ public class PaymentsActivity extends BaseActivity {
         try (Cursor c=db.getAllBrokers()) {
             while(c.moveToNext()) { brokerIds.add(c.getLong(c.getColumnIndexOrThrow("id"))); names.add(c.getString(c.getColumnIndexOrThrow("name"))); }
         }
-        brokerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));
+        brokerSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names));\n        selectId(brokerSpinner, brokerIds, getIntent().getLongExtra("preset_broker_id", 0));
     }
-    private void savePayment() {
+    private void selectId(Spinner spinner, ArrayList<Long> ids, long id) {\n        if(id<=0)return; for(int i=0;i<ids.size();i++) if(ids.get(i)==id){spinner.setSelection(i);return;}\n    }\n    private void savePayment() {
         String raw=amountInput.getText().toString().trim().replace(",","");
         double amount;
         try { amount=Double.parseDouble(raw); } catch(Exception e) { amount=0; }
