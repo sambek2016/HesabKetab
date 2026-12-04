@@ -12,6 +12,7 @@ import android.widget.TextView;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -132,9 +133,82 @@ public class ReportsActivity extends BaseActivity {
         StringBuilder out = new StringBuilder("گزارش سود و زیان\n\n");
         out.append("========== سود و زیان روزانه ==========\n");
         appendProfitLoss(out, today);
+        out.append("\n\n========== سود و زیان خرید و فروش ارز (روزانه) ==========\n");
+        appendExchangeTradingProfitLoss(out, today);
         out.append("\n\n========== سود و زیان ماهانه ==========\n");
         appendProfitLoss(out, month);
+        out.append("\n\n========== سود و زیان خرید و فروش ارز (ماهانه) ==========\n");
+        appendExchangeTradingProfitLoss(out, month);
         reportText.setText(out.toString());
+    }
+
+    // محاسبه بهای تمام‌شده میانگین موزون بر اساس تمام معاملات قبلی هر ارز.
+    // BUY موجودی ارز را زیاد می‌کند و SELL موجودی را کم کرده و سود/زیان را محقق می‌سازد.
+    private void appendExchangeTradingProfitLoss(StringBuilder out, String pattern) {
+        class Inventory {
+            double quantity;
+            double costAfn;
+        }
+        Map<String, Inventory> stock = new HashMap<>();
+        Map<String, Double> profits = new LinkedHashMap<>();
+        Map<String, Double> uncosted = new LinkedHashMap<>();
+        try (Cursor c = db.getReadableDatabase().rawQuery(
+                "SELECT direction,currency_code,foreign_amount,exchange_rate,afn_amount,date " +
+                "FROM exchange_transactions ORDER BY date ASC,id ASC", null)) {
+            while (c.moveToNext()) {
+                String direction = c.getString(0);
+                String currency = c.getString(1);
+                double quantity = c.getDouble(2);
+                double afn = c.getDouble(4);
+                String date = c.getString(5);
+                Inventory inv = stock.get(currency);
+                if (inv == null) {
+                    inv = new Inventory();
+                    stock.put(currency, inv);
+                }
+                if ("BUY".equals(direction)) {
+                    inv.quantity += quantity;
+                    inv.costAfn += afn;
+                } else if ("SELL".equals(direction)) {
+                    double averageCost = inv.quantity > 0.0000001
+                            ? inv.costAfn / inv.quantity : 0;
+                    double covered = Math.min(quantity, Math.max(0, inv.quantity));
+                    double realized = (covered > 0 ? (afn * (covered / quantity)) - (averageCost * covered) : 0);
+                    if (date != null && date.startsWith(pattern.replace("%", ""))) {
+                        profits.put(currency, profits.containsKey(currency)
+                                ? profits.get(currency) + realized : realized);
+                        double missing = quantity - covered;
+                        if (missing > 0.0000001) {
+                            uncosted.put(currency, uncosted.containsKey(currency)
+                                    ? uncosted.get(currency) + missing : missing);
+                        }
+                    }
+                    inv.quantity -= covered;
+                    inv.costAfn -= averageCost * covered;
+                    if (inv.quantity < 0.0000001) {
+                        inv.quantity = 0;
+                        inv.costAfn = 0;
+                    }
+                }
+            }
+        }
+        if (profits.isEmpty() && uncosted.isEmpty()) {
+            out.append("در این مدت خرید یا فروش ارز ثبت نشده است.\\n");
+            return;
+        }
+        for (Map.Entry<String, Double> e : profits.entrySet()) {
+            double value = e.getValue();
+            out.append(e.getKey()).append(": ")
+                    .append(value >= 0 ? "سود تحقق‌یافته " : "زیان تحقق‌یافته ")
+                    .append(String.format(Locale.US, "%,.2f AFN", Math.abs(value)))
+                    .append("\\n");
+        }
+        for (Map.Entry<String, Double> e : uncosted.entrySet()) {
+            out.append("هشدار ").append(e.getKey()).append(": فروش ")
+                    .append(String.format(Locale.US, "%,.2f", e.getValue()))
+                    .append(" واحد بدون موجودی/بهای تمام‌شده کافی؛ این قسمت در سود محاسبه نشده است.\\n");
+        }
+        out.append("روش محاسبه: میانگین موزون بهای تمام‌شده ارز بر اساس معاملات ثبت‌شده از ابتدا.\\n");
     }
 
     private void appendProfitLoss(StringBuilder out, String pattern) {
