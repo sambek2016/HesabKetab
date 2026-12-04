@@ -209,5 +209,15 @@
                 android:textAllCaps="false" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnAppTools"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#087F9B"
+            android:text="پشتیبان‌گیری و امنیت"
+            android:textColor="#FFFFFF"
+            android:textAllCaps="false" />
+
     </LinearLayout>
 </ScrollView>
