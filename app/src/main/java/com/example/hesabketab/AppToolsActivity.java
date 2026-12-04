@@ -25,10 +25,37 @@ public class AppToolsActivity extends BaseActivity {
   add(root,"بازیابی نسخه پشتیبان",v->restorePicker());
   add(root,"تنظیم یا تغییر رمز ورود",v->setPin());
   add(root,"حذف رمز ورود",v->new AlertDialog.Builder(this).setTitle("حذف رمز").setMessage("رمز ورود حذف شود؟").setNegativeButton("انصراف",null).setPositiveButton("حذف",(d,w)->getSharedPreferences("app_security",0).edit().remove("pin_hash").apply()).show());
+  EditText searchBox=new EditText(this);searchBox.setSingleLine(true);searchBox.setHint("جستجو: شماره حواله، نام، مبلغ، یادداشت...");root.addView(searchBox);
+  Button searchButton=new Button(this);searchButton.setText("جستجوی همه معاملات");searchButton.setAllCaps(false);root.addView(searchButton);
+  TextView searchResults=new TextView(this);searchResults.setTextColor(-1);searchResults.setTextSize(14);searchResults.setPadding(8,12,8,12);root.addView(searchResults);
+  searchButton.setOnClickListener(v->searchAcross(searchBox.getText().toString(),searchResults));
   TextView note=new TextView(this);note.setText("نسخه پشتیبان را در جای امن یا گوشی دیگری نگهداری کنید.");note.setTextColor(-1);note.setPadding(8,18,8,8);root.addView(note);setContentView(root);
  }
  private void add(LinearLayout root,String label,android.view.View.OnClickListener l){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setOnClickListener(l);root.addView(b,new LinearLayout.LayoutParams(-1,-2));}
- private void backup(){
+
+ private void searchAcross(String raw,TextView output){
+  String q=raw==null?"":raw.trim();
+  if(q.isEmpty()){output.setText("عبارت جستجو را وارد کنید.");return;}
+  String like="%"+q+"%";StringBuilder out=new StringBuilder("نتایج جستجو\\n\\n");int count=0;
+  android.database.sqlite.SQLiteDatabase sql=db.getReadableDatabase();
+  String[] queries={
+   "SELECT tracking_number,date,sender_name,receiver_name,amount,currency_code,'حواله' kind FROM remittances WHERE tracking_number LIKE ? OR sender_name LIKE ? OR receiver_name LIKE ? OR note LIKE ? OR CAST(amount AS TEXT) LIKE ? ORDER BY date DESC LIMIT 100",
+   "SELECT name,phone,address,'مشتری' kind FROM customers WHERE name LIKE ? OR phone LIKE ? OR address LIKE ? ORDER BY name LIMIT 100",
+   "SELECT name,phone,address,'صراف' kind FROM brokers WHERE name LIKE ? OR phone LIKE ? OR address LIKE ? ORDER BY name LIMIT 100",
+   "SELECT type,date,amount,currency_code,note,'دریافت/پرداخت' kind FROM payments WHERE note LIKE ? OR CAST(amount AS TEXT) LIKE ? OR date LIKE ? ORDER BY date DESC LIMIT 100",
+   "SELECT direction,date,foreign_amount,currency_code,note,'خرید/فروش ارز' kind FROM exchange_transactions WHERE note LIKE ? OR CAST(foreign_amount AS TEXT) LIKE ? OR date LIKE ? ORDER BY date DESC LIMIT 100"
+  };
+  String[][] args={{like,like,like,like,like},{like,like,like},{like,like,like},{like,like,like},{like,like,like}};
+  for(int i=0;i<queries.length;i++)try(Cursor c=sql.rawQuery(queries[i],args[i])){
+   while(c.moveToNext()){count++;out.append("• ").append(c.getString(c.getColumnIndexOrThrow("kind"))).append(" | ");
+    for(int col=0;col<c.getColumnCount()-1;col++){if(c.isNull(col))continue;String value=c.getString(col);if(value!=null&&!value.trim().isEmpty())out.append(value).append(" | ");}
+    out.append("\\n");
+   }
+  }catch(Exception ignored){}
+  if(count==0)out.append("موردی پیدا نشد.");else out.insert(0,"تعداد نتایج: "+count+"\\n");
+  output.setText(out.toString());
+ }
+\n private void backup(){
   try{db.close();File src=getDatabasePath("HesabKetab.db"),dir=new File(getCacheDir(),"backups");if(!dir.exists()&&!dir.mkdirs())throw new IOException("پوشه ساخته نشد");
    String stamp=new SimpleDateFormat("yyyyMMdd_HHmm",Locale.US).format(new Date());File copy=new File(dir,"HesabKetab_Backup_"+stamp+".db");
    try(InputStream in=new FileInputStream(src);OutputStream out=new FileOutputStream(copy)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}
