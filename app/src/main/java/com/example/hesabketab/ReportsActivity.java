@@ -41,7 +41,9 @@ public class ReportsActivity extends BaseActivity {
         Button monthly = new Button(this);
         monthly.setText("گزارش ماه جاری");
         if (!balanceScreen) root.addView(monthly);
-        Button pending = new Button(this);\n        pending.setText("حواله‌های پرداخت‌نشده");\n        if (!balanceScreen) root.addView(pending);\n        Button profitLoss = new Button(this);
+        Button pending = new Button(this);
+        pending.setText("حواله‌های پرداخت‌نشده");
+        if (!balanceScreen) root.addView(pending);\n        Button profitLoss = new Button(this);
         profitLoss.setText("سود و زیان");
         if (!balanceScreen) root.addView(profitLoss);
         reportText = new TextView(this);
@@ -58,7 +60,8 @@ public class ReportsActivity extends BaseActivity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
-        pending.setOnClickListener(v -> showPendingRemittances());\n        profitLoss.setOnClickListener(v -> showProfitLossScreen());
+        pending.setOnClickListener(v -> showPendingRemittances());
+        profitLoss.setOnClickListener(v -> showProfitLossScreen());
         if (balanceScreen) {
             showBalance();
         } else {
