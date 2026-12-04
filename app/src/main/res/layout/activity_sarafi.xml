@@ -2,100 +2,128 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#071326"
+    android:background="#061326"
     android:fillViewport="true"
+    android:layoutDirection="rtl"
     android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingBottom="20dp">
+        android:layoutDirection="rtl"
+        android:paddingBottom="24dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="22dp"
-            android:background="#10264A">
+            android:gravity="center"
+            android:background="#10294D"
+            android:padding="24dp"
+            android:elevation="4dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="حساب کتاب"
                 android:textColor="#FFFFFF"
-                android:textSize="25sp"
+                android:textSize="28sp"
                 android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:gravity="center" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="مدیریت صرافی و حواله‌جات"
-                android:textColor="#9FCBFF"
-                android:textSize="14sp"
+                android:text="مدیریت هوشمند صرافی و حواله‌جات"
+                android:textColor="#A9D8FF"
+                android:textSize="15sp"
+                android:fontFamily="sans-serif"
                 android:gravity="center"
-                android:layout_marginTop="6dp" />
+                android:layout_marginTop="8dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="پنل مدیریت مالی"
+                android:textColor="#D7F2FF"
+                android:textSize="12sp"
+                android:background="#174574"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="7dp"
+                android:layout_marginTop="16dp" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="خلاصه حساب"
-            android:textColor="#DCEBFF"
-            android:textSize="17sp"
+            android:textColor="#EAF4FF"
+            android:textSize="19sp"
             android:textStyle="bold"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp" />
+            android:fontFamily="sans-serif"
+            android:gravity="right"
+            android:layout_marginTop="22dp"
+            android:layout_marginBottom="9dp" />
 
         <TextView
             android:id="@+id/txtBalances"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#15345F"
+            android:background="#10294D"
             android:padding="18dp"
-            android:text="خلاصه حساب صرافی"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
-            android:gravity="center"
+            android:text="از بخش بیلانس، وضعیت نقدینگی، طلب‌ها و بدهی‌ها را مشاهده کنید."
+            android:textSize="15sp"
+            android:lineSpacingExtra="4dp"
+            android:textColor="#DCEBFF"
+            android:fontFamily="sans-serif"
+            android:gravity="right"
             android:layout_marginBottom="20dp" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="عملیات مالی"
-            android:textColor="#DCEBFF"
-            android:textSize="17sp"
+            android:textColor="#EAF4FF"
+            android:textSize="19sp"
             android:textStyle="bold"
+            android:fontFamily="sans-serif"
+            android:gravity="right"
             android:layout_marginBottom="8dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:layoutDirection="rtl">
 
             <Button
                 android:id="@+id/btnExchangeSarafi"
+                android:tag="card_blue"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#1677D2"
-                android:text="خرید و فروش ارز"
+                android:text="💱\nخرید و فروش ارز"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
 
             <Button
                 android:id="@+id/btnRemittancesSarafi"
+                android:tag="card_violet"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#2459A6"
-                android:text="حواله‌ها"
+                android:text="💸\nحواله‌ها"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
         </LinearLayout>
 
@@ -103,69 +131,81 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="مدیریت حساب‌ها"
-            android:textColor="#DCEBFF"
-            android:textSize="17sp"
+            android:textColor="#EAF4FF"
+            android:textSize="19sp"
             android:textStyle="bold"
-            android:layout_marginTop="12dp"
+            android:fontFamily="sans-serif"
+            android:gravity="right"
+            android:layout_marginTop="15dp"
             android:layout_marginBottom="8dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:layoutDirection="rtl">
 
             <Button
                 android:id="@+id/btnBrokersSarafi"
+                android:tag="card_teal"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#2459A6"
-                android:text="صراف‌ها"
+                android:text="🤝\nصراف‌ها"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
 
             <Button
                 android:id="@+id/btnCustomersSarafi"
+                android:tag="card_cyan"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#1677D2"
-                android:text="مشتریان"
+                android:text="👥\nمشتریان"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:layoutDirection="rtl">
 
             <Button
                 android:id="@+id/btnPaymentsSarafi"
+                android:tag="card_indigo"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#2459A6"
-                android:text="دریافت و پرداخت"
+                android:text="💳\nدریافت و پرداخت"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
 
             <Button
                 android:id="@+id/btnRatesSarafi"
+                android:tag="card_green"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#1677D2"
-                android:text="نرخ ارز"
+                android:text="📈\nنرخ ارز"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
         </LinearLayout>
 
@@ -173,50 +213,60 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="گزارش‌ها و وضعیت مالی"
-            android:textColor="#DCEBFF"
-            android:textSize="17sp"
+            android:textColor="#EAF4FF"
+            android:textSize="19sp"
             android:textStyle="bold"
-            android:layout_marginTop="12dp"
+            android:fontFamily="sans-serif"
+            android:gravity="right"
+            android:layout_marginTop="15dp"
             android:layout_marginBottom="8dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:layoutDirection="rtl">
 
             <Button
                 android:id="@+id/btnReportsSarafi"
+                android:tag="card_purple"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#2459A6"
-                android:text="گزارش روزانه و ماهانه"
+                android:text="📊\nگزارش روزانه و ماهانه"
                 android:textColor="#FFFFFF"
-                android:textSize="13sp"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
 
             <Button
                 android:id="@+id/btnProfitSarafi"
+                android:tag="card_orange"
                 android:layout_width="0dp"
-                android:layout_height="76dp"
+                android:layout_height="108dp"
                 android:layout_weight="1"
                 android:layout_margin="5dp"
-                android:backgroundTint="#087F9B"
-                android:text="بیلانس"
+                android:text="💰\nبیلانس"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
                 android:textAllCaps="false" />
         </LinearLayout>
 
         <Button
             android:id="@+id/btnAppTools"
+            android:tag="card_blue"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="10dp"
-            android:backgroundTint="#087F9B"
-            android:text="پشتیبان‌گیری و امنیت"
+            android:layout_height="68dp"
+            android:layout_marginTop="12dp"
+            android:text="🔐  پشتیبان‌گیری و امنیت"
             android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif"
             android:textAllCaps="false" />
 
     </LinearLayout>
