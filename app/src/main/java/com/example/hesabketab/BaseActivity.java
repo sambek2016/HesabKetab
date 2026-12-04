@@ -17,13 +17,13 @@ import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 
 public class BaseActivity extends Activity {
-    protected static final int PAGE_TEAL = Color.rgb(55, 169, 163);
-    protected static final int LIST_DARK = Color.rgb(8, 17, 22);
-    protected static final int CARD_DARK = Color.rgb(17, 39, 45);
-    protected static final int ACCENT = Color.rgb(0, 190, 174);
+    protected static final int PAGE_TEAL = Color.rgb(4, 19, 36);
+    protected static final int LIST_DARK = Color.rgb(3, 14, 28);
+    protected static final int CARD_DARK = Color.rgb(7, 39, 70);
+    protected static final int ACCENT = Color.rgb(0, 132, 245);
     protected static final int TEXT = Color.WHITE;
-    protected static final int MUTED = Color.rgb(195, 211, 211);
-    protected static final int BORDER = Color.rgb(71, 190, 181);
+    protected static final int MUTED = Color.rgb(190, 211, 235);
+    protected static final int BORDER = Color.rgb(35, 133, 210);
 
     @Override protected void onResume() {
         super.onResume();
@@ -41,7 +41,7 @@ public class BaseActivity extends Activity {
     protected void styleTree(View view) {
         if (view instanceof Button) {
             Button b = (Button) view;
-            b.setTextColor(Color.rgb(5, 25, 28));
+            b.setTextColor(Color.WHITE);
             b.setAllCaps(false);
             b.setTextSize(15);
             GradientDrawable shape = new GradientDrawable();
