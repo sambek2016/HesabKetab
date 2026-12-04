@@ -41,6 +41,9 @@ public class SarafiActivity extends BaseActivity {
         btnReports.setOnClickListener(v ->
                 startActivity(new Intent(this, ReportsActivity.class)));
 
+        Button tools = findViewById(R.id.btnAppTools);
+        tools.setOnClickListener(v -> startActivity(new Intent(this, AppToolsActivity.class)));
+
         Button btnProfit = findViewById(R.id.btnProfitSarafi);
         btnProfit.setOnClickListener(v -> {
             Intent intent = new Intent(this, ReportsActivity.class);
