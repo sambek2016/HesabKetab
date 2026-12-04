@@ -21,6 +21,7 @@ import android.widget.RadioButton;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
+import com.google.android.material.button.MaterialButton;
 
 public class BaseActivity extends Activity {
     private Typeface vazirmatnTypeface;
@@ -68,29 +69,44 @@ public class BaseActivity extends Activity {
         styleTree(root);
     }
 
+    private int dashboardCardColor(Object tag) {
+        if ("card_cyan".equals(tag)) return Color.rgb(0, 150, 190);
+        if ("card_violet".equals(tag)) return Color.rgb(105, 75, 190);
+        if ("card_teal".equals(tag)) return Color.rgb(0, 130, 120);
+        if ("card_indigo".equals(tag)) return Color.rgb(54, 85, 175);
+        if ("card_purple".equals(tag)) return Color.rgb(132, 72, 170);
+        if ("card_green".equals(tag)) return Color.rgb(27, 135, 95);
+        if ("card_orange".equals(tag)) return Color.rgb(190, 105, 35);
+        return Color.rgb(0, 112, 205);
+    }
+
     protected void styleTree(View view) {
         if (view instanceof TextView) {
             TextView textView = (TextView) view;
             boolean bold = textView.getTypeface() != null && textView.getTypeface().isBold();
             textView.setTypeface(Typeface.create(loadVazirmatn(), bold ? Typeface.BOLD : Typeface.NORMAL));
         }
-        if (view instanceof Button) {
+        if (view instanceof MaterialButton) {
+            MaterialButton b = (MaterialButton) view;
+            b.setTextColor(Color.WHITE);
+            b.setAllCaps(false);
+            b.setTextSize(15);
+            b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(dashboardCardColor(b.getTag())));
+            b.setCornerRadius((int) (22 * getResources().getDisplayMetrics().density));
+            b.setStrokeColor(android.content.res.ColorStateList.valueOf(Color.argb(75, 210, 235, 255)));
+            b.setStrokeWidth((int) getResources().getDisplayMetrics().density);
+            b.setInsetTop(0);
+            b.setInsetBottom(0);
+            b.setElevation(3 * getResources().getDisplayMetrics().density);
+            b.setPadding(12, 12, 12, 12);
+            b.setGravity(android.view.Gravity.CENTER);
+        } else if (view instanceof Button) {
             Button b = (Button) view;
             b.setTextColor(Color.WHITE);
             b.setAllCaps(false);
             b.setTextSize(15);
-            int cardColor = ACCENT;
-            Object tag = b.getTag();
-            if ("card_cyan".equals(tag)) cardColor = Color.rgb(0, 150, 190);
-            else if ("card_violet".equals(tag)) cardColor = Color.rgb(105, 75, 190);
-            else if ("card_teal".equals(tag)) cardColor = Color.rgb(0, 130, 120);
-            else if ("card_indigo".equals(tag)) cardColor = Color.rgb(54, 85, 175);
-            else if ("card_purple".equals(tag)) cardColor = Color.rgb(132, 72, 170);
-            else if ("card_green".equals(tag)) cardColor = Color.rgb(27, 135, 95);
-            else if ("card_orange".equals(tag)) cardColor = Color.rgb(190, 105, 35);
-            else if ("card_blue".equals(tag)) cardColor = Color.rgb(0, 112, 205);
             GradientDrawable shape = new GradientDrawable();
-            shape.setColor(cardColor);
+            shape.setColor(dashboardCardColor(b.getTag()));
             shape.setCornerRadius(24f);
             shape.setStroke(1, Color.argb(90, 190, 225, 255));
             b.setBackground(shape);
