@@ -48,17 +48,17 @@ public class PendingRemittancesActivity extends BaseActivity {
                 count++;
                 String direction = "INCOMING".equals(c.getString(1)) ? "دریافتی" : "ارسالی";
                 out.append("نمبر حواله: ").append(c.getString(0))
-                        .append("\\nنوع: حواله ").append(direction)
-                        .append("\\nفرستنده: ").append(c.getString(2))
-                        .append("\\nگیرنده: ").append(c.getString(3))
-                        .append("\\nمبلغ: ").append(String.format(Locale.US, "%,.2f", c.getDouble(4)))
+                        .append("\nنوع: حواله ").append(direction)
+                        .append("\nفرستنده: ").append(c.getString(2))
+                        .append("\nگیرنده: ").append(c.getString(3))
+                        .append("\nمبلغ: ").append(String.format(Locale.US, "%,.2f", c.getDouble(4)))
                         .append(" ").append(c.getString(5))
-                        .append("\\nتاریخ: ").append(c.getString(6))
-                        .append("\\nوضعیت: پرداخت‌نشده\\n------------------------------\\n");
+                        .append("\nتاریخ: ").append(c.getString(6))
+                        .append("\nوضعیت: پرداخت‌نشده\n------------------------------\n");
             }
         }
         if (count == 0) out.append("هیچ حواله پرداخت‌نشده‌ای وجود ندارد.");
-        else out.insert(0, "تعداد حواله‌های پرداخت‌نشده: " + count + "\\n\\n");
+        else out.insert(0, "تعداد حواله‌های پرداخت‌نشده: " + count + "\n\n");
         content.setText(out.toString());
 
         ScrollView scroll = new ScrollView(this);
