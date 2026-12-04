@@ -35,7 +35,7 @@ public class BrokersActivity extends BaseActivity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(LIST_DARK);
 
         scroll.addView(root);
         setContentView(scroll);
@@ -52,7 +52,7 @@ public class BrokersActivity extends BaseActivity {
         TextView text = new TextView(this);
         text.setText(value);
         text.setTextSize(size);
-        text.setTextColor(Color.BLACK);
+        text.setTextColor(Color.WHITE);
         text.setPadding(0, dp(6), 0, dp(6));
         return text;
     }
@@ -62,7 +62,7 @@ public class BrokersActivity extends BaseActivity {
 
         TextView title = makeText("مدیریت صراف‌ها", 24);
         title.setGravity(Gravity.CENTER);
-        title.setTextColor(Color.rgb(20, 80, 130));
+        title.setTextColor(Color.WHITE);
         root.addView(title);
 
         Button plusButton = new Button(this);
@@ -117,6 +117,8 @@ public class BrokersActivity extends BaseActivity {
 
         listLayout = new LinearLayout(this);
         listLayout.setOrientation(LinearLayout.VERTICAL);
+        listLayout.setPadding(dp(4), dp(6), dp(4), dp(6));
+        listLayout.setBackgroundColor(LIST_DARK);
         root.addView(listLayout);
 
         loadBrokers();
@@ -158,10 +160,14 @@ public class BrokersActivity extends BaseActivity {
         LinearLayout summary = new LinearLayout(this);
         summary.setOrientation(LinearLayout.VERTICAL);
         summary.setPadding(dp(12), dp(10), dp(12), dp(10));
-        summary.setBackgroundColor(Color.rgb(232, 242, 250));
+        android.graphics.drawable.GradientDrawable summaryBg = new android.graphics.drawable.GradientDrawable();
+        summaryBg.setColor(CARD_DARK);
+        summaryBg.setCornerRadius(dp(22));
+        summaryBg.setStroke(dp(2), BORDER);
+        summary.setBackground(summaryBg);
 
         TextView heading = makeText("بیلانس مجموعی همه صراف‌ها", 19);
-        heading.setTextColor(Color.rgb(20, 80, 130));
+        heading.setTextColor(Color.WHITE);
         summary.addView(heading);
 
         boolean hasAnyBalance = false;
@@ -227,7 +233,11 @@ public class BrokersActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
-        card.setBackgroundColor(Color.rgb(240, 245, 250));
+        android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
+        cardBg.setColor(CARD_DARK);
+        cardBg.setCornerRadius(dp(22));
+        cardBg.setStroke(dp(2), BORDER);
+        card.setBackground(cardBg);
 
         LinearLayout.LayoutParams cardParams =
                 new LinearLayout.LayoutParams(
@@ -238,7 +248,7 @@ public class BrokersActivity extends BaseActivity {
         listLayout.addView(card, cardParams);
 
         TextView brokerName = makeText("نام صراف: " + name, 19);
-        brokerName.setTextColor(Color.rgb(20, 80, 130));
+        brokerName.setTextColor(Color.WHITE);
         card.addView(brokerName);
         if (phone != null && !phone.trim().isEmpty()) card.addView(makeText("شماره: " + phone, 15));
         if (address != null && !address.trim().isEmpty()) card.addView(makeText("آدرس: " + address, 15));
@@ -275,7 +285,7 @@ public class BrokersActivity extends BaseActivity {
                 showBrokerLedger(brokerId, name));
 
         View divider = new View(this);
-        divider.setBackgroundColor(Color.LTGRAY);
+        divider.setBackgroundColor(BORDER);
 
         listLayout.addView(divider,
                 new LinearLayout.LayoutParams(
@@ -388,8 +398,9 @@ public class BrokersActivity extends BaseActivity {
                         "\nتاریخ: " + date;
 
                 TextView item = makeText(details, 15);
-                item.setBackgroundColor(
-                        Color.rgb(245, 245, 245));
+                item.setTextColor(Color.WHITE);
+                item.setPadding(dp(14), dp(14), dp(14), dp(14));
+                item.setBackgroundColor(CARD_DARK);
 
                 root.addView(item);
 
