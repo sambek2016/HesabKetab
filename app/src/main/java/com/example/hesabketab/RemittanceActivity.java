@@ -262,6 +262,10 @@ public class RemittanceActivity extends BaseActivity {
                     }
                 });
 
+        // Reapply presets after spinner listeners are attached so the selected customer's name is filled too.
+        selectBroker(getIntent().getLongExtra("preset_broker_id", 0));
+        applyProfileCustomerPreset(direction.getSelectedItemPosition());
+
     }
 
     private void takeRemittancePhoto() {
