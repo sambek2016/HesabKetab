@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
+import android.view.View;
 
 public class SarafiActivity extends BaseActivity {
 
@@ -11,6 +12,7 @@ public class SarafiActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_sarafi);
+        getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         Button btnCustomers = findViewById(R.id.btnCustomersSarafi);
         Button btnRemittances = findViewById(R.id.btnRemittancesSarafi);
