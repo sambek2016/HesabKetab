@@ -1,4 +1,5 @@
 name: Build HesabKetab APK
+# Rebuild after premium RTL dashboard redesign
 
 on:
   push:
