@@ -133,11 +133,11 @@ public class CustomersActivity extends BaseActivity {
                 shareBalance.setOnClickListener(v -> shareCustomerBalance(id, name));
 
                 Button details = new Button(this);
-                details.setText("حواله‌های مشتری");
+                details.setText("مشاهده حساب و تمام معاملات");
                 card.addView(details);
-                details.setOnClickListener(v -> showCustomerRemittances(id, name));
+                details.setOnClickListener(v -> openCustomerProfile(id, name));
 
-                card.setOnClickListener(v -> showCustomerLedger(id, name));
+                card.setOnClickListener(v -> openCustomerProfile(id, name));
                 LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 cardParams.setMargins(12, 10, 12, 10);
@@ -146,7 +146,7 @@ public class CustomersActivity extends BaseActivity {
         }
     }
 
-    private void shareCustomerBalance(long customerId, String name) {
+    private void openCustomerProfile(long id, String name) {\n        startActivity(new Intent(this, AccountDetailsActivity.class).putExtra("account_type","customer").putExtra("account_id",id).putExtra("account_name",name));\n    }\n\n    private void shareCustomerBalance(long customerId, String name) {
         StringBuilder message = new StringBuilder("بیلانس مشتری: ").append(name).append("\n\n");
         boolean any = false;
         for (String currency : currencies) {
