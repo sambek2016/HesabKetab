@@ -72,7 +72,7 @@ public class RemittanceActivity extends BaseActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(18, 18, 18, 18);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(LIST_DARK);
 
         scroll.addView(root);
         setContentView(scroll);
@@ -210,6 +210,8 @@ public class RemittanceActivity extends BaseActivity {
 
         listLayout = new LinearLayout(this);
         listLayout.setOrientation(LinearLayout.VERTICAL);
+        listLayout.setPadding(6, 8, 6, 8);
+        listLayout.setBackgroundColor(LIST_DARK);
         root.addView(listLayout);
 
         loadCustomers();
@@ -376,7 +378,7 @@ public class RemittanceActivity extends BaseActivity {
         TextView title = new TextView(this);
         title.setText(text);
         title.setTextSize(20);
-        title.setTextColor(Color.rgb(20, 80, 130));
+        title.setTextColor(Color.WHITE);
         title.setPadding(0, 18, 0, 10);
         layout.addView(title);
     }
@@ -770,9 +772,13 @@ public class RemittanceActivity extends BaseActivity {
         TextView item = new TextView(this);
         item.setText(details);
         item.setTextSize(16);
-        item.setTextColor(Color.BLACK);
+        item.setTextColor(Color.WHITE);
         item.setPadding(14, 14, 14, 14);
-        item.setBackgroundColor(Color.rgb(240, 245, 250));
+        android.graphics.drawable.GradientDrawable remittanceCard = new android.graphics.drawable.GradientDrawable();
+        remittanceCard.setColor(CARD_DARK);
+        remittanceCard.setCornerRadius(24f);
+        remittanceCard.setStroke(2, BORDER);
+        item.setBackground(remittanceCard);
         listLayout.addView(item);
 
         Button share = new Button(this);
@@ -856,7 +862,7 @@ public class RemittanceActivity extends BaseActivity {
         });
 
         View line = new View(this);
-        line.setBackgroundColor(Color.LTGRAY);
+        line.setBackgroundColor(BORDER);
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
