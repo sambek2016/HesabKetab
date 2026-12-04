@@ -85,29 +85,29 @@ public class ReportsActivity extends BaseActivity {
                 totals.put(key, totals.containsKey(key) ? totals.get(key) + amount : amount);
             }
         }
-        StringBuilder out = new StringBuilder(heading).append("\\n\\nخلاصه مجموع معاملات:\\n");
-        if (totals.isEmpty()) out.append("در این مدت معامله‌ای ثبت نشده است.\\n");
+        StringBuilder out = new StringBuilder(heading).append("\n\nخلاصه مجموع معاملات:\n");
+        if (totals.isEmpty()) out.append("در این مدت معامله‌ای ثبت نشده است.\n");
         else for (Map.Entry<String, Double> entry : totals.entrySet()) {
             out.append(entry.getKey()).append(": ")
-                    .append(String.format(Locale.US, "%,.2f", entry.getValue())).append("\\n");
+                    .append(String.format(Locale.US, "%,.2f", entry.getValue())).append("\n");
         }
-        out.append("\\nجزئیات معاملات:\\n--------------------\\n");
+        out.append("\nجزئیات معاملات:\n--------------------\n");
         try (Cursor c = db.getFinancialReport(pattern)) {
-            if (!c.moveToFirst()) out.append("جزئیاتی موجود نیست.\\n");
+            if (!c.moveToFirst()) out.append("جزئیاتی موجود نیست.\n");
             else do {
                 out.append("نوع: ").append(c.getString(c.getColumnIndexOrThrow("category")))
-                        .append("\\nمبلغ: ")
+                        .append("\nمبلغ: ")
                         .append(String.format(Locale.US, "%,.2f", c.getDouble(c.getColumnIndexOrThrow("amount"))))
                         .append(" ").append(c.getString(c.getColumnIndexOrThrow("currency_code")))
-                        .append("\\nتاریخ: ").append(c.getString(c.getColumnIndexOrThrow("date")))
-                        .append("\\n--------------------\\n");
+                        .append("\nتاریخ: ").append(c.getString(c.getColumnIndexOrThrow("date")))
+                        .append("\n--------------------\n");
             } while (c.moveToNext());
         }
         reportText.setText(out.toString());
     }
 
     private void showAuditHistory() {
-        StringBuilder out = new StringBuilder("تاریخچه ثبت، ویرایش و حذف\\n\\n");
+        StringBuilder out = new StringBuilder("تاریخچه ثبت، ویرایش و حذف\n\n");
         int count = 0;
         try (Cursor c = db.getAuditLogs(500)) {
             while (c.moveToNext()) {
@@ -121,20 +121,20 @@ public class ReportsActivity extends BaseActivity {
                 else if ("exchange_transactions".equals(table)) label = "خرید و فروش ارز";
                 else label = table;
                 out.append("بخش: ").append(label)
-                        .append("\\nعملیات: ").append(c.getString(c.getColumnIndexOrThrow("operation")))
-                        .append("\\nشماره رکورد: ").append(c.getString(c.getColumnIndexOrThrow("record_id")))
-                        .append("\\nجزئیات: ").append(c.getString(c.getColumnIndexOrThrow("details")))
-                        .append("\\nزمان: ").append(c.getString(c.getColumnIndexOrThrow("created_at")))
-                        .append("\\n--------------------\\n");
+                        .append("\nعملیات: ").append(c.getString(c.getColumnIndexOrThrow("operation")))
+                        .append("\nشماره رکورد: ").append(c.getString(c.getColumnIndexOrThrow("record_id")))
+                        .append("\nجزئیات: ").append(c.getString(c.getColumnIndexOrThrow("details")))
+                        .append("\nزمان: ").append(c.getString(c.getColumnIndexOrThrow("created_at")))
+                        .append("\n--------------------\n");
             }
         }
         if (count == 0) out.append("هنوز تغییری ثبت نشده است. تغییرات جدید از این نسخه به بعد ثبت می‌شوند.");
-        else out.insert(0, "تعداد رویدادها: " + count + " (آخرین ۵۰۰ مورد)\\n\\n");
+        else out.insert(0, "تعداد رویدادها: " + count + " (آخرین ۵۰۰ مورد)\n\n");
         reportText.setText(out.toString());
     }
 
     private void showPendingRemittances() {
-        StringBuilder out = new StringBuilder("حواله‌های پرداخت‌نشده\\n\\n");
+        StringBuilder out = new StringBuilder("حواله‌های پرداخت‌نشده\n\n");
         int count = 0;
         try (Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT tracking_number,direction,sender_name,receiver_name,amount,currency_code,date " +
@@ -143,17 +143,17 @@ public class ReportsActivity extends BaseActivity {
                 count++;
                 String direction = "INCOMING".equals(c.getString(1)) ? "دریافتی" : "ارسالی";
                 out.append("نمبر حواله: ").append(c.getString(0))
-                        .append("\\nنوع: حواله ").append(direction)
-                        .append("\\nفرستنده: ").append(c.getString(2))
-                        .append("\\nگیرنده: ").append(c.getString(3))
-                        .append("\\nمبلغ: ").append(String.format(Locale.US, "%,.2f", c.getDouble(4)))
+                        .append("\nنوع: حواله ").append(direction)
+                        .append("\nفرستنده: ").append(c.getString(2))
+                        .append("\nگیرنده: ").append(c.getString(3))
+                        .append("\nمبلغ: ").append(String.format(Locale.US, "%,.2f", c.getDouble(4)))
                         .append(" ").append(c.getString(5))
-                        .append("\\nتاریخ: ").append(c.getString(6))
-                        .append("\\nوضعیت: پرداخت‌نشده\\n--------------------\\n");
+                        .append("\nتاریخ: ").append(c.getString(6))
+                        .append("\nوضعیت: پرداخت‌نشده\n--------------------\n");
             }
         }
         if (count == 0) out.append("هیچ حواله پرداخت‌نشده‌ای وجود ندارد.");
-        else out.insert(0, "تعداد حواله‌های پرداخت‌نشده: " + count + "\\n\\n");
+        else out.insert(0, "تعداد حواله‌های پرداخت‌نشده: " + count + "\n\n");
         reportText.setText(out.toString());
     }
 
@@ -259,7 +259,7 @@ public class ReportsActivity extends BaseActivity {
             }
         }
         if (profits.isEmpty() && uncosted.isEmpty()) {
-            out.append("در این مدت خرید یا فروش ارز ثبت نشده است.\\n");
+            out.append("در این مدت خرید یا فروش ارز ثبت نشده است.\n");
             return;
         }
         for (Map.Entry<String, Double> e : profits.entrySet()) {
@@ -267,14 +267,14 @@ public class ReportsActivity extends BaseActivity {
             out.append(e.getKey()).append(": ")
                     .append(value >= 0 ? "سود تحقق‌یافته " : "زیان تحقق‌یافته ")
                     .append(String.format(Locale.US, "%,.2f AFN", Math.abs(value)))
-                    .append("\\n");
+                    .append("\n");
         }
         for (Map.Entry<String, Double> e : uncosted.entrySet()) {
             out.append("هشدار ").append(e.getKey()).append(": فروش ")
                     .append(String.format(Locale.US, "%,.2f", e.getValue()))
-                    .append(" واحد بدون موجودی/بهای تمام‌شده کافی؛ این قسمت در سود محاسبه نشده است.\\n");
+                    .append(" واحد بدون موجودی/بهای تمام‌شده کافی؛ این قسمت در سود محاسبه نشده است.\n");
         }
-        out.append("روش محاسبه: میانگین موزون بهای تمام‌شده ارز بر اساس معاملات ثبت‌شده از ابتدا.\\n");
+        out.append("روش محاسبه: میانگین موزون بهای تمام‌شده ارز بر اساس معاملات ثبت‌شده از ابتدا.\n");
     }
 
     private void appendProfitLoss(StringBuilder out, String pattern) {
