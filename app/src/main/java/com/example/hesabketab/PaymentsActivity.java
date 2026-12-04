@@ -31,14 +31,14 @@ public class PaymentsActivity extends BaseActivity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(20,20,20,20);
-        root.setBackgroundColor(Color.rgb(255,243,224));
+        root.setBackgroundColor(PAGE_TEAL);
         scroll.addView(root);
         setContentView(scroll);
 
         TextView title = new TextView(this);
         title.setText("مدیریت دریافت و پرداخت");
         title.setTextSize(22);
-        title.setTextColor(Color.rgb(230,81,0));
+        title.setTextColor(Color.WHITE);\n        title.setPadding(12, 12, 12, 12);\n        title.setBackgroundColor(CARD_DARK);
         root.addView(title);
 
         plusButton = new Button(this);
@@ -57,7 +57,7 @@ public class PaymentsActivity extends BaseActivity {
         TextView listTitle = new TextView(this);
         listTitle.setText("فهرست دریافت‌ها و پرداخت‌ها");
         listTitle.setTextSize(19);
-        listTitle.setTextColor(Color.rgb(230,81,0));
+        listTitle.setTextColor(Color.WHITE);\n        listTitle.setPadding(12, 12, 12, 12);\n        listTitle.setBackgroundColor(CARD_DARK);
         root.addView(listTitle);
         listLayout = new LinearLayout(this);
         listLayout.setOrientation(LinearLayout.VERTICAL);
@@ -153,7 +153,7 @@ public class PaymentsActivity extends BaseActivity {
                 "LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ORDER BY p.id DESC";
         try(Cursor c=db.getReadableDatabase().rawQuery(sql,null)) {
             if(!c.moveToFirst()) {
-                TextView empty=new TextView(this); empty.setText("هنوز دریافت یا پرداختی ثبت نشده است"); listLayout.addView(empty); return;
+                TextView empty=new TextView(this); empty.setText("هنوز دریافت یا پرداختی ثبت نشده است"); empty.setTextColor(Color.WHITE); empty.setTextSize(17); empty.setPadding(20,24,20,24); listLayout.addView(empty); return;
             }
             do {
                 String type="RECEIVE".equals(c.getString(c.getColumnIndexOrThrow("type")))? "دریافت پول":"پرداخت پول";
