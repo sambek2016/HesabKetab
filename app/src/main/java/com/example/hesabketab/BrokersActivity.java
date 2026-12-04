@@ -280,12 +280,6 @@ public class BrokersActivity extends BaseActivity {
         card.addView(shareButton);
         shareButton.setOnClickListener(v -> shareBrokerBalance(brokerId, name));
 
-        Button detailsButton = new Button(this);
-        detailsButton.setText("مشاهده حواله‌ها و حساب این صراف");
-        card.addView(detailsButton);
-
-        detailsButton.setOnClickListener(v -> openBrokerProfile(brokerId, name));
-
         View divider = new View(this);
         divider.setBackgroundColor(BORDER);
 
