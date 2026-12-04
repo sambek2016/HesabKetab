@@ -61,6 +61,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
       address TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS customer_manual_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE);
+    CREATE INDEX IF NOT EXISTS idx_customer_manual_ledger ON customer_manual_ledger(customer_id, currency_code, date);
   `);
 }
 
@@ -134,90 +136,45 @@ function Dashboard({ onOpen }: { onOpen: (key: ModuleKey) => void }) {
   );
 }
 
+type CustomerBalance = { currency_code: string; balance: number };
+type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string };
 function CustomersScreen({ onBack }: { onBack: () => void }) {
-  const db = useSQLiteContext();
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [query, setQuery] = useState('');
-  const [dialogVisible, setDialogVisible] = useState(false);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const loadCustomers = useCallback(async () => {
-    const rows = await db.getAllAsync<Customer>('SELECT id, name, phone, address FROM customers ORDER BY id DESC');
-    setCustomers(rows);
-  }, [db]);
-  useEffect(() => { loadCustomers(); }, [loadCustomers]);
-
-  const filtered = customers.filter(c => [c.name, c.phone ?? '', c.address ?? ''].join(' ').includes(query.trim()));
-  const saveCustomer = async () => {
-    if (!name.trim() || saving) return;
-    setSaving(true);
-    try {
-      await db.runAsync('INSERT INTO customers (name, phone, address) VALUES (?, ?, ?)', name.trim(), phone.trim() || null, address.trim() || null);
-      setName(''); setPhone(''); setAddress(''); setDialogVisible(false);
-      await loadCustomers();
-    } finally { setSaving(false); }
-  };
-
-  return (
-    <View style={styles.screen}>
-      <Appbar.Header style={styles.appbar}>
-        <Appbar.BackAction onPress={onBack} iconColor={colors.text} />
-        <Appbar.Content title="مشتریان" titleStyle={styles.appbarTitle} />
-        <Appbar.Action icon="account-plus-outline" onPress={() => setDialogVisible(true)} iconColor={colors.text} />
-      </Appbar.Header>
-      <View style={styles.customerBody}>
-        <Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery}
-          style={styles.search} inputStyle={styles.searchInput} iconColor={colors.muted} />
-        <View style={styles.customerSummary}>
-          <Text variant="titleMedium" style={styles.summaryTitle}>فهرست مشتریان</Text>
-          <Chip compact style={styles.countChip} textStyle={styles.countText}>{customers.length} مشتری</Chip>
-        </View>
-        <ScrollView contentContainerStyle={styles.customerList}>
-          {filtered.length === 0 ? (
-            <Surface style={styles.empty} elevation={0}>
-              <Avatar.Icon size={62} icon="account-multiple-outline" style={styles.emptyIcon} color={colors.secondary} />
-              <Text variant="titleMedium" style={styles.emptyTitle}>{query ? 'موردی پیدا نشد' : 'هنوز مشتری ثبت نشده است'}</Text>
-              <Text variant="bodyMedium" style={styles.emptyText}>{query ? 'عبارت دیگری را جستجو کنید.' : 'با دکمه افزودن، اولین مشتری را ثبت کنید.'}</Text>
-              {!query && <Button mode="contained" icon="plus" onPress={() => setDialogVisible(true)} style={styles.addFirst}>افزودن مشتری</Button>}
-            </Surface>
-          ) : filtered.map(customer => (
-            <Card key={customer.id} mode="contained" style={styles.customerCard}>
-              <Card.Content style={styles.customerRow}>
-                <Avatar.Text size={44} label={customer.name.trim().slice(0, 1)} style={styles.customerAvatar} />
-                <View style={styles.customerInfo}>
-                  <Text variant="titleMedium" style={styles.customerName}>{customer.name}</Text>
-                  {!!customer.phone && <Text variant="bodySmall" style={styles.customerMeta}>{customer.phone}</Text>}
-                  {!!customer.address && <Text variant="bodySmall" style={styles.customerMeta}>{customer.address}</Text>}
-                </View>
-                <Icon source="chevron-left" size={22} color={colors.muted} />
-              </Card.Content>
-            </Card>
-          ))}
-        </ScrollView>
-      </View>
-      <FAB icon="plus" label="مشتری جدید" style={styles.fab} color="#FFFFFF" onPress={() => setDialogVisible(true)} />
-      <Portal>
-        <Dialog visible={dialogVisible} onDismiss={() => setDialogVisible(false)} style={styles.dialog}>
-          <Dialog.Title style={styles.dialogTitle}>ثبت مشتری جدید</Dialog.Title>
-          <Dialog.Content>
-            <TextInput mode="outlined" label="نام مشتری *" value={name} onChangeText={setName} style={styles.formInput} textAlign="right" />
-            <TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput} textAlign="right" />
-            <TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput} textAlign="right" />
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setDialogVisible(false)}>انصراف</Button>
-            <Button mode="contained" onPress={saveCustomer} loading={saving} disabled={!name.trim() || saving}>ذخیره مشتری</Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
-    </View>
-  );
-}
-
-function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
+ const db=useSQLiteContext();
+ const [customers,setCustomers]=useState<Customer[]>([]);
+ const [balances,setBalances]=useState<Record<number,CustomerBalance[]>>({});
+ const [query,setQuery]=useState(''); const [selected,setSelected]=useState<Customer|null>(null);
+ const [addOpen,setAddOpen]=useState(false); const [entryOpen,setEntryOpen]=useState(false);
+ const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState('');
+ const [currency,setCurrency]=useState('AFN'); const [amount,setAmount]=useState(''); const [kind,setKind]=useState<'OWES_US'|'WE_OWE'>('OWES_US'); const [note,setNote]=useState('');
+ const [entries,setEntries]=useState<CustomerEntry[]>([]); const [saving,setSaving]=useState(false);
+ const load=useCallback(async()=>{
+  setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address FROM customers ORDER BY id DESC'));
+  const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>("SELECT customer_id,currency_code,SUM(amount) balance FROM (SELECT customer_id,currency_code,amount FROM customer_manual_ledger UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END amount FROM exchange_transactions WHERE customer_id IS NOT NULL UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END amount FROM payments WHERE customer_id IS NOT NULL) GROUP BY customer_id,currency_code");
+  const g:Record<number,CustomerBalance[]>={}; rows.forEach(x=>{(g[x.customer_id]??=[]).push({currency_code:x.currency_code,balance:x.balance});}); setBalances(g);
+ },[db]);
+ const loadEntries=useCallback(async(id:number)=>setEntries(await db.getAllAsync<CustomerEntry>('SELECT id,currency_code,amount,description,date FROM customer_manual_ledger WHERE customer_id=? ORDER BY id DESC',id)),[db]);
+ useEffect(()=>{load();},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
+ const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ const saveCustomer=async()=>{if(!name.trim()||saving)return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address) VALUES(?,?,?)',name.trim(),phone.trim()||null,address.trim()||null);setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
+ const saveEntry=async()=>{const n=Number(amount.replace(/,/g,''));if(!selected||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{const d=new Date().toISOString().slice(0,10);const v=kind==='OWES_US'?-n:n;await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم'),d);setAmount('');setNote('');setEntryOpen(false);await load();await loadEntries(selected.id);}finally{setSaving(false);}};
+ const filtered=customers.filter(c=>(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'مشتریان'} titleStyle={styles.appbarTitle}/>{selected?<Appbar.Action icon="cash-plus" onPress={()=>setEntryOpen(true)} iconColor={colors.text}/>:<Appbar.Action icon="account-plus-outline" onPress={()=>setAddOpen(true)} iconColor={colors.text}/>}</Appbar.Header>
+  {selected?<ScrollView contentContainerStyle={styles.customerDetail}>
+   <Surface style={styles.detailHero}><Avatar.Text size={56} label={selected.name.slice(0,1)} style={styles.customerAvatar}/><Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><Text style={styles.detailSectionTitle}>ماندهٔ حساب به تفکیک ارز</Text>
+    <View style={styles.balanceGrid}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'مشتری بدهکار است':v>0?'ما بدهکار هستیم':'تسویه'}</Text></Surface>;})}</View>
+    <Button mode="contained" icon="plus" style={styles.addEntryButton} onPress={()=>setEntryOpen(true)}>ثبت بدهکاری یا بستانکاری</Button></Surface>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب و گردش‌های دستی</Text><Chip compact>{entries.length} مورد</Chip></View>
+   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.id} style={styles.entryCard}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'ثبت حساب'}</Text><Text style={styles.customerMeta}>{e.date} • {e.currency_code}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
+  </ScrollView>:<View style={styles.customerBody}><Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/><View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مشتریان</Text><Chip compact>{customers.length} مشتری</Chip></View><ScrollView contentContainerStyle={styles.customerList}>
+   {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>مشتری پیدا نشد</Text><Button onPress={()=>setAddOpen(true)}>افزودن مشتری</Button></Surface>:filtered.map(c=><Card key={c.id} style={styles.customerCard} onPress={()=>setSelected(c)}><Card.Content style={styles.customerRow}><Avatar.Text size={44} label={c.name.slice(0,1)} style={styles.customerAvatar}/><View style={styles.customerInfo}><Text style={styles.customerName}>{c.name}</Text>{!!c.phone&&<Text style={styles.customerMeta}>{c.phone}</Text>}<Text style={styles.customerMeta}>{(['AFN','USD','PKR','IRR','SAR','TRY'] as const).map(code=>{const v=(balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0;return v!==0?code+': '+money(v):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}
+  </ScrollView></View>}
+  {!selected&&<FAB icon="plus" label="مشتری جدید" style={styles.fab} color="#fff" onPress={()=>setAddOpen(true)}/>}
+  <Portal>
+   <Dialog visible={addOpen} onDismiss={()=>setAddOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت مشتری جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام مشتری *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setAddOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveCustomer} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog>
+   <Dialog visible={entryOpen} onDismiss={()=>setEntryOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت گردش حساب</Dialog.Title><Dialog.Content><View style={styles.entryKinds}><Button compact mode={kind==='OWES_US'?'contained':'outlined'} onPress={()=>setKind('OWES_US')}>مشتری بدهکار شد</Button><Button compact mode={kind==='WE_OWE'?'contained':'outlined'} onPress={()=>setKind('WE_OWE')}>ما بدهکار شدیم</Button></View><Text style={styles.customerMeta}>انتخاب ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View><TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="شرح / یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setEntryOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveEntry} loading={saving} disabled={!amount.trim()||saving}>ثبت گردش</Button></Dialog.Actions></Dialog>
+  </Portal></View>;
+}function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
   return (
     <View style={styles.screen}>
       <Appbar.Header style={styles.appbar}>
@@ -267,6 +224,22 @@ const styles = StyleSheet.create({
   countChip: { backgroundColor: '#183C60' },
   countText: { color: '#A8DFFF' },
   customerList: { paddingBottom: 100, gap: 10 },
+  customerDetail: { padding: 16, paddingBottom: 35 },
+  detailHero: { backgroundColor: colors.surface, borderRadius: 22, padding: 18, alignItems: 'center', borderWidth: 1, borderColor: colors.outline },
+  detailName: { color: colors.text, marginTop: 10 },
+  detailDivider: { width: '100%', marginVertical: 16, backgroundColor: colors.outline },
+  detailSectionTitle: { color: colors.text, alignSelf: 'flex-end', marginBottom: 12 },
+  balanceGrid: { width: '100%', flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 9 },
+  balanceTile: { width: '48.5%', backgroundColor: colors.surface2, borderRadius: 13, padding: 11, alignItems: 'flex-end' },
+  balanceCurrency: { color: colors.muted, fontSize: 12 },
+  balanceValue: { fontSize: 18, fontWeight: '700', marginTop: 5 },
+  balanceMeaning: { color: colors.muted, fontSize: 11, marginTop: 3 },
+  addEntryButton: { marginTop: 17, width: '100%' },
+  entryCard: { backgroundColor: colors.surface, borderRadius: 15, marginBottom: 9 },
+  entryRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  entryAmount: { fontWeight: '700', fontSize: 14 },
+  entryKinds: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7, marginVertical: 9 },
+  currencyChoices: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginVertical: 8 },
   customerCard: { backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: colors.outline },
   customerRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
   customerAvatar: { backgroundColor: '#1C5683' },
