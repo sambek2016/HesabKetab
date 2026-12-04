@@ -33,6 +33,7 @@ public class AccountDetailsActivity extends BaseActivity {
     private void addAction(LinearLayout parent,String label,Class<?> target){
         Button b=new Button(this);b.setText(label);parent.addView(b);
         b.setOnClickListener(v->{Intent i=new Intent(this,target).putExtra("add_form_only",true);
+            i.putExtra("preset_account_name", name == null ? "" : name);
             if("broker".equals(type))i.putExtra("preset_broker_id",accountId);else i.putExtra("preset_customer_id",accountId);
             if(target==PaymentsActivity.class&&"ثبت دریافت".equals(label))i.putExtra("preset_payment_type","RECEIVE");
             if(target==PaymentsActivity.class&&"ثبت پرداخت".equals(label))i.putExtra("preset_payment_type","PAY");
