@@ -29,6 +29,7 @@
         <activity android:name=".BrokersActivity" />\n        <activity android:name=".AccountDetailsActivity" />
         <activity android:name=".PaymentsActivity" />
         <activity android:name=".ReportsActivity" />
+        <activity android:name=".PendingRemittancesActivity" />
         <activity android:name=".AppToolsActivity" />
 
         <provider
