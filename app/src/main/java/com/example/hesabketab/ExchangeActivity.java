@@ -255,6 +255,11 @@ public class ExchangeActivity extends BaseActivity {
         int customerPosition = customerSpinner.getSelectedItemPosition();
         long customerId = customerPosition >= 0 && customerPosition < customerIds.length
                 ? customerIds[customerPosition] : 0;
+        // Preserve the profile account link even if Android has not finished rendering the spinner selection.
+        long presetBrokerId=getIntent().getLongExtra("preset_broker_id",0);
+        long presetCustomerId=getIntent().getLongExtra("preset_customer_id",0);
+        if(presetBrokerId>0) brokerId=presetBrokerId;
+        if(presetCustomerId>0) customerId=presetCustomerId;
         String date = new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
         String note = noteInput.getText().toString().trim();
         long id = brokerId > 0
