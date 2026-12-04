@@ -181,7 +181,8 @@ public class ExchangeActivity extends BaseActivity {
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, names);
         brokerSpinner.setAdapter(adapter);
-        brokerSpinner.setSelection(0);\n        selectId(brokerSpinner, brokerIds, getIntent().getLongExtra("preset_broker_id",0));
+        brokerSpinner.setSelection(0);
+        selectId(brokerSpinner, brokerIds, getIntent().getLongExtra("preset_broker_id",0));
     }
 
     private void loadCustomers() {
@@ -200,10 +201,13 @@ public class ExchangeActivity extends BaseActivity {
         for (int i = 0; i < ids.size(); i++) customerIds[i] = ids.get(i);
         customerSpinner.setAdapter(new ArrayAdapter<String>(this,
                 android.R.layout.simple_spinner_dropdown_item, names));
-        customerSpinner.setSelection(0);\n        selectId(customerSpinner, customerIds, getIntent().getLongExtra("preset_customer_id",0));
+        customerSpinner.setSelection(0);
+        selectId(customerSpinner, customerIds, getIntent().getLongExtra("preset_customer_id",0));
     }
 
-    private void selectId(Spinner spinner,long[] ids,long id){if(id<=0)return;for(int i=0;i<ids.length;i++)if(ids[i]==id){spinner.setSelection(i);return;}}\n\n    private void loadSavedRate() {
+    private void selectId(Spinner spinner,long[] ids,long id){if(id<=0)return;for(int i=0;i<ids.length;i++)if(ids[i]==id){spinner.setSelection(i);return;}}
+
+    private void loadSavedRate() {
         if (rateInput == null || currencySpinner == null) return;
         String code = (String)currencySpinner.getSelectedItem();
         if ("AFN".equals(code)) {
