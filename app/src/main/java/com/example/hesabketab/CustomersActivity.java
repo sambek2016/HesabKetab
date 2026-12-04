@@ -50,6 +50,7 @@ public class CustomersActivity extends BaseActivity {
         btnAdd.setOnClickListener(v -> startActivity(
                 new Intent(this, CustomersActivity.class).putExtra("add_form_only", true)));
         if (addFormOnly) {
+            exportAllPdf.setVisibility(View.GONE);
             btnAdd.setVisibility(View.GONE);
             ViewGroup parent = (ViewGroup) customerList.getParent();
             parent.getChildAt(6).setVisibility(View.GONE);
