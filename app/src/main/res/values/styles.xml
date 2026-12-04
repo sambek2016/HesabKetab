@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.HesabKetab" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#168BFF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#5BC0FF</item>
+        <item name="android:statusBarColor">#061326</item>
+        <item name="android:navigationBarColor">#061326</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
