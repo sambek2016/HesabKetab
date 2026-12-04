@@ -31,14 +31,16 @@ public class PaymentsActivity extends BaseActivity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(20,20,20,20);
-        root.setBackgroundColor(PAGE_TEAL);
+        root.setBackgroundColor(LIST_DARK);
         scroll.addView(root);
         setContentView(scroll);
 
         TextView title = new TextView(this);
         title.setText("مدیریت دریافت و پرداخت");
         title.setTextSize(22);
-        title.setTextColor(Color.WHITE);\n        title.setPadding(12, 12, 12, 12);\n        title.setBackgroundColor(CARD_DARK);
+        title.setTextColor(Color.WHITE);
+        title.setPadding(12, 12, 12, 12);
+        title.setBackgroundColor(CARD_DARK);
         root.addView(title);
 
         plusButton = new Button(this);
@@ -57,10 +59,30 @@ public class PaymentsActivity extends BaseActivity {
         TextView listTitle = new TextView(this);
         listTitle.setText("فهرست دریافت‌ها و پرداخت‌ها");
         listTitle.setTextSize(19);
-        listTitle.setTextColor(Color.WHITE);\n        listTitle.setPadding(12, 12, 12, 12);\n        listTitle.setBackgroundColor(CARD_DARK);
+        listTitle.setTextColor(Color.WHITE);
+        listTitle.setPadding(12, 12, 12, 12);
+        listTitle.setBackgroundColor(CARD_DARK);
         root.addView(listTitle);
+        LinearLayout filters = new LinearLayout(this);
+        filters.setOrientation(LinearLayout.HORIZONTAL);
+        filters.setGravity(android.view.Gravity.CENTER);
+        String[] filterNames = {"همه", "دریافت‌ها", "پرداخت‌ها"};
+        String[] filterValues = {"ALL", "RECEIVE", "PAY"};
+        for (int i = 0; i < filterNames.length; i++) {
+            final String value = filterValues[i];
+            Button filter = new Button(this);
+            filter.setText(filterNames[i]);
+            filter.setTextSize(13);
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            fp.setMargins(4, 8, 4, 8);
+            filters.addView(filter, fp);
+            filter.setOnClickListener(v -> applyFilter(value));
+        }
+        root.addView(filters);
         listLayout = new LinearLayout(this);
         listLayout.setOrientation(LinearLayout.VERTICAL);
+        listLayout.setPadding(8, 8, 8, 8);
+        listLayout.setBackgroundColor(LIST_DARK);
         root.addView(listLayout);
         loadPayments();
 
@@ -167,8 +189,15 @@ public class PaymentsActivity extends BaseActivity {
                 item.setText(type+"\nمبلغ: "+String.format(Locale.US,"%,.2f",amount)+" "+currency+
                         "\nمشتری: "+(customer==null?"—":customer)+"\nصراف: "+(brokerName==null?"—":brokerName)+
                         "\nتاریخ: "+date+(note==null||note.trim().isEmpty()?"":"\nتوضیحات: "+note));
-                item.setTextSize(16); item.setTextColor(Color.BLACK); item.setPadding(14,14,14,14);
-                item.setBackgroundColor(Color.WHITE);
+                item.setTextSize(16);
+                item.setTextColor(Color.WHITE);
+                item.setPadding(18,18,18,18);
+                item.setTag("RECEIVE".equals(c.getString(c.getColumnIndexOrThrow("type"))) ? "RECEIVE" : "PAY");
+                android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
+                card.setColor(CARD_DARK);
+                card.setCornerRadius(22f);
+                card.setStroke(2, BORDER);
+                item.setBackground(card);
                 LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
                 params.setMargins(0,8,0,8); listLayout.addView(item,params);
             } while(c.moveToNext());
@@ -176,6 +205,16 @@ public class PaymentsActivity extends BaseActivity {
             TextView error=new TextView(this); error.setText("خطا در نمایش فهرست: "+e.getMessage()); listLayout.addView(error);
         }
     }
+    private void applyFilter(String type) {
+        if (listLayout == null) return;
+        for (int i = 0; i < listLayout.getChildCount(); i++) {
+            View item = listLayout.getChildAt(i);
+            Object tag = item.getTag();
+            item.setVisibility("ALL".equals(type) || type.equals(tag) || tag == null
+                    ? View.VISIBLE : View.GONE);
+        }
+    }
+
     @Override protected void onResume() { super.onResume(); if(!addFormOnly && db!=null && listLayout!=null) loadPayments(); }
     @Override protected void onDestroy() { if(db!=null) db.close(); super.onDestroy(); }
 }
