@@ -2,6 +2,12 @@ package com.example.hesabketab;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,6 +23,30 @@ import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 
 public class BaseActivity extends Activity {
+    private Typeface vazirmatnTypeface;
+
+    private Typeface loadVazirmatn() {
+        if (vazirmatnTypeface != null) return vazirmatnTypeface;
+        try {
+            File fontFile = new File(getCacheDir(), "Vazirmatn-Regular.ttf");
+            if (!fontFile.exists()) {
+                try (InputStream in = getAssets().open("Vazirmatn-Regular.ttf.base64");
+                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    byte[] fontBytes = Base64.decode(out.toByteArray(), Base64.DEFAULT);
+                    try (FileOutputStream fileOut = new FileOutputStream(fontFile)) {
+                        fileOut.write(fontBytes);
+                    }
+                }
+            }
+            vazirmatnTypeface = Typeface.createFromFile(fontFile);
+        } catch (Exception ignored) {
+            vazirmatnTypeface = Typeface.create("sans-serif", Typeface.NORMAL);
+        }
+        return vazirmatnTypeface;
+    }
     protected static final int PAGE_TEAL = Color.rgb(4, 19, 36);
     protected static final int LIST_DARK = Color.rgb(3, 14, 28);
     protected static final int CARD_DARK = Color.rgb(7, 39, 70);
