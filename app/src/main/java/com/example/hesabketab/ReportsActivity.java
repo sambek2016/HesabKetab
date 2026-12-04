@@ -41,7 +41,7 @@ public class ReportsActivity extends BaseActivity {
         Button monthly = new Button(this);
         monthly.setText("گزارش ماه جاری");
         if (!balanceScreen) root.addView(monthly);
-        Button profitLoss = new Button(this);
+        Button pending = new Button(this);\n        pending.setText("حواله‌های پرداخت‌نشده");\n        if (!balanceScreen) root.addView(pending);\n        Button profitLoss = new Button(this);
         profitLoss.setText("سود و زیان");
         if (!balanceScreen) root.addView(profitLoss);
         reportText = new TextView(this);
@@ -58,7 +58,7 @@ public class ReportsActivity extends BaseActivity {
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "%", "گزارش امروز"));
         monthly.setOnClickListener(v -> showReport(
                 new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()) + "%", "گزارش ماه جاری"));
-        profitLoss.setOnClickListener(v -> showProfitLossScreen());
+        pending.setOnClickListener(v -> showPendingRemittances());\n        profitLoss.setOnClickListener(v -> showProfitLossScreen());
         if (balanceScreen) {
             showBalance();
         } else {
@@ -77,19 +77,50 @@ public class ReportsActivity extends BaseActivity {
                 totals.put(key, totals.containsKey(key) ? totals.get(key) + amount : amount);
             }
         }
-        StringBuilder out = new StringBuilder(heading).append("\n\n");
-        if (totals.isEmpty()) {
-            out.append("در این مدت هیچ دریافت، پرداخت، خرید و فروش ارز یا حواله ثبت نشده است.");
-        } else {
-            for (Map.Entry<String, Double> entry : totals.entrySet()) {
-                out.append(entry.getKey()).append(": ")
-                        .append(String.format(Locale.US, "%,.2f", entry.getValue()))
-                        .append("\n");
-            }
+        StringBuilder out = new StringBuilder(heading).append("\\n\\nخلاصه مجموع معاملات:\\n");
+        if (totals.isEmpty()) out.append("در این مدت معامله‌ای ثبت نشده است.\\n");
+        else for (Map.Entry<String, Double> entry : totals.entrySet()) {
+            out.append(entry.getKey()).append(": ")
+                    .append(String.format(Locale.US, "%,.2f", entry.getValue())).append("\\n");
+        }
+        out.append("\\nجزئیات معاملات:\\n--------------------\\n");
+        try (Cursor c = db.getFinancialReport(pattern)) {
+            if (!c.moveToFirst()) out.append("جزئیاتی موجود نیست.\\n");
+            else do {
+                out.append("نوع: ").append(c.getString(c.getColumnIndexOrThrow("category")))
+                        .append("\\nمبلغ: ")
+                        .append(String.format(Locale.US, "%,.2f", c.getDouble(c.getColumnIndexOrThrow("amount"))))
+                        .append(" ").append(c.getString(c.getColumnIndexOrThrow("currency_code")))
+                        .append("\\nتاریخ: ").append(c.getString(c.getColumnIndexOrThrow("date")))
+                        .append("\\n--------------------\\n");
+            } while (c.moveToNext());
         }
         reportText.setText(out.toString());
     }
 
+    private void showPendingRemittances() {
+        StringBuilder out = new StringBuilder("حواله‌های پرداخت‌نشده\\n\\n");
+        int count = 0;
+        try (Cursor c = db.getReadableDatabase().rawQuery(
+                "SELECT tracking_number,direction,sender_name,receiver_name,amount,currency_code,date " +
+                "FROM remittances WHERE status='PENDING' ORDER BY date ASC,id ASC", null)) {
+            while (c.moveToNext()) {
+                count++;
+                String direction = "INCOMING".equals(c.getString(1)) ? "دریافتی" : "ارسالی";
+                out.append("نمبر حواله: ").append(c.getString(0))
+                        .append("\\nنوع: حواله ").append(direction)
+                        .append("\\nفرستنده: ").append(c.getString(2))
+                        .append("\\nگیرنده: ").append(c.getString(3))
+                        .append("\\nمبلغ: ").append(String.format(Locale.US, "%,.2f", c.getDouble(4)))
+                        .append(" ").append(c.getString(5))
+                        .append("\\nتاریخ: ").append(c.getString(6))
+                        .append("\\nوضعیت: پرداخت‌نشده\\n--------------------\\n");
+            }
+        }
+        if (count == 0) out.append("هیچ حواله پرداخت‌نشده‌ای وجود ندارد.");
+        else out.insert(0, "تعداد حواله‌های پرداخت‌نشده: " + count + "\\n\\n");
+        reportText.setText(out.toString());
+    }
 
     private void showBalance() {
         String[] currencies = {"AFN", "USD", "PKR", "IRR", "SAR", "TRY"};
