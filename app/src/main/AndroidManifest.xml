@@ -1,23 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
     <application
         android:allowBackup="true"
         android:label="حساب کتاب"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-
+        android:theme="@style/Theme.HesabKetab">
+        <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
         </activity>
-
         <activity android:name=".SarafiActivity" />
         <activity android:name=".DokanActivity" />
         <activity android:name=".OmdehActivity" />
@@ -26,12 +19,12 @@
         <activity android:name=".RemittanceActivity" />
         <activity android:name=".ExchangeRatesActivity" />
         <activity android:name=".ExchangeActivity" />
-        <activity android:name=".BrokersActivity" />\n        <activity android:name=".AccountDetailsActivity" />
+        <activity android:name=".BrokersActivity" />
+        <activity android:name=".AccountDetailsActivity" />
         <activity android:name=".PaymentsActivity" />
         <activity android:name=".ReportsActivity" />
         <activity android:name=".PendingRemittancesActivity" />
         <activity android:name=".AppToolsActivity" />
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -41,7 +34,5 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-
     </application>
-
 </manifest>
