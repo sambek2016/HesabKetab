@@ -468,8 +468,10 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setPaymentAmount('');setPaymentCurrency('AFN');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
  const save=async()=>{
   if(editId!==null){const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}}
-  const n=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
-  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
+  const enteredSource=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
+  const n=enteredSource>0?enteredSource:payout;
+  const sourceCurrency=enteredSource>0?currency:paymentCurrency;
+  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
   setSaving(true);
   try{
    let code=tracking.trim();
@@ -478,21 +480,21 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
     let id:number;
     if(editId!==null){
      const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.');
-     await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=? WHERE id=?',code,direction,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,f,feeCurrency,senderId,receiverId,brokerId,date,note.trim(),editId);
+     await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=? WHERE id=?',code,direction,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,senderId,receiverId,brokerId,date,note.trim(),editId);
      id=editId;
      await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
      await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
     }else{
-     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
+     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
      id=result.lastInsertRowId;
     }
     if(direction==='OUTGOING'&&senderId>0&&n>0){
-     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,currency,-n,'مبلغ حواله ارسالی',date);
+     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,sourceCurrency,-n,'مبلغ حواله ارسالی',date);
      if(f>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,feeCurrency,-f,'کارمزد حواله ارسالی',date);
     } else if(direction==='INCOMING'&&receiverId>0&&n>0) {
-     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,currency,n,'مبلغ حواله دریافتی',date);
+     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,sourceCurrency,n,'مبلغ حواله دریافتی',date);
     }
-    if(brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,currency,direction==='OUTGOING'?-n:n,direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',date);
+    if(brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,direction==='OUTGOING'?-n:n,direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',date);
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
   }catch(e){console.warn(e);}finally{setSaving(false);}
