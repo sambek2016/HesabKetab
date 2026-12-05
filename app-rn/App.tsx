@@ -926,7 +926,8 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date LIKE ?
     UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' AFN • '||COALESCE(t.note,'') FROM exchange_transactions t WHERE t.date LIKE ?
     UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date LIKE ? AND r.status!='CANCELLED'
-   ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern));
+    UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,'') FROM expenses WHERE date LIKE ?
+   ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern,pattern));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
     SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0
     UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ?
@@ -950,6 +951,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
    </Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>خلاصهٔ سود و زیان عملیاتی</Text></View>
+   <Text style={styles.customerMeta}>این محاسبه فعلاً کارمزد حواله‌ها منهای مصارف ثبت‌شده است؛ سود معاملات خرید و فروش ارز در آن محاسبه نشده است.</Text>
    {profits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>برای این بازه کارمزد حواله یا مصرفی ثبت نشده است.</Text></Surface>:profits.map(x=><Card key={x.currency_code} style={styles.entryCard}><Card.Content>
     <Text style={[styles.customerName,{fontWeight:'700'}]}>{x.currency_code}</Text>
     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',marginTop:10}}><Text style={styles.customerMeta}>درآمد کارمزد حواله: {money(x.income)}</Text><Text style={styles.customerMeta}>مصارف ثبت‌شده: {money(x.expense)}</Text></View>
@@ -1077,7 +1079,7 @@ function ActivityScreen({onBack}:{onBack:()=>void}) {
    setRows(await db.getAllAsync<AuditRow>('SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 500'));
  },[db]);
  useEffect(()=>{load();},[load]);
- const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز'};
+ const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',expenses:'مصارف',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز'};
  const pretty=(value:string)=>value.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت').replace(/USD/g,'دالر').replace(/AFN/g,'افغانی').replace(/PKR/g,'کلدار').replace(/IRR/g,'تومان').replace(/قبل:/g,'قبل از تغییر:').replace(/بعد:/g,'بعد از تغییر:').replace(/ \\| /g,'  •  ');
  const filtered=rows.filter(r=>(filter==='همه'||r.operation===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'').toLowerCase().includes(query.toLowerCase().trim()));
  const color=(op:string)=>op==='ثبت'?'#70DDB6':op==='حذف'?'#FF9B9B':colors.primary;
