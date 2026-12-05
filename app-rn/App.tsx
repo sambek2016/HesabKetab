@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View, I18nManager, KeyboardAvoidingView, Platfo
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
@@ -23,6 +24,16 @@ const colors = {
   cyan: '#0B91B8', violet: '#7658C8', teal: '#087F78', indigo: '#435CC4',
   purple: '#914EB2', green: '#16835B', orange: '#B96C27', blue: '#176EB8'
 };
+
+
+async function exportPdf(title: string, rows: string[][]) {
+  const esc=(v:string)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const body=rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('');
+  const html='<!doctype html><html lang="fa"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;direction:rtl;padding:24px;color:#172033}h2{text-align:center}table{width:100%;border-collapse:collapse}td{border:1px solid #9aa5b5;padding:8px;text-align:right;font-size:12px}</style></head><body><h2>'+esc(title)+'</h2><table>'+body+'</table></body></html>';
+  const file=await Print.printToFileAsync({html});
+  if(await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri,{mimeType:'application/pdf',dialogTitle:title});
+  else Alert.alert('PDF آماده شد',file.uri);
+}
 
 const paperTheme = {
   ...MD3DarkTheme,
@@ -309,7 +320,7 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
  const saveEntry=async()=>{const n=Number(amount.replace(/,/g,''));if(!selected||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{const d=new Date().toISOString().slice(0,10);const v=kind==='OWES_US'?-n:n;await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم'),d);setAmount('');setNote('');setEntryOpen(false);await load();await loadEntries(selected.id);}finally{setSaving(false);}};
  const filtered=customers.filter(c=>(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'مشتریان'} titleStyle={styles.appbarTitle}/>{selected?<Appbar.Action icon="cash-plus" onPress={()=>setEntryOpen(true)} iconColor={colors.text}/>:<Appbar.Action icon="account-plus-outline" onPress={()=>setAddOpen(true)} iconColor={colors.text}/>}</Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'مشتریان'} titleStyle={styles.appbarTitle}/>{selected?<><Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('دفتر حساب مشتری '+selected.name,entries.map(e=>[e.date,e.description||'',e.currency_code,String(e.amount),String(e.balance_after)]))} iconColor={colors.text}/><Appbar.Action icon="cash-plus" onPress={()=>setEntryOpen(true)} iconColor={colors.text}/></>:<Appbar.Action icon="account-plus-outline" onPress={()=>setAddOpen(true)} iconColor={colors.text}/>}</Appbar.Header>
   {selected?<ScrollView contentContainerStyle={styles.customerDetail}>
    <Surface style={styles.detailHero}><Avatar.Text size={56} label={selected.name.slice(0,1)} style={styles.customerAvatar}/><Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><Text style={styles.detailSectionTitle}>ماندهٔ حساب به تفکیک ارز</Text>
     <View style={styles.balanceGrid}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'مشتری بدهکار است':v>0?'ما بدهکار هستیم':'تسویه'}</Text></Surface>;})}</View>
@@ -633,6 +644,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
     <Appbar.Header style={styles.appbar}>
       <Appbar.BackAction onPress={onBack} iconColor={colors.text}/>
       <Appbar.Content title="خرید و فروش ارز" titleStyle={styles.appbarTitle}/>
+      <Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('معاملات ارز',trades.map(t=>[t.date,t.direction==='BUY'?'خرید':'فروش',t.currency_code,String(t.foreign_amount),String(t.exchange_rate),String(t.afn_amount),t.note||''])))} iconColor={colors.text}/>
       <Appbar.Action icon="chart-line" onPress={() => setRateOpen(true)} iconColor={colors.text}/>
     </Appbar.Header>
     <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
@@ -808,7 +820,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
  useEffect(()=>{load();},[load]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('گزارش مالی',items.map(x=>[x.date,x.category,x.currency_code,String(x.amount)]))} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتخاب ماه گزارش</Text>
