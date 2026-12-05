@@ -455,6 +455,11 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   if(r.status===status)return;
+  if(status==='PAID'&&r.direction==='INCOMING'&&!r.image_path){
+   const receipt=await attachReceipt(r);
+   if(!receipt)return;
+   r={...r,image_path:receipt};
+  }
   await db.withTransactionAsync(async()=>{
    await db.runAsync('UPDATE remittances SET status=? WHERE id=?',status,r.id);
    if(status==='CANCELLED'){
@@ -480,6 +485,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   await FileSystem.copyAsync({from:asset.uri,to:savedUri});
   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',savedUri,r.id);
   await load();
+  return savedUri;
  };
  const shareRemittance=async(r:Remittance)=>{
   const text=`حواله ${r.tracking_number}\nنوع: ${r.direction==='INCOMING'?'دریافتی':'ارسالی'}\nفرستنده: ${r.sender_name}\nگیرنده: ${r.receiver_name}\nمبلغ: ${money(r.amount)} ${r.currency_code}\nکارمزد: ${money(r.fee||0)} ${r.fee_currency_code}\nتاریخ: ${r.date}\nوضعیت: ${statusLabel(r.status)}${r.note?'\nیادداشت: '+r.note:''}`;
