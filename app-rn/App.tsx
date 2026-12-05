@@ -459,12 +459,15 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   });
   await load();
  };
- const filtered=rows.filter(r=>(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim()));
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت‌شده':s==='CANCELLED'?'لغوشده':'در انتظار';
  const attachReceipt=async(r:Remittance)=>{
   const picked=await DocumentPicker.getDocumentAsync({type:'image/*',copyToCacheDirectory:true,multiple:false});
   if(picked.canceled||!picked.assets?.[0])return;
-  await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',picked.assets[0].uri,r.id);
+  const asset=picked.assets[0];
+  const ext=(asset.name?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
+  const savedUri=(FileSystem.documentDirectory||'')+'remittance-receipt-'+r.id+'-'+Date.now()+'.'+ext;
+  await FileSystem.copyAsync({from:asset.uri,to:savedUri});
+  await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',savedUri,r.id);
   await load();
  };
  const shareRemittance=async(r:Remittance)=>{
