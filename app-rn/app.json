@@ -10,9 +10,8 @@
       "package": "com.example.hesabketab.rn",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#061326",
-        "foregroundImage": "./assets/icon.svg"
-      }
+        "backgroundColor": "#061326"
+  }
     },
     "plugins": [
       [
@@ -21,7 +20,6 @@
           "enableFTS": false
         }
       ]
-    ],
-    "icon": "./assets/icon.svg"
+    ]
   }
 }
