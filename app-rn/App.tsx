@@ -947,7 +947,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,'') FROM expenses WHERE date LIKE ?
    ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern,pattern));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
-    SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0
+    SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status='PAID' AND fee>0
     UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ?
    ) GROUP BY currency_code ORDER BY currency_code`,pattern,pattern));
    const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>('SELECT id,direction,currency_code,foreign_amount,exchange_rate,date FROM exchange_transactions ORDER BY date ASC,id ASC');
@@ -1039,7 +1039,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
      + COALESCE((SELECT SUM(CASE WHEN ?='AFN' THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END END) FROM exchange_transactions WHERE ?='AFN' OR currency_code=?),0)
      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND currency_code=?),0)
      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
-     + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status!='CANCELLED'),0)
+     + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code);
     cashRows.push({currency_code:code,amount:row?.amount||0});
    }
