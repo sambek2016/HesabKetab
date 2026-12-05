@@ -467,6 +467,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  useEffect(()=>{load();},[load]);
  const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setPaymentAmount('');setPaymentCurrency('AFN');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
  const save=async()=>{
+  if(editId!==null){const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}}
   const n=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
   setSaving(true);
@@ -476,6 +477,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    await db.withTransactionAsync(async()=>{
     let id:number;
     if(editId!==null){
+     const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.');
      await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=? WHERE id=?',code,direction,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,f,feeCurrency,senderId,receiverId,brokerId,date,note.trim(),editId);
      id=editId;
      await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
@@ -497,6 +499,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   if(r.status===status)return;
+  if(r.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');return;}
     await db.withTransactionAsync(async()=>{
    await db.runAsync('UPDATE remittances SET status=? WHERE id=?',status,r.id);
    if(status==='CANCELLED'){
@@ -512,7 +515,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   });
   await load();
  };
- const startEdit=(r:Remittance)=>{setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setDate(r.date);setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
+ const startEdit=(r:Remittance)=>{if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setDate(r.date);setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت‌شده':s==='CANCELLED'?'لغوشده':'در انتظار';
  const attachReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
   try{
@@ -557,9 +560,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
      {r.direction==='INCOMING'&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
      <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
-     <Button compact mode={r.status==='PENDING'?'contained':'outlined'} onPress={()=>changeStatus(r,'PENDING')}>در انتظار</Button>
-     <Button compact mode={r.status==='PAID'?'contained':'outlined'} onPress={()=>changeStatus(r,'PAID')}>پرداخت شد</Button>
-     <Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button>
+     {r.status==='PENDING'?<><Button compact onPress={()=>changeStatus(r,'PAID')} mode="contained">پرداخت شد</Button><Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button></>:<Text style={styles.customerMeta}>{r.status==='PAID'?'این حواله پرداخت شده و تغییر یا لغو آن بسته است.':'این حواله لغو شده است.'}</Text>}
     </View>
    </Card.Content></Card>)}</ScrollView>
   </View>
@@ -580,7 +581,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
    <Dialog visible={dialog} onDismiss={()=>!saving&&setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editId!==null?'ویرایش حواله':'ثبت حواله جدید'}</Dialog.Title><Dialog.ScrollArea style={{maxHeight:520,paddingHorizontal:0}}><ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:12}}>
    <View style={styles.entryKinds}><Button compact mode={direction==='OUTGOING'?'contained':'outlined'} onPress={()=>setDirection('OUTGOING')}>حواله ارسالی</Button><Button compact mode={direction==='INCOMING'?'contained':'outlined'} onPress={()=>setDirection('INCOMING')}>حواله دریافتی</Button></View>
@@ -1019,6 +1020,7 @@ type PartyBalance = { id:number; name:string; currency_code:string; balance:numb
 function BalanceScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [cash,setCash]=useState<BalanceLine[]>([]);
+ const [expenseRows,setExpenseRows]=useState<BalanceLine[]>([]);
  const [customerRows,setCustomerRows]=useState<PartyBalance[]>([]);
  const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
  const [loading,setLoading]=useState(false);
@@ -1041,6 +1043,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     cashRows.push({currency_code:code,amount:row?.amount||0});
    }
    setCash(cashRows);
+   setExpenseRows(await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses GROUP BY currency_code ORDER BY currency_code'));
    setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
     SELECT customer_id,currency_code,amount FROM customer_ledger
     UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
@@ -1079,12 +1082,15 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت، خرید و فروش ارز، مبالغ حواله‌های ارسالی و دریافتی، کارمزدها و کسر تمام مصارف ثبت‌شده</Text>
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View>
    </Surface>
+   <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginTop:16,borderWidth:1,borderColor:colors.outline}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>مصارف کسرشده از نقدینه</Text><Text style={[styles.customerMeta,{marginTop:4}]}>مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.</Text>{expenseRows.length===0?<Text style={[styles.customerMeta,{marginTop:8}]}>مصرفی ثبت نشده است.</Text>:expenseRows.map(x=><View key={x.currency_code} style={[styles.entryRow,{paddingVertical:7}]}><Text style={{color:'#FF9B9B',fontWeight:'700'}}>- {money(x.amount)} {x.currency_code}</Text><Text style={styles.customerMeta}>{x.currency_code}</Text></View>)}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>طلب‌ها و بدهی‌های مشتریان</Text><Chip compact>{customerRows.length} مورد</Chip></View>
+   <Text style={[styles.customerMeta,{marginBottom:8}]}>موجودی هر مشتری جداگانه و به تفکیک ارز نمایش داده می‌شود. برای دیدن گردش حساب، روی نام بزنید.</Text>
    {customerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب مشتریان صفر است.</Text></Surface>:customerRows.map((x,i)=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard} onPress={()=>openBalanceDetail('customer',x.id,x.currency_code,x.name,x.balance)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance<0?'مشتری به ما بدهکار است':'ما به مشتری بدهکار هستیم'}</Text></View>
     <Text style={{fontWeight:'700',color:x.balance<0?'#FF9B9B':'#70DDB6'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
    </Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>حساب صراف‌ها</Text><Chip compact>{brokerRows.length} مورد</Chip></View>
+   <Text style={[styles.customerMeta,{marginBottom:8}]}>طلب و بدهی هر صراف به تفکیک ارز؛ برای مشاهدهٔ جزئیات، حساب را لمس کنید.</Text>
    {brokerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب صراف‌ها صفر است.</Text></Surface>:brokerRows.map(x=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard} onPress={()=>openBalanceDetail('broker',x.id,x.currency_code,x.name,x.balance)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance>0?'صراف به ما بدهکار است':'ما به صراف بدهکار هستیم'}</Text></View>
     <Text style={{fontWeight:'700',color:x.balance>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
