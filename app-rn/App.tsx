@@ -1049,11 +1049,14 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
     UNION ALL SELECT customer_id,'AFN' currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
     UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
+    UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END,r.currency_code,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.amount END FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id>0) OR (r.direction='INCOMING' AND r.receiver_customer_id>0)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
+    UNION ALL SELECT r.sender_customer_id,r.fee_currency_code,-r.fee FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id>0 AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
    ) x ON x.customer_id=c.id GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY c.name,x.currency_code`));
    setBrokerRows(await db.getAllAsync<PartyBalance>(`SELECT b.id,b.name,x.currency_code,SUM(x.amount) balance FROM brokers b JOIN (
     SELECT broker_id,currency_code,amount FROM broker_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
+    UNION ALL SELECT r.broker_id,r.currency_code,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.amount END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
    ) x ON x.broker_id=b.id GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`));
   } finally {setLoading(false);}
  },[db]);
