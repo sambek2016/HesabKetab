@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, I18nManager, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { ScrollView, StyleSheet, View, I18nManager, KeyboardAvoidingView, Platform, Alert, Share } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -337,6 +337,8 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
  const [entries,setEntries]=useState<BrokerEntry[]>([]);
  const [selectedEntry,setSelectedEntry]=useState<BrokerEntry|null>(null);
  const [query,setQuery]=useState('');
+ const [statusFilter,setStatusFilter]=useState<'ALL'|'PENDING'|'PAID'>('ALL');
+ const [selectedRemittance,setSelectedRemittance]=useState<Remittance|null>(null);
  const [dialog,setDialog]=useState(false);
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState(''); const [saving,setSaving]=useState(false); const currencies=['USD','AFN','PKR','IRR','SAR','TRY']; const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
@@ -394,7 +396,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; status:string; date:string; note:string|null };
+type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; status:string; date:string; note:string|null; image_path:string|null };
 function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -459,24 +461,54 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  };
  const filtered=rows.filter(r=>(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim()));
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت‌شده':s==='CANCELLED'?'لغوشده':'در انتظار';
+ const attachReceipt=async(r:Remittance)=>{
+  const picked=await DocumentPicker.getDocumentAsync({type:'image/*',copyToCacheDirectory:true,multiple:false});
+  if(picked.canceled||!picked.assets?.[0])return;
+  await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',picked.assets[0].uri,r.id);
+  await load();
+ };
+ const shareRemittance=async(r:Remittance)=>{
+  const text=`حواله ${r.tracking_number}\nنوع: ${r.direction==='INCOMING'?'دریافتی':'ارسالی'}\nفرستنده: ${r.sender_name}\nگیرنده: ${r.receiver_name}\nمبلغ: ${money(r.amount)} ${r.currency_code}\nکارمزد: ${money(r.fee||0)} ${r.fee_currency_code}\nتاریخ: ${r.date}\nوضعیت: ${statusLabel(r.status)}${r.note?'\nیادداشت: '+r.note:''}`;
+  await Share.share({message:text,title:'مشخصات حواله'});
+ };
+ const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim()));
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="حواله‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="plus" onPress={()=>setDialog(true)} iconColor={colors.text}/></Appbar.Header>
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View>
-   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard}><Card.Content style={{gap:8}}>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
+   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>setSelectedRemittance(r)}><Card.Content style={{gap:8}}>
     <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{r.date} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{statusLabel(r.status)}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>{money(r.amount)} {r.currency_code}  •  کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
     {!!(r.destination_city||r.source_city)&&<Text style={styles.customerMeta}>مبدأ: {r.source_city||'—'}  |  شهر مقصد: {r.destination_city||'—'}</Text>}
     {!!r.note&&<Text style={styles.customerMeta}>{r.note}</Text>}
+    {!!r.image_path&&<Text style={styles.customerMeta}>عکس رسید ضمیمه شده است</Text>}
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
+     {r.direction==='INCOMING'&&<Button compact icon="image-plus" onPress={()=>attachReceipt(r)}>عکس رسید پرداخت</Button>}
+     <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
      <Button compact mode={r.status==='PENDING'?'contained':'outlined'} onPress={()=>changeStatus(r,'PENDING')}>در انتظار</Button>
      <Button compact mode={r.status==='PAID'?'contained':'outlined'} onPress={()=>changeStatus(r,'PAID')}>پرداخت شد</Button>
      <Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button>
     </View>
    </Card.Content></Card>)}</ScrollView>
   </View>
-  <Portal><Dialog visible={dialog} onDismiss={()=>!saving&&setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت حواله جدید</Dialog.Title><Dialog.ScrollArea style={{maxHeight:520,paddingHorizontal:0}}><ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:12}}>
+  <Portal>
+   <Dialog visible={selectedRemittance!==null} onDismiss={()=>setSelectedRemittance(null)} style={styles.dialog}>
+    <Dialog.Title style={styles.dialogTitle}>جزئیات حواله</Dialog.Title>
+    <Dialog.Content>
+     <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
+     <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?statusLabel(selectedRemittance.status):''}</Text>
+     <Text style={styles.customerMeta}>فرستنده: {selectedRemittance?.sender_name}</Text>
+     <Text style={styles.customerMeta}>گیرنده: {selectedRemittance?.receiver_name}</Text>
+     <Text style={styles.customerMeta}>مبلغ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
+     <Text style={styles.customerMeta}>کارمزد: {selectedRemittance?money(selectedRemittance.fee||0)+' '+selectedRemittance.fee_currency_code:''}</Text>
+     <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?.date}</Text>
+     <Text style={styles.customerMeta}>یادداشت: {selectedRemittance?.note||'ندارد'}</Text>
+     <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
+    </Dialog.Content>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+   </Dialog>
+   <Dialog visible={dialog} onDismiss={()=>!saving&&setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت حواله جدید</Dialog.Title><Dialog.ScrollArea style={{maxHeight:520,paddingHorizontal:0}}><ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:12}}>
    <View style={styles.entryKinds}><Button compact mode={direction==='OUTGOING'?'contained':'outlined'} onPress={()=>setDirection('OUTGOING')}>حواله ارسالی</Button><Button compact mode={direction==='INCOMING'?'contained':'outlined'} onPress={()=>setDirection('INCOMING')}>حواله دریافتی</Button></View>
    <TextInput mode="outlined" label="نمبر حواله (خالی = خودکار)" value={tracking} onChangeText={setTracking} style={styles.formInput}/>
    <TextInput mode="outlined" label="نام فرستنده *" value={sender} onChangeText={setSender} style={styles.formInput}/>
