@@ -385,7 +385,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    let code=tracking.trim(); if(!code){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE COALESCE(broker_id,0)=?',brokerId); const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite); code=(brokerId>0?'B'+brokerId:'G')+'-'+(Math.max(0,...nums)+1);}
    await db.withTransactionAsync(async()=>{
     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-     code,direction,sender.trim(),receiver.trim(),' ',destinationCity.trim(),sourceCity.trim(),n,currency,currency,n,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
+     code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,currency,currency,n,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
     const id=result.lastInsertRowId;
     if(direction==='OUTGOING'&&senderId>0){
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,currency,-n,'مبلغ حواله ارسالی',date);
@@ -481,7 +481,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));\n    await db.runAsync("UPDATE broker_exchange_ledger SET currency_code='AFN',amount=(SELECT CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END FROM exchange_transactions WHERE id=broker_exchange_ledger.exchange_transaction_id) WHERE exchange_transaction_id IN (SELECT id FROM exchange_transactions)");
+    setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));\n    await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
+    await db.runAsync("UPDATE broker_exchange_ledger SET currency_code='AFN',amount=(SELECT CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END FROM exchange_transactions WHERE id=broker_exchange_ledger.exchange_transaction_id) WHERE exchange_transaction_id IN (SELECT id FROM exchange_transactions)");
     setTrades(await db.getAllAsync<ExchangeTrade>('SELECT id,direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note FROM exchange_transactions ORDER BY id DESC LIMIT 100'));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
@@ -522,7 +523,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   };
   const startEditTrade = async (t: ExchangeTrade) => {
     const linkedBroker = await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',t.id);
-    setEditTradeId(t.id); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
+    setEditTradeId(t.id); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(linkedBroker ? null : t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
   };
   const saveTrade = async () => {
     const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
