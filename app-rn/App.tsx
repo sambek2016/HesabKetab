@@ -297,8 +297,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
  const [query,setQuery]=useState('');
  const [dialog,setDialog]=useState(false);
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState('');
- const [saving,setSaving]=useState(false);
- const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
+ const [saving,setSaving]=useState(false); const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
   setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address FROM brokers ORDER BY name COLLATE NOCASE'));
@@ -472,7 +471,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const [foreignAmount, setForeignAmount] = useState('');
   const [exchangeRate, setExchangeRate] = useState('');
   const [customerId, setCustomerId] = useState<number | null>(null);
-  const [brokerId, setBrokerId] = useState<number | null>(null);\n  const [editTradeId, setEditTradeId] = useState<number | null>(null);
+  const [brokerId, setBrokerId] = useState<number | null>(null);
+  const [editTradeId, setEditTradeId] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [rateCode, setRateCode] = useState('USD');
   const [rateName, setRateName] = useState('دالر آمریکا');
@@ -481,7 +481,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));\n    await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
+    setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
+    await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
     await db.runAsync("UPDATE broker_exchange_ledger SET currency_code='AFN',amount=(SELECT CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END FROM exchange_transactions WHERE id=broker_exchange_ledger.exchange_transaction_id) WHERE exchange_transaction_id IN (SELECT id FROM exchange_transactions)");
     setTrades(await db.getAllAsync<ExchangeTrade>('SELECT id,direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note FROM exchange_transactions ORDER BY id DESC LIMIT 100'));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
@@ -501,7 +502,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
     const found = rates.find(x => x.currency_code === currency);
     if (found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
   };
-  const openTrade = () => {\n    setEditTradeId(null);
+  const openTrade = () => {
+    setEditTradeId(null);
     setDirection('BUY'); setCurrency(rates[0]?.currency_code || 'USD');
     setForeignAmount(''); setNote(''); setCustomerId(null); setBrokerId(null);
     const r = rates[0]; setExchangeRate(r ? String(r.buy_rate) : '');
@@ -597,8 +599,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
             {rates.map(r=><Chip key={r.currency_code} selected={currency===r.currency_code} onPress={()=>chooseCurrency(r.currency_code)}>{r.currency_code}</Chip>)}
           </View>
           <TextInput mode="outlined" label="مبلغ ارز" value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
-          <TextInput mode="outlined" label="نرخ تبدیل به افغانی" value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
-          <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ افغانی: {money((Number(foreignAmount.replace(/,/g,''))||0)*(Number(exchangeRate.replace(/,/g,''))||0))} AFN</Text>
+          <TextInput mode="outlined" label="نرخ تبدیل به افغانی" value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>          <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ افغانی: {money((Number(foreignAmount.replace(/,/g,''))||0)*(Number(exchangeRate.replace(/,/g,''))||0))} AFN</Text>
           <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
             <Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>
@@ -897,8 +898,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
     <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>
-    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>
-    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
     <Button mode="outlined" icon="file-upload-outline" loading={busy} disabled={busy} onPress={()=>setConfirmRestore(true)} style={{marginTop:16}}>انتخاب فایل و بازیابی</Button>
    </Surface>
    {!!message&&<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:14}}><Text style={{color:colors.text,textAlign:'right',lineHeight:24}}>{message}</Text></Surface>}
