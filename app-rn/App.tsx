@@ -916,11 +916,13 @@ function ExpensesScreen({onBack}:{onBack:()=>void}) {
 
 type ReportItem = { category:string; currency_code:string; amount:number; date:string; details:string|null };
 type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
+type ExchangeProfitRow = { currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
 function ReportsScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [period,setPeriod]=useState(today());
  const [items,setItems]=useState<ReportItem[]>([]);
  const [profits,setProfits]=useState<ProfitRow[]>([]);
+ const [exchangeProfits,setExchangeProfits]=useState<ExchangeProfitRow[]>([]);
  const [selectedReport,setSelectedReport]=useState<ReportItem|null>(null);
  const [loading,setLoading]=useState(false);
  const load=useCallback(async()=>{
@@ -937,6 +939,27 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0
     UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ?
    ) GROUP BY currency_code ORDER BY currency_code`,pattern,pattern));
+   const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>('SELECT id,direction,currency_code,foreign_amount,exchange_rate,date FROM exchange_transactions ORDER BY date ASC,id ASC');
+   const stock:Record<string,{amount:number;cost:number}>={};
+   const realized:Record<string,{profit:number;matchedAmount:number;unmatchedAmount:number}>={};
+   for(const t of allTrades){
+    const code=t.currency_code;
+    const holding=stock[code]||(stock[code]={amount:0,cost:0});
+    const summary=realized[code]||(realized[code]={profit:0,matchedAmount:0,unmatchedAmount:0});
+    const qty=Number(t.foreign_amount)||0, rate=Number(t.exchange_rate)||0;
+    if(t.direction==='BUY'){
+     const next=holding.amount+qty;
+     holding.cost=next>0?((holding.amount*holding.cost)+(qty*rate))/next:0;
+     holding.amount=next;
+    }else{
+     const matched=Math.min(qty,Math.max(0,holding.amount));
+     const unmatched=Math.max(0,qty-matched);
+     if(t.date.startsWith(period.trim())){summary.profit+=(rate-holding.cost)*matched;summary.matchedAmount+=matched;summary.unmatchedAmount+=unmatched;}
+     holding.amount=Math.max(0,holding.amount-matched);
+     if(holding.amount===0)holding.cost=0;
+    }
+   }
+   setExchangeProfits(Object.entries(realized).map(([currency_code,x])=>({currency_code,...x})).filter(x=>x.matchedAmount>0||x.unmatchedAmount>0).sort((a,b)=>a.currency_code.localeCompare(b.currency_code)));
   } finally {setLoading(false);}
  },[db,period]);
  useEffect(()=>{load();},[load]);
@@ -955,21 +978,14 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     </View>
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
    </Surface>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان عملیاتی</Text></View>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:12}}>
-    <Text style={styles.customerMeta}>درآمد این گزارش فقط کارمزد حواله‌ها است و از مجموع مصارف ثبت‌شده کم می‌شود.</Text>
-    <Text style={[styles.customerMeta,{marginTop:6}]}>سود خرید و فروش ارز هنوز محاسبه نشده؛ بنابراین این رقم سود نهایی تمام فعالیت‌های صرافی نیست.</Text>
-   </Surface>
-   {profits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>برای این بازه درآمد کارمزد یا مصرفی ثبت نشده است.</Text></Surface>:profits.map(x=><Card key={x.currency_code} style={styles.entryCard}><Card.Content>
-    <Text style={[styles.customerName,{fontWeight:'700',fontSize:18}]}>{x.currency_code}</Text>
-    <View style={{marginTop:12,gap:9}}>
-     <View style={{flexDirection:'row-reverse',justifyContent:'space-between'}}><Text style={styles.customerMeta}>درآمد کارمزد حواله</Text><Text style={{color:'#70DDB6',fontWeight:'700'}}>{money(x.income)} {x.currency_code}</Text></View>
-     <View style={{flexDirection:'row-reverse',justifyContent:'space-between'}}><Text style={styles.customerMeta}>مجموع مصارف</Text><Text style={{color:'#FF9B9B',fontWeight:'700'}}>{money(x.expense)} {x.currency_code}</Text></View>
-     <Divider/>
-     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={[styles.customerName,{fontWeight:'700'}]}>{x.net>=0?'سود عملیاتی':'زیان عملیاتی'}</Text><Text style={{fontSize:18,fontWeight:'700',color:x.net>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.net))} {x.currency_code}</Text></View>
-     <Text style={styles.customerMeta}>فرمول: کارمزد حواله منهای مصرف</Text>
-    </View>
-   </Card.Content></Card>)}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان حواله‌ها</Text></View>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:12}}><Text style={styles.customerMeta}>درآمد کارمزد حواله‌ها جداگانه نشان داده می‌شود. مصارف عمومی در بخش بعدی جداست و تا وقتی به هر حواله وصل نشده، از سود یک حوالهٔ مشخص کم نمی‌شود.</Text></Surface>
+   {profits.filter(x=>x.income>0).length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این بازه کارمزد حواله‌ای ثبت نشده است.</Text></Surface>:profits.filter(x=>x.income>0).map(x=><Card key={"rem-"+x.currency_code} style={styles.entryCard}><Card.Content><Text style={[styles.customerName,{fontWeight:"700",fontSize:18}]}>حواله‌ها • {x.currency_code}</Text><Text style={{textAlign:"right",marginTop:10,fontWeight:"700",fontSize:18,color:"#70DDB6"}}>درآمد کارمزد: {money(x.income)} {x.currency_code}</Text><Text style={styles.customerMeta}>این مبلغ قبل از کسر مصارف عمومی است.</Text></Card.Content></Card>)}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان خرید و فروش ارز</Text></View>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:12}}><Text style={styles.customerMeta}>محاسبه با روش میانگین بهای خرید انجام می‌شود: سود فروش = (نرخ فروش − میانگین نرخ خرید) × مقدار فروشِ دارای موجودی.</Text><Text style={[styles.customerMeta,{marginTop:6}]}>اگر مقدار فروخته‌شده از خریدهای ثبت‌شده بیشتر باشد، بخش بدون سابقهٔ خرید در سود محاسبه نمی‌شود.</Text></Surface>
+   {exchangeProfits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این بازه فروش دارای سابقهٔ خرید ثبت نشده است.</Text></Surface>:exchangeProfits.map(x=><Card key={"fx-"+x.currency_code} style={styles.entryCard}><Card.Content><Text style={[styles.customerName,{fontWeight:"700",fontSize:18}]}>معاملات {x.currency_code}</Text><View style={{marginTop:12,gap:9}}><View style={{flexDirection:"row-reverse",justifyContent:"space-between"}}><Text style={styles.customerMeta}>مقدار فروش محاسبه‌شده</Text><Text style={styles.customerName}>{money(x.matchedAmount)} {x.currency_code}</Text></View><View style={{flexDirection:"row-reverse",justifyContent:"space-between",alignItems:"center"}}><Text style={[styles.customerName,{fontWeight:"700"}]}>{x.profit>=0?"سود خرید و فروش":"زیان خرید و فروش"}</Text><Text style={{fontSize:18,fontWeight:"700",color:x.profit>=0?"#70DDB6":"#FF9B9B"}}>{money(Math.abs(x.profit))} AFN</Text></View>{x.unmatchedAmount>0.000001&&<Text style={[styles.customerMeta,{color:"#FFB45C"}]}>مقدار فروش بدون سابقهٔ خرید: {money(x.unmatchedAmount)} {x.currency_code}</Text>}</View></Card.Content></Card>)}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>مصارف عمومی</Text></View>
+   {profits.filter(x=>x.expense>0).length===0?<Text style={styles.customerMeta}>مصرفی در این بازه ثبت نشده است.</Text>:profits.filter(x=>x.expense>0).map(x=><Card key={"exp-"+x.currency_code} style={styles.entryCard}><Card.Content><Text style={styles.customerName}>{x.currency_code}</Text><Text style={{textAlign:"right",marginTop:8,color:"#FF9B9B",fontWeight:"700"}}>مجموع مصرف: {money(x.expense)} {x.currency_code}</Text></Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>گردش‌های مالی</Text><Chip compact>{items.length} مورد</Chip></View>
    {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard} onPress={()=>setSelectedReport(x)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)}</Text></View>
