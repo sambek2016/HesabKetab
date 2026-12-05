@@ -14,7 +14,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'reports' | 'balance' | 'backup' | 'activity';
+type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'products' | 'reports' | 'balance' | 'backup' | 'activity';
 type Customer = { id: number; name: string; phone: string | null; address: string | null };
 
 const colors = {
@@ -76,6 +76,32 @@ async function initializeDatabase(db: SQLiteDatabase) {
       recorded_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS exchange_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT NOT NULL, currency_code TEXT NOT NULL, foreign_amount REAL NOT NULL, exchange_rate REAL NOT NULL, afn_amount REAL NOT NULL, customer_id INTEGER, date TEXT NOT NULL, note TEXT);
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      barcode TEXT,
+      quantity REAL DEFAULT 0,
+      purchase_price REAL DEFAULT 0,
+      sale_price REAL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS account_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      customer_id INTEGER,
+      total_amount REAL NOT NULL,
+      paid_amount REAL DEFAULT 0,
+      date TEXT NOT NULL,
+      note TEXT
+    );
+    CREATE TABLE IF NOT EXISTS transaction_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transaction_id INTEGER NOT NULL,
+      product_id INTEGER NOT NULL,
+      quantity REAL NOT NULL,
+      price REAL NOT NULL,
+      total REAL NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, transaction_id INTEGER, type TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', broker_id INTEGER DEFAULT 0, date TEXT NOT NULL, note TEXT);
     CREATE TABLE IF NOT EXISTS customer_manual_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS idx_customer_manual_ledger ON customer_manual_ledger(customer_id, currency_code, date);
@@ -173,6 +199,7 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'brokers', title: 'صراف‌ها', icon: 'handshake-outline', color: colors.teal, description: 'مدیریت حساب صراف‌ها' },
   { key: 'customers', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و اطلاعات تماس' },
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
+  { key: 'products', title: 'مدیریت کالاها', icon: 'package-variant-closed', color: colors.orange, description: 'ثبت کالا، بارکد، موجودی و قیمت خرید و فروش' },
   { key: 'reports', title: 'گزارش‌ها', icon: 'chart-box-outline', color: colors.green, description: 'گزارش روزانه، ماهانه و سود و زیان' },
   { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.orange, description: 'نقدینه، طلب‌ها و بدهی‌ها' },
   { key: 'backup', title: 'پشتیبان‌گیری', icon: 'cloud-upload-outline', color: colors.blue, description: 'پشتیبان‌گیری و امنیت اطلاعات' },
@@ -202,6 +229,7 @@ function AppShell() {
        screen === 'brokers' ? <BrokersScreen onBack={() => setScreen(null)} /> :
        screen === 'remittances' ? <RemittancesScreen onBack={() => setScreen(null)} /> :
        screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :
+       screen === 'products' ? <ProductsScreen onBack={() => setScreen(null)} /> :
        screen === 'reports' ? <ReportsScreen onBack={() => setScreen(null)} /> :
        screen === 'balance' ? <BalanceScreen onBack={() => setScreen(null)} /> :
        screen === 'backup' ? <BackupScreen onBack={() => setScreen(null)} /> :
@@ -248,6 +276,48 @@ function Dashboard({ onOpen }: { onOpen: (key: ModuleKey) => void }) {
 
 type CustomerBalance = { currency_code: string; balance: number };
 type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string; tracking_number: string; source: string; extra:string|null; balance_after:number };
+type Product = { id:number; name:string; barcode:string|null; quantity:number; purchase_price:number; sale_price:number };
+function ProductsScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [items,setItems]=useState<Product[]>([]);
+ const [query,setQuery]=useState('');
+ const [open,setOpen]=useState(false);
+ const [name,setName]=useState('');
+ const [barcode,setBarcode]=useState('');
+ const [quantity,setQuantity]=useState('0');
+ const [purchasePrice,setPurchasePrice]=useState('0');
+ const [salePrice,setSalePrice]=useState('0');
+ const [saving,setSaving]=useState(false);
+ const [error,setError]=useState('');
+ const load=useCallback(async()=>setItems(await db.getAllAsync<Product>('SELECT id,name,barcode,quantity,purchase_price,sale_price FROM products ORDER BY id DESC')),[db]);
+ useEffect(()=>{load();},[load]);
+ const money=(n:number)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
+ const save=async()=>{
+  const q=Number(quantity.replace(/,/g,'')),buy=Number(purchasePrice.replace(/,/g,'')),sell=Number(salePrice.replace(/,/g,''));
+  if(!name.trim()){setError('نام کالا را وارد کنید');return;}
+  if(![q,buy,sell].every(Number.isFinite)||q<0||buy<0||sell<0){setError('تعداد و قیمت‌ها باید عدد صفر یا مثبت باشند');return;}
+  setSaving(true);setError('');
+  try{await db.runAsync('INSERT INTO products(name,barcode,quantity,purchase_price,sale_price) VALUES(?,?,?,?,?)',name.trim(),barcode.trim()||null,q,buy,sell);
+   setName('');setBarcode('');setQuantity('0');setPurchasePrice('0');setSalePrice('0');setOpen(false);await load();
+  }catch(e){setError('ذخیره کالا انجام نشد: '+String(e));}finally{setSaving(false);}
+ };
+ const filtered=items.filter(p=>(p.name+' '+(p.barcode||'')).toLowerCase().includes(query.toLowerCase().trim()));
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت کالاها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="plus" onPress={()=>setOpen(true)} iconColor={colors.text}/></Appbar.Header>
+  <View style={styles.customerBody}><Searchbar placeholder="جستجوی نام یا بارکد کالا" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/><View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست کالاها</Text><Chip compact>{items.length} کالا</Chip></View>
+   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{items.length?'کالایی مطابق جستجو پیدا نشد':'هنوز کالایی ثبت نشده است.'}</Text><Button onPress={()=>setOpen(true)}>ثبت کالای جدید</Button></Surface>:filtered.map(p=><Card key={p.id} style={styles.customerCard}><Card.Content style={{gap:7}}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={styles.customerName}>{p.name}</Text><Chip compact>موجودی: {money(p.quantity)}</Chip></View><Text style={styles.customerMeta}>بارکد: {p.barcode||'ثبت نشده'}</Text><Divider/><View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={styles.customerMeta}>قیمت خرید: {money(p.purchase_price)} AFN</Text><Text style={styles.customerMeta}>قیمت فروش: {money(p.sale_price)} AFN</Text></View></Card.Content></Card>)}</ScrollView>
+  </View><FAB icon="plus" label="کالای جدید" style={styles.fab} color="#fff" onPress={()=>setOpen(true)}/>
+  <Portal><Dialog visible={open} onDismiss={()=>{setOpen(false);setError('');}} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت کالای جدید</Dialog.Title><Dialog.ScrollArea style={{maxHeight:440}}><ScrollView><Dialog.Content>
+   <TextInput mode="outlined" label="نام کالا *" value={name} onChangeText={setName} style={styles.formInput}/>
+   <TextInput mode="outlined" label="بارکد" value={barcode} onChangeText={setBarcode} style={styles.formInput}/>
+   <TextInput mode="outlined" label="موجودی / تعداد" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" style={styles.formInput}/>
+   <TextInput mode="outlined" label="قیمت خرید (AFN)" value={purchasePrice} onChangeText={setPurchasePrice} keyboardType="decimal-pad" style={styles.formInput}/>
+   <TextInput mode="outlined" label="قیمت فروش (AFN)" value={salePrice} onChangeText={setSalePrice} keyboardType="decimal-pad" style={styles.formInput}/>
+   {!!error&&<Text style={{color:'#FF9B9B'}}>{error}</Text>}
+  </Dialog.Content></ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>setOpen(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={saving||!name.trim()}>ذخیره کالا</Button></Dialog.Actions></Dialog></Portal>
+ </View>;
+}
+
 function CustomersScreen({ onBack }: { onBack: () => void }) {
  const db=useSQLiteContext();
  const [customers,setCustomers]=useState<Customer[]>([]);
