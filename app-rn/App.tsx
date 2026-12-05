@@ -499,7 +499,8 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   if(r.status===status)return;
-  if(r.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');return;}
+  const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',r.id);
+  if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
     await db.withTransactionAsync(async()=>{
    await db.runAsync('UPDATE remittances SET status=? WHERE id=?',status,r.id);
    if(status==='CANCELLED'){
