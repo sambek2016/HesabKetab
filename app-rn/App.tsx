@@ -523,6 +523,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
     }
     if(brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,direction==='OUTGOING'?-n:n,direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',date);
     if(direction==='OUTGOING'&&brokerId>0&&brokerFeeValue>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,brokerFeeCurrency,-brokerFeeValue,'کارمزد صراف حواله ارسالی',date);
+    if(editId!==null){const forwarded=await db.getFirstAsync<{forwarded_broker_id:number}>('SELECT forwarded_broker_id FROM remittances WHERE id=?',id);if(forwarded?.forwarded_broker_id>0){const forwardedBroker=await db.getFirstAsync<{name:string}>('SELECT name FROM brokers WHERE id=?',forwarded.forwarded_broker_id);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwarded.forwarded_broker_id,id,sourceCurrency,-n,'حواله پاس‌شده به صراف '+(forwardedBroker?.name||''),date);}}
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
   }catch(e){console.warn(e);}finally{setSaving(false);}
@@ -542,6 +543,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
      if(r.fee>0)await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date);
     }else if(r.direction==='INCOMING'&&r.receiver_customer_id>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.receiver_customer_id,r.id,r.currency_code,r.amount,'مبلغ حواله دریافتی',r.date);
     if(r.broker_id>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.currency_code,r.direction==='OUTGOING'?-r.amount:r.amount,r.direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',r.date);
+    if(r.forwarded_broker_id>0){const fb=await db.getFirstAsync<{name:string}>('SELECT name FROM brokers WHERE id=?',r.forwarded_broker_id);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.forwarded_broker_id,r.id,r.amount>0?r.currency_code:r.payment_currency_code,-(r.amount>0?r.amount:r.payment_amount),'حواله پاس‌شده به صراف '+(fb?.name||''),r.date);}
    }
   });
   await load();
