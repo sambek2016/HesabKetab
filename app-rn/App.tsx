@@ -149,6 +149,7 @@ function AppShell() {
        screen === 'remittances' ? <RemittancesScreen onBack={() => setScreen(null)} /> :
        screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :
        screen === 'reports' ? <ReportsScreen onBack={() => setScreen(null)} /> :
+       screen === 'balance' ? <BalanceScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
        <Dashboard onOpen={setScreen} />}
     </View>
@@ -665,6 +666,66 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{x.date}</Text></View>
     <Text style={{fontWeight:'700',color:colors.secondary}}>{money(x.amount)} {x.currency_code}</Text>
    </Card.Content></Card>)}
+  </ScrollView>
+ </View>;
+}
+
+type BalanceLine = { currency_code:string; amount:number };
+type PartyBalance = { id:number; name:string; currency_code:string; balance:number };
+function BalanceScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [cash,setCash]=useState<BalanceLine[]>([]);
+ const [customerRows,setCustomerRows]=useState<PartyBalance[]>([]);
+ const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
+ const [loading,setLoading]=useState(false);
+ const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
+ const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ const load=useCallback(async()=>{
+  setLoading(true);
+  try {
+   const cashRows:BalanceLine[]=[];
+   for(const code of currencies){
+    const row=await db.getFirstAsync<BalanceLine>(`SELECT
+     COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
+     + COALESCE((SELECT SUM(CASE WHEN ?='AFN' THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END END) FROM exchange_transactions WHERE ?='AFN' OR currency_code=?),0)
+     + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status!='CANCELLED'),0) amount`,code,code,code,code,code);
+    cashRows.push({currency_code:code,amount:row?.amount||0});
+   }
+   setCash(cashRows);
+   setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
+    SELECT customer_id,currency_code,amount FROM customer_ledger
+    UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
+    UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+    UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END FROM payments WHERE customer_id IS NOT NULL
+   ) x ON x.customer_id=c.id GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY c.name,x.currency_code`));
+   setBrokerRows(await db.getAllAsync<PartyBalance>(`SELECT b.id,b.name,x.currency_code,SUM(x.amount) balance FROM brokers b JOIN (
+    SELECT broker_id,currency_code,amount FROM broker_ledger
+    UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
+    UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
+   ) x ON x.broker_id=b.id GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`));
+  } finally {setLoading(false);}
+ },[db]);
+ useEffect(()=>{load();},[load]);
+ const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نقدینهٔ خالص</Text>
+    <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت‌ها، پرداخت‌ها، معاملات ارز و کارمزد حواله‌ها</Text>
+    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View>
+   </Surface>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>طلب‌ها و بدهی‌های مشتریان</Text><Chip compact>{customerRows.length} مورد</Chip></View>
+   {customerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب مشتریان صفر است.</Text></Surface>:customerRows.map((x,i)=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance<0?'مشتری به ما بدهکار است':'ما به مشتری بدهکار هستیم'}</Text></View>
+    <Text style={{fontWeight:'700',color:x.balance<0?'#FF9B9B':'#70DDB6'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
+   </Card.Content></Card>)}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>حساب صراف‌ها</Text><Chip compact>{brokerRows.length} مورد</Chip></View>
+   {brokerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب صراف‌ها صفر است.</Text></Surface>:brokerRows.map(x=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance>0?'صراف به ما بدهکار است':'ما به صراف بدهکار هستیم'}</Text></View>
+    <Text style={{fontWeight:'700',color:x.balance>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
+   </Card.Content></Card>)}
+   <Button mode="outlined" icon="refresh" onPress={load} loading={loading} style={{marginTop:18}}>به‌روزرسانی بیلانس</Button>
   </ScrollView>
  </View>;
 }
