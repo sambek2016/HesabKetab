@@ -925,7 +925,9 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
     <Button mode="contained" icon="download" loading={busy} disabled={busy} onPress={makeBackup} style={{marginTop:18}}>ساخت و اشتراک فایل پشتیبان</Button>
    </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
-    <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
+    <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>
+    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
     <Button mode="outlined" icon="file-upload-outline" loading={busy} disabled={busy} onPress={()=>setConfirmRestore(true)} style={{marginTop:16}}>انتخاب فایل و بازیابی</Button>
    </Surface>
    {!!message&&<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:14}}><Text style={{color:colors.text,textAlign:'right',lineHeight:24}}>{message}</Text></Surface>}
