@@ -314,7 +314,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
    SELECT l.id,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' kind,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'') extra
    FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.broker_id=?
    UNION ALL SELECT l.id,l.currency_code,l.amount,l.description,l.date,'' tracking_number,'معامله ارز' kind,CASE WHEN t.id IS NULL THEN '' ELSE (CASE WHEN t.direction='BUY' THEN 'خرید ' ELSE 'فروش ' END)||t.foreign_amount||' '||t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' AFN' END extra FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=?
-   UNION ALL SELECT p.id,p.currency_code,p.amount,p.description,p.date,'' tracking_number,'دریافت/پرداخت' kind,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END||' • '||p.amount||' '||p.currency_code||' • '||COALESCE(p.note,'') extra FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
+   UNION ALL SELECT l.id,l.currency_code,l.amount,l.description,l.date,'' tracking_number,'دریافت/پرداخت' kind,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END||' • '||p.amount||' '||p.currency_code||' • '||COALESCE(p.note,'') extra FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
   ) ORDER BY date DESC,id DESC`,id,id,id));
  },[db]);
  useEffect(()=>{load();},[load]);
