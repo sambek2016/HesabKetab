@@ -805,7 +805,7 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
   const save = async () => {
     const n=Number(amount.replace(/,/g,''));
-    if (!Number.isFinite(n)||n<=0||saving||(kind==='RECEIVE'&&customerId===null&&brokerId===0)) return;
+    if (!Number.isFinite(n)||n<=0||saving) return;
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
@@ -853,12 +853,12 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
         <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
         <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
         <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
-        <Text style={{color:colors.muted,textAlign:'right'}}>مشتری {kind==='RECEIVE'?'(برای دریافت الزامی)':'(اختیاری)'}</Text><View style={styles.currencyChoices}>{kind==='PAY'&&<Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>}{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
-        <Text style={{color:colors.muted,textAlign:'right'}}>صراف {kind==='RECEIVE'?'(برای دریافت الزامی)':'(اختیاری)'}</Text><View style={styles.currencyChoices}>{kind==='PAY'&&<Chip selected={brokerId===0} onPress={()=>setBrokerId(0)}>بدون صراف</Chip>}{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
+        <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون مشتری</Chip>{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
+        <Text style={{color:colors.muted,textAlign:'right'}}>صراف (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>{setBrokerId(0);setCustomerId(null);}}>بدون صراف</Chip>{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
         <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
         <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
       </ScrollView></Dialog.ScrollArea>
-      <Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!amount.trim()||saving||(kind==='RECEIVE'&&customerId===null&&brokerId===0)}>ثبت</Button></Dialog.Actions>
+      <Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!amount.trim()||saving}>ثبت</Button></Dialog.Actions>
     </Dialog></Portal>
   </View>;
 }
