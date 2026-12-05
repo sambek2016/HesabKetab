@@ -388,7 +388,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
    SELECT broker_id,currency_code,amount FROM broker_ledger
    UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
    UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-   UNION ALL SELECT r.broker_id,r.currency_code,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.amount END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+   UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
   ) GROUP BY broker_id,currency_code`);
   const grouped:Record<number,BrokerBalance[]>={};
@@ -1039,10 +1039,10 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     const row=await db.getFirstAsync<BalanceLine>(`SELECT
      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
      + COALESCE((SELECT SUM(CASE WHEN ?='AFN' THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END END) FROM exchange_transactions WHERE ?='AFN' OR currency_code=?),0)
-     + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND currency_code=?),0)
+     + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
-     - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code);
+     - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code,code);
     cashRows.push({currency_code:code,amount:row?.amount||0});
    }
    setCash(cashRows);
@@ -1059,7 +1059,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     SELECT broker_id,currency_code,amount FROM broker_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-    UNION ALL SELECT r.broker_id,r.currency_code,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.amount END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
    ) x ON x.broker_id=b.id GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`));
   } finally {setLoading(false);}
  },[db]);
