@@ -1078,7 +1078,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger WHERE broker_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
-    UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی (قدیمی)' ELSE 'حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.amount END,r.currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND r.currency_code=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی (قدیمی)' ELSE 'حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
     ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency));
   }
  };
