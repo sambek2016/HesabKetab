@@ -1035,7 +1035,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
      + COALESCE((SELECT SUM(CASE WHEN ?='AFN' THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END END) FROM exchange_transactions WHERE ?='AFN' OR currency_code=?),0)
      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND currency_code=?),0)
-     + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
+     + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status!='CANCELLED'),0)
      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code);
     cashRows.push({currency_code:code,amount:row?.amount||0});
@@ -1045,7 +1045,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     SELECT customer_id,currency_code,amount FROM customer_ledger
     UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
     UNION ALL SELECT customer_id,'AFN' currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
-    UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END FROM payments WHERE customer_id IS NOT NULL
+    UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
    ) x ON x.customer_id=c.id GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY c.name,x.currency_code`));
    setBrokerRows(await db.getAllAsync<PartyBalance>(`SELECT b.id,b.name,x.currency_code,SUM(x.amount) balance FROM brokers b JOIN (
     SELECT broker_id,currency_code,amount FROM broker_ledger
