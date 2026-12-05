@@ -1066,6 +1066,15 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
  const [loading,setLoading]=useState(false);
  const [selectedBalance,setSelectedBalance]=useState<{name:string;currency_code:string;balance:number}|null>(null);
  const [balanceDetails,setBalanceDetails]=useState<{date:string;description:string|null;amount:number;currency_code:string}[]>([]);
+ const [transferOpen,setTransferOpen]=useState(false);
+ const [transferKind,setTransferKind]=useState<'customer'|'broker'>('customer');
+ const [transferParties,setTransferParties]=useState<{id:number;name:string}[]>([]);
+ const [transferFrom,setTransferFrom]=useState(0);
+ const [transferTo,setTransferTo]=useState(0);
+ const [transferCurrency,setTransferCurrency]=useState('AFN');
+ const [transferAmount,setTransferAmount]=useState('');
+ const [transferNote,setTransferNote]=useState('');
+ const [transferSaving,setTransferSaving]=useState(false);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
@@ -1102,6 +1111,34 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   } finally {setLoading(false);}
  },[db]);
  useEffect(()=>{load();},[load]);
+ const openTransfer=async()=>{
+  const rows=transferKind==='customer'
+   ? await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE')
+   : await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name COLLATE NOCASE');
+  setTransferParties(rows);setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);
+ };
+ const saveTransfer=async()=>{
+  const amount=Number(transferAmount.replace(/,/g,''));
+  if(!transferFrom||!transferTo||transferFrom===transferTo||!Number.isFinite(amount)||amount<=0){Alert.alert('اطلاعات ناقص','مبدا، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}
+  const from=transferParties.find(x=>x.id===transferFrom),to=transferParties.find(x=>x.id===transferTo);
+  if(!from||!to)return;
+  setTransferSaving(true);
+  try{
+   const date=new Date().toISOString().slice(0,10),note=transferNote.trim();
+   await db.withTransactionAsync(async()=>{
+    if(transferKind==='customer'){
+     await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',transferFrom,transferCurrency,-amount,'انتقال به '+to.name+(note?' • '+note:''),date);
+     await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',transferTo,transferCurrency,amount,'انتقال از '+from.name+(note?' • '+note:''),date);
+    }else{
+     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',transferFrom,transferCurrency,-amount,'انتقال به صراف '+to.name+(note?' • '+note:''),date);
+     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',transferTo,transferCurrency,amount,'انتقال از صراف '+from.name+(note?' • '+note:''),date);
+    }
+   });
+   setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();
+   Alert.alert('انجام شد','انتقال در حساب هر دو طرف ثبت شد. این انتقال نقدینهٔ صندوق را تغییر نمی‌دهد.');
+  }catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
+  finally{setTransferSaving(false);}
+ };
  const openBalanceDetail=async(kind:'customer'|'broker',id:number,currency:string,name:string,balance:number)=>{
   setSelectedBalance({name,currency_code:currency,balance});
   if(kind==='customer'){
@@ -1123,7 +1160,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
  };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="swap-horizontal" onPress={openTransfer} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نقدینهٔ خالص</Text>
@@ -1158,6 +1195,32 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     </ScrollView>
    </Dialog.Content>
    <Dialog.Actions><Button onPress={()=>setSelectedBalance(null)}>بستن</Button></Dialog.Actions>
+  </Dialog>
+  <Dialog visible={transferOpen} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}>
+   <Dialog.Title style={styles.dialogTitle}>انتقال بین حساب‌ها</Dialog.Title>
+   <Dialog.Content>
+    <Text style={styles.customerMeta}>نوع حساب</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7,marginVertical:8}}>
+     <Chip selected={transferKind==='customer'} onPress={async()=>{setTransferKind('customer');const rows=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE');setTransferParties(rows);setTransferFrom(0);setTransferTo(0);}}>مشتری به مشتری</Chip>
+     <Chip selected={transferKind==='broker'} onPress={async()=>{setTransferKind('broker');const rows=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name COLLATE NOCASE');setTransferParties(rows);setTransferFrom(0);setTransferTo(0);}}>صراف به صراف</Chip>
+    </View>
+    <Text style={styles.customerMeta}>حساب مبدا</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
+     {transferParties.map(p=><Chip key={'f'+p.id} selected={transferFrom===p.id} onPress={()=>setTransferFrom(p.id)}>{p.name}</Chip>)}
+    </View>
+    <Text style={styles.customerMeta}>حساب مقصد</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
+     {transferParties.filter(p=>p.id!==transferFrom).map(p=><Chip key={'t'+p.id} selected={transferTo===p.id} onPress={()=>setTransferTo(p.id)}>{p.name}</Chip>)}
+    </View>
+    <Text style={styles.customerMeta}>ارز انتقال</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
+     {currencies.map(c=><Chip key={c} selected={transferCurrency===c} onPress={()=>setTransferCurrency(c)}>{c}</Chip>)}
+    </View>
+    <TextInput mode="outlined" label="مبلغ انتقال" value={transferAmount} onChangeText={setTransferAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+    <TextInput mode="outlined" label="یادداشت (اختیاری)" value={transferNote} onChangeText={setTransferNote} style={styles.formInput}/>
+    <Text style={styles.customerMeta}>این انتقال فقط حساب دو طرف را تغییر می‌دهد و به نقدینهٔ صندوق اضافه یا از آن کم نمی‌کند.</Text>
+   </Dialog.Content>
+   <Dialog.Actions><Button disabled={transferSaving} onPress={()=>setTransferOpen(false)}>انصراف</Button><Button loading={transferSaving} disabled={transferSaving} onPress={saveTransfer}>ثبت انتقال</Button></Dialog.Actions>
   </Dialog></Portal>
  </View>;
 }
