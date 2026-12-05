@@ -472,7 +472,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const [foreignAmount, setForeignAmount] = useState('');
   const [exchangeRate, setExchangeRate] = useState('');
   const [customerId, setCustomerId] = useState<number | null>(null);
-  const [brokerId, setBrokerId] = useState<number | null>(null);
+  const [brokerId, setBrokerId] = useState<number | null>(null);\n  const [editTradeId, setEditTradeId] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [rateCode, setRateCode] = useState('USD');
   const [rateName, setRateName] = useState('دالر آمریکا');
@@ -500,7 +500,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
     const found = rates.find(x => x.currency_code === currency);
     if (found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
   };
-  const openTrade = () => {
+  const openTrade = () => {\n    setEditTradeId(null);
     setDirection('BUY'); setCurrency(rates[0]?.currency_code || 'USD');
     setForeignAmount(''); setNote(''); setCustomerId(null); setBrokerId(null);
     const r = rates[0]; setExchangeRate(r ? String(r.buy_rate) : '');
@@ -520,18 +520,29 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
       await load();
     } finally { setSaving(false); }
   };
+  const startEditTrade = async (t: ExchangeTrade) => {
+    const linkedBroker = await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',t.id);
+    setEditTradeId(t.id); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
+  };
   const saveTrade = async () => {
     const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
     if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving) return;
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
-        const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note) VALUES(?,?,?,?,?,?,?,?)', direction, currency, amount, rate, amount * rate, customerId, today(), note.trim() || null);
-        if (brokerId !== null) {
-          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, result.lastInsertRowId, currency, direction === 'BUY' ? -amount : amount, direction === 'BUY' ? 'خرید ارز از صراف' : 'فروش ارز به صراف', today());
+        let tradeId = editTradeId;
+        if (tradeId !== null) {
+          await db.runAsync('UPDATE exchange_transactions SET direction=?,currency_code=?,foreign_amount=?,exchange_rate=?,afn_amount=?,customer_id=?,date=?,note=? WHERE id=?',direction,currency,amount,rate,amount*rate,customerId,today(),note.trim()||null,tradeId);
+          await db.runAsync('DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?',tradeId);
+        } else {
+          const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note) VALUES(?,?,?,?,?,?,?,?)', direction, currency, amount, rate, amount * rate, customerId, today(), note.trim() || null);
+          tradeId = result.lastInsertRowId;
+        }
+        if (brokerId !== null && tradeId !== null) {
+          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, 'AFN', direction === 'BUY' ? -(amount*rate) : amount*rate, direction === 'BUY' ? 'خرید ارز از صراف' : 'فروش ارز به صراف', today());
         }
       });
-      setTradeOpen(false); setForeignAmount(''); setExchangeRate(''); setNote('');
+      setTradeOpen(false); setEditTradeId(null); setForeignAmount(''); setExchangeRate(''); setNote('');
       await load();
     } finally { setSaving(false); }
   };
@@ -548,7 +559,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
         <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>نرخ خرید و فروش را ثبت و به‌روزرسانی کنید.</Text>
         {rates.length === 0 ? <Text style={{color:colors.muted,textAlign:'center',marginVertical:18}}>هنوز نرخی ثبت نشده است.</Text> : rates.map(r=><View key={r.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:11,borderBottomWidth:1,borderBottomColor:colors.outline}}>
           <View style={{alignItems:'flex-end',flex:1}}><Text style={{color:colors.text,fontWeight:'700'}}>{r.currency_code} • {r.currency_name}</Text><Text style={{color:colors.muted,fontSize:12,marginTop:3}}>خرید: {money(r.buy_rate)} افغانی  |  فروش: {money(r.sell_rate)} افغانی</Text></View>
-          <Button compact onPress={()=>{setRateCode(r.currency_code);setRateName(r.currency_name);setBuyRate(String(r.buy_rate));setSellRate(String(r.sell_rate));setRateOpen(true);}}>ویرایش</Button>
+          <View style={{flexDirection:'row-reverse',gap:4}}><Button compact onPress={()=>{setRateCode(r.currency_code);setRateName(r.currency_name);setBuyRate(String(r.buy_rate));setSellRate(String(r.sell_rate));setRateOpen(true);}}>ویرایش</Button><Button compact textColor="#FF9B9B" onPress={()=>Alert.alert('حذف ارز', 'آیا ارز '+r.currency_code+' از فهرست نرخ‌ها حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM exchange_rates WHERE currency_code=?',r.currency_code);await db.runAsync('DELETE FROM rate_history WHERE currency_code=?',r.currency_code);await load();}}])}>حذف</Button></View>
         </View>)}
         <Button mode="outlined" icon="plus" onPress={()=>{setRateCode('');setRateName('');setBuyRate('');setSellRate('');setRateOpen(true);}} style={{marginTop:12}}>ثبت نرخ جدید</Button>
       </Surface>
@@ -556,8 +567,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
         <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
         <Chip compact>{trades.length} معامله</Chip>
       </View>
-      {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard}><Card.Content style={styles.entryRow}>
-        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{t.date} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'}</Text></View>
+      {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard} onPress={()=>startEditTrade(t)}><Card.Content style={styles.entryRow}>
+        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{t.date} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'} • برای ویرایش لمس کنید</Text></View>
         <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} AFN</Text></View>
       </Card.Content></Card>)}
     </ScrollView>
@@ -574,7 +585,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
         <Dialog.Actions><Button onPress={()=>setRateOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveRate} loading={saving} disabled={!rateCode.trim()||!rateName.trim()||!buyRate||!sellRate||saving}>ذخیره نرخ</Button></Dialog.Actions>
       </Dialog>
       <Dialog visible={tradeOpen} onDismiss={()=>setTradeOpen(false)} style={styles.dialog}>
-        <Dialog.Title style={styles.dialogTitle}>ثبت معامله ارز</Dialog.Title>
+        <Dialog.Title style={styles.dialogTitle}>{editTradeId!==null?'ویرایش معامله ارز':'ثبت معامله ارز'}</Dialog.Title>
         <Dialog.Content>
           <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}>
             <Button compact mode={direction==='BUY'?'contained':'outlined'} onPress={()=>chooseDirection('BUY')}>خرید ارز</Button>
@@ -590,12 +601,12 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
           <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
             <Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>
-            {customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>setCustomerId(x.id)}>{x.name}</Chip>)}
+            {customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(null);}}>{x.name}</Chip>)}
           </View>
           <Text style={{color:colors.muted,textAlign:'right'}}>صراف (اختیاری)</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
             <Chip selected={brokerId===null} onPress={()=>setBrokerId(null)}>بدون صراف</Chip>
-            {brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>setBrokerId(x.id)}>{x.name}</Chip>)}
+            {brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}
           </View>
           <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
         </Dialog.Content>
