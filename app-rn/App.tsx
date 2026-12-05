@@ -785,7 +785,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   </ScrollView>
  </View>;
 }
-const BACKUP_TABLES = ['customers','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger'] as const;
+const BACKUP_TABLES = ['customers','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger','audit_logs'] as const;
 
 
 type AuditRow = { id:number; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null };
