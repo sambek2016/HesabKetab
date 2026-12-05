@@ -871,6 +871,44 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
 function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 
+
+type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null};
+function ExpensesScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [rows,setRows]=useState<ExpenseRow[]>([]);
+ const [open,setOpen]=useState(false);
+ const [category,setCategory]=useState('');
+ const [amount,setAmount]=useState('');
+ const [currency,setCurrency]=useState('AFN');
+ const [date,setDate]=useState(today());
+ const [note,setNote]=useState('');
+ const [saving,setSaving]=useState(false);
+ const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses ORDER BY date DESC,id DESC LIMIT 300')),[db]);
+ useEffect(()=>{load();},[load]);
+ const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note) VALUES(?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null);setCategory('');setAmount('');setNote('');setDate(today());setOpen(false);await load();}finally{setSaving(false);}};
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مصارف" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت مصارف دفتر و هزینه‌های جاری</Text>
+    <Text style={styles.customerMeta}>مانند کرایه، برق، انترنت، معاش، ترانسپورت و سایر هزینه‌ها. این ثبت به حساب مشتری یا صراف اضافه نمی‌شود.</Text>
+    <Button mode="contained" icon="plus" onPress={()=>setOpen(true)} style={{marginTop:12}}>ثبت مصرف جدید</Button>
+   </Surface>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{rows.length} مورد</Chip></View>
+   {rows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز مصرفی ثبت نشده است.</Text></Surface>:rows.map(x=><Card key={x.id} style={styles.entryCard}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}</Text></View><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text></Card.Content></Card>)}
+  </ScrollView>
+  <FAB icon="plus" label="ثبت مصرف" style={styles.fab} color="#fff" onPress={()=>setOpen(true)}/>
+  <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت مصرف جدید</Dialog.Title><Dialog.Content>
+   <TextInput mode="outlined" label="نوع مصرف (مثلاً کرایه، برق، معاش) *" value={category} onChangeText={setCategory} style={styles.formInput}/>
+   <TextInput mode="outlined" label="مبلغ *" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+   <Text style={styles.customerMeta}>نوع ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
+   <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
+   <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
+  </Dialog.Content><Dialog.Actions><Button onPress={()=>setOpen(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!category.trim()||!amount.trim()||saving}>ذخیره مصرف</Button></Dialog.Actions></Dialog></Portal>
+ </View>;
+}
+
 type ReportItem = { category:string; currency_code:string; amount:number; date:string; details:string|null };
 type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
 function ReportsScreen({onBack}:{onBack:()=>void}) {
@@ -890,8 +928,8 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date LIKE ? AND r.status!='CANCELLED'
    ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
-    SELECT currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE 0 END income,CASE WHEN type='PAY' THEN amount ELSE 0 END expense FROM payments WHERE date LIKE ? AND (customer_id IS NOT NULL OR COALESCE(broker_id,0)>0)
-    UNION ALL SELECT fee_currency_code,fee,0 FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0
+    SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0
+    UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ?
    ) GROUP BY currency_code ORDER BY currency_code`,pattern,pattern));
   } finally {setLoading(false);}
  },[db,period]);
@@ -911,11 +949,11 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     </View>
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
    </Surface>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>خلاصهٔ درآمد و هزینه</Text></View>
-   {profits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>برای این بازه اطلاعات درآمد یا هزینه‌ای ثبت نشده است.</Text></Surface>:profits.map(x=><Card key={x.currency_code} style={styles.entryCard}><Card.Content>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>خلاصهٔ سود و زیان عملیاتی</Text></View>
+   {profits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>برای این بازه کارمزد حواله یا مصرفی ثبت نشده است.</Text></Surface>:profits.map(x=><Card key={x.currency_code} style={styles.entryCard}><Card.Content>
     <Text style={[styles.customerName,{fontWeight:'700'}]}>{x.currency_code}</Text>
-    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',marginTop:10}}><Text style={styles.customerMeta}>درآمد: {money(x.income)}</Text><Text style={styles.customerMeta}>هزینه: {money(x.expense)}</Text></View>
-    <Text style={{textAlign:'right',marginTop:8,fontWeight:'700',color:x.net>=0?'#70DDB6':'#FF9B9B'}}>خالص: {money(x.net)} {x.currency_code}</Text>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',marginTop:10}}><Text style={styles.customerMeta}>درآمد کارمزد حواله: {money(x.income)}</Text><Text style={styles.customerMeta}>مصارف ثبت‌شده: {money(x.expense)}</Text></View>
+    <Text style={{textAlign:'right',marginTop:8,fontWeight:'700',color:x.net>=0?'#70DDB6':'#FF9B9B'}}>حاصل عملیاتی (کارمزد منهای مصرف): {money(x.net)} {x.currency_code}</Text>
    </Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>گردش‌های مالی</Text><Chip compact>{items.length} مورد</Chip></View>
    {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard} onPress={()=>setSelectedReport(x)}><Card.Content style={styles.entryRow}>
