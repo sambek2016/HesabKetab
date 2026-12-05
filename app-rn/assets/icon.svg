@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#078cf2"/><stop offset=".52" stop-color="#063baf"/><stop offset="1" stop-color="#061326"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe76a"/><stop offset="1" stop-color="#f5a900"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect x="18" y="18" width="988" height="988" rx="220" fill="url(#bg)"/>
+<path d="M175 360 Q175 300 235 300 H480 Q530 300 555 340 L590 390 Q620 340 680 340 H820 Q865 340 865 390 V690 Q865 735 820 735 H205 Q160 735 160 690Z" fill="#001b53" opacity=".7" filter="url(#shadow)"/>
+<path d="M185 355 Q185 315 230 315 H470 Q520 315 560 365 L600 420 Q630 365 685 365 H810 Q850 365 850 405 V675 Q850 715 810 715 H225 Q185 715 185 675Z" fill="#f8fbff" stroke="#c7ddff" stroke-width="18"/>
+<path d="M220 375 H465 Q505 375 545 420 M625 425 Q660 390 700 390 H810" fill="none" stroke="#9ab8e8" stroke-width="18" stroke-linecap="round"/>
+<g fill="#9ab8e8"><path d="M635 470H800v18H635zM620 525H800v18H620zM610 580H800v18H610z"/></g>
+<rect x="215" y="420" width="300" height="255" rx="45" fill="#092b70" stroke="#071b49" stroke-width="18"/>
+<rect x="245" y="450" width="240" height="65" rx="16" fill="#66d2ff"/>
+<g fill="#7899e8"><rect x="250" y="545" width="58" height="48" rx="12"/><rect x="330" y="545" width="58" height="48" rx="12"/><rect x="410" y="545" width="58" height="48" rx="12"/><rect x="250" y="610" width="58" height="40" rx="12"/><rect x="330" y="610" width="58" height="40" rx="12"/></g>
+<rect x="410" y="610" width="58" height="40" rx="12" fill="#ffad08"/>
+<g fill="url(#gold)" stroke="#d88700" stroke-width="8"><rect x="535" y="600" width="120" height="105" rx="18"/><ellipse cx="595" cy="600" rx="60" ry="22"/><rect x="685" y="535" width="120" height="170" rx="18"/><ellipse cx="745" cy="535" rx="60" ry="22"/></g>
+<g fill="url(#gold)"><rect x="565" y="245" width="65" height="120" rx="12"/><rect x="655" y="200" width="65" height="165" rx="12"/><rect x="745" y="150" width="65" height="215" rx="12"/></g>
+<path d="M380 250 Q600 225 780 80 L745 75 L825 45 L805 130 L785 105 Q620 255 380 250Z" fill="url(#gold)"/>
+<circle cx="770" cy="645" r="62" fill="url(#gold)" stroke="#d88700" stroke-width="10"/><text x="770" y="672" text-anchor="middle" font-family="Arial,sans-serif" font-size="82" font-weight="bold" fill="#fff">؋</text>
+<text x="512" y="865" text-anchor="middle" font-family="Arial,sans-serif" font-size="100" font-weight="bold" fill="#fff">حساب کتاب</text>
+<path d="M260 900 Q512 930 764 900" fill="none" stroke="#ffca28" stroke-width="14" stroke-linecap="round"/>
+</svg>
