@@ -874,6 +874,8 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
  const [customerRows,setCustomerRows]=useState<PartyBalance[]>([]);
  const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
  const [loading,setLoading]=useState(false);
+ const [selectedBalance,setSelectedBalance]=useState<{name:string;currency_code:string;balance:number}|null>(null);
+ const [balanceDetails,setBalanceDetails]=useState<{date:string;description:string|null;amount:number;currency_code:string}[]>([]);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
@@ -902,6 +904,21 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   } finally {setLoading(false);}
  },[db]);
  useEffect(()=>{load();},[load]);
+ const openBalanceDetail=async(kind:'customer'|'broker',id:number,currency:string,name:string,balance:number)=>{
+  setSelectedBalance({name,currency_code:currency,balance});
+  if(kind==='customer'){
+   setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM customer_ledger WHERE customer_id=? AND currency_code=?
+    UNION ALL SELECT date,description,amount,currency_code FROM customer_manual_ledger WHERE customer_id=? AND currency_code=?
+    UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END,'AFN' FROM exchange_transactions WHERE customer_id=? AND ?='AFN'
+    UNION ALL SELECT date,CASE WHEN type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END,currency_code FROM payments WHERE customer_id=? AND currency_code=?
+    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency));
+  }else{
+   setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger WHERE broker_id=? AND currency_code=?
+    UNION ALL SELECT date,description,amount,currency_code FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
+    UNION ALL SELECT date,description,amount,currency_code FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
+    ORDER BY date DESC`,id,currency,id,currency,id,currency));
+  }
+ };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
@@ -912,17 +929,31 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View>
    </Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>طلب‌ها و بدهی‌های مشتریان</Text><Chip compact>{customerRows.length} مورد</Chip></View>
-   {customerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب مشتریان صفر است.</Text></Surface>:customerRows.map((x,i)=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+   {customerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب مشتریان صفر است.</Text></Surface>:customerRows.map((x,i)=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard} onPress={()=>openBalanceDetail('customer',x.id,x.currency_code,x.name,x.balance)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance<0?'مشتری به ما بدهکار است':'ما به مشتری بدهکار هستیم'}</Text></View>
     <Text style={{fontWeight:'700',color:x.balance<0?'#FF9B9B':'#70DDB6'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
    </Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>حساب صراف‌ها</Text><Chip compact>{brokerRows.length} مورد</Chip></View>
-   {brokerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب صراف‌ها صفر است.</Text></Surface>:brokerRows.map(x=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+   {brokerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب صراف‌ها صفر است.</Text></Surface>:brokerRows.map(x=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard} onPress={()=>openBalanceDetail('broker',x.id,x.currency_code,x.name,x.balance)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance>0?'صراف به ما بدهکار است':'ما به صراف بدهکار هستیم'}</Text></View>
     <Text style={{fontWeight:'700',color:x.balance>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
    </Card.Content></Card>)}
    <Button mode="outlined" icon="refresh" onPress={load} loading={loading} style={{marginTop:18}}>به‌روزرسانی بیلانس</Button>
   </ScrollView>
+  <Portal><Dialog visible={selectedBalance!==null} onDismiss={()=>setSelectedBalance(null)} style={styles.dialog}>
+   <Dialog.Title style={styles.dialogTitle}>گردش حساب {selectedBalance?.name}</Dialog.Title>
+   <Dialog.Content>
+    <Text style={styles.customerMeta}>مانده: {selectedBalance?money(selectedBalance.balance)+' '+selectedBalance.currency_code:''}</Text>
+    <ScrollView style={{maxHeight:340}}>
+     {balanceDetails.length===0?<Text style={styles.customerMeta}>جزئیاتی برای نمایش وجود ندارد.</Text>:balanceDetails.map((x,i)=><View key={i} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
+      <Text style={styles.customerName}>{x.description||'گردش حساب'}</Text>
+      <Text style={styles.customerMeta}>{x.date} • {x.currency_code}</Text>
+      <Text style={{color:x.amount<0?'#FF9B9B':'#70DDB6',textAlign:'right'}}>{money(x.amount)} {x.currency_code}</Text>
+     </View>)}
+    </ScrollView>
+   </Dialog.Content>
+   <Dialog.Actions><Button onPress={()=>setSelectedBalance(null)}>بستن</Button></Dialog.Actions>
+  </Dialog></Portal>
  </View>;
 }
 const BACKUP_TABLES = ['customers','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger','audit_logs'] as const;
