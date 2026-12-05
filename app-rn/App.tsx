@@ -681,6 +681,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
     setCounterCurrency(code);
     const found=rates.find(x=>x.currency_code===currency);
     if(code==='AFN'&&found)setExchangeRate(String(direction==='BUY'?found.buy_rate:found.sell_rate));
+    else if(code!=='AFN')setExchangeRate('');
   };
   const chooseDirection = (next: 'BUY' | 'SELL') => {
     setDirection(next);
