@@ -10,11 +10,18 @@
       "package": "com.example.hesabketab.rn",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#061326"
+        "backgroundColor": "#061326",
+        "foregroundImage": "./assets/icon.svg"
       }
     },
     "plugins": [
-      ["expo-sqlite", { "enableFTS": false }]
-    ]
+      [
+        "expo-sqlite",
+        {
+          "enableFTS": false
+        }
+      ]
+    ],
+    "icon": "./assets/icon.svg"
   }
 }
