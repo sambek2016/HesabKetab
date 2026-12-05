@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, I18nManager, KeyboardAvoidingView, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -150,6 +153,7 @@ function AppShell() {
        screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :
        screen === 'reports' ? <ReportsScreen onBack={() => setScreen(null)} /> :
        screen === 'balance' ? <BalanceScreen onBack={() => setScreen(null)} /> :
+       screen === 'backup' ? <BackupScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
        <Dashboard onOpen={setScreen} />}
     </View>
@@ -729,6 +733,81 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   </ScrollView>
  </View>;
 }
+const BACKUP_TABLES = ['customers','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger'] as const;
+
+function BackupScreen({ onBack }: { onBack: () => void }) {
+ const db=useSQLiteContext();
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ const [confirmRestore,setConfirmRestore]=useState(false);
+ const makeBackup=useCallback(async()=>{
+  if(busy)return;
+  setBusy(true);setMessage('');
+  try{
+   const tables:Record<string,unknown[]>={};
+   for(const table of BACKUP_TABLES) tables[table]=await db.getAllAsync(`SELECT * FROM ${table}`);
+   const payload={format:'hesab-ketab-backup',version:1,createdAt:new Date().toISOString(),tables};
+   const json=JSON.stringify(payload,null,2);
+   const filename=`hesab-ketab-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+   const uri=(FileSystem.documentDirectory||FileSystem.cacheDirectory||'')+filename;
+   if(!uri)throw new Error('فضای ذخیره‌سازی در دسترس نیست.');
+   await FileSystem.writeAsStringAsync(uri,json,{encoding:FileSystem.EncodingType.UTF8});
+   if(await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri,{mimeType:'application/json',dialogTitle:'ذخیرهٔ پشتیبان حساب کتاب'});
+   else setMessage('فایل پشتیبان ساخته شد، اما امکان اشتراک‌گذاری در این دستگاه فعال نیست.');
+   if(await Sharing.isAvailableAsync())setMessage('فایل پشتیبان آماده شد. آن را در حافظه یا فضای ابری ذخیره کن.');
+  }catch(e){setMessage('ساخت پشتیبان ناموفق بود: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
+  finally{setBusy(false);}
+ },[db,busy]);
+ const restoreBackup=useCallback(async()=>{
+  if(busy)return;
+  setBusy(true);setMessage('');
+  try{
+   const picked=await DocumentPicker.getDocumentAsync({type:['application/json','text/json'],copyToCacheDirectory:true,multiple:false});
+   if(picked.canceled){setBusy(false);return;}
+   const raw=await FileSystem.readAsStringAsync(picked.assets[0].uri,{encoding:FileSystem.EncodingType.UTF8});
+   const parsed=JSON.parse(raw);
+   if(parsed?.format!=='hesab-ketab-backup'||parsed?.version!==1||!parsed?.tables||typeof parsed.tables!=='object')throw new Error('ساختار فایل پشتیبان معتبر نیست.');
+   for(const table of BACKUP_TABLES)if(parsed.tables[table]!==undefined&&!Array.isArray(parsed.tables[table]))throw new Error('ساختار جدول '+table+' نادرست است.');
+   await db.withTransactionAsync(async()=>{
+    for(const table of [...BACKUP_TABLES].reverse())await db.runAsync('DELETE FROM '+table);
+    for(const table of BACKUP_TABLES){
+     const rows=parsed.tables[table]||[];
+     for(const row of rows){
+      if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('رکورد نامعتبر در '+table);
+      const columns=Object.keys(row);
+      if(columns.length===0)continue;
+      if(columns.some(k=>!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k)))throw new Error('نام ستون نامعتبر است.');
+      const marks=columns.map(()=>'?').join(',');
+      await db.runAsync('INSERT INTO '+table+' ('+columns.join(',')+') VALUES ('+marks+')',...columns.map(k=>(row as Record<string,any>)[k]??null));
+     }
+    }
+   });
+   setMessage('بازیابی انجام شد. اطلاعات فعلی با اطلاعات فایل پشتیبان جایگزین گردید.');
+  }catch(e){setMessage('بازیابی انجام نشد: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));}
+  finally{setBusy(false);setConfirmRestore(false);}
+ },[db,busy]);
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="پشتیبان‌گیری و بازیابی" titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:14}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
+    <Avatar.Icon size={58} icon="cloud-upload-outline" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>از اطلاعاتت محافظت کن</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25,marginTop:8}}>از مشتریان، صراف‌ها، حواله‌ها، نرخ ارز، معاملات، دریافت‌ها و پرداخت‌ها یک فایل پشتیبان JSON تهیه کن. فایل را در جای امن یا فضای ابری نگه‌داری کن.</Text>
+    <Button mode="contained" icon="download" loading={busy} disabled={busy} onPress={makeBackup} style={{marginTop:18}}>ساخت و اشتراک فایل پشتیبان</Button>
+   </Surface>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
+    <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>
+    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
+    <Button mode="outlined" icon="file-upload-outline" loading={busy} disabled={busy} onPress={()=>setConfirmRestore(true)} style={{marginTop:16}}>انتخاب فایل و بازیابی</Button>
+   </Surface>
+   {!!message&&<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:14}}><Text style={{color:colors.text,textAlign:'right',lineHeight:24}}>{message}</Text></Surface>}
+   <Text style={{color:colors.muted,textAlign:'center',lineHeight:22}}>فایل پشتیبان شامل اطلاعات مالی است؛ آن را فقط با افراد مورد اعتماد به اشتراک بگذار.</Text>
+  </ScrollView>
+  <Portal><Dialog visible={confirmRestore} onDismiss={()=>setConfirmRestore(false)} style={{backgroundColor:colors.surface}}><Dialog.Title style={{color:colors.text,textAlign:'right'}}>تأیید بازیابی اطلاعات</Dialog.Title><Dialog.Content><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>با ادامه، داده‌های فعلی حذف و داده‌های فایل انتخابی وارد می‌شوند. آیا مطمئنی؟</Text></Dialog.Content><Dialog.Actions><Button onPress={()=>setConfirmRestore(false)}>انصراف</Button><Button textColor="#FF9B9B" onPress={restoreBackup}>ادامه و انتخاب فایل</Button></Dialog.Actions></Dialog></Portal>
+ </View>;
+}
+
 function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
   return (
     <View style={styles.screen}>
