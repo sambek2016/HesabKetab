@@ -148,6 +148,7 @@ function AppShell() {
        screen === 'brokers' ? <BrokersScreen onBack={() => setScreen(null)} /> :
        screen === 'remittances' ? <RemittancesScreen onBack={() => setScreen(null)} /> :
        screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :
+       screen === 'reports' ? <ReportsScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
        <Dashboard onOpen={setScreen} />}
     </View>
@@ -619,6 +620,54 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
 }
 function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
+
+type ReportItem = { category:string; currency_code:string; amount:number; date:string };
+type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
+function ReportsScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [period,setPeriod]=useState(today().slice(0,7));
+ const [items,setItems]=useState<ReportItem[]>([]);
+ const [profits,setProfits]=useState<ProfitRow[]>([]);
+ const [loading,setLoading]=useState(false);
+ const load=useCallback(async()=>{
+  setLoading(true);
+  try {
+   const pattern=period.trim()?period.trim()+'%':'%';
+   setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date FROM (
+    SELECT CASE WHEN type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,currency_code,amount,date FROM payments WHERE date LIKE ?
+    UNION ALL SELECT CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,currency_code,foreign_amount,date FROM exchange_transactions WHERE date LIKE ?
+    UNION ALL SELECT CASE WHEN direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,currency_code,amount,date FROM remittances WHERE date LIKE ? AND status!='CANCELLED'
+   ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern));
+   setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
+    SELECT currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE 0 END income,CASE WHEN type='PAY' THEN amount ELSE 0 END expense FROM payments WHERE date LIKE ? AND COALESCE(broker_id,0)=0 AND customer_id IS NULL
+    UNION ALL SELECT fee_currency_code,fee,0 FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0
+   ) GROUP BY currency_code ORDER BY currency_code`,pattern,pattern));
+  } finally {setLoading(false);}
+ },[db,period]);
+ useEffect(()=>{load();},[load]);
+ const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتخاب ماه گزارش</Text>
+    <TextInput mode="outlined" label="ماه به شکل YYYY-MM (خالی = همه)" value={period} onChangeText={setPeriod} style={[styles.formInput,{marginTop:12}]}/>
+    <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
+   </Surface>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>خلاصهٔ درآمد و هزینه</Text></View>
+   {profits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>برای این بازه اطلاعات درآمد یا هزینه‌ای ثبت نشده است.</Text></Surface>:profits.map(x=><Card key={x.currency_code} style={styles.entryCard}><Card.Content>
+    <Text style={[styles.customerName,{fontWeight:'700'}]}>{x.currency_code}</Text>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',marginTop:10}}><Text style={styles.customerMeta}>درآمد: {money(x.income)}</Text><Text style={styles.customerMeta}>هزینه: {money(x.expense)}</Text></View>
+    <Text style={{textAlign:'right',marginTop:8,fontWeight:'700',color:x.net>=0?'#70DDB6':'#FF9B9B'}}>خالص: {money(x.net)} {x.currency_code}</Text>
+   </Card.Content></Card>)}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>گردش‌های مالی</Text><Chip compact>{items.length} مورد</Chip></View>
+   {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{x.date}</Text></View>
+    <Text style={{fontWeight:'700',color:colors.secondary}}>{money(x.amount)} {x.currency_code}</Text>
+   </Card.Content></Card>)}
+  </ScrollView>
+ </View>;
+}
 function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; onBack: () => void }) {
   return (
     <View style={styles.screen}>
