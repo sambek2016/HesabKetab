@@ -348,8 +348,6 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
  const [entries,setEntries]=useState<BrokerEntry[]>([]);
  const [selectedEntry,setSelectedEntry]=useState<BrokerEntry|null>(null);
  const [query,setQuery]=useState('');
- const [statusFilter,setStatusFilter]=useState<'ALL'|'PENDING'|'PAID'>('ALL');
- const [selectedRemittance,setSelectedRemittance]=useState<Remittance|null>(null);
  const [dialog,setDialog]=useState(false);
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState(''); const [saving,setSaving]=useState(false); const currencies=['USD','AFN','PKR','IRR','SAR','TRY']; const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
@@ -414,6 +412,8 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const [customers,setCustomers]=useState<{id:number;name:string}[]>([]);
  const [brokers,setBrokers]=useState<{id:number;name:string}[]>([]);
  const [query,setQuery]=useState('');
+ const [statusFilter,setStatusFilter]=useState<'ALL'|'PENDING'|'PAID'>('ALL');
+ const [selectedRemittance,setSelectedRemittance]=useState<Remittance|null>(null);
  const [dialog,setDialog]=useState(false);
  const [direction,setDirection]=useState<'OUTGOING'|'INCOMING'>('OUTGOING');
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
