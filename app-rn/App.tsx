@@ -470,15 +470,15 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
  const [sourceCity,setSourceCity]=useState(''); const [destinationCity,setDestinationCity]=useState('');
  const [amount,setAmount]=useState(''); const [currency,setCurrency]=useState('');
- const [paymentAmount,setPaymentAmount]=useState(''); const [paymentCurrency,setPaymentCurrency]=useState('AFN');
- const [fee,setFee]=useState('0'); const [feeCurrency,setFeeCurrency]=useState('AFN');
+ const [paymentAmount,setPaymentAmount]=useState(''); const [paymentCurrency,setPaymentCurrency]=useState('');
+ const [fee,setFee]=useState('0'); const [feeCurrency,setFeeCurrency]=useState('');
  const [date,setDate]=useState(new Date().toISOString().slice(0,10)); const [note,setNote]=useState('');
  const [senderId,setSenderId]=useState(0); const [receiverId,setReceiverId]=useState(0); const [brokerId,setBrokerId]=useState(0);
  const [saving,setSaving]=useState(false);
  const [editId,setEditId]=useState<number|null>(null);
  const [addBrokerOpen,setAddBrokerOpen]=useState(false);
  const [brokerFee,setBrokerFee]=useState('0');
- const [brokerFeeCurrency,setBrokerFeeCurrency]=useState('AFN');
+ const [brokerFeeCurrency,setBrokerFeeCurrency]=useState('');
  const [newBrokerName,setNewBrokerName]=useState('');
  const [newBrokerPhone,setNewBrokerPhone]=useState('');
  const [newBrokerAddress,setNewBrokerAddress]=useState('');
@@ -491,14 +491,14 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db]);
  useEffect(()=>{load();},[load]);
- const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('');setPaymentAmount('');setPaymentCurrency('AFN');setFee('0');setFeeCurrency('AFN');setBrokerFee('0');setBrokerFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
+ const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('');setPaymentAmount('');setPaymentCurrency('');setFee('0');setFeeCurrency('');setBrokerFee('0');setBrokerFeeCurrency('');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
  const save=async()=>{
   if(editId!==null){const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}}
   const enteredSource=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   const n=enteredSource>0?enteredSource:payout;
   const sourceCurrency=enteredSource>0?currency:paymentCurrency;
   const brokerFeeValue=Number(brokerFee.replace(/,/g,''));
-  if(!sender.trim()||!receiver.trim()||brokerId<=0||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(f)||f<0||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||!date.trim()||saving||(enteredSource>0&&!currency)){if(brokerId<=0)Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، یک صراف را انتخاب کنید یا از همین بخش صراف جدید اضافه کنید.');else if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');return;}
+  if(!sender.trim()||!receiver.trim()||brokerId<=0||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){if(brokerId<=0)Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، یک صراف را انتخاب کنید یا از همین بخش صراف جدید اضافه کنید.');else if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
   setSaving(true);
   try{
    let code=tracking.trim();
@@ -664,13 +664,13 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    <TextInput mode="outlined" label="مبلغ مبدأ (اختیاری)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
    {amount.trim()&&Number(amount.replace(/,/g,''))>0?<><Text style={styles.customerMeta}>ارز مبدأ (اجباری)</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View>{!currency?<Text style={[styles.customerMeta,{color:'#FFBE91'}]}>برای ادامه، ارز مبلغ مبدأ را انتخاب کنید.</Text>:null}</>:null}
     <TextInput mode="outlined" label="مبلغ پرداختی در مقصد *" value={paymentAmount} onChangeText={setPaymentAmount} keyboardType="decimal-pad" style={styles.formInput}/>
-    <Text style={styles.customerMeta}>ارز مقصد</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={paymentCurrency===c} onPress={()=>setPaymentCurrency(c)}>{c}</Chip>)}</View>
+    {paymentAmount.trim()&&Number(paymentAmount.replace(/,/g,''))>0?<><Text style={styles.customerMeta}>ارز مقصد (اجباری)</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={paymentCurrency===c} onPress={()=>setPaymentCurrency(c)}>{c}</Chip>)}</View>{!paymentCurrency&&<Text style={[styles.customerMeta,{color:'#FFBE91'}]}>ارز مبلغ مقصد را انتخاب کنید.</Text>}</>:null}
    <TextInput mode="outlined" label="کارمزد" value={fee} onChangeText={setFee} keyboardType="decimal-pad" style={styles.formInput}/>
-   <Text style={styles.customerMeta}>ارز کارمزد</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={feeCurrency===c} onPress={()=>setFeeCurrency(c)}>{c}</Chip>)}</View>
-   <Text style={styles.customerMeta}>اتصال حواله به صراف (اجباری)</Text><View style={styles.currencyChoices}>{brokers.map(b=><Chip key={b.id} selected={brokerId===b.id} onPress={()=>setBrokerId(b.id)}>{b.name}</Chip>)}<Chip icon="plus" onPress={()=>{setNewBrokerName('');setNewBrokerPhone('');setNewBrokerAddress('');setAddBrokerOpen(true);}}>افزودن صراف جدید</Chip></View>{brokerId===0?<Text style={styles.customerMeta}>برای ثبت حواله، صراف را انتخاب کنید.</Text>:null}{!amount.trim()||Number(amount.replace(/,/g,''))<=0?<Text style={styles.customerMeta}>مبلغ مبدأ صفر/خالی است؛ مبلغ {paymentAmount||'۰'} {paymentCurrency} به حساب صراف ثبت می‌شود.</Text>:null}{direction==='OUTGOING'?<><TextInput mode="outlined" label="کارمزد صراف (اختیاری)" value={brokerFee} onChangeText={setBrokerFee} keyboardType="decimal-pad" style={styles.formInput}/><Text style={styles.customerMeta}>ارز کارمزد صراف</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={brokerFeeCurrency===c} onPress={()=>setBrokerFeeCurrency(c)}>{c}</Chip>)}</View></>:null}
+   {Number(fee.replace(/,/g,''))>0?<><Text style={styles.customerMeta}>ارز کارمزد (اجباری)</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={feeCurrency===c} onPress={()=>setFeeCurrency(c)}>{c}</Chip>)}</View></>:null}
+   <Text style={styles.customerMeta}>اتصال حواله به صراف (اجباری)</Text><View style={styles.currencyChoices}>{brokers.map(b=><Chip key={b.id} selected={brokerId===b.id} onPress={()=>setBrokerId(b.id)}>{b.name}</Chip>)}<Chip icon="plus" onPress={()=>{setNewBrokerName('');setNewBrokerPhone('');setNewBrokerAddress('');setAddBrokerOpen(true);}}>افزودن صراف جدید</Chip></View>{brokerId===0?<Text style={styles.customerMeta}>برای ثبت حواله، صراف را انتخاب کنید.</Text>:null}{!amount.trim()||Number(amount.replace(/,/g,''))<=0?<Text style={styles.customerMeta}>مبلغ مبدأ صفر/خالی است؛ مبلغ {paymentAmount||'۰'} {paymentCurrency} به حساب صراف ثبت می‌شود.</Text>:null}{direction==='OUTGOING'?<><TextInput mode="outlined" label="کارمزد صراف (اختیاری)" value={brokerFee} onChangeText={setBrokerFee} keyboardType="decimal-pad" style={styles.formInput}/>{Number(brokerFee.replace(/,/g,''))>0?<><Text style={styles.customerMeta}>ارز کارمزد صراف (اجباری)</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={brokerFeeCurrency===c} onPress={()=>setBrokerFeeCurrency(c)}>{c}</Chip>)}</View></>:null}</>:null}
    <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
    <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
-  </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>{setDialog(false);reset();}} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!paymentAmount.trim()||brokerId<=0||(!!amount.trim()&&Number(amount.replace(/,/g,''))>0&&!currency)||saving}>{editId!==null?'ذخیره تغییرات':'ثبت حواله'}</Button></Dialog.Actions></Dialog>
+  </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>{setDialog(false);reset();}} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!paymentAmount.trim()||brokerId<=0||!paymentCurrency||(!!amount.trim()&&Number(amount.replace(/,/g,''))>0&&!currency)||(Number(fee.replace(/,/g,''))>0&&!feeCurrency)||(Number(brokerFee.replace(/,/g,''))>0&&!brokerFeeCurrency)||saving}>{editId!==null?'ذخیره تغییرات':'ثبت حواله'}</Button></Dialog.Actions></Dialog>
   <Dialog visible={addBrokerOpen} onDismiss={()=>setAddBrokerOpen(false)}><Dialog.Title>افزودن صراف</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={newBrokerName} onChangeText={setNewBrokerName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={newBrokerPhone} onChangeText={setNewBrokerPhone} style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={newBrokerAddress} onChangeText={setNewBrokerAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setAddBrokerOpen(false)} disabled={addingBroker}>انصراف</Button><Button mode="contained" loading={addingBroker} disabled={!newBrokerName.trim()||addingBroker} onPress={async()=>{if(!newBrokerName.trim()||addingBroker)return;setAddingBroker(true);try{const exists=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',newBrokerName.trim());if(exists){setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));setBrokerId(exists.id);setAddBrokerOpen(false);return;}const result=await db.runAsync('INSERT INTO brokers(name,phone,address) VALUES(?,?,?)',newBrokerName.trim(),newBrokerPhone.trim(),newBrokerAddress.trim());const id=Number(result.lastInsertRowId);setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));setBrokerId(id);setAddBrokerOpen(false);setNewBrokerName('');setNewBrokerPhone('');setNewBrokerAddress('');}catch(e){Alert.alert('خطا','صراف جدید ثبت نشد.');}finally{setAddingBroker(false);}}}>ثبت و اتصال صراف</Button></Dialog.Actions></Dialog></Portal>
  </View>;
 }
@@ -1217,14 +1217,6 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="swap-horizontal" onPress={openTransfer} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
-   <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginBottom:14,borderWidth:1,borderColor:colors.outline}}>
-    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتقال بین حساب‌ها</Text>
-    <Text style={[styles.customerMeta,{marginTop:4,marginBottom:9}]}>مبلغ را از حساب یک مشتری یا صراف به حساب دیگری منتقل کنید؛ بدون تغییر نقدینهٔ صندوق.</Text>
-    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
-     <Button mode="contained" icon="account-switch" onPress={()=>openTransfer('customer')}>مشتری به مشتری</Button>
-     <Button mode="contained" icon="handshake-outline" onPress={()=>openTransfer('broker')}>صراف به صراف</Button>
-    </View>
-   </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نقدینهٔ خالص</Text>
     <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند.</Text>
