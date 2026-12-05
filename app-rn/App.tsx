@@ -5,6 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -405,7 +406,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; status:string; date:string; note:string|null; image_path:string|null };
+type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; status:string; date:string; note:string|null; image_path:string|null };
 function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -419,6 +420,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
  const [sourceCity,setSourceCity]=useState(''); const [destinationCity,setDestinationCity]=useState('');
  const [amount,setAmount]=useState(''); const [currency,setCurrency]=useState('USD');
+ const [paymentAmount,setPaymentAmount]=useState(''); const [paymentCurrency,setPaymentCurrency]=useState('AFN'); const [remittanceRate,setRemittanceRate]=useState('1');
  const [fee,setFee]=useState('0'); const [feeCurrency,setFeeCurrency]=useState('AFN');
  const [date,setDate]=useState(new Date().toISOString().slice(0,10)); const [note,setNote]=useState('');
  const [senderId,setSenderId]=useState(0); const [receiverId,setReceiverId]=useState(0); const [brokerId,setBrokerId]=useState(0);
@@ -431,16 +433,16 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db]);
  useEffect(()=>{load();},[load]);
- const reset=()=>{setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
+ const reset=()=>{setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setPaymentAmount('');setPaymentCurrency('AFN');setRemittanceRate('1');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
  const save=async()=>{
-  const n=Number(amount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
-  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
+  const n=Number(amount.replace(/,/g,'')), payout=Number(paymentAmount.replace(/,/g,'')), rate=Number(remittanceRate.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
+  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(rate)||rate<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
   setSaving(true);
   try{
    let code=tracking.trim(); if(!code){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE COALESCE(broker_id,0)=?',brokerId); const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite); code=(brokerId>0?'B'+brokerId:'G')+'-'+(Math.max(0,...nums)+1);}
    await db.withTransactionAsync(async()=>{
     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-     code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,currency,currency,n,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
+     code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,rate,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
     const id=result.lastInsertRowId;
     if(direction==='OUTGOING'&&senderId>0){
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,currency,-n,'مبلغ حواله ارسالی',date);
@@ -455,12 +457,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   if(r.status===status)return;
-  if(status==='PAID'&&r.direction==='INCOMING'&&!r.image_path){
-   const receipt=await attachReceipt(r);
-   if(!receipt)return;
-   r={...r,image_path:receipt};
-  }
-  await db.withTransactionAsync(async()=>{
+    await db.withTransactionAsync(async()=>{
    await db.runAsync('UPDATE remittances SET status=? WHERE id=?',status,r.id);
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
@@ -476,16 +473,19 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   await load();
  };
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت‌شده':s==='CANCELLED'?'لغوشده':'در انتظار';
- const attachReceipt=async(r:Remittance)=>{
-  const picked=await DocumentPicker.getDocumentAsync({type:'image/*',copyToCacheDirectory:true,multiple:false});
-  if(picked.canceled||!picked.assets?.[0])return;
-  const asset=picked.assets[0];
-  const ext=(asset.name?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
-  const savedUri=(FileSystem.documentDirectory||'')+'remittance-receipt-'+r.id+'-'+Date.now()+'.'+ext;
-  await FileSystem.copyAsync({from:asset.uri,to:savedUri});
-  await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',savedUri,r.id);
-  await load();
-  return savedUri;
+ const attachReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
+  try{
+   const result=source==='camera'
+    ?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85})
+    :await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});
+   if(result.canceled||!result.assets?.[0])return;
+   const asset=result.assets[0];
+   const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
+   const savedUri=(FileSystem.documentDirectory||'')+'remittance-receipt-'+r.id+'-'+Date.now()+'.'+ext;
+   await FileSystem.copyAsync({from:asset.uri,to:savedUri});
+   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',savedUri,r.id);
+   await load();
+  }catch(e){Alert.alert('خطا در ضمیمه‌کردن عکس',e instanceof Error?e.message:'دسترسی به کمره یا گالری ممکن نشد.');}
  };
  const shareRemittance=async(r:Remittance)=>{
   const text=`حواله ${r.tracking_number}\nنوع: ${r.direction==='INCOMING'?'دریافتی':'ارسالی'}\nفرستنده: ${r.sender_name}\nگیرنده: ${r.receiver_name}\nمبلغ: ${money(r.amount)} ${r.currency_code}\nکارمزد: ${money(r.fee||0)} ${r.fee_currency_code}\nتاریخ: ${r.date}\nوضعیت: ${statusLabel(r.status)}${r.note?'\nیادداشت: '+r.note:''}`;
@@ -499,12 +499,13 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>setSelectedRemittance(r)}><Card.Content style={{gap:8}}>
     <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{r.date} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{statusLabel(r.status)}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
-    <Text style={styles.entryAmount}>{money(r.amount)} {r.currency_code}  •  کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
+    <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
+     <Text style={styles.customerMeta}>کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
     {!!(r.destination_city||r.source_city)&&<Text style={styles.customerMeta}>مبدأ: {r.source_city||'—'}  |  شهر مقصد: {r.destination_city||'—'}</Text>}
     {!!r.note&&<Text style={styles.customerMeta}>{r.note}</Text>}
     {!!r.image_path&&<Text style={styles.customerMeta}>عکس رسید ضمیمه شده است</Text>}
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
-     {r.direction==='INCOMING'&&<Button compact icon="image-plus" onPress={()=>attachReceipt(r)}>عکس رسید پرداخت</Button>}
+     {r.direction==='INCOMING'&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
      <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
      <Button compact mode={r.status==='PENDING'?'contained':'outlined'} onPress={()=>changeStatus(r,'PENDING')}>در انتظار</Button>
      <Button compact mode={r.status==='PAID'?'contained':'outlined'} onPress={()=>changeStatus(r,'PAID')}>پرداخت شد</Button>
@@ -520,7 +521,9 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
      <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?statusLabel(selectedRemittance.status):''}</Text>
      <Text style={styles.customerMeta}>فرستنده: {selectedRemittance?.sender_name}</Text>
      <Text style={styles.customerMeta}>گیرنده: {selectedRemittance?.receiver_name}</Text>
-     <Text style={styles.customerMeta}>مبلغ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
+     <Text style={styles.customerMeta}>مبلغ مبدأ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
+      <Text style={styles.customerMeta}>مبلغ پرداختی مقصد: {selectedRemittance?money(selectedRemittance.payment_amount||selectedRemittance.amount)+' '+(selectedRemittance.payment_currency_code||selectedRemittance.currency_code):''}</Text>
+      <Text style={styles.customerMeta}>نرخ تبدیل: {selectedRemittance?money(selectedRemittance.exchange_rate||1):''}</Text>
      <Text style={styles.customerMeta}>کارمزد: {selectedRemittance?money(selectedRemittance.fee||0)+' '+selectedRemittance.fee_currency_code:''}</Text>
      <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?.date}</Text>
      <Text style={styles.customerMeta}>یادداشت: {selectedRemittance?.note||'ندارد'}</Text>
@@ -538,14 +541,17 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    <TextInput mode="outlined" label="شهر مبدأ" value={sourceCity} onChangeText={setSourceCity} style={styles.formInput}/>
    
    <TextInput mode="outlined" label="شهر مقصد" value={destinationCity} onChangeText={setDestinationCity} style={styles.formInput}/>
-   <TextInput mode="outlined" label="مبلغ حواله *" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
-   <Text style={styles.customerMeta}>ارز حواله</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View>
+   <TextInput mode="outlined" label="مبلغ مبدأ *" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+   <Text style={styles.customerMeta}>ارز مبدأ</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View>
+    <TextInput mode="outlined" label="مبلغ پرداختی در مقصد *" value={paymentAmount} onChangeText={setPaymentAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+    <Text style={styles.customerMeta}>ارز مقصد</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={paymentCurrency===c} onPress={()=>setPaymentCurrency(c)}>{c}</Chip>)}</View>
+    <TextInput mode="outlined" label="نرخ تبدیل" value={remittanceRate} onChangeText={setRemittanceRate} keyboardType="decimal-pad" style={styles.formInput}/>
    <TextInput mode="outlined" label="کارمزد" value={fee} onChangeText={setFee} keyboardType="decimal-pad" style={styles.formInput}/>
    <Text style={styles.customerMeta}>ارز کارمزد</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={feeCurrency===c} onPress={()=>setFeeCurrency(c)}>{c}</Chip>)}</View>
    <Text style={styles.customerMeta}>اتصال حواله به صراف</Text><View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>setBrokerId(0)}>بدون صراف</Chip>{brokers.map(b=><Chip key={b.id} selected={brokerId===b.id} onPress={()=>setBrokerId(b.id)}>{b.name}</Chip>)}</View>
    <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
    <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
-  </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>setDialog(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!amount.trim()||saving}>ثبت حواله</Button></Dialog.Actions></Dialog></Portal>
+  </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>setDialog(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!amount.trim()||!paymentAmount.trim()||!remittanceRate.trim()||saving}>ثبت حواله</Button></Dialog.Actions></Dialog></Portal>
  </View>;
 }
 
@@ -769,7 +775,7 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
   const save = async () => {
     const n=Number(amount.replace(/,/g,''));
-    if (!Number.isFinite(n)||n<=0||saving) return;
+    if (!Number.isFinite(n)||n<=0||saving||(kind==='RECEIVE'&&customerId===null&&brokerId===0)) return;
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
@@ -817,12 +823,12 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
         <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
         <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
         <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
-        <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>setCustomerId(x.id)}>{x.name}</Chip>)}</View>
-        <Text style={{color:colors.muted,textAlign:'right'}}>صراف (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>setBrokerId(0)}>بدون صراف</Chip>{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>setBrokerId(x.id)}>{x.name}</Chip>)}</View>
+        <Text style={{color:colors.muted,textAlign:'right'}}>مشتری {kind==='RECEIVE'?'(برای دریافت الزامی)':'(اختیاری)'}</Text><View style={styles.currencyChoices}>{kind==='PAY'&&<Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>}{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
+        <Text style={{color:colors.muted,textAlign:'right'}}>صراف {kind==='RECEIVE'?'(برای دریافت الزامی)':'(اختیاری)'}</Text><View style={styles.currencyChoices}>{kind==='PAY'&&<Chip selected={brokerId===0} onPress={()=>setBrokerId(0)}>بدون صراف</Chip>}{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
         <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
         <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
       </ScrollView></Dialog.ScrollArea>
-      <Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!amount.trim()||saving}>ثبت</Button></Dialog.Actions>
+      <Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!amount.trim()||saving||(kind==='RECEIVE'&&customerId===null&&brokerId===0)}>ثبت</Button></Dialog.Actions>
     </Dialog></Portal>
   </View>;
 }
