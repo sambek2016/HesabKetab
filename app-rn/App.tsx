@@ -650,7 +650,22 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
     <Appbar.Header style={styles.appbar}>
       <Appbar.BackAction onPress={onBack} iconColor={colors.text}/>
       <Appbar.Content title="خرید و فروش ارز" titleStyle={styles.appbarTitle}/>
-      <Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('معاملات ارز',trades.map(t=>[t.date,t.direction==='BUY'?'خرید':'فروش',t.currency_code,String(t.foreign_amount),String(t.exchange_rate),String(t.afn_amount),t.note||''])))} iconColor={colors.text}/>
+      <Appbar.Action
+        icon="file-pdf-box"
+        onPress={() => {
+          const rows = trades.map(t => [
+            t.date,
+            t.direction === 'BUY' ? 'خرید' : 'فروش',
+            t.currency_code,
+            String(t.foreign_amount),
+            String(t.exchange_rate),
+            String(t.afn_amount),
+            t.note || ''
+          ]);
+          exportPdf('معاملات ارز', rows);
+        }}
+        iconColor={colors.text}
+      />
       <Appbar.Action icon="chart-line" onPress={() => setRateOpen(true)} iconColor={colors.text}/>
     </Appbar.Header>
     <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
