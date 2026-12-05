@@ -1069,6 +1069,14 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('گزارش مالی '+(period.trim()||'تمام تاریخ‌ها'),items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)]))} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+   <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginBottom:14,borderWidth:1,borderColor:colors.outline}}>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتقال بین حساب‌ها</Text>
+    <Text style={[styles.customerMeta,{marginTop:4,marginBottom:9}]}>مبلغ را از حساب یک مشتری یا صراف به حساب دیگری منتقل کنید؛ بدون تغییر نقدینهٔ صندوق.</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
+     <Button mode="contained" icon="account-switch" onPress={()=>openTransfer('customer')}>مشتری به مشتری</Button>
+     <Button mode="contained" icon="handshake-outline" onPress={()=>openTransfer('broker')}>صراف به صراف</Button>
+    </View>
+   </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتخاب تاریخ گزارش</Text>
     <TextInput mode="outlined" label="تاریخ روز: YYYY-MM-DD" placeholder="مثلاً 2026-12-05" value={period} onChangeText={setPeriod} keyboardType="numbers-and-punctuation" style={[styles.formInput,{marginTop:12}]}/>
@@ -1163,8 +1171,9 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   } finally {setLoading(false);}
  },[db]);
  useEffect(()=>{load();},[load]);
- const openTransfer=async()=>{
-  const rows=transferKind==='customer'
+ const openTransfer=async(kind: 'customer'|'broker'=transferKind)=>{
+  setTransferKind(kind);
+  const rows=kind==='customer'
    ? await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE')
    : await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name COLLATE NOCASE');
   setTransferParties(rows);setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);
