@@ -456,6 +456,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const [date,setDate]=useState(new Date().toISOString().slice(0,10)); const [note,setNote]=useState('');
  const [senderId,setSenderId]=useState(0); const [receiverId,setReceiverId]=useState(0); const [brokerId,setBrokerId]=useState(0);
  const [saving,setSaving]=useState(false);
+ const [editId,setEditId]=useState<number|null>(null);
  const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
@@ -464,26 +465,34 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db]);
  useEffect(()=>{load();},[load]);
- const reset=()=>{setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setPaymentAmount('');setPaymentCurrency('AFN');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
+ const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setPaymentAmount('');setPaymentCurrency('AFN');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
  const save=async()=>{
   const n=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
   setSaving(true);
   try{
-   let code=tracking.trim(); if(!code){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances'); const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite); code=String(Math.max(0,...nums)+1);}
+   let code=tracking.trim();
+   if(!code&&editId===null){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances');const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite);code=String(Math.max(0,...nums)+1);}
    await db.withTransactionAsync(async()=>{
-    const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-     code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
-    const id=result.lastInsertRowId;
-    if(direction==='OUTGOING'&&senderId>0){
+    let id:number;
+    if(editId!==null){
+     await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=? WHERE id=?',code,direction,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,f,feeCurrency,senderId,receiverId,brokerId,date,note.trim(),editId);
+     id=editId;
+     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
+     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
+    }else{
+     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
+     id=result.lastInsertRowId;
+    }
+    if(direction==='OUTGOING'&&senderId>0&&n>0){
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,currency,-n,'مبلغ حواله ارسالی',date);
      if(f>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,feeCurrency,-f,'کارمزد حواله ارسالی',date);
-    } else if(direction==='INCOMING'&&receiverId>0) {
+    } else if(direction==='INCOMING'&&receiverId>0&&n>0) {
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,currency,n,'مبلغ حواله دریافتی',date);
     }
-    if(brokerId>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,currency,direction==='OUTGOING'?-n:n,direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',date);
+    if(brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,currency,direction==='OUTGOING'?-n:n,direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',date);
    });
-   setDialog(false);reset();await load();
+   setDialog(false);setSelectedRemittance(null);reset();await load();
   }catch(e){console.warn(e);}finally{setSaving(false);}
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
@@ -503,6 +512,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   });
   await load();
  };
+ const startEdit=(r:Remittance)=>{setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setDate(r.date);setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت‌شده':s==='CANCELLED'?'لغوشده':'در انتظار';
  const attachReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
   try{
@@ -570,9 +580,9 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
-   <Dialog visible={dialog} onDismiss={()=>!saving&&setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت حواله جدید</Dialog.Title><Dialog.ScrollArea style={{maxHeight:520,paddingHorizontal:0}}><ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:12}}>
+   <Dialog visible={dialog} onDismiss={()=>!saving&&setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editId!==null?'ویرایش حواله':'ثبت حواله جدید'}</Dialog.Title><Dialog.ScrollArea style={{maxHeight:520,paddingHorizontal:0}}><ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:12}}>
    <View style={styles.entryKinds}><Button compact mode={direction==='OUTGOING'?'contained':'outlined'} onPress={()=>setDirection('OUTGOING')}>حواله ارسالی</Button><Button compact mode={direction==='INCOMING'?'contained':'outlined'} onPress={()=>setDirection('INCOMING')}>حواله دریافتی</Button></View>
    <TextInput mode="outlined" label="نمبر حواله (خالی = خودکار)" value={tracking} onChangeText={setTracking} style={styles.formInput}/>
    <TextInput mode="outlined" label="نام فرستنده *" value={sender} onChangeText={setSender} style={styles.formInput}/>
@@ -591,7 +601,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    <Text style={styles.customerMeta}>اتصال حواله به صراف</Text><View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>setBrokerId(0)}>بدون صراف</Chip>{brokers.map(b=><Chip key={b.id} selected={brokerId===b.id} onPress={()=>setBrokerId(b.id)}>{b.name}</Chip>)}</View>
    <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
    <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
-  </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>setDialog(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!paymentAmount.trim()||saving}>ثبت حواله</Button></Dialog.Actions></Dialog></Portal>
+  </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>{setDialog(false);reset();}} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!paymentAmount.trim()||saving}>{editId!==null?'ذخیره تغییرات':'ثبت حواله'}</Button></Dialog.Actions></Dialog></Portal>
  </View>;
 }
 
