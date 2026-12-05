@@ -330,7 +330,8 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
   const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>(`SELECT customer_id,currency_code,SUM(amount) balance FROM (
    SELECT customer_id,currency_code,amount FROM customer_manual_ledger
    UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger
-   UNION ALL SELECT customer_id,'AFN',CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+   UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+   UNION ALL SELECT customer_id,COALESCE(counter_currency_code,'AFN'),CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
    UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
    UNION ALL SELECT CASE WHEN direction='OUTGOING' THEN sender_customer_id ELSE receiver_customer_id END,currency_code,CASE WHEN direction='OUTGOING' THEN -amount ELSE amount END FROM remittances r WHERE r.status<>'CANCELLED' AND ((direction='OUTGOING' AND sender_customer_id>0) OR (direction='INCOMING' AND receiver_customer_id>0)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
    UNION ALL SELECT sender_customer_id,fee_currency_code,-fee FROM remittances r WHERE r.status<>'CANCELLED' AND direction='OUTGOING' AND sender_customer_id>0 AND fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
@@ -1044,11 +1045,11 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
    for(const code of currencies){
     const row=await db.getFirstAsync<BalanceLine>(`SELECT
      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
-     + COALESCE((SELECT SUM(CASE WHEN ?='AFN' THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END END) FROM exchange_transactions WHERE ?='AFN' OR currency_code=?),0)
-     + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
+     + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE currency_code=? OR COALESCE(counter_currency_code,'AFN')=?),0)
+     + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
-     - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code,code);
+     - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code,code,code,code);
     cashRows.push({currency_code:code,amount:row?.amount||0});
    }
    setCash(cashRows);
@@ -1056,7 +1057,8 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
    setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
     SELECT customer_id,currency_code,amount FROM customer_ledger
     UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
-    UNION ALL SELECT customer_id,'AFN' currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+    UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+    UNION ALL SELECT customer_id,COALESCE(counter_currency_code,'AFN') currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
     UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
     UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id>0) OR (r.direction='INCOMING' AND r.receiver_customer_id>0)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
     UNION ALL SELECT r.sender_customer_id,r.fee_currency_code,-r.fee FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id>0 AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
@@ -1075,11 +1077,12 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   if(kind==='customer'){
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM customer_ledger WHERE customer_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM customer_manual_ledger WHERE customer_id=? AND currency_code=?
-    UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END,'AFN' FROM exchange_transactions WHERE customer_id=? AND ?='AFN'
+    UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'ارز فروخته‌شده' ELSE 'ارز خریداری‌شده' END,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END,currency_code FROM exchange_transactions WHERE customer_id=? AND currency_code=?
+    UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'دریافت ارز مقابل' ELSE 'پرداخت ارز مقابل' END,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END,COALESCE(counter_currency_code,'AFN') FROM exchange_transactions WHERE customer_id=? AND COALESCE(counter_currency_code,'AFN')=?
     UNION ALL SELECT date,CASE WHEN type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END,currency_code FROM payments WHERE customer_id=? AND currency_code=?
     UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (قدیمی)' ELSE 'مبلغ حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END FROM remittances r WHERE r.status<>'CANCELLED' AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
     UNION ALL SELECT r.date,'کارمزد حواله ارسالی (قدیمی)',-r.fee,r.fee_currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee_currency_code=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
-    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
+    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
   }else{
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger WHERE broker_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
