@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, I18nManager, KeyboardAvoidingView, Platform } from 'react-native';
+import { ScrollView, StyleSheet, View, I18nManager, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -259,7 +259,7 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
  const [entries,setEntries]=useState<CustomerEntry[]>([]); const [saving,setSaving]=useState(false);
  const load=useCallback(async()=>{
   setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address FROM customers ORDER BY id DESC'));
-  const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>("SELECT customer_id,currency_code,SUM(amount) balance FROM (SELECT customer_id,currency_code,amount FROM customer_manual_ledger UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END amount FROM exchange_transactions WHERE customer_id IS NOT NULL UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END amount FROM payments WHERE customer_id IS NOT NULL) GROUP BY customer_id,currency_code");
+  const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>("SELECT customer_id,currency_code,SUM(amount) balance FROM (SELECT customer_id,currency_code,amount FROM customer_manual_ledger UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger UNION ALL SELECT customer_id,'AFN' currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END amount FROM exchange_transactions WHERE customer_id IS NOT NULL UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END amount FROM payments WHERE customer_id IS NOT NULL) GROUP BY customer_id,currency_code");
   const g:Record<number,CustomerBalance[]>={}; rows.forEach(x=>{(g[x.customer_id]??=[]).push({currency_code:x.currency_code,balance:x.balance});}); setBalances(g);
  },[db]);
  const loadEntries=useCallback(async(id:number)=>setEntries(await db.getAllAsync<CustomerEntry>('SELECT id,currency_code,amount,description,date FROM customer_manual_ledger WHERE customer_id=? ORDER BY id DESC',id)),[db]);
@@ -362,7 +362,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const [dialog,setDialog]=useState(false);
  const [direction,setDirection]=useState<'OUTGOING'|'INCOMING'>('OUTGOING');
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
- const [country,setCountry]=useState(''); const [sourceCity,setSourceCity]=useState(''); const [destinationCity,setDestinationCity]=useState('');
+ const [sourceCity,setSourceCity]=useState(''); const [destinationCity,setDestinationCity]=useState('');
  const [amount,setAmount]=useState(''); const [currency,setCurrency]=useState('USD');
  const [fee,setFee]=useState('0'); const [feeCurrency,setFeeCurrency]=useState('AFN');
  const [date,setDate]=useState(new Date().toISOString().slice(0,10)); const [note,setNote]=useState('');
@@ -376,16 +376,16 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db]);
  useEffect(()=>{load();},[load]);
- const reset=()=>{setTracking('');setSender('');setReceiver('');setCountry('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
+ const reset=()=>{setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
  const save=async()=>{
   const n=Number(amount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
   setSaving(true);
   try{
-   const code=tracking.trim()||('HK-'+Date.now().toString().slice(-9));
+   let code=tracking.trim(); if(!code){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE COALESCE(broker_id,0)=?',brokerId); const nums=existing.map(x=>Number((x.tracking_number.match(/(\\d+)$/)||[])[1])).filter(Number.isFinite); code=(brokerId>0?'B'+brokerId:'G')+'-'+(Math.max(0,...nums)+1);}
    await db.withTransactionAsync(async()=>{
     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-     code,direction,sender.trim(),receiver.trim(),country.trim(),destinationCity.trim(),sourceCity.trim(),n,currency,currency,n,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
+     code,direction,sender.trim(),receiver.trim(),' ',destinationCity.trim(),sourceCity.trim(),n,currency,currency,n,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
     const id=result.lastInsertRowId;
     if(direction==='OUTGOING'&&senderId>0){
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,currency,-n,'مبلغ حواله ارسالی',date);
@@ -422,10 +422,10 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard}><Card.Content style={{gap:8}}>
-    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {r.tracking_number}</Text><Text style={styles.customerMeta}>{r.date} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{statusLabel(r.status)}</Chip></View>
+    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{r.date} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{statusLabel(r.status)}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>{money(r.amount)} {r.currency_code}  •  کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
-    {!!(r.destination_country||r.destination_city||r.source_city)&&<Text style={styles.customerMeta}>مبدأ: {r.source_city||'—'}  |  مقصد: {[r.destination_city,r.destination_country].filter(Boolean).join('، ')}</Text>}
+    {!!(r.destination_city||r.source_city)&&<Text style={styles.customerMeta}>مبدأ: {r.source_city||'—'}  |  شهر مقصد: {r.destination_city||'—'}</Text>}
     {!!r.note&&<Text style={styles.customerMeta}>{r.note}</Text>}
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
      <Button compact mode={r.status==='PENDING'?'contained':'outlined'} onPress={()=>changeStatus(r,'PENDING')}>در انتظار</Button>
@@ -442,7 +442,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
    <TextInput mode="outlined" label="نام گیرنده *" value={receiver} onChangeText={setReceiver} style={styles.formInput}/>
    <Text style={styles.customerMeta}>اتصال حساب مشتری گیرنده</Text><View style={styles.currencyChoices}><Chip selected={receiverId===0} onPress={()=>setReceiverId(0)}>بدون حساب</Chip>{customers.map(c=><Chip key={c.id} selected={receiverId===c.id} onPress={()=>{setReceiverId(c.id);setReceiver(c.name);}}>{c.name}</Chip>)}</View>
    <TextInput mode="outlined" label="شهر مبدأ" value={sourceCity} onChangeText={setSourceCity} style={styles.formInput}/>
-   <TextInput mode="outlined" label="کشور مقصد" value={country} onChangeText={setCountry} style={styles.formInput}/>
+   
    <TextInput mode="outlined" label="شهر مقصد" value={destinationCity} onChangeText={setDestinationCity} style={styles.formInput}/>
    <TextInput mode="outlined" label="مبلغ حواله *" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
    <Text style={styles.customerMeta}>ارز حواله</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View>
@@ -481,7 +481,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
+    setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));\n    await db.runAsync("UPDATE broker_exchange_ledger SET currency_code='AFN',amount=(SELECT CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END FROM exchange_transactions WHERE id=broker_exchange_ledger.exchange_transaction_id) WHERE exchange_transaction_id IN (SELECT id FROM exchange_transactions)");
     setTrades(await db.getAllAsync<ExchangeTrade>('SELECT id,direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note FROM exchange_transactions ORDER BY id DESC LIMIT 100'));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
@@ -762,7 +762,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
    setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
     SELECT customer_id,currency_code,amount FROM customer_ledger
     UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
-    UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+    UNION ALL SELECT customer_id,'AFN' currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
     UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END FROM payments WHERE customer_id IS NOT NULL
    ) x ON x.customer_id=c.id GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY c.name,x.currency_code`));
    setBrokerRows(await db.getAllAsync<PartyBalance>(`SELECT b.id,b.name,x.currency_code,SUM(x.amount) balance FROM brokers b JOIN (
