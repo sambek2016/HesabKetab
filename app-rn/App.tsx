@@ -14,7 +14,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'reports' | 'balance' | 'backup';
+type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'reports' | 'balance' | 'backup' | 'activity';
 type Customer = { id: number; name: string; phone: string | null; address: string | null };
 
 const colors = {
@@ -113,7 +113,57 @@ async function initializeDatabase(db: SQLiteDatabase) {
       payment_id INTEGER NOT NULL, currency_code TEXT NOT NULL,
       amount REAL NOT NULL, description TEXT, date TEXT NOT NULL
     );
-
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, table_name TEXT NOT NULL,
+      operation TEXT NOT NULL, record_id TEXT, details TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+    CREATE TRIGGER IF NOT EXISTS audit_customers_insert AFTER INSERT ON customers BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('customers','ثبت',CAST(NEW.id AS TEXT),COALESCE(NEW.name,'') || ' | ' || COALESCE(NEW.phone,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_customers_update AFTER UPDATE ON customers BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('customers','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || COALESCE(OLD.name,'') || ' | ' || COALESCE(OLD.phone,'') || ' | بعد: ' || COALESCE(NEW.name,'') || ' | ' || COALESCE(NEW.phone,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_customers_delete AFTER DELETE ON customers BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('customers','حذف',CAST(OLD.id AS TEXT),COALESCE(OLD.name,'') || ' | ' || COALESCE(OLD.phone,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_brokers_insert AFTER INSERT ON brokers BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('brokers','ثبت',CAST(NEW.id AS TEXT),COALESCE(NEW.name,'') || ' | ' || COALESCE(NEW.phone,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_brokers_update AFTER UPDATE ON brokers BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('brokers','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || COALESCE(OLD.name,'') || ' | ' || COALESCE(OLD.phone,'') || ' | بعد: ' || COALESCE(NEW.name,'') || ' | ' || COALESCE(NEW.phone,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_brokers_delete AFTER DELETE ON brokers BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('brokers','حذف',CAST(OLD.id AS TEXT),COALESCE(OLD.name,'') || ' | ' || COALESCE(OLD.phone,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_payments_insert AFTER INSERT ON payments BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('payments','ثبت',CAST(NEW.id AS TEXT),COALESCE(NEW.type,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.date,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_payments_update AFTER UPDATE ON payments BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('payments','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || COALESCE(OLD.type,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.date,'') || ' | بعد: ' || COALESCE(NEW.type,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.date,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_payments_delete AFTER DELETE ON payments BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('payments','حذف',CAST(OLD.id AS TEXT),COALESCE(OLD.type,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.date,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_remittances_insert AFTER INSERT ON remittances BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('remittances','ثبت',CAST(NEW.id AS TEXT),COALESCE(NEW.tracking_number,'') || ' | ' || COALESCE(NEW.direction,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.status,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_remittances_update AFTER UPDATE ON remittances BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('remittances','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || COALESCE(OLD.tracking_number,'') || ' | ' || COALESCE(OLD.direction,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.status,'') || ' | بعد: ' || COALESCE(NEW.tracking_number,'') || ' | ' || COALESCE(NEW.direction,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.status,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_remittances_delete AFTER DELETE ON remittances BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('remittances','حذف',CAST(OLD.id AS TEXT),COALESCE(OLD.tracking_number,'') || ' | ' || COALESCE(OLD.direction,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.status,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_exchange_insert AFTER INSERT ON exchange_transactions BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('exchange_transactions','ثبت',CAST(NEW.id AS TEXT),COALESCE(NEW.direction,'') || ' | ' || CAST(NEW.foreign_amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | نرخ ' || CAST(NEW.exchange_rate AS TEXT) || ' | ' || COALESCE(NEW.date,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_exchange_update AFTER UPDATE ON exchange_transactions BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('exchange_transactions','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || COALESCE(OLD.direction,'') || ' | ' || CAST(OLD.foreign_amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | نرخ ' || CAST(OLD.exchange_rate AS TEXT) || ' | ' || COALESCE(OLD.date,'') || ' | بعد: ' || COALESCE(NEW.direction,'') || ' | ' || CAST(NEW.foreign_amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | نرخ ' || CAST(NEW.exchange_rate AS TEXT) || ' | ' || COALESCE(NEW.date,''));
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_exchange_delete AFTER DELETE ON exchange_transactions BEGIN
+      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('exchange_transactions','حذف',CAST(OLD.id AS TEXT),COALESCE(OLD.direction,'') || ' | ' || CAST(OLD.foreign_amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | نرخ ' || CAST(OLD.exchange_rate AS TEXT) || ' | ' || COALESCE(OLD.date,''));
+    END;
   `);
 }
 
@@ -125,7 +175,8 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
   { key: 'reports', title: 'گزارش‌ها', icon: 'chart-box-outline', color: colors.green, description: 'گزارش روزانه، ماهانه و سود و زیان' },
   { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.orange, description: 'نقدینه، طلب‌ها و بدهی‌ها' },
-  { key: 'backup', title: 'پشتیبان‌گیری', icon: 'cloud-upload-outline', color: colors.blue, description: 'پشتیبان‌گیری و امنیت اطلاعات' }
+  { key: 'backup', title: 'پشتیبان‌گیری', icon: 'cloud-upload-outline', color: colors.blue, description: 'پشتیبان‌گیری و امنیت اطلاعات' },
+  { key: 'activity', title: 'تاریخچه فعالیت‌ها', icon: 'history', color: colors.orange, description: 'مشاهده ثبت، ویرایش و حذف اطلاعات' }
 ];
 
 function Root() {
@@ -154,6 +205,7 @@ function AppShell() {
        screen === 'reports' ? <ReportsScreen onBack={() => setScreen(null)} /> :
        screen === 'balance' ? <BalanceScreen onBack={() => setScreen(null)} /> :
        screen === 'backup' ? <BackupScreen onBack={() => setScreen(null)} /> :
+       screen === 'activity' ? <ActivityScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
        <Dashboard onOpen={setScreen} />}
     </View>
@@ -734,6 +786,42 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
  </View>;
 }
 const BACKUP_TABLES = ['customers','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger'] as const;
+
+
+type AuditRow = { id:number; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null };
+function ActivityScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [rows,setRows]=useState<AuditRow[]>([]);
+ const [query,setQuery]=useState('');
+ const [filter,setFilter]=useState('همه');
+ const load=useCallback(async()=>{
+   setRows(await db.getAllAsync<AuditRow>('SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 500'));
+ },[db]);
+ useEffect(()=>{load();},[load]);
+ const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'پرداخت‌ها',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز'};
+ const filtered=rows.filter(r=>(filter==='همه'||r.operation===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'').toLowerCase().includes(query.toLowerCase().trim()));
+ const color=(op:string)=>op==='ثبت'?'#70DDB6':op==='حذف'?'#FF9B9B':colors.primary;
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <View style={{paddingHorizontal:16,paddingTop:12}}>
+   <Searchbar placeholder="جستجو در فعالیت‌ها" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
+   <View style={{flexDirection:'row',gap:8,marginVertical:12,flexWrap:'wrap'}}>
+    {['همه','ثبت','ویرایش','حذف'].map(x=><Chip key={x} selected={filter===x} onPress={()=>setFilter(x)}>{x}</Chip>)}
+   </View>
+   <Text style={styles.customerMeta}>آخرین {rows.length} فعالیت ذخیره‌شده</Text>
+  </View>
+  <ScrollView contentContainerStyle={{padding:16,paddingTop:4,gap:10}}>
+   {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>فعالیتی برای نمایش وجود ندارد.</Text></Surface>:filtered.map(r=><Card key={r.id} style={styles.entryCard}><Card.Content style={{gap:7}}>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+     <Text style={[styles.customerName,{color:color(r.operation)}]}>{r.operation} {names[r.table_name]||r.table_name}</Text>
+     <Chip compact>{'#'+(r.record_id||'—')}</Chip>
+    </View>
+    <Text style={styles.customerMeta}>{r.created_at||'زمان نامشخص'}</Text>
+    {!!r.details&&<Text style={styles.customerMeta}>{r.details}</Text>}
+   </Card.Content></Card>)}
+  </ScrollView>
+ </View>;
+}
 
 function BackupScreen({ onBack }: { onBack: () => void }) {
  const db=useSQLiteContext();
