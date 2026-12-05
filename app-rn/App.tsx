@@ -875,7 +875,7 @@ type ReportItem = { category:string; currency_code:string; amount:number; date:s
 type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
 function ReportsScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
- const [period,setPeriod]=useState(today().slice(0,7));
+ const [period,setPeriod]=useState(today());
  const [items,setItems]=useState<ReportItem[]>([]);
  const [profits,setProfits]=useState<ProfitRow[]>([]);
  const [selectedReport,setSelectedReport]=useState<ReportItem|null>(null);
@@ -898,11 +898,17 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
  useEffect(()=>{load();},[load]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('گزارش مالی',items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)]))} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('گزارش مالی '+(period.trim()||'تمام تاریخ‌ها'),items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)]))} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتخاب ماه گزارش</Text>
-    <TextInput mode="outlined" label="ماه به شکل YYYY-MM (خالی = همه)" value={period} onChangeText={setPeriod} style={[styles.formInput,{marginTop:12}]}/>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتخاب تاریخ گزارش</Text>
+    <TextInput mode="outlined" label="تاریخ روز: YYYY-MM-DD" placeholder="مثلاً 2026-12-05" value={period} onChangeText={setPeriod} keyboardType="numbers-and-punctuation" style={[styles.formInput,{marginTop:12}]}/>
+    <Text style={[styles.customerMeta,{marginBottom:8}]}>برای یک روز تاریخ کامل، برای یک ماه YYYY-MM و برای تمام تاریخ‌ها این خانه را خالی بگذارید.</Text>
+    <View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',marginBottom:10}}>
+     <Button compact mode="outlined" onPress={()=>setPeriod(today())}>امروز</Button>
+     <Button compact mode="outlined" onPress={()=>setPeriod(today().slice(0,7))}>ماه جاری</Button>
+     <Button compact mode="outlined" onPress={()=>setPeriod('')}>همه تاریخ‌ها</Button>
+    </View>
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
    </Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>خلاصهٔ درآمد و هزینه</Text></View>
