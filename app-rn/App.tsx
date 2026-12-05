@@ -16,7 +16,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'reports' | 'balance' | 'backup' | 'activity';
+type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
 
 
@@ -136,6 +136,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
       total REAL NOT NULL
     );
     CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, transaction_id INTEGER, type TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', broker_id INTEGER DEFAULT 0, date TEXT NOT NULL, note TEXT);
+    CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', date TEXT NOT NULL, note TEXT);
+    CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
     CREATE TABLE IF NOT EXISTS customer_manual_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS idx_customer_manual_ledger ON customer_manual_ledger(customer_id, currency_code, date);
     CREATE TABLE IF NOT EXISTS remittances (
@@ -236,6 +238,7 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'brokers', title: 'صراف‌ها', icon: 'handshake-outline', color: colors.teal, description: 'مدیریت حساب صراف‌ها' },
   { key: 'customers', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و اطلاعات تماس' },
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
+  { key: 'expenses', title: 'مصارف', icon: 'cash-minus', color: colors.orange, description: 'ثبت کرایه، برق، معاش و سایر هزینه‌ها' },
   { key: 'reports', title: 'گزارش‌ها', icon: 'chart-box-outline', color: colors.green, description: 'گزارش روزانه، ماهانه و سود و زیان' },
   { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.orange, description: 'نقدینه، طلب‌ها و بدهی‌ها' },
   { key: 'backup', title: 'پشتیبان‌گیری', icon: 'cloud-upload-outline', color: colors.blue, description: 'پشتیبان‌گیری و امنیت اطلاعات' },
@@ -264,7 +267,8 @@ function AppShell() {
        screen === 'exchange' ? <ExchangeScreen onBack={() => setScreen(null)} /> :
        screen === 'brokers' ? <BrokersScreen onBack={() => setScreen(null)} /> :
        screen === 'remittances' ? <RemittancesScreen onBack={() => setScreen(null)} /> :
-       screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :
+       screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :screen === 'expenses' ? <ExpensesScreen onBack={() => setScreen(null)} /> :
+       
        screen === 'reports' ? <ReportsScreen onBack={() => setScreen(null)} /> :
        screen === 'balance' ? <BalanceScreen onBack={() => setScreen(null)} /> :
        screen === 'backup' ? <BackupScreen onBack={() => setScreen(null)} /> :
@@ -346,6 +350,7 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
  const saveCustomer=async()=>{if(!name.trim()||saving)return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address) VALUES(?,?,?)',name.trim(),phone.trim()||null,address.trim()||null);setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
  const saveEntry=async()=>{const n=Number(amount.replace(/,/g,''));if(!selected||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{const d=new Date().toISOString().slice(0,10);const v=kind==='OWES_US'?-n:n;await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم'),d);setAmount('');setNote('');setEntryOpen(false);await load();await loadEntries(selected.id);}finally{setSaving(false);}};
  const filtered=customers.filter(c=>(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
+ const customerTotals=['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>({code,owed:customers.reduce((sum,c)=>sum+Math.max(0,-((balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0)),0),due:customers.reduce((sum,c)=>sum+Math.max(0,((balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0)),0)}));
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'مشتریان'} titleStyle={styles.appbarTitle}/>{selected?<><Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('دفتر حساب مشتری '+selected.name,entries.map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after)]))} iconColor={colors.text}/><Appbar.Action icon="cash-plus" onPress={()=>setEntryOpen(true)} iconColor={colors.text}/></>:<Appbar.Action icon="account-plus-outline" onPress={()=>setAddOpen(true)} iconColor={colors.text}/>}</Appbar.Header>
   {selected?<ScrollView contentContainerStyle={styles.customerDetail}>
@@ -354,7 +359,7 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
     <Button mode="contained" icon="plus" style={styles.addEntryButton} onPress={()=>setEntryOpen(true)}>ثبت بدهکاری یا بستانکاری</Button></Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب و تمام گردش‌ها</Text><Chip compact>{entries.length} مورد</Chip></View>
    {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.source+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'ثبت حساب'}</Text><Text style={styles.customerMeta}>{dateBoth(e.date)} • {e.currency_code} • مانده: {money(e.balance_after)}{e.tracking_number?' • حواله '+((e.tracking_number.match(/(\d+)$/)||[])[1]||e.tracking_number):''} • {e.source}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
-  </ScrollView>:<View style={styles.customerBody}><Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/><View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مشتریان</Text><Chip compact>{customers.length} مشتری</Chip></View><ScrollView contentContainerStyle={styles.customerList}>
+  </ScrollView>:<View style={styles.customerBody}><Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/><Surface style={[styles.detailHero,{marginTop:12,alignItems:'stretch'}]}><Text style={styles.detailSectionTitle}>بیلانس مجموعی همه مشتریان</Text>{customerTotals.filter(x=>x.owed>0.000001||x.due>0.000001).map(x=><Text key={x.code} style={styles.customerMeta}>{x.code} • مشتریان به ما بدهکار: {money(x.owed)} | ما به مشتریان بدهکار: {money(x.due)}</Text>)}{customerTotals.every(x=>x.owed<0.000001&&x.due<0.000001)&&<Text style={styles.customerMeta}>تمام حساب‌های مشتریان تسویه است.</Text>}</Surface><View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مشتریان</Text><Chip compact>{customers.length} مشتری</Chip></View><ScrollView contentContainerStyle={styles.customerList}>
    {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>مشتری پیدا نشد</Text><Button onPress={()=>setAddOpen(true)}>افزودن مشتری</Button></Surface>:filtered.map(c=><Card key={c.id} style={styles.customerCard} onPress={()=>setSelected(c)}><Card.Content style={styles.customerRow}>{c.image_path?<Avatar.Image size={44} source={{uri:c.image_path}}/>:<Avatar.Text size={44} label={c.name.slice(0,1)} style={styles.customerAvatar}/> }<View style={styles.customerInfo}><Text style={styles.customerName}>{c.name}</Text>{!!c.phone&&<Text style={styles.customerMeta}>{c.phone}</Text>}<Text style={styles.customerMeta}>{(['AFN','USD','PKR','IRR','SAR','TRY'] as const).map(code=>{const v=(balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0;return v!==0?code+': '+money(v):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}
   </ScrollView></View>}
   {!selected&&<FAB icon="plus" label="مشتری جدید" style={styles.fab} color="#fff" onPress={()=>setAddOpen(true)}/>}
@@ -950,12 +955,20 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     </View>
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
    </Surface>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>خلاصهٔ سود و زیان عملیاتی</Text></View>
-   <Text style={styles.customerMeta}>این محاسبه فعلاً کارمزد حواله‌ها منهای مصارف ثبت‌شده است؛ سود معاملات خرید و فروش ارز در آن محاسبه نشده است.</Text>
-   {profits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>برای این بازه کارمزد حواله یا مصرفی ثبت نشده است.</Text></Surface>:profits.map(x=><Card key={x.currency_code} style={styles.entryCard}><Card.Content>
-    <Text style={[styles.customerName,{fontWeight:'700'}]}>{x.currency_code}</Text>
-    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',marginTop:10}}><Text style={styles.customerMeta}>درآمد کارمزد حواله: {money(x.income)}</Text><Text style={styles.customerMeta}>مصارف ثبت‌شده: {money(x.expense)}</Text></View>
-    <Text style={{textAlign:'right',marginTop:8,fontWeight:'700',color:x.net>=0?'#70DDB6':'#FF9B9B'}}>حاصل عملیاتی (کارمزد منهای مصرف): {money(x.net)} {x.currency_code}</Text>
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان عملیاتی</Text></View>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:12}}>
+    <Text style={styles.customerMeta}>درآمد این گزارش فقط کارمزد حواله‌ها است و از مجموع مصارف ثبت‌شده کم می‌شود.</Text>
+    <Text style={[styles.customerMeta,{marginTop:6}]}>سود خرید و فروش ارز هنوز محاسبه نشده؛ بنابراین این رقم سود نهایی تمام فعالیت‌های صرافی نیست.</Text>
+   </Surface>
+   {profits.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>برای این بازه درآمد کارمزد یا مصرفی ثبت نشده است.</Text></Surface>:profits.map(x=><Card key={x.currency_code} style={styles.entryCard}><Card.Content>
+    <Text style={[styles.customerName,{fontWeight:'700',fontSize:18}]}>{x.currency_code}</Text>
+    <View style={{marginTop:12,gap:9}}>
+     <View style={{flexDirection:'row-reverse',justifyContent:'space-between'}}><Text style={styles.customerMeta}>درآمد کارمزد حواله</Text><Text style={{color:'#70DDB6',fontWeight:'700'}}>{money(x.income)} {x.currency_code}</Text></View>
+     <View style={{flexDirection:'row-reverse',justifyContent:'space-between'}}><Text style={styles.customerMeta}>مجموع مصارف</Text><Text style={{color:'#FF9B9B',fontWeight:'700'}}>{money(x.expense)} {x.currency_code}</Text></View>
+     <Divider/>
+     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={[styles.customerName,{fontWeight:'700'}]}>{x.net>=0?'سود عملیاتی':'زیان عملیاتی'}</Text><Text style={{fontSize:18,fontWeight:'700',color:x.net>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.net))} {x.currency_code}</Text></View>
+     <Text style={styles.customerMeta}>فرمول: کارمزد حواله منهای مصرف</Text>
+    </View>
    </Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>گردش‌های مالی</Text><Chip compact>{items.length} مورد</Chip></View>
    {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard} onPress={()=>setSelectedReport(x)}><Card.Content style={styles.entryRow}>
@@ -1066,7 +1079,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   </Dialog></Portal>
  </View>;
 }
-const BACKUP_TABLES = ['customers','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger','audit_logs'] as const;
+const BACKUP_TABLES = ['customers','expenses','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger','audit_logs'] as const;
 
 
 type AuditRow = { id:number; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null };
