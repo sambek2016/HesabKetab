@@ -848,6 +848,8 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
   const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
   const [open, setOpen] = useState(false);
   const [selectedPayment,setSelectedPayment]=useState<PaymentRow|null>(null);
+  const [paymentQuery,setPaymentQuery]=useState('');
+  const [paymentTypeFilter,setPaymentTypeFilter]=useState<'ALL'|'RECEIVE'|'PAY'>('ALL');
   const [kind, setKind] = useState<'RECEIVE' | 'PAY'>('RECEIVE');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('AFN');
@@ -877,19 +879,16 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
     } finally { setSaving(false); }
   };
   const start = () => { setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote(''); setOpen(true); };
+  const filteredPayments=rows.filter(p=>(paymentTypeFilter==='ALL'||p.type===paymentTypeFilter)&&[p.customer_name||'',p.broker_name||'',p.note||'',p.currency_code,p.date,p.type==='RECEIVE'?'دریافت':'پرداخت',String(p.amount)].join(' ').toLowerCase().includes(paymentQuery.trim().toLowerCase()));
   return <View style={styles.screen}>
     <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/></Appbar.Header>
     <ScrollView contentContainerStyle={{padding:16,paddingBottom:110}}>
-      <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-        <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت گردش نقدی</Text>
-        <Text style={{color:colors.muted,textAlign:'right',marginTop:5}}>دریافت یا پرداخت پول با ثبت ارز و ارتباط با مشتری یا صراف</Text>
-        <View style={{flexDirection:'row-reverse',gap:8,marginTop:14}}>
-          <Button mode="contained" icon="cash-plus" onPress={()=>{start();setKind('RECEIVE');}} style={{flex:1}}>دریافت پول</Button>
-          <Button mode="outlined" icon="cash-minus" onPress={()=>{start();setKind('PAY');}} style={{flex:1}}>پرداخت پول</Button>
-        </View>
-      </Surface>
-      <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سوابق دریافت و پرداخت</Text><Chip compact>{rows.length} مورد</Chip></View>
-      {rows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز دریافت یا پرداختی ثبت نشده است.</Text></Surface>:rows.map(p=><Card key={p.id} style={styles.entryCard} onPress={()=>setSelectedPayment(p)}><Card.Content style={styles.entryRow}>
+      <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سوابق دریافت و پرداخت</Text><Chip compact>{filteredPayments.length} از {rows.length} مورد</Chip></View>
+      <Searchbar placeholder="جستجو: نام، مبلغ، ارز، تاریخ یا یادداشت" value={paymentQuery} onChangeText={setPaymentQuery} style={styles.search} inputStyle={styles.searchInput}/>
+      <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>
+        {([{value:'ALL',label:'همه'},{value:'RECEIVE',label:'دریافت'},{value:'PAY',label:'پرداخت'}] as const).map(x=><Chip key={x.value} selected={paymentTypeFilter===x.value} onPress={()=>setPaymentTypeFilter(x.value)}>{x.label}</Chip>)}
+      </View>
+      {filteredPayments.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز دریافت یا پرداختی ثبت نشده است.':'موردی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredPayments.map(p=><Card key={p.id} style={styles.entryCard} onPress={()=>setSelectedPayment(p)}><Card.Content style={styles.entryRow}>
         <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{p.type==='RECEIVE'?'دریافت پول':'پرداخت پول'} • {p.customer_name||p.broker_name||'حساب عمومی'}</Text><Text style={styles.customerMeta}>{dateBoth(p.date)} • {p.broker_name?'صراف: '+p.broker_name+' • ':''}{p.note||'بدون یادداشت'}</Text></View>
         <Text style={{fontWeight:'700',color:p.type==='RECEIVE'?'#70DDB6':'#FF9B9B'}}>{money(p.amount)} {p.currency_code}</Text>
       </Card.Content></Card>)}
