@@ -232,6 +232,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
   }
   const exchangeColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(exchange_transactions)');
   if (!exchangeColumns.some(c => c.name === 'counter_currency_code')) await db.execAsync("ALTER TABLE exchange_transactions ADD COLUMN counter_currency_code TEXT NOT NULL DEFAULT 'AFN'");
+  const remittanceColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(remittances)');
+  if (!remittanceColumns.some(c => c.name === 'forwarded_broker_id')) await db.execAsync('ALTER TABLE remittances ADD COLUMN forwarded_broker_id INTEGER DEFAULT 0');
 }
 
 const menuItems: { key: ModuleKey; title: string; icon: string; color: string; description: string }[] = [
@@ -450,7 +452,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; status:string; date:string; note:string|null; image_path:string|null };
+type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null };
 function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -459,6 +461,10 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const [query,setQuery]=useState('');
  const [statusFilter,setStatusFilter]=useState<'ALL'|'PENDING'|'PAID'>('ALL');
  const [selectedRemittance,setSelectedRemittance]=useState<Remittance|null>(null);
+ const [forwardOpen,setForwardOpen]=useState(false);
+ const [forwardTarget,setForwardTarget]=useState(0);
+ const [forwardNote,setForwardNote]=useState('');
+ const [forwardSaving,setForwardSaving]=useState(false);
  const [dialog,setDialog]=useState(false);
  const [direction,setDirection]=useState<'OUTGOING'|'INCOMING'>('OUTGOING');
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
@@ -541,6 +547,26 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   await load();
  };
  const startEdit=async(r:Remittance)=>{if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}const bf=await db.getFirstAsync<{amount:number;currency_code:string}>("SELECT amount,currency_code FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد صراف حواله%' LIMIT 1",r.id);setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setBrokerFee(String(bf?.amount?Math.abs(bf.amount):0));setBrokerFeeCurrency(bf?.currency_code||r.currency_code||'AFN');setDate(r.date);setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
+ const forwardRemittance=async()=>{
+  const r=selectedRemittance;
+  if(!r||r.direction!=='INCOMING'||r.status!=='PENDING'||forwardTarget<=0||forwardTarget===r.broker_id||forwardSaving)return;
+  const target=brokers.find(b=>b.id===forwardTarget);
+  if(!target)return;
+  setForwardSaving(true);
+  try{
+   await db.withTransactionAsync(async()=>{
+    const current=await db.getFirstAsync<{status:string;direction:string;forwarded_broker_id:number}>('SELECT status,direction,forwarded_broker_id FROM remittances WHERE id=?',r.id);
+    if(!current||current.status!=='PENDING'||current.direction!=='INCOMING')throw new Error('فقط حواله دریافتی در انتظار قابل پاس‌دادن است.');
+    await db.runAsync("DELETE FROM broker_ledger WHERE remittance_id=? AND description LIKE 'حواله پاس‌شده به صراف%'",r.id);
+    await db.runAsync('UPDATE remittances SET forwarded_broker_id=? WHERE id=?',forwardTarget,r.id);
+    const passAmount=r.amount>0?r.amount:r.payment_amount;
+    const passCurrency=r.amount>0?r.currency_code:r.payment_currency_code;
+    await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,passCurrency,-passAmount,'حواله پاس‌شده به صراف '+target.name+(forwardNote.trim()?' • '+forwardNote.trim():''),r.date);
+   });
+   setForwardOpen(false);setForwardNote('');setForwardTarget(0);setSelectedRemittance(null);await load();
+   Alert.alert('موفق','حواله به '+target.name+' پاس شد.');
+  }catch(e){Alert.alert('خطا',e instanceof Error?e.message:'پاس‌کردن حواله انجام نشد.');}finally{setForwardSaving(false);}
+ };
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت‌شده':s==='CANCELLED'?'لغوشده':'در انتظار';
  const attachReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
   try{
@@ -596,6 +622,8 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
     <Dialog.Content>
      <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
      <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?statusLabel(selectedRemittance.status):''}</Text>
+     {!!selectedRemittance?.broker_id&&<Text style={styles.customerMeta}>صراف فرستنده: {brokers.find(b=>b.id===selectedRemittance.broker_id)?.name||'—'}</Text>}
+     {!!selectedRemittance?.forwarded_broker_id&&<Text style={styles.customerMeta}>پاس‌شده به صراف: {brokers.find(b=>b.id===selectedRemittance.forwarded_broker_id)?.name||'—'}</Text>}
      <Text style={styles.customerMeta}>فرستنده: {selectedRemittance?.sender_name}</Text>
      <Text style={styles.customerMeta}>گیرنده: {selectedRemittance?.receiver_name}</Text>
      <Text style={styles.customerMeta}>مبلغ مبدأ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
@@ -606,7 +634,20 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+   </Dialog>
+   <Dialog visible={forwardOpen} onDismiss={()=>!forwardSaving&&setForwardOpen(false)} style={styles.dialog}>
+    <Dialog.Title style={styles.dialogTitle}>پاس‌کردن حواله به صراف دیگر</Dialog.Title>
+    <Dialog.Content>
+     <Text style={styles.customerMeta}>حواله نمبر: {selectedRemittance?.tracking_number}</Text>
+     <Text style={styles.customerMeta}>مبلغ قابل اجرا: {selectedRemittance?money(selectedRemittance.amount>0?selectedRemittance.amount:selectedRemittance.payment_amount)+' '+(selectedRemittance.amount>0?selectedRemittance.currency_code:selectedRemittance.payment_currency_code):''}</Text>
+     <Text style={styles.customerMeta}>صراف فرستنده: {brokers.find(b=>b.id===selectedRemittance?.broker_id)?.name||'—'}</Text>
+     <Text style={styles.customerMeta}>صراف اجراکننده را انتخاب کنید:</Text>
+     <View style={styles.currencyChoices}>{brokers.filter(b=>b.id!==selectedRemittance?.broker_id).map(b=><Chip key={b.id} selected={forwardTarget===b.id} onPress={()=>setForwardTarget(b.id)}>{b.name}</Chip>)}</View>
+     <TextInput mode="outlined" label="یادداشت (اختیاری)" value={forwardNote} onChangeText={setForwardNote} style={styles.formInput}/>
+     <Text style={styles.customerMeta}>این کار حواله را پرداخت‌شده نمی‌کند؛ فقط صراف اجراکننده را ثبت و مبلغ را در حساب او منظور می‌کند.</Text>
+    </Dialog.Content>
+    <Dialog.Actions><Button onPress={()=>setForwardOpen(false)} disabled={forwardSaving}>انصراف</Button><Button mode="contained" onPress={forwardRemittance} loading={forwardSaving} disabled={!forwardTarget||forwardTarget===selectedRemittance?.broker_id||forwardSaving}>تأیید و پاس‌کردن</Button></Dialog.Actions>
    </Dialog>
    <Dialog visible={dialog} onDismiss={()=>!saving&&setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editId!==null?'ویرایش حواله':'ثبت حواله جدید'}</Dialog.Title><Dialog.ScrollArea style={{maxHeight:520,paddingHorizontal:0}}><ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:12}}>
    <View style={styles.entryKinds}><Button compact mode={direction==='OUTGOING'?'contained':'outlined'} onPress={()=>setDirection('OUTGOING')}>حواله ارسالی</Button><Button compact mode={direction==='INCOMING'?'contained':'outlined'} onPress={()=>setDirection('INCOMING')}>حواله دریافتی</Button></View>
