@@ -19,6 +19,27 @@ I18nManager.allowRTL(true);
 type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'reports' | 'balance' | 'backup' | 'activity';
 type Customer = { id: number; name: string; phone: string | null; address: string | null };
 
+
+const jalaliMonths=['حمل','ثور','جوزا','سرطان','اسد','سنبله','میزان','عقرب','قوس','جدی','دلو','حوت'];
+function gregorianToJalali(gy:number,gm:number,gd:number){
+ const gdm=[0,31,59,90,120,151,181,212,243,273,304,334];const gy2=gm>2?gy+1:gy;
+ let days=355666+365*gy+Math.floor((gy2+3)/4)-Math.floor((gy2+99)/100)+Math.floor((gy2+399)/400)+gd+gdm[gm-1];
+ let jy=-1595+33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;
+ if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365;}
+ let jm,jd;if(days<186){jm=1+Math.floor(days/31);jd=1+days%31;}else{jm=7+Math.floor((days-186)/30);jd=1+(days-186)%30;}
+ return {jy,jm,jd};
+}
+function dateBoth(value:string){
+ if(!value)return '';const m=value.slice(0,10).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);if(!m)return value;
+ const gy=Number(m[1]),gm=Number(m[2]),gd=Number(m[3]),j=gregorianToJalali(gy,gm,gd);
+ const months=['جنوری','فبروری','مارچ','اپریل','می','جون','جولای','اگست','سپتمبر','اکتوبر','نومبر','دسمبر'];
+ return `${j.jd} ${jalaliMonths[j.jm-1]} ${j.jy}  |  ${gd} ${months[gm-1]} ${gy}`;
+}
+const wordOnes=['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه'],wordTeens=['ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'],wordTens=['','','بیست','سی','چهل','پنجاه','شصت','هفتاد','هشتاد','نود'],wordHundreds=['','یکصد','دویست','سهصد','چهارصد','پانصد','ششصد','هفتصد','هشتصد','نهصد'];
+function underThousandWords(n:number){const a:string[]=[];const h=Math.floor(n/100),r=n%100;if(h)a.push(wordHundreds[h]);if(r>=10&&r<20)a.push(wordTeens[r-10]);else{const t=Math.floor(r/10),o=r%10;if(t)a.push(wordTens[t]);if(o)a.push(wordOnes[o]);}return a.join(' و ');}
+function amountWords(value:number){let n=Math.floor(Math.abs(value));if(!n)return 'صفر';const units=[{v:1000000000,n:'میلیارد'},{v:1000000,n:'میلیون'},{v:1000,n:'هزار'},{v:1,n:''}];const parts:string[]=[];for(const u of units){const q=Math.floor(n/u.v);if(q){parts.push(underThousandWords(q)+(u.n?' '+u.n:''));n%=u.v;}}return (value<0?'منفی ':'')+parts.join(' و ');}
+function currencyInWords(code:string){const names:Record<string,string>={AFN:'افغانی',USD:'دالر',PKR:'کلدار',IRR:'تومان',SAR:'ریال سعودی',TRY:'لیره'};return names[code]||code;}
+
 const colors = {
   background: '#071426', surface: '#102541', surface2: '#142F50', primary: '#35A7FF',
   secondary: '#63D6E8', text: '#F4F8FF', muted: '#A9BDD5', outline: '#294B70',
@@ -327,13 +348,13 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
     <View style={styles.balanceGrid}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'مشتری بدهکار است':v>0?'ما بدهکار هستیم':'تسویه'}</Text></Surface>;})}</View>
     <Button mode="contained" icon="plus" style={styles.addEntryButton} onPress={()=>setEntryOpen(true)}>ثبت بدهکاری یا بستانکاری</Button></Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب و تمام گردش‌ها</Text><Chip compact>{entries.length} مورد</Chip></View>
-   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.source+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'ثبت حساب'}</Text><Text style={styles.customerMeta}>{e.date} • {e.currency_code} • مانده: {money(e.balance_after)}{e.tracking_number?' • حواله '+((e.tracking_number.match(/(\d+)$/)||[])[1]||e.tracking_number):''} • {e.source}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
+   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.source+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'ثبت حساب'}</Text><Text style={styles.customerMeta}>{dateBoth(e.date)} • {e.currency_code} • مانده: {money(e.balance_after)}{e.tracking_number?' • حواله '+((e.tracking_number.match(/(\d+)$/)||[])[1]||e.tracking_number):''} • {e.source}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
   </ScrollView>:<View style={styles.customerBody}><Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/><View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مشتریان</Text><Chip compact>{customers.length} مشتری</Chip></View><ScrollView contentContainerStyle={styles.customerList}>
    {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>مشتری پیدا نشد</Text><Button onPress={()=>setAddOpen(true)}>افزودن مشتری</Button></Surface>:filtered.map(c=><Card key={c.id} style={styles.customerCard} onPress={()=>setSelected(c)}><Card.Content style={styles.customerRow}><Avatar.Text size={44} label={c.name.slice(0,1)} style={styles.customerAvatar}/><View style={styles.customerInfo}><Text style={styles.customerName}>{c.name}</Text>{!!c.phone&&<Text style={styles.customerMeta}>{c.phone}</Text>}<Text style={styles.customerMeta}>{(['AFN','USD','PKR','IRR','SAR','TRY'] as const).map(code=>{const v=(balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0;return v!==0?code+': '+money(v):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}
   </ScrollView></View>}
   {!selected&&<FAB icon="plus" label="مشتری جدید" style={styles.fab} color="#fff" onPress={()=>setAddOpen(true)}/>}
   <Portal>
-   <Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.source}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?.date}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>مانده پس از گردش: {selectedEntry?money(selectedEntry.balance_after)+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت: {selectedEntry?(selectedEntry.amount<0?'مشتری بدهکار است':'ما بدهکار هستیم'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions><Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog>
+   <Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.source}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>مانده پس از گردش: {selectedEntry?money(selectedEntry.balance_after)+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت: {selectedEntry?(selectedEntry.amount<0?'مشتری بدهکار است':'ما بدهکار هستیم'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions><Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog>
    <Dialog visible={addOpen} onDismiss={()=>setAddOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت مشتری جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام مشتری *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setAddOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveCustomer} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog>
    <Dialog visible={entryOpen} onDismiss={()=>setEntryOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت گردش حساب</Dialog.Title><Dialog.Content><View style={styles.entryKinds}><Button compact mode={kind==='OWES_US'?'contained':'outlined'} onPress={()=>setKind('OWES_US')}>مشتری بدهکار شد</Button><Button compact mode={kind==='WE_OWE'?'contained':'outlined'} onPress={()=>setKind('WE_OWE')}>ما بدهکار شدیم</Button></View><Text style={styles.customerMeta}>انتخاب ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View><TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="شرح / یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setEntryOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveEntry} loading={saving} disabled={!amount.trim()||saving}>ثبت گردش</Button></Dialog.Actions></Dialog>
   </Portal></View>;
@@ -394,14 +415,14 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'صراف طلبکار است':v>0?'صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>
    </Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب صراف</Text><Chip compact>{entries.length} گردش</Chip></View>
-   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز گردش حسابی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.kind+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'گردش حساب'}</Text><Text style={styles.customerMeta}>{e.date}{e.tracking_number?' • حواله '+e.tracking_number:''} • {e.currency_code} • مانده: {money(e.balance_after)}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
+   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز گردش حسابی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.kind+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'گردش حساب'}</Text><Text style={styles.customerMeta}>{dateBoth(e.date)}{e.tracking_number?' • حواله '+e.tracking_number:''} • {e.currency_code} • مانده: {money(e.balance_after)}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
   </ScrollView>:<View style={styles.customerBody}>
    <Searchbar placeholder="جستجوی نام، شماره یا آدرس صراف" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <Surface style={[styles.detailHero,{marginTop:14,alignItems:'stretch'}]}><Text style={styles.detailSectionTitle}>بیلانس مجموعی همه صراف‌ها</Text>{all.filter(x=>x.owed>0.000001||x.due>0.000001).map(x=><Text key={x.code} style={styles.customerMeta}>{x.code} • صراف‌ها از ما طلبکار: {money(x.owed)} | صراف‌ها به ما بدهکار: {money(x.due)}</Text>)}{all.every(x=>x.owed<0.000001&&x.due<0.000001)&&<Text style={styles.customerMeta}>همه حساب‌ها تسویه است.</Text>}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست صراف‌ها</Text><Chip compact>{brokers.length} صراف</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>صرافی پیدا نشد</Text><Button onPress={()=>setDialog(true)}>ثبت صراف</Button></Surface>:filtered.map(b=><Card key={b.id} style={styles.customerCard} onPress={()=>setSelected(b)}><Card.Content style={styles.customerRow}><Avatar.Text size={44} label={b.name.slice(0,1)} style={styles.customerAvatar}/><View style={styles.customerInfo}><Text style={styles.customerName}>{b.name}</Text>{!!b.phone&&<Text style={styles.customerMeta}>{b.phone}</Text>}<Text style={styles.customerMeta}>{currencies.map(c=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0;return Math.abs(v)>0.000001?c+': '+money(Math.abs(v))+' '+(v<0?'طلبکار':'بدهکار'):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}</ScrollView>
   </View>}
-  <Portal><Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش صراف</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.kind}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?.date}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت حساب: {selectedEntry?(selectedEntry.amount<0?'صراف طلبکار است':'صراف بدهکار است'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions><Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog><Dialog visible={dialog} onDismiss={()=>setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت صراف جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setDialog(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog></Portal>
+  <Portal><Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش صراف</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.kind}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت حساب: {selectedEntry?(selectedEntry.amount<0?'صراف طلبکار است':'صراف بدهکار است'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions><Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog><Dialog visible={dialog} onDismiss={()=>setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت صراف جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setDialog(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog></Portal>
  </View>;
 }
 
@@ -488,7 +509,16 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   }catch(e){Alert.alert('خطا در ضمیمه‌کردن عکس',e instanceof Error?e.message:'دسترسی به کمره یا گالری ممکن نشد.');}
  };
  const shareRemittance=async(r:Remittance)=>{
-  const text=`حواله ${r.tracking_number}\nنوع: ${r.direction==='INCOMING'?'دریافتی':'ارسالی'}\nفرستنده: ${r.sender_name}\nگیرنده: ${r.receiver_name}\nمبلغ: ${money(r.amount)} ${r.currency_code}\nکارمزد: ${money(r.fee||0)} ${r.fee_currency_code}\nتاریخ: ${r.date}\nوضعیت: ${statusLabel(r.status)}${r.note?'\nیادداشت: '+r.note:''}`;
+  const shareAmount=r.payment_amount>0?r.payment_amount:r.amount;
+  const shareCurrency=r.payment_currency_code||r.currency_code;
+  const text=`📅  ${dateBoth(r.date)}
+🔢  نمبر حواله : ${r.tracking_number}
+🔰 فرستنده  : ${r.sender_name}
+✅ گیرنده  : ${r.receiver_name}
+⚡ هدف : ${r.destination_city||'—'}
+
+🟢 مبلغ : *${money(shareAmount)} ${currencyInWords(shareCurrency)}*
+💬 به حروف : *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}*`;
   await Share.share({message:text,title:'مشخصات حواله'});
  };
  const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim()));
@@ -497,7 +527,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>setSelectedRemittance(r)}><Card.Content style={{gap:8}}>
-    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{r.date} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{statusLabel(r.status)}</Chip></View>
+    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{statusLabel(r.status)}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
      <Text style={styles.customerMeta}>کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
@@ -525,7 +555,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
       <Text style={styles.customerMeta}>مبلغ پرداختی مقصد: {selectedRemittance?money(selectedRemittance.payment_amount||selectedRemittance.amount)+' '+(selectedRemittance.payment_currency_code||selectedRemittance.currency_code):''}</Text>
       <Text style={styles.customerMeta}>نرخ تبدیل: {selectedRemittance?money(selectedRemittance.exchange_rate||1):''}</Text>
      <Text style={styles.customerMeta}>کارمزد: {selectedRemittance?money(selectedRemittance.fee||0)+' '+selectedRemittance.fee_currency_code:''}</Text>
-     <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?.date}</Text>
+     <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?dateBoth(selectedRemittance.date):''}</Text>
      <Text style={styles.customerMeta}>یادداشت: {selectedRemittance?.note||'ندارد'}</Text>
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
     </Dialog.Content>
@@ -689,7 +719,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
         <Chip compact>{trades.length} معامله</Chip>
       </View>
       {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard} onPress={()=>setSelectedTrade(t)}><Card.Content style={styles.entryRow}>
-        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{t.date} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'} • برای جزئیات لمس کنید</Text></View>
+        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{dateBoth(t.date)} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'} • برای جزئیات لمس کنید</Text></View>
         <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} AFN</Text></View>
       </Card.Content></Card>)}
     </ScrollView>
@@ -699,7 +729,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
         <Dialog.Title style={styles.dialogTitle}>جزئیات معامله ارز</Dialog.Title>
         <Dialog.Content>
           <Text style={styles.customerName}>{selectedTrade?.direction==='BUY'?'خرید ارز':'فروش ارز'} • {selectedTrade?.currency_code}</Text>
-          <Text style={styles.customerMeta}>تاریخ: {selectedTrade?.date}</Text>
+          <Text style={styles.customerMeta}>تاریخ: {selectedTrade?dateBoth(selectedTrade.date):''}</Text>
           <Text style={styles.customerMeta}>مبلغ ارز: {selectedTrade?money(selectedTrade.foreign_amount)+' '+selectedTrade.currency_code:''}</Text>
           <Text style={styles.customerMeta}>نرخ تبدیل: {selectedTrade?money(selectedTrade.exchange_rate)+' AFN':''}</Text>
           <Text style={styles.customerMeta}>مجموع افغانی: {selectedTrade?money(selectedTrade.afn_amount)+' AFN':''}</Text>
@@ -799,7 +829,7 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
       </Surface>
       <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سوابق دریافت و پرداخت</Text><Chip compact>{rows.length} مورد</Chip></View>
       {rows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز دریافت یا پرداختی ثبت نشده است.</Text></Surface>:rows.map(p=><Card key={p.id} style={styles.entryCard} onPress={()=>setSelectedPayment(p)}><Card.Content style={styles.entryRow}>
-        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{p.type==='RECEIVE'?'دریافت پول':'پرداخت پول'} • {p.customer_name||p.broker_name||'حساب عمومی'}</Text><Text style={styles.customerMeta}>{p.date} • {p.broker_name?'صراف: '+p.broker_name+' • ':''}{p.note||'بدون یادداشت'}</Text></View>
+        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{p.type==='RECEIVE'?'دریافت پول':'پرداخت پول'} • {p.customer_name||p.broker_name||'حساب عمومی'}</Text><Text style={styles.customerMeta}>{dateBoth(p.date)} • {p.broker_name?'صراف: '+p.broker_name+' • ':''}{p.note||'بدون یادداشت'}</Text></View>
         <Text style={{fontWeight:'700',color:p.type==='RECEIVE'?'#70DDB6':'#FF9B9B'}}>{money(p.amount)} {p.currency_code}</Text>
       </Card.Content></Card>)}
     </ScrollView>
@@ -810,7 +840,7 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
       <Dialog.Content>
         <Text style={styles.customerName}>{selectedPayment?.type==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Text>
         <Text style={styles.customerMeta}>مبلغ: {selectedPayment?money(selectedPayment.amount)+' '+selectedPayment.currency_code:''}</Text>
-        <Text style={styles.customerMeta}>تاریخ: {selectedPayment?.date}</Text>
+        <Text style={styles.customerMeta}>تاریخ: {selectedPayment?dateBoth(selectedPayment.date):''}</Text>
         <Text style={styles.customerMeta}>مشتری: {selectedPayment?.customer_name||'حساب عمومی'}</Text>
         <Text style={styles.customerMeta}>صراف: {selectedPayment?.broker_name||'ندارد'}</Text>
         <Text style={styles.customerMeta}>یادداشت: {selectedPayment?.note||'ندارد'}</Text>
@@ -854,7 +884,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date LIKE ? AND r.status!='CANCELLED'
    ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
-    SELECT currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE 0 END income,CASE WHEN type='PAY' THEN amount ELSE 0 END expense FROM payments WHERE date LIKE ? AND COALESCE(broker_id,0)=0 AND customer_id IS NULL
+    SELECT currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE 0 END income,CASE WHEN type='PAY' THEN amount ELSE 0 END expense FROM payments WHERE date LIKE ? AND (customer_id IS NOT NULL OR COALESCE(broker_id,0)>0)
     UNION ALL SELECT fee_currency_code,fee,0 FROM remittances WHERE date LIKE ? AND status!='CANCELLED' AND fee>0
    ) GROUP BY currency_code ORDER BY currency_code`,pattern,pattern));
   } finally {setLoading(false);}
@@ -877,7 +907,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
    </Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>گردش‌های مالی</Text><Chip compact>{items.length} مورد</Chip></View>
    {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard} onPress={()=>setSelectedReport(x)}><Card.Content style={styles.entryRow}>
-    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{x.date}</Text></View>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)}</Text></View>
     <Text style={{fontWeight:'700',color:colors.secondary}}>{money(x.amount)} {x.currency_code}</Text>
    </Card.Content></Card>)}
   </ScrollView>
@@ -885,7 +915,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
    <Dialog.Title style={styles.dialogTitle}>جزئیات گردش گزارش</Dialog.Title>
    <Dialog.Content>
     <Text style={styles.customerName}>{selectedReport?.category}</Text>
-    <Text style={styles.customerMeta}>تاریخ: {selectedReport?.date}</Text>
+    <Text style={styles.customerMeta}>تاریخ: {selectedReport?dateBoth(selectedReport.date):''}</Text>
     <Text style={styles.customerMeta}>مبلغ: {selectedReport?money(selectedReport.amount)+' '+selectedReport.currency_code:''}</Text>
     <Text style={styles.customerMeta}>جزئیات: {selectedReport?.details||'ندارد'}</Text>
    </Dialog.Content>
@@ -975,7 +1005,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     <ScrollView style={{maxHeight:340}}>
      {balanceDetails.length===0?<Text style={styles.customerMeta}>جزئیاتی برای نمایش وجود ندارد.</Text>:balanceDetails.map((x,i)=><View key={i} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
       <Text style={styles.customerName}>{x.description||'گردش حساب'}</Text>
-      <Text style={styles.customerMeta}>{x.date} • {x.currency_code}</Text>
+      <Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.currency_code}</Text>
       <Text style={{color:x.amount<0?'#FF9B9B':'#70DDB6',textAlign:'right'}}>{money(x.amount)} {x.currency_code}</Text>
      </View>)}
     </ScrollView>
