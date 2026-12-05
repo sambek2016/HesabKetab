@@ -641,6 +641,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const [rates, setRates] = useState<ExchangeRate[]>([]);
   const [trades, setTrades] = useState<ExchangeTrade[]>([]);
   const [selectedTrade, setSelectedTrade] = useState<ExchangeTrade|null>(null);
+  const [tradeQuery,setTradeQuery]=useState('');
+  const [tradeFilter,setTradeFilter]=useState<'ALL'|'BUY'|'SELL'>('ALL');
   const [customers, setCustomers] = useState<ExchangeParty[]>([]);
   const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
   const [tradeOpen, setTradeOpen] = useState(false);
@@ -669,6 +671,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   }, [db]);
   useEffect(() => { load(); }, [load]);
 
+  const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const chooseCurrency = (code: string) => {
@@ -771,9 +774,11 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
       </Surface>
       <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:22,marginBottom:12}}>
         <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
-        <Chip compact>{trades.length} معامله</Chip>
+        <Chip compact>{filteredTrades.length} از {trades.length} معامله</Chip>
       </View>
-      {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard} onPress={()=>setSelectedTrade(t)}><Card.Content style={styles.entryRow}>
+      <Searchbar placeholder="جستجو: ارز، مشتری، صراف، مبلغ یا تاریخ" value={tradeQuery} onChangeText={setTradeQuery} style={styles.search} inputStyle={styles.searchInput}/>
+      <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{([{value:'ALL',label:'همه'},{value:'BUY',label:'خرید'},{value:'SELL',label:'فروش'}] as const).map(x=><Chip key={x.value} selected={tradeFilter===x.value} onPress={()=>setTradeFilter(x.value)}>{x.label}</Chip>)}</View>
+      {filteredTrades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>{trades.length===0?'هنوز معامله‌ای ثبت نشده است.':'معامله‌ای با این فیلتر پیدا نشد.'}</Text></Surface> : filteredTrades.map(t=><Card key={t.id} style={styles.entryCard} onPress={()=>setSelectedTrade(t)}><Card.Content style={styles.entryRow}>
         <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{dateBoth(t.date)} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'} • برای جزئیات لمس کنید</Text></View>
         <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} {t.counter_currency_code||'AFN'}</Text></View>
       </Card.Content></Card>)}
@@ -930,6 +935,8 @@ type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;
 function ExpensesScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ExpenseRow[]>([]);
+ const [expenseQuery,setExpenseQuery]=useState('');
+ const [expenseCurrency,setExpenseCurrency]=useState('ALL');
  const [open,setOpen]=useState(false);
  const [category,setCategory]=useState('');
  const [amount,setAmount]=useState('');
@@ -939,6 +946,7 @@ function ExpensesScreen({onBack}:{onBack:()=>void}) {
  const [saving,setSaving]=useState(false);
  const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses ORDER BY date DESC,id DESC LIMIT 300')),[db]);
  useEffect(()=>{load();},[load]);
+ const filteredExpenses=rows.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note) VALUES(?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null);setCategory('');setAmount('');setNote('');setDate(today());setOpen(false);await load();}finally{setSaving(false);}};
  return <View style={styles.screen}>
@@ -949,8 +957,10 @@ function ExpensesScreen({onBack}:{onBack:()=>void}) {
     <Text style={styles.customerMeta}>مانند کرایه، برق، انترنت، معاش، ترانسپورت و سایر هزینه‌ها. این ثبت به حساب مشتری یا صراف اضافه نمی‌شود.</Text>
     <Button mode="contained" icon="plus" onPress={()=>setOpen(true)} style={{marginTop:12}}>ثبت مصرف جدید</Button>
    </Surface>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{rows.length} مورد</Chip></View>
-   {rows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز مصرفی ثبت نشده است.</Text></Surface>:rows.map(x=><Card key={x.id} style={styles.entryCard}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}</Text></View><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text></Card.Content></Card>)}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
+   <Searchbar placeholder="جستجو: نوع مصرف، مبلغ، ارز یا تاریخ" value={expenseQuery} onChangeText={setExpenseQuery} style={styles.search} inputStyle={styles.searchInput}/>
+   <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{['ALL','AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={expenseCurrency===c} onPress={()=>setExpenseCurrency(c)}>{c==='ALL'?'همه ارزها':c}</Chip>)}</View>
+   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}</Text></View><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text></Card.Content></Card>)}
   </ScrollView>
   <FAB icon="plus" label="ثبت مصرف" style={styles.fab} color="#fff" onPress={()=>setOpen(true)}/>
   <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت مصرف جدید</Dialog.Title><Dialog.Content>
