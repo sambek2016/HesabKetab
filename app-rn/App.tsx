@@ -247,7 +247,7 @@ function Dashboard({ onOpen }: { onOpen: (key: ModuleKey) => void }) {
 }
 
 type CustomerBalance = { currency_code: string; balance: number };
-type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string };
+type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string; tracking_number: string; source: string };
 function CustomersScreen({ onBack }: { onBack: () => void }) {
  const db=useSQLiteContext();
  const [customers,setCustomers]=useState<Customer[]>([]);
@@ -262,7 +262,7 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
   const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>("SELECT customer_id,currency_code,SUM(amount) balance FROM (SELECT customer_id,currency_code,amount FROM customer_manual_ledger UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger UNION ALL SELECT customer_id,'AFN' currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END amount FROM exchange_transactions WHERE customer_id IS NOT NULL UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END amount FROM payments WHERE customer_id IS NOT NULL) GROUP BY customer_id,currency_code");
   const g:Record<number,CustomerBalance[]>={}; rows.forEach(x=>{(g[x.customer_id]??=[]).push({currency_code:x.currency_code,balance:x.balance});}); setBalances(g);
  },[db]);
- const loadEntries=useCallback(async(id:number)=>setEntries(await db.getAllAsync<CustomerEntry>('SELECT id,currency_code,amount,description,date FROM customer_manual_ledger WHERE customer_id=? ORDER BY id DESC',id)),[db]);
+ const loadEntries=useCallback(async(id:number)=>setEntries(await db.getAllAsync<CustomerEntry>(`SELECT id,currency_code,amount,description,date,'' tracking_number,'دستی' source FROM customer_manual_ledger WHERE customer_id=? UNION ALL SELECT l.id+100000000,currency_code,amount,description,date,COALESCE(r.tracking_number,'') tracking_number,'حواله' source FROM customer_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.customer_id=? ORDER BY date DESC,id DESC`,id,id)),[db]);
  useEffect(()=>{load();},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const saveCustomer=async()=>{if(!name.trim()||saving)return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address) VALUES(?,?,?)',name.trim(),phone.trim()||null,address.trim()||null);setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
@@ -274,8 +274,8 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
    <Surface style={styles.detailHero}><Avatar.Text size={56} label={selected.name.slice(0,1)} style={styles.customerAvatar}/><Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><Text style={styles.detailSectionTitle}>ماندهٔ حساب به تفکیک ارز</Text>
     <View style={styles.balanceGrid}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'مشتری بدهکار است':v>0?'ما بدهکار هستیم':'تسویه'}</Text></Surface>;})}</View>
     <Button mode="contained" icon="plus" style={styles.addEntryButton} onPress={()=>setEntryOpen(true)}>ثبت بدهکاری یا بستانکاری</Button></Surface>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب و گردش‌های دستی</Text><Chip compact>{entries.length} مورد</Chip></View>
-   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.id} style={styles.entryCard}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'ثبت حساب'}</Text><Text style={styles.customerMeta}>{e.date} • {e.currency_code}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب و تمام گردش‌ها</Text><Chip compact>{entries.length} مورد</Chip></View>
+   {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.kind+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'ثبت حساب'}</Text><Text style={styles.customerMeta}>{e.date} • {e.currency_code}{e.tracking_number?' • حواله '+(e.tracking_number.match(/(\\d+)$/)||[])[1]||e.tracking_number:''} • {e.source}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
   </ScrollView>:<View style={styles.customerBody}><Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/><View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مشتریان</Text><Chip compact>{customers.length} مشتری</Chip></View><ScrollView contentContainerStyle={styles.customerList}>
    {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>مشتری پیدا نشد</Text><Button onPress={()=>setAddOpen(true)}>افزودن مشتری</Button></Surface>:filtered.map(c=><Card key={c.id} style={styles.customerCard} onPress={()=>setSelected(c)}><Card.Content style={styles.customerRow}><Avatar.Text size={44} label={c.name.slice(0,1)} style={styles.customerAvatar}/><View style={styles.customerInfo}><Text style={styles.customerName}>{c.name}</Text>{!!c.phone&&<Text style={styles.customerMeta}>{c.phone}</Text>}<Text style={styles.customerMeta}>{(['AFN','USD','PKR','IRR','SAR','TRY'] as const).map(code=>{const v=(balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0;return v!==0?code+': '+money(v):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}
   </ScrollView></View>}
@@ -287,18 +287,18 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
 }
 type Broker = { id:number; name:string; phone:string|null; address:string|null };
 type BrokerBalance = { currency_code:string; balance:number };
-type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string };
+type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string; kind:string; extra:string|null };
 function BrokersScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
  const [selected,setSelected]=useState<Broker|null>(null);
  const [entries,setEntries]=useState<BrokerEntry[]>([]);
+ const [selectedEntry,setSelectedEntry]=useState<BrokerEntry|null>(null);
  const [query,setQuery]=useState('');
  const [dialog,setDialog]=useState(false);
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState('');
- const [saving,setSaving]=useState(false); const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
- const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ const [saving,setSaving]=useState(false); const currencies=['USD','AFN','PKR','IRR','SAR','TRY']; const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
   setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address FROM brokers ORDER BY name COLLATE NOCASE'));
   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
@@ -311,11 +311,11 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
   setBalances(grouped);
  },[db]);
  const loadEntries=useCallback(async(id:number)=>{
-  setEntries(await db.getAllAsync<BrokerEntry>(`SELECT id,currency_code,amount,description,date,tracking_number FROM (
-   SELECT l.id,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number
+  setEntries(await db.getAllAsync<BrokerEntry>(`SELECT id,currency_code,amount,description,date,tracking_number,kind,extra FROM (
+   SELECT l.id,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' kind,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'') extra
    FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.broker_id=?
-   UNION ALL SELECT id,currency_code,amount,description,date,'' tracking_number FROM broker_exchange_ledger WHERE broker_id=?
-   UNION ALL SELECT id,currency_code,amount,description,date,'' tracking_number FROM broker_payment_ledger WHERE broker_id=?
+   UNION ALL SELECT l.id,l.currency_code,l.amount,l.description,l.date,'' tracking_number,'معامله ارز' kind,CASE WHEN t.id IS NULL THEN '' ELSE (CASE WHEN t.direction='BUY' THEN 'خرید ' ELSE 'فروش ' END)||t.foreign_amount||' '||t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' AFN' END extra FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=?
+   UNION ALL SELECT p.id,p.currency_code,p.amount,p.description,p.date,'' tracking_number,'دریافت/پرداخت' kind,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END||' • '||p.amount||' '||p.currency_code||' • '||COALESCE(p.note,'') extra FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
   ) ORDER BY date DESC,id DESC`,id,id,id));
  },[db]);
  useEffect(()=>{load();},[load]);
@@ -346,7 +346,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست صراف‌ها</Text><Chip compact>{brokers.length} صراف</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>صرافی پیدا نشد</Text><Button onPress={()=>setDialog(true)}>ثبت صراف</Button></Surface>:filtered.map(b=><Card key={b.id} style={styles.customerCard} onPress={()=>setSelected(b)}><Card.Content style={styles.customerRow}><Avatar.Text size={44} label={b.name.slice(0,1)} style={styles.customerAvatar}/><View style={styles.customerInfo}><Text style={styles.customerName}>{b.name}</Text>{!!b.phone&&<Text style={styles.customerMeta}>{b.phone}</Text>}<Text style={styles.customerMeta}>{currencies.map(c=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0;return Math.abs(v)>0.000001?c+': '+money(Math.abs(v))+' '+(v<0?'طلبکار':'بدهکار'):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}</ScrollView>
   </View>}
-  <Portal><Dialog visible={dialog} onDismiss={()=>setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت صراف جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setDialog(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog></Portal>
+  <Portal><Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش صراف</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.kind}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?.date}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت حساب: {selectedEntry?(selectedEntry.amount<0?'صراف طلبکار است':'صراف بدهکار است'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions><Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog><Dialog visible={dialog} onDismiss={()=>setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت صراف جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setDialog(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog></Portal>
  </View>;
 }
 
@@ -455,13 +455,14 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
 }
 
 type ExchangeRate = { currency_code: string; currency_name: string; buy_rate: number; sell_rate: number };
-type ExchangeTrade = { id: number; direction: string; currency_code: string; foreign_amount: number; exchange_rate: number; afn_amount: number; customer_id: number | null; date: string; note: string | null };
+type ExchangeTrade = { id: number; direction: string; currency_code: string; foreign_amount: number; exchange_rate: number; afn_amount: number; customer_id: number | null; date: string; note: string | null; customer_name?: string|null; broker_name?: string|null };
 type ExchangeParty = { id: number; name: string };
 
 function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const db = useSQLiteContext();
   const [rates, setRates] = useState<ExchangeRate[]>([]);
   const [trades, setTrades] = useState<ExchangeTrade[]>([]);
+  const [selectedTrade, setSelectedTrade] = useState<ExchangeTrade|null>(null);
   const [customers, setCustomers] = useState<ExchangeParty[]>([]);
   const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
   const [tradeOpen, setTradeOpen] = useState(false);
@@ -484,7 +485,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
     setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
     await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
     await db.runAsync("UPDATE broker_exchange_ledger SET currency_code='AFN',amount=(SELECT CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END FROM exchange_transactions WHERE id=broker_exchange_ledger.exchange_transaction_id) WHERE exchange_transaction_id IN (SELECT id FROM exchange_transactions)");
-    setTrades(await db.getAllAsync<ExchangeTrade>('SELECT id,direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note FROM exchange_transactions ORDER BY id DESC LIMIT 100'));
+    setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t ORDER BY t.id DESC LIMIT 100`));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
   }, [db]);
@@ -570,13 +571,27 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
         <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
         <Chip compact>{trades.length} معامله</Chip>
       </View>
-      {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard} onPress={()=>startEditTrade(t)}><Card.Content style={styles.entryRow}>
-        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{t.date} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'} • برای ویرایش لمس کنید</Text></View>
+      {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard} onPress={()=>setSelectedTrade(t)}><Card.Content style={styles.entryRow}>
+        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{t.date} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'} • برای جزئیات لمس کنید</Text></View>
         <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} AFN</Text></View>
       </Card.Content></Card>)}
     </ScrollView>
     <FAB icon="plus" label="ثبت معامله" style={styles.fab} color="#fff" onPress={openTrade}/>
     <Portal>
+      <Dialog visible={selectedTrade!==null} onDismiss={()=>setSelectedTrade(null)} style={styles.dialog}>
+        <Dialog.Title style={styles.dialogTitle}>جزئیات معامله ارز</Dialog.Title>
+        <Dialog.Content>
+          <Text style={styles.customerName}>{selectedTrade?.direction==='BUY'?'خرید ارز':'فروش ارز'} • {selectedTrade?.currency_code}</Text>
+          <Text style={styles.customerMeta}>تاریخ: {selectedTrade?.date}</Text>
+          <Text style={styles.customerMeta}>مبلغ ارز: {selectedTrade?money(selectedTrade.foreign_amount)+' '+selectedTrade.currency_code:''}</Text>
+          <Text style={styles.customerMeta}>نرخ تبدیل: {selectedTrade?money(selectedTrade.exchange_rate)+' AFN':''}</Text>
+          <Text style={styles.customerMeta}>مجموع افغانی: {selectedTrade?money(selectedTrade.afn_amount)+' AFN':''}</Text>
+          {!!selectedTrade?.customer_name&&<Text style={styles.customerMeta}>مشتری: {selectedTrade.customer_name}</Text>}
+          {!!selectedTrade?.broker_name&&<Text style={styles.customerMeta}>صراف: {selectedTrade.broker_name}</Text>}
+          <Text style={styles.customerMeta}>یادداشت: {selectedTrade?.note||'ندارد'}</Text>
+        </Dialog.Content>
+        <Dialog.Actions><Button onPress={()=>setSelectedTrade(null)}>بستن</Button><Button mode="contained" onPress={()=>{const t=selectedTrade;if(t){setSelectedTrade(null);startEditTrade(t);}}}>ویرایش</Button></Dialog.Actions>
+      </Dialog>
       <Dialog visible={rateOpen} onDismiss={()=>setRateOpen(false)} style={styles.dialog}>
         <Dialog.Title style={styles.dialogTitle}>ثبت یا ویرایش نرخ ارز</Dialog.Title>
         <Dialog.Content>
@@ -597,8 +612,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
           <Text style={{color:colors.muted,textAlign:'right'}}>انتخاب ارز</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:8}}>
             {rates.map(r=><Chip key={r.currency_code} selected={currency===r.currency_code} onPress={()=>chooseCurrency(r.currency_code)}>{r.currency_code}</Chip>)}
-          </View>
-          <TextInput mode="outlined" label="مبلغ ارز" value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+          </View>          <TextInput mode="outlined" label="مبلغ ارز" value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
           <TextInput mode="outlined" label="نرخ تبدیل به افغانی" value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>          <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ افغانی: {money((Number(foreignAmount.replace(/,/g,''))||0)*(Number(exchangeRate.replace(/,/g,''))||0))} AFN</Text>
           <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
@@ -897,8 +911,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
     <Button mode="contained" icon="download" loading={busy} disabled={busy} onPress={makeBackup} style={{marginTop:18}}>ساخت و اشتراک فایل پشتیبان</Button>
    </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
-    <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>
-    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
+    <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
     <Button mode="outlined" icon="file-upload-outline" loading={busy} disabled={busy} onPress={()=>setConfirmRestore(true)} style={{marginTop:16}}>انتخاب فایل و بازیابی</Button>
    </Surface>
    {!!message&&<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:14}}><Text style={{color:colors.text,textAlign:'right',lineHeight:24}}>{message}</Text></Surface>}
