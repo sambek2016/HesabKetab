@@ -743,7 +743,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
             t.currency_code,
             String(t.foreign_amount),
             String(t.exchange_rate),
-            String(t.afn_amount),
+            String(t.afn_amount)+' '+(t.counter_currency_code||'AFN'),
             t.note || ''
           ]);
           exportPdf('معاملات ارز', rows);
@@ -768,7 +768,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
       </View>
       {trades.length===0 ? <Surface style={styles.empty}><Text style={styles.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></Surface> : trades.map(t=><Card key={t.id} style={styles.entryCard} onPress={()=>setSelectedTrade(t)}><Card.Content style={styles.entryRow}>
         <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{t.direction==='BUY'?'خرید ارز':'فروش ارز'} • {t.currency_code}</Text><Text style={styles.customerMeta}>{dateBoth(t.date)} • نرخ {money(t.exchange_rate)} • {t.note||'بدون یادداشت'} • برای جزئیات لمس کنید</Text></View>
-        <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} AFN</Text></View>
+        <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} {t.counter_currency_code||'AFN'}</Text></View>
       </Card.Content></Card>)}
     </ScrollView>
     <FAB icon="plus" label="ثبت معامله" style={styles.fab} color="#fff" onPress={openTrade}/>
@@ -779,8 +779,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
           <Text style={styles.customerName}>{selectedTrade?.direction==='BUY'?'خرید ارز':'فروش ارز'} • {selectedTrade?.currency_code}</Text>
           <Text style={styles.customerMeta}>تاریخ: {selectedTrade?dateBoth(selectedTrade.date):''}</Text>
           <Text style={styles.customerMeta}>مبلغ ارز: {selectedTrade?money(selectedTrade.foreign_amount)+' '+selectedTrade.currency_code:''}</Text>
-          <Text style={styles.customerMeta}>نرخ تبدیل: {selectedTrade?money(selectedTrade.exchange_rate)+' AFN':''}</Text>
-          <Text style={styles.customerMeta}>مجموع افغانی: {selectedTrade?money(selectedTrade.afn_amount)+' AFN':''}</Text>
+          <Text style={styles.customerMeta}>نرخ تبدیل: {selectedTrade?money(selectedTrade.exchange_rate)+' '+(selectedTrade.counter_currency_code||'AFN')+' برای هر '+selectedTrade.currency_code:''}</Text>
+          <Text style={styles.customerMeta}>مجموع مقصد: {selectedTrade?money(selectedTrade.afn_amount)+' '+(selectedTrade.counter_currency_code||'AFN'):''}</Text>
           {!!selectedTrade?.customer_name&&<Text style={styles.customerMeta}>مشتری: {selectedTrade.customer_name}</Text>}
           {!!selectedTrade?.broker_name&&<Text style={styles.customerMeta}>صراف: {selectedTrade.broker_name}</Text>}
           <Text style={styles.customerMeta}>یادداشت: {selectedTrade?.note||'ندارد'}</Text>
@@ -1105,7 +1105,7 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT date,CASE WHEN type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END,currency_code FROM payments WHERE customer_id=? AND currency_code=?
     UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (قدیمی)' ELSE 'مبلغ حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END FROM remittances r WHERE r.status<>'CANCELLED' AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
     UNION ALL SELECT r.date,'کارمزد حواله ارسالی (قدیمی)',-r.fee,r.fee_currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee_currency_code=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
-    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
+    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
   }else{
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger WHERE broker_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
@@ -1120,12 +1120,12 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نقدینهٔ خالص</Text>
-    <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت، خرید و فروش ارز، مبالغ حواله‌های ارسالی و دریافتی، کارمزدها و کسر تمام مصارف ثبت‌شده</Text>
+    <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند.</Text>
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View>
    </Surface>
    <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginTop:16,borderWidth:1,borderColor:colors.outline}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>مصارف کسرشده از نقدینه</Text><Text style={[styles.customerMeta,{marginTop:4}]}>مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.</Text>{expenseRows.length===0?<Text style={[styles.customerMeta,{marginTop:8}]}>مصرفی ثبت نشده است.</Text>:expenseRows.map(x=><View key={x.currency_code} style={[styles.entryRow,{paddingVertical:7}]}><Text style={{color:'#FF9B9B',fontWeight:'700'}}>- {money(x.amount)} {x.currency_code}</Text><Text style={styles.customerMeta}>{x.currency_code}</Text></View>)}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>طلب‌ها و بدهی‌های مشتریان</Text><Chip compact>{customerRows.length} مورد</Chip></View>
-   <Text style={[styles.customerMeta,{marginBottom:8}]}>موجودی هر مشتری جداگانه و به تفکیک ارز نمایش داده می‌شود. برای دیدن گردش حساب، روی نام بزنید.</Text>
+   <Text style={[styles.customerMeta,{marginBottom:8}]}>بدهکاری و بستانکاری دستی نیز در همین حساب مشتری جمع می‌شود؛ این گردش‌ها نقدینهٔ صندوق را تغییر نمی‌دهند مگر آن‌که دریافت یا پرداخت واقعی جداگانه ثبت شود.</Text>
    {customerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب مشتریان صفر است.</Text></Surface>:customerRows.map((x,i)=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard} onPress={()=>openBalanceDetail('customer',x.id,x.currency_code,x.name,x.balance)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance<0?'مشتری به ما بدهکار است':'ما به مشتری بدهکار هستیم'}</Text></View>
     <Text style={{fontWeight:'700',color:x.balance<0?'#FF9B9B':'#70DDB6'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
