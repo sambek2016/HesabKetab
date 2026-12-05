@@ -387,7 +387,7 @@ function BrokersScreen({onBack}:{onBack:()=>void}) {
  const filtered=brokers.filter(b=>(b.name+' '+(b.phone||'')+' '+(b.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
  const all=currencies.map(c=>({code:c,owed:brokers.reduce((sum,b)=>sum+Math.max(0,-((balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0)),0),due:brokers.reduce((sum,b)=>sum+Math.max(0,(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0),0)}));
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{!selected&&<Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/>}</Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?<Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('دفتر حساب صراف '+selected.name,entries.map(e=>[e.date,e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||'']))} iconColor={colors.text}/>:<Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/>}</Appbar.Header>
   {selected?<ScrollView contentContainerStyle={styles.customerDetail}>
    <Surface style={styles.detailHero}><Avatar.Text size={56} label={selected.name.slice(0,1)} style={styles.customerAvatar}/><Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><Text style={styles.detailSectionTitle}>مانده حساب به تفکیک ارز</Text>
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'صراف طلبکار است':v>0?'صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>
@@ -808,7 +808,7 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
 function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 
-type ReportItem = { category:string; currency_code:string; amount:number; date:string };
+type ReportItem = { category:string; currency_code:string; amount:number; date:string; details:string|null };
 type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
 function ReportsScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
@@ -821,10 +821,10 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
   setLoading(true);
   try {
    const pattern=period.trim()?period.trim()+'%':'%';
-   setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date FROM (
-    SELECT CASE WHEN type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,currency_code,amount,date FROM payments WHERE date LIKE ?
-    UNION ALL SELECT CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,currency_code,foreign_amount,date FROM exchange_transactions WHERE date LIKE ?
-    UNION ALL SELECT CASE WHEN direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,currency_code,amount,date FROM remittances WHERE date LIKE ? AND status!='CANCELLED'
+   setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date,details FROM (
+    SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date LIKE ?
+    UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' AFN • '||COALESCE(t.note,'') FROM exchange_transactions t WHERE t.date LIKE ?
+    UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date LIKE ? AND r.status!='CANCELLED'
    ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
     SELECT currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE 0 END income,CASE WHEN type='PAY' THEN amount ELSE 0 END expense FROM payments WHERE date LIKE ? AND COALESCE(broker_id,0)=0 AND customer_id IS NULL
@@ -860,6 +860,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     <Text style={styles.customerName}>{selectedReport?.category}</Text>
     <Text style={styles.customerMeta}>تاریخ: {selectedReport?.date}</Text>
     <Text style={styles.customerMeta}>مبلغ: {selectedReport?money(selectedReport.amount)+' '+selectedReport.currency_code:''}</Text>
+    <Text style={styles.customerMeta}>جزئیات: {selectedReport?.details||'ندارد'}</Text>
    </Dialog.Content>
    <Dialog.Actions><Button onPress={()=>setSelectedReport(null)}>بستن</Button></Dialog.Actions>
   </Dialog></Portal>
