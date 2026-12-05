@@ -259,14 +259,14 @@ function CustomersScreen({ onBack }: { onBack: () => void }) {
  const [entries,setEntries]=useState<CustomerEntry[]>([]); const [saving,setSaving]=useState(false);
  const load=useCallback(async()=>{
   setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address FROM customers ORDER BY id DESC'));
-  const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>("SELECT customer_id,currency_code,SUM(amount) balance FROM (
+  const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>(`SELECT customer_id,currency_code,SUM(amount) balance FROM (
    SELECT customer_id,currency_code,amount FROM customer_manual_ledger
    UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger
    UNION ALL SELECT customer_id,'AFN',CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
    UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN -amount ELSE amount END FROM payments WHERE customer_id IS NOT NULL
    UNION ALL SELECT CASE WHEN direction='OUTGOING' THEN sender_customer_id ELSE receiver_customer_id END,currency_code,CASE WHEN direction='OUTGOING' THEN -amount ELSE amount END FROM remittances r WHERE r.status<>'CANCELLED' AND ((direction='OUTGOING' AND sender_customer_id>0) OR (direction='INCOMING' AND receiver_customer_id>0)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
    UNION ALL SELECT sender_customer_id,fee_currency_code,-fee FROM remittances r WHERE r.status<>'CANCELLED' AND direction='OUTGOING' AND sender_customer_id>0 AND fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
-  ) GROUP BY customer_id,currency_code");
+  ) GROUP BY customer_id,currency_code`);
   const g:Record<number,CustomerBalance[]>={}; rows.forEach(x=>{(g[x.customer_id]??=[]).push({currency_code:x.currency_code,balance:x.balance});}); setBalances(g);
  },[db]);
  const loadEntries=useCallback(async(id:number)=>setEntries(await db.getAllAsync<CustomerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
