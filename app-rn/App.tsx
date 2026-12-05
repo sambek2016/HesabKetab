@@ -729,6 +729,7 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
   const [customers, setCustomers] = useState<ExchangeParty[]>([]);
   const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
   const [open, setOpen] = useState(false);
+  const [selectedPayment,setSelectedPayment]=useState<PaymentRow|null>(null);
   const [kind, setKind] = useState<'RECEIVE' | 'PAY'>('RECEIVE');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('AFN');
@@ -770,13 +771,26 @@ function PaymentsScreen({ onBack }: { onBack: () => void }) {
         </View>
       </Surface>
       <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سوابق دریافت و پرداخت</Text><Chip compact>{rows.length} مورد</Chip></View>
-      {rows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز دریافت یا پرداختی ثبت نشده است.</Text></Surface>:rows.map(p=><Card key={p.id} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+      {rows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز دریافت یا پرداختی ثبت نشده است.</Text></Surface>:rows.map(p=><Card key={p.id} style={styles.entryCard} onPress={()=>setSelectedPayment(p)}><Card.Content style={styles.entryRow}>
         <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{p.type==='RECEIVE'?'دریافت پول':'پرداخت پول'} • {p.customer_name||p.broker_name||'حساب عمومی'}</Text><Text style={styles.customerMeta}>{p.date} • {p.broker_name?'صراف: '+p.broker_name+' • ':''}{p.note||'بدون یادداشت'}</Text></View>
         <Text style={{fontWeight:'700',color:p.type==='RECEIVE'?'#70DDB6':'#FF9B9B'}}>{money(p.amount)} {p.currency_code}</Text>
       </Card.Content></Card>)}
     </ScrollView>
     <FAB icon="plus" label="ثبت گردش" style={styles.fab} color="#fff" onPress={start}/>
-    <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}>
+    <Portal>
+    <Dialog visible={selectedPayment!==null} onDismiss={()=>setSelectedPayment(null)} style={styles.dialog}>
+      <Dialog.Title style={styles.dialogTitle}>جزئیات دریافت و پرداخت</Dialog.Title>
+      <Dialog.Content>
+        <Text style={styles.customerName}>{selectedPayment?.type==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Text>
+        <Text style={styles.customerMeta}>مبلغ: {selectedPayment?money(selectedPayment.amount)+' '+selectedPayment.currency_code:''}</Text>
+        <Text style={styles.customerMeta}>تاریخ: {selectedPayment?.date}</Text>
+        <Text style={styles.customerMeta}>مشتری: {selectedPayment?.customer_name||'حساب عمومی'}</Text>
+        <Text style={styles.customerMeta}>صراف: {selectedPayment?.broker_name||'ندارد'}</Text>
+        <Text style={styles.customerMeta}>یادداشت: {selectedPayment?.note||'ندارد'}</Text>
+      </Dialog.Content>
+      <Dialog.Actions><Button onPress={()=>setSelectedPayment(null)}>بستن</Button></Dialog.Actions>
+    </Dialog>
+    <Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}>
       <Dialog.Title style={styles.dialogTitle}>ثبت {kind==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Dialog.Title>
       <Dialog.ScrollArea style={{maxHeight:500}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10}}>
         <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
@@ -801,6 +815,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
  const [period,setPeriod]=useState(today().slice(0,7));
  const [items,setItems]=useState<ReportItem[]>([]);
  const [profits,setProfits]=useState<ProfitRow[]>([]);
+ const [selectedReport,setSelectedReport]=useState<ReportItem|null>(null);
  const [loading,setLoading]=useState(false);
  const load=useCallback(async()=>{
   setLoading(true);
@@ -834,11 +849,20 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     <Text style={{textAlign:'right',marginTop:8,fontWeight:'700',color:x.net>=0?'#70DDB6':'#FF9B9B'}}>خالص: {money(x.net)} {x.currency_code}</Text>
    </Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>گردش‌های مالی</Text><Chip compact>{items.length} مورد</Chip></View>
-   {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard}><Card.Content style={styles.entryRow}>
+   {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard} onPress={()=>setSelectedReport(x)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{x.date}</Text></View>
     <Text style={{fontWeight:'700',color:colors.secondary}}>{money(x.amount)} {x.currency_code}</Text>
    </Card.Content></Card>)}
   </ScrollView>
+  <Portal><Dialog visible={selectedReport!==null} onDismiss={()=>setSelectedReport(null)} style={styles.dialog}>
+   <Dialog.Title style={styles.dialogTitle}>جزئیات گردش گزارش</Dialog.Title>
+   <Dialog.Content>
+    <Text style={styles.customerName}>{selectedReport?.category}</Text>
+    <Text style={styles.customerMeta}>تاریخ: {selectedReport?.date}</Text>
+    <Text style={styles.customerMeta}>مبلغ: {selectedReport?money(selectedReport.amount)+' '+selectedReport.currency_code:''}</Text>
+   </Dialog.Content>
+   <Dialog.Actions><Button onPress={()=>setSelectedReport(null)}>بستن</Button></Dialog.Actions>
+  </Dialog></Portal>
  </View>;
 }
 
