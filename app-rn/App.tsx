@@ -462,6 +462,8 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
  const [saving,setSaving]=useState(false);
  const [editId,setEditId]=useState<number|null>(null);
  const [addBrokerOpen,setAddBrokerOpen]=useState(false);
+ const [brokerFee,setBrokerFee]=useState('0');
+ const [brokerFeeCurrency,setBrokerFeeCurrency]=useState('AFN');
  const [newBrokerName,setNewBrokerName]=useState('');
  const [newBrokerPhone,setNewBrokerPhone]=useState('');
  const [newBrokerAddress,setNewBrokerAddress]=useState('');
@@ -474,13 +476,14 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db]);
  useEffect(()=>{load();},[load]);
- const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setPaymentAmount('');setPaymentCurrency('AFN');setFee('0');setFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
+ const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('USD');setPaymentAmount('');setPaymentCurrency('AFN');setFee('0');setFeeCurrency('AFN');setBrokerFee('0');setBrokerFeeCurrency('AFN');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(0);setDirection('OUTGOING');};
  const save=async()=>{
   if(editId!==null){const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}}
   const enteredSource=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   const n=enteredSource>0?enteredSource:payout;
   const sourceCurrency=enteredSource>0?currency:paymentCurrency;
-  if(!sender.trim()||!receiver.trim()||brokerId<=0||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(f)||f<0||!date.trim()||saving){if(brokerId<=0)Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، یک صراف را انتخاب کنید یا از همین بخش صراف جدید اضافه کنید.');return;}
+  const brokerFeeValue=Number(brokerFee.replace(/,/g,''));
+  if(!sender.trim()||!receiver.trim()||brokerId<=0||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(f)||f<0||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||!date.trim()||saving){if(brokerId<=0)Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، یک صراف را انتخاب کنید یا از همین بخش صراف جدید اضافه کنید.');return;}
   setSaving(true);
   try{
    let code=tracking.trim();
@@ -504,6 +507,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,sourceCurrency,n,'مبلغ حواله دریافتی',date);
     }
     if(brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,direction==='OUTGOING'?-n:n,direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',date);
+    if(direction==='OUTGOING'&&brokerId>0&&brokerFeeValue>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,brokerFeeCurrency,-brokerFeeValue,'کارمزد صراف حواله ارسالی',date);
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
   }catch(e){console.warn(e);}finally{setSaving(false);}
@@ -527,7 +531,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   });
   await load();
  };
- const startEdit=(r:Remittance)=>{if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setDate(r.date);setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
+ const startEdit=async(r:Remittance)=>{if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}const bf=await db.getFirstAsync<{amount:number;currency_code:string}>("SELECT amount,currency_code FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد صراف حواله%' LIMIT 1",r.id);setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setBrokerFee(String(bf?.amount?Math.abs(bf.amount):0));setBrokerFeeCurrency(bf?.currency_code||r.currency_code||'AFN');setDate(r.date);setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت‌شده':s==='CANCELLED'?'لغوشده':'در انتظار';
  const attachReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
   try{
@@ -611,7 +615,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
     <Text style={styles.customerMeta}>ارز مقصد</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={paymentCurrency===c} onPress={()=>setPaymentCurrency(c)}>{c}</Chip>)}</View>
    <TextInput mode="outlined" label="کارمزد" value={fee} onChangeText={setFee} keyboardType="decimal-pad" style={styles.formInput}/>
    <Text style={styles.customerMeta}>ارز کارمزد</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={feeCurrency===c} onPress={()=>setFeeCurrency(c)}>{c}</Chip>)}</View>
-   <Text style={styles.customerMeta}>اتصال حواله به صراف (اجباری)</Text><View style={styles.currencyChoices}>{brokers.map(b=><Chip key={b.id} selected={brokerId===b.id} onPress={()=>setBrokerId(b.id)}>{b.name}</Chip>)}<Chip icon="plus" onPress={()=>{setNewBrokerName('');setNewBrokerPhone('');setNewBrokerAddress('');setAddBrokerOpen(true);}}>افزودن صراف جدید</Chip></View>{brokerId===0?<Text style={styles.customerMeta}>برای ثبت حواله، صراف را انتخاب کنید.</Text>:null}{!amount.trim()||Number(amount.replace(/,/g,''))<=0?<Text style={styles.customerMeta}>مبلغ مبدأ صفر/خالی است؛ مبلغ {paymentAmount||'۰'} {paymentCurrency} به حساب صراف ثبت می‌شود.</Text>:null}
+   <Text style={styles.customerMeta}>اتصال حواله به صراف (اجباری)</Text><View style={styles.currencyChoices}>{brokers.map(b=><Chip key={b.id} selected={brokerId===b.id} onPress={()=>setBrokerId(b.id)}>{b.name}</Chip>)}<Chip icon="plus" onPress={()=>{setNewBrokerName('');setNewBrokerPhone('');setNewBrokerAddress('');setAddBrokerOpen(true);}}>افزودن صراف جدید</Chip></View>{brokerId===0?<Text style={styles.customerMeta}>برای ثبت حواله، صراف را انتخاب کنید.</Text>:null}{!amount.trim()||Number(amount.replace(/,/g,''))<=0?<Text style={styles.customerMeta}>مبلغ مبدأ صفر/خالی است؛ مبلغ {paymentAmount||'۰'} {paymentCurrency} به حساب صراف ثبت می‌شود.</Text>:null}{direction==='OUTGOING'?<><TextInput mode="outlined" label="کارمزد صراف (اختیاری)" value={brokerFee} onChangeText={setBrokerFee} keyboardType="decimal-pad" style={styles.formInput}/><Text style={styles.customerMeta}>ارز کارمزد صراف</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={c} selected={brokerFeeCurrency===c} onPress={()=>setBrokerFeeCurrency(c)}>{c}</Chip>)}</View></>:null}
    <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
    <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
   </ScrollView></Dialog.ScrollArea><Dialog.Actions><Button onPress={()=>{setDialog(false);reset();}} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!sender.trim()||!receiver.trim()||!paymentAmount.trim()||brokerId<=0||saving}>{editId!==null?'ذخیره تغییرات':'ثبت حواله'}</Button></Dialog.Actions></Dialog>
