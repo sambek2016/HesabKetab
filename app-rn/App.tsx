@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, I18nManager, KeyboardAvoidingView, Platform, Alert, Share } from 'react-native';
+import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -558,6 +558,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
      <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?dateBoth(selectedRemittance.date):''}</Text>
      <Text style={styles.customerMeta}>یادداشت: {selectedRemittance?.note||'ندارد'}</Text>
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
+      {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
     <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
