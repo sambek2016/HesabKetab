@@ -672,14 +672,20 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const chooseCurrency = (code: string) => {
-    setCurrency(code);
+    const nextCounter=code===counterCurrency?(code==='AFN'?'USD':'AFN'):counterCurrency;
+    setCurrency(code);setCounterCurrency(nextCounter);
     const found = rates.find(x => x.currency_code === code);
-    if (found) setExchangeRate(String(direction === 'BUY' ? found.buy_rate : found.sell_rate));
+    if (nextCounter==='AFN'&&found) setExchangeRate(String(direction === 'BUY' ? found.buy_rate : found.sell_rate));
+  };
+  const chooseCounterCurrency = (code:string) => {
+    setCounterCurrency(code);
+    const found=rates.find(x=>x.currency_code===currency);
+    if(code==='AFN'&&found)setExchangeRate(String(direction==='BUY'?found.buy_rate:found.sell_rate));
   };
   const chooseDirection = (next: 'BUY' | 'SELL') => {
     setDirection(next);
     const found = rates.find(x => x.currency_code === currency);
-    if (found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
+    if (counterCurrency==='AFN'&&found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
   };
   const openTrade = () => {
     setEditTradeId(null);
@@ -805,11 +811,11 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
           </View>
           <Text style={{color:colors.muted,textAlign:'right'}}>ارز مبدأ معامله</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:8}}>
-            {rates.map(r=><Chip key={r.currency_code} selected={currency===r.currency_code} onPress={()=>chooseCurrency(r.currency_code)}>{r.currency_code}</Chip>)}
+            {['AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={currency===c} onPress={()=>chooseCurrency(c)}>{c}</Chip>)}
           </View>
           <Text style={{color:colors.muted,textAlign:'right'}}>ارز مقصد معامله</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:8}}>
-            {['AFN','USD','PKR','IRR','SAR','TRY'].filter(c=>c!==currency).map(c=><Chip key={c} selected={counterCurrency===c} onPress={()=>setCounterCurrency(c)}>{c}</Chip>)}
+            {['AFN','USD','PKR','IRR','SAR','TRY'].filter(c=>c!==currency).map(c=><Chip key={c} selected={counterCurrency===c} onPress={()=>chooseCounterCurrency(c)}>{c}</Chip>)}
           </View>
           <TextInput mode="outlined" label={`مقدار ${currency}`} value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
           <TextInput mode="outlined" label={`نرخ تبدیل به ${counterCurrency}`} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
@@ -826,7 +832,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
           </View>
           <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
         </Dialog.Content>
-        <Dialog.Actions><Button onPress={()=>setTradeOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveTrade} loading={saving} disabled={!foreignAmount||!exchangeRate||rates.length===0||saving}>ثبت معامله</Button></Dialog.Actions>
+        <Dialog.Actions><Button onPress={()=>setTradeOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveTrade} loading={saving} disabled={!foreignAmount||!exchangeRate||saving}>ثبت معامله</Button></Dialog.Actions>
       </Dialog>
     </Portal>
   </View>;
