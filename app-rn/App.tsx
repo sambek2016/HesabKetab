@@ -716,6 +716,7 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const calculateCounterAmount = (amount:number, rate:number, from:string, to:string) => from==='PKR' && to==='USD' ? amount/rate : amount*rate;
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const chooseCurrency = (code: string) => {
     const nextCounter=code===counterCurrency?(code==='AFN'?'USD':'AFN'):counterCurrency;
@@ -762,20 +763,21 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
   const saveTrade = async () => {
     const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
     if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving) return;
+    const counterAmount = calculateCounterAmount(amount, rate, currency, counterCurrency);
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
         let tradeId = editTradeId;
         if (tradeId !== null) {
-          await db.runAsync('UPDATE exchange_transactions SET direction=?,currency_code=?,foreign_amount=?,exchange_rate=?,afn_amount=?,customer_id=?,date=?,note=?,counter_currency_code=? WHERE id=?',direction,currency,amount,rate,amount*rate,customerId,today(),note.trim()||null,counterCurrency,tradeId);
+          await db.runAsync('UPDATE exchange_transactions SET direction=?,currency_code=?,foreign_amount=?,exchange_rate=?,afn_amount=?,customer_id=?,date=?,note=?,counter_currency_code=? WHERE id=?',direction,currency,amount,rate,counterAmount,customerId,today(),note.trim()||null,counterCurrency,tradeId);
           await db.runAsync('DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?',tradeId);
         } else {
-          const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note,counter_currency_code) VALUES(?,?,?,?,?,?,?,?,?)', direction, currency, amount, rate, amount * rate, customerId, today(), note.trim() || null,counterCurrency);
+          const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note,counter_currency_code) VALUES(?,?,?,?,?,?,?,?,?)', direction, currency, amount, rate, counterAmount, customerId, today(), note.trim() || null,counterCurrency);
           tradeId = result.lastInsertRowId;
         }
         if (brokerId !== null && tradeId !== null) {
           await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, currency, direction === 'BUY' ? amount : -amount, direction === 'BUY' ? 'ارز دریافتی از صراف' : 'ارز پرداختی به صراف', today());
-          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, counterCurrency, direction === 'BUY' ? -(amount*rate) : amount*rate, direction === 'BUY' ? 'مبلغ پرداختی به صراف' : 'مبلغ دریافتی از صراف', today());
+          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, counterCurrency, direction === 'BUY' ? -counterAmount : counterAmount, direction === 'BUY' ? 'مبلغ پرداختی به صراف' : 'مبلغ دریافتی از صراف', today());
         }
       });
       setTradeOpen(false); setEditTradeId(null); setForeignAmount(''); setExchangeRate(''); setNote('');
@@ -867,8 +869,8 @@ function ExchangeScreen({ onBack }: { onBack: () => void }) {
             {['AFN','USD','PKR','IRR','SAR','TRY'].filter(c=>c!==currency).map(c=><Chip key={c} selected={counterCurrency===c} onPress={()=>chooseCounterCurrency(c)}>{c}</Chip>)}
           </View>
           <TextInput mode="outlined" label={`مقدار ${currency}`} value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
-          <TextInput mode="outlined" label={`نرخ تبدیل به ${counterCurrency}`} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
-          <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ مقصد: {money((Number(foreignAmount.replace(/,/g,''))||0)*(Number(exchangeRate.replace(/,/g,''))||0))} {counterCurrency}</Text>
+          <TextInput mode="outlined" label={currency==='PKR'&&counterCurrency==='USD'?'نرخ: چند کلدار برای ۱ دالر':`نرخ تبدیل به ${counterCurrency}`} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
+          <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ مقصد: {money(calculateCounterAmount(Number(foreignAmount.replace(/,/g,''))||0,Number(exchangeRate.replace(/,/g,''))||0,currency,counterCurrency))} {counterCurrency}</Text>
           <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text>
           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
             <Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>
