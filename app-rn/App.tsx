@@ -1068,12 +1068,15 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT date,description,amount,currency_code FROM customer_manual_ledger WHERE customer_id=? AND currency_code=?
     UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END,'AFN' FROM exchange_transactions WHERE customer_id=? AND ?='AFN'
     UNION ALL SELECT date,CASE WHEN type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END,currency_code FROM payments WHERE customer_id=? AND currency_code=?
-    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency));
+    UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (قدیمی)' ELSE 'مبلغ حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.amount END,r.currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.currency_code=? AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
+    UNION ALL SELECT r.date,'کارمزد حواله ارسالی (قدیمی)',-r.fee,r.fee_currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee_currency_code=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
+    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
   }else{
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger WHERE broker_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
-    ORDER BY date DESC`,id,currency,id,currency,id,currency));
+    UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی (قدیمی)' ELSE 'حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.amount END,r.currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND r.currency_code=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency));
   }
  };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
