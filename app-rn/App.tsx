@@ -460,7 +460,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!Number.isFinite(rate)||rate<=0||!Number.isFinite(f)||f<0||!date.trim()||saving)return;
   setSaving(true);
   try{
-   let code=tracking.trim(); if(!code){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE COALESCE(broker_id,0)=?',brokerId); const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite); code=(brokerId>0?'B'+brokerId:'G')+'-'+(Math.max(0,...nums)+1);}
+   let code=tracking.trim(); if(!code){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances'); const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite); code=String(Math.max(0,...nums)+1);}
    await db.withTransactionAsync(async()=>{
     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
      code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,currency,paymentCurrency,payout,rate,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim());
@@ -512,7 +512,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
   const shareAmount=r.payment_amount>0?r.payment_amount:r.amount;
   const shareCurrency=r.payment_currency_code||r.currency_code;
   const text=`📅  ${dateBoth(r.date)}
-🔢  نمبر حواله : ${r.tracking_number}
+🔢  نمبر حواله : ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number}
 🔰 فرستنده  : ${r.sender_name}
 ✅ گیرنده  : ${r.receiver_name}
 ⚡ هدف : ${r.destination_city||'—'}
