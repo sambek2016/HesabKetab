@@ -791,17 +791,19 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
  return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
-  <View style={{backgroundColor:colors.surface,paddingHorizontal:14,paddingVertical:7,flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
-   <View style={{flex:1}}>
-    <Text style={{color:colors.text}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
-    {!!syncMessage&&<Text style={{color:colors.secondary,fontSize:11}}>{syncMessage}</Text>}
+  <View style={{backgroundColor:colors.surface,paddingHorizontal:12,paddingVertical:8,gap:4}}>
+   <View style={{width:'100%',alignItems:'flex-end'}}>
+    <Text style={{color:colors.text,textAlign:'right',width:'100%'}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
+    {!!syncMessage&&<Text style={{color:colors.secondary,fontSize:11,textAlign:'right',width:'100%'}}>{syncMessage}</Text>}
    </View>
-   <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
-   <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncFromCloud} textColor={colors.secondary}>دریافت از سرور</Button>
-   <Button compact loading={syncBusy} disabled={syncBusy} onPress={()=>Alert.alert('ادغام اطلاعات دریافتی','اطلاعات صراف تعیین‌شده وارد معاملات اصلی می‌شود. ارتباط‌های مشتری که در دستگاه کارمند موجود نیستند، بدون اتصال مشتری وارد می‌شوند.',[{text:'انصراف',style:'cancel'},{text:'ادغام',onPress:mergeCloudInbox}])} textColor={colors.secondary}>ادغام اطلاعات</Button>
-   <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
+   <View style={{width:'100%',flexDirection:'row-reverse',flexWrap:'wrap',alignItems:'center',justifyContent:'flex-start',columnGap:2,rowGap:0}}>
+    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
+    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncFromCloud} textColor={colors.secondary}>دریافت از سرور</Button>
+    <Button compact loading={syncBusy} disabled={syncBusy} onPress={()=>Alert.alert('ادغام اطلاعات دریافتی','اطلاعات صراف تعیین‌شده وارد معاملات اصلی می‌شود. ارتباط‌های مشتری که در دستگاه کارمند موجود نیستند، بدون اتصال مشتری وارد می‌شوند.',[{text:'انصراف',style:'cancel'},{text:'ادغام',onPress:mergeCloudInbox}])} textColor={colors.secondary}>ادغام اطلاعات</Button>
+    <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
+   </View>
   </View>
-  {children}
+  <View style={{flex:1,minWidth:0}}>{children}</View>
  </View>;
 }
 
@@ -812,7 +814,7 @@ function Root() {
     <PaperProvider theme={paperTheme}>
       <SQLiteProvider databaseName="hesab-ketab-rn.db" onInit={initializeDatabase}>
         <StatusBar style="light" backgroundColor={colors.background} />
-        <AuthGate><SecurityGate><AppShell /></SecurityGate></AuthGate>
+        <SecurityGate><AuthGate><AppShell /></AuthGate></SecurityGate>
       </SQLiteProvider>
     </PaperProvider>
   );
