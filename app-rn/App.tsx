@@ -707,9 +707,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(rows.length<pageSize)break;
     offset+=pageSize;
    }
-   setSyncMessage('دریافت '+received+' رکورد از سرور موفق بود. اطلاعات در صندوق بررسی ذخیره شد و هنوز با معاملات اصلی یکجا نشده است.');
+   setSyncMessage('دریافت '+received+' رکورد از سرور موفق بود.');
+   return true;
   }catch(e:any){
    setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
+   return false;
   }finally{setSyncBusy(false);}
  };
 
@@ -720,7 +722,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const pullUpdates=async()=>{
    if(!active||running||AppState.currentState!=='active')return;
    running=true;
-   try{await syncPendingToCloud();await syncFromCloud();}catch(e){/* background sync retries on the next cycle */}finally{running=false;}
+   try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(receivedOk&&profile.role==='admin')await mergeCloudInbox();}catch(e){/* background sync retries on the next cycle */}finally{running=false;}
   };
   pullUpdates();
   const timer=setInterval(pullUpdates,30000);
