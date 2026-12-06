@@ -344,6 +344,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const [loading,setLoading]=useState(true);
  const [profile,setProfile]=useState<AccountProfile|null>(null);
  const [error,setError]=useState('');
+ const [deviceState,setDeviceState]=useState<'checking'|'approved'|'pending'|'error'>('checking');
+ const [deviceMessage,setDeviceMessage]=useState('');
  useEffect(()=>{
   if(!supabase){setLoading(false);return;}
   let alive=true;
@@ -373,6 +375,36 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    });
   return()=>{alive=false;};
  },[session]);
+ useEffect(()=>{
+  if(!supabase||!session?.user?.id||!profile){setDeviceState('checking');return;}
+  let alive=true;
+  setDeviceState('checking');setDeviceMessage('');
+  (async()=>{
+   try{
+    const deviceKey='hesab-ketab-sync-device-v1';
+    let deviceId=await SecureStore.getItemAsync(deviceKey);
+    if(!deviceId){
+     deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
+     await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+    }
+    const label=Platform.OS==='android'?'Android device':Platform.OS==='ios'?'iPhone/iPad':'Mobile device';
+    const {data,error}=await supabase.rpc('request_my_device',{p_device_fingerprint:deviceId,p_device_label:label});
+    if(error)throw error;
+    const row=Array.isArray(data)?data[0]:data;
+    if(!row?.device_status)throw new Error('پاسخ ثبت دستگاه از سرور معتبر نیست.');
+    if(!alive)return;
+    setDeviceState(row.device_status==='approved'?'approved':'pending');
+    setDeviceMessage(row.device_status==='approved'
+      ?'این گوشی تأیید شده است.'
+      :'این گوشی در انتظار تأیید مدیر است. دستگاه‌های تأییدشده: '+row.approved_count+' از '+row.device_limit);
+   }catch(e:any){
+    if(!alive)return;
+    setDeviceState('error');
+    setDeviceMessage('بررسی مجوز گوشی ناموفق بود: '+(e?.message||'خطای نامشخص'));
+   }
+  })();
+  return()=>{alive=false;};
+ },[session?.user?.id,profile?.role,profile?.broker_id]);
  const signIn=async()=>{
   if(!supabase){setError('تنظیمات اتصال سرور پیدا نشد. فایل app-rn/.env را بررسی کنید و Expo را دوباره اجرا کنید.');return;}
   if(!email.trim()||!password){setError('ایمیل و رمز عبور را وارد کنید.');return;}
@@ -790,7 +822,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   {!!error&&<Text style={{color:'#FF9B9B',textAlign:'center'}}>{error}</Text>}
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
- return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
+ if(deviceState!=='approved')return <View style={[styles.loading,{padding:24,gap:14}]}>
+  <Text style={{color:colors.text,textAlign:'center',fontSize:18}}>{deviceState==='checking'?'در حال بررسی مجوز این گوشی…':deviceState==='pending'?'درخواست تأیید گوشی ثبت شد':'تأیید گوشی انجام نشد'}</Text>
+  {!!deviceMessage&&<Text style={{color:deviceState==='error'?'#FF9B9B':colors.muted,textAlign:'center',lineHeight:24}}>{deviceMessage}</Text>}
+  <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
+ </View>;
+ return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>;
   <View style={{backgroundColor:colors.surface,paddingHorizontal:12,paddingVertical:8,gap:4}}>
    <View style={{width:'100%',alignItems:'flex-end'}}>
     <Text style={{color:colors.text,textAlign:'right',width:'100%'}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
