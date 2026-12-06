@@ -357,7 +357,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
     await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
-   const adminTables=['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
+   const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
    const employeeTables=['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
    let uploaded=0;
@@ -373,6 +373,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(!batch.length)continue;
      const {error}=await supabase.from('financial_records').upsert(batch,{onConflict:'source_table,local_id,origin_device_id'});
      if(error)throw error;
+     for(const record of batch){
+      await db.runAsync(
+       'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,NULL,NULL)',
+       record.source_table,record.local_id,record.local_id,record.origin_device_id
+      );
+     }
      uploaded+=batch.length;
     }
    }
@@ -396,6 +402,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     'SELECT source_table,local_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
    );
    const eligible=pending.filter(item=>allowed.includes(item.source_table));
+   const relationMap:Record<string,Record<string,string>>={
+    customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
+    exchange_transactions:{customer_id:'customers'},account_transactions:{customer_id:'customers'},
+    transaction_items:{transaction_id:'account_transactions',product_id:'products'},
+    payments:{customer_id:'customers',transaction_id:'account_transactions',broker_id:'brokers'},
+    customer_manual_ledger:{customer_id:'customers'},
+    remittances:{sender_customer_id:'customers',receiver_customer_id:'customers',broker_id:'brokers',forwarded_broker_id:'brokers'},
+    broker_ledger:{broker_id:'brokers',remittance_id:'remittances'},
+    broker_exchange_ledger:{broker_id:'brokers',exchange_transaction_id:'exchange_transactions'},
+    broker_payment_ledger:{broker_id:'brokers',payment_id:'payments'}
+   };
    for(const item of eligible){
     const key=item.source_table==='exchange_rates'?'currency_code':'id';
     const row=await db.getFirstAsync<Record<string,any>>(
@@ -407,9 +424,23 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',
      item.source_table,item.local_id
     );
+    const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
+    let missingParent=false;
+    for(const [field,parentTable] of Object.entries(relationMap[item.source_table]||{})){
+     const parentLocalId=Number(row[field]||0);
+     if(!parentLocalId)continue;
+     if(profile.role==='employee'&&field==='broker_id')continue;
+     const parentLink=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string}>(
+      'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',
+      parentTable,String(parentLocalId)
+     );
+     if(!parentLink){missingParent=true;break;}
+     syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
+    }
+    if(missingParent)continue;
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
-     origin_device_id:link?.origin_device_id||deviceId,payload:row,
+     origin_device_id:link?.origin_device_id||deviceId,payload:{...row,_sync_refs:syncRefs},
      broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
      created_by:session.user.id,updated_by:session.user.id
     };
@@ -480,9 +511,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       for(const [field,parentTable] of Object.entries(refs[table]||{})){
        const value=Number(mapped[field]||0);
        if(!value)continue;
+       const refMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
        const parent=await db.getFirstAsync<{local_id:string}>(
         'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
-        parentTable,remote.origin_device_id,String(value)
+        refMeta.source_table,refMeta.origin_device_id,String(refMeta.local_id)
        );
        if(!parent){blocked=true;break;}
        mapped[field]=Number(parent.local_id);
