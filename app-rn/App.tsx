@@ -104,6 +104,13 @@ async function initializeDatabase(db: SQLiteDatabase) {
       remote_updated_at TEXT,
       received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS cloud_sync_outbox (
+      source_table TEXT NOT NULL,
+      local_id TEXT NOT NULL,
+      operation TEXT NOT NULL DEFAULT 'upsert',
+      changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(source_table, local_id)
+    );
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -248,6 +255,24 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!exchangeColumns.some(c => c.name === 'counter_currency_code')) await db.execAsync("ALTER TABLE exchange_transactions ADD COLUMN counter_currency_code TEXT NOT NULL DEFAULT 'AFN'");
   const remittanceColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(remittances)');
   if (!remittanceColumns.some(c => c.name === 'forwarded_broker_id')) await db.execAsync('ALTER TABLE remittances ADD COLUMN forwarded_broker_id INTEGER DEFAULT 0');
+  const syncTables: Array<[string,string]> = [
+    ['customers','id'],['customer_ledger','id'],['exchange_rates','currency_code'],['rate_history','id'],
+    ['exchange_transactions','id'],['products','id'],['account_transactions','id'],['transaction_items','id'],
+    ['payments','id'],['expenses','id'],['customer_manual_ledger','id'],['remittances','id'],['brokers','id'],
+    ['broker_ledger','id'],['broker_exchange_ledger','id'],['broker_payment_ledger','id']
+  ];
+  for (const [table,key] of syncTables) {
+    await db.execAsync(`
+      CREATE TRIGGER IF NOT EXISTS sync_${table}_insert AFTER INSERT ON ${table} BEGIN
+        INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,changed_at)
+        VALUES('${table}',CAST(NEW.${key} AS TEXT),'upsert',CURRENT_TIMESTAMP);
+      END;
+      CREATE TRIGGER IF NOT EXISTS sync_${table}_update AFTER UPDATE ON ${table} BEGIN
+        INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,changed_at)
+        VALUES('${table}',CAST(NEW.${key} AS TEXT),'upsert',CURRENT_TIMESTAMP);
+      END;
+    `);
+  }
 }
 
 const menuItems: { key: ModuleKey; title: string; icon: string; color: string; description: string }[] = [
@@ -346,7 +371,39 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    setSyncMessage('همگام‌سازی ناموفق: '+(e?.message||'خطای نامشخص'));
   }finally{setSyncBusy(false);}
  };
- const syncFromCloud=async()=>{
+ const syncPendingToCloud=async()=>{
+   if(!supabase||!session?.user?.id||!profile)return;
+   const deviceKey='hesab-ketab-sync-device-v1';
+   let deviceId=await SecureStore.getItemAsync(deviceKey);
+   if(!deviceId){
+    deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
+    await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+   }
+   const allowed=profile.role==='admin'
+    ? ['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger']
+    : ['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
+   const pending=await db.getAllAsync<{source_table:string;local_id:string}>(
+    'SELECT source_table,local_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
+   );
+   const eligible=pending.filter(item=>allowed.includes(item.source_table));
+   for(const item of eligible){
+    const key=item.source_table==='exchange_rates'?'currency_code':'id';
+    const row=await db.getFirstAsync<Record<string,any>>(
+     'SELECT * FROM '+item.source_table+' WHERE '+key+'=?',item.local_id
+    );
+    if(!row)continue;
+    if(profile.role==='employee'&&(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
+    const record={
+     source_table:item.source_table,local_id:item.local_id,origin_device_id:deviceId,payload:row,
+     broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+     created_by:session.user.id,updated_by:session.user.id
+    };
+    const {error}=await supabase.from('financial_records').upsert(record,{onConflict:'source_table,local_id,origin_device_id'});
+    if(error)throw error;
+    await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
+   }
+  };
+  const syncFromCloud=async()=>{
   if(!supabase||!session?.user?.id||!profile)return;
   setSyncBusy(true);setSyncMessage('');
   try{
@@ -387,7 +444,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const pullUpdates=async()=>{
    if(!active||running||AppState.currentState!=='active')return;
    running=true;
-   try{await syncFromCloud();}finally{running=false;}
+   try{await syncPendingToCloud();await syncFromCloud();}catch(e){/* background sync retries on the next cycle */}finally{running=false;}
   };
   pullUpdates();
   const timer=setInterval(pullUpdates,30000);
