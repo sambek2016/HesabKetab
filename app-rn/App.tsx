@@ -360,32 +360,67 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
    const employeeTables=['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
-   let uploaded=0;
+   const relationMap:Record<string,Record<string,string>>={
+    customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
+    exchange_transactions:{customer_id:'customers'},account_transactions:{customer_id:'customers'},
+    transaction_items:{transaction_id:'account_transactions',product_id:'products'},
+    payments:{customer_id:'customers',transaction_id:'account_transactions',broker_id:'brokers'},
+    customer_manual_ledger:{customer_id:'customers'},
+    remittances:{sender_customer_id:'customers',receiver_customer_id:'customers',broker_id:'brokers',forwarded_broker_id:'brokers'},
+    broker_ledger:{broker_id:'brokers',remittance_id:'remittances'},
+    broker_exchange_ledger:{broker_id:'brokers',exchange_transaction_id:'exchange_transactions'},
+    broker_payment_ledger:{broker_id:'brokers',payment_id:'payments'}
+   };
+   let uploaded=0,waiting=0;
    for(const table of tables){
     const rows=await db.getAllAsync<Record<string,any>>('SELECT * FROM '+table);
     const eligible=profile.role==='admin'?rows:rows.filter(row=>Number(row.broker_id)===Number(profile.broker_id)&&Number(profile.broker_id)>0);
     for(let i=0;i<eligible.length;i+=100){
-     const batch=eligible.slice(i,i+100).map(row=>({
-      source_table:table,local_id:String(row.id??row.currency_code??''),origin_device_id:deviceId,
-      payload:row,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
-      created_by:session.user.id,updated_by:session.user.id
-     }));
+     const batch:any[]=[];
+     const linkRows:Array<{localId:string;remoteLocalId:string;originDeviceId:string}>=[];
+     for(const row of eligible.slice(i,i+100)){
+      const localId=String(row.id??row.currency_code??'');
+      const existingLink=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string}>(
+       'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',table,localId
+      );
+      const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
+      let missingParent=false;
+      for(const [field,parentTable] of Object.entries(relationMap[table]||{})){
+       const parentLocalId=Number(row[field]||0);
+       if(!parentLocalId)continue;
+       if(profile.role==='employee'&&field==='broker_id')continue;
+       const parentLink=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string}>(
+        'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',parentTable,String(parentLocalId)
+       );
+       if(!parentLink){missingParent=true;break;}
+       syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
+      }
+      if(missingParent){waiting++;continue;}
+      const remoteLocalId=existingLink?.remote_local_id||localId;
+      const originDeviceId=existingLink?.origin_device_id||deviceId;
+      batch.push({
+       source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
+       payload:{...row,_sync_refs:syncRefs},broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+       created_by:session.user.id,updated_by:session.user.id
+      });
+      linkRows.push({localId,remoteLocalId,originDeviceId});
+     }
      if(!batch.length)continue;
      const {error}=await supabase.from('financial_records').upsert(batch,{onConflict:'source_table,local_id,origin_device_id'});
      if(error)throw error;
-     for(const record of batch){
+     for(const item of linkRows){
       await db.runAsync(
        'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,NULL,NULL)',
-       record.source_table,record.local_id,record.local_id,record.origin_device_id
+       table,item.localId,item.remoteLocalId,item.originDeviceId
       );
+      await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,item.localId);
      }
      uploaded+=batch.length;
     }
    }
-   setSyncMessage('ارسال '+uploaded+' رکورد به سرور موفق بود.');
-  }catch(e:any){
-   setSyncMessage('همگام‌سازی ناموفق: '+(e?.message||'خطای نامشخص'));
-  }finally{setSyncBusy(false);}
+   setSyncMessage('ارسال '+uploaded+' رکورد موفق بود.'+(waiting?'؛ '+waiting+' رکورد به‌دلیل نبود ارتباط اصلی هنوز ارسال نشد.':''));
+  }catch(e:any){setSyncMessage('همگام‌سازی ناموفق: '+(e?.message||'خطای نامشخص'));}
+  finally{setSyncBusy(false);}
  };
  const syncPendingToCloud=async()=>{
    if(!supabase||!session?.user?.id||!profile)return;
