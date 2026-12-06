@@ -8,6 +8,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { calculateWeightedFxProfit } from './accounting';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -1108,26 +1109,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ?
    ) GROUP BY currency_code ORDER BY currency_code`,pattern,pattern));
    const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>("SELECT id,direction,currency_code,foreign_amount,exchange_rate,date FROM exchange_transactions WHERE COALESCE(counter_currency_code,'AFN')='AFN' ORDER BY date ASC,id ASC");
-   const stock:Record<string,{amount:number;cost:number}>={};
-   const realized:Record<string,{profit:number;matchedAmount:number;unmatchedAmount:number}>={};
-   for(const t of allTrades){
-    const code=t.currency_code;
-    const holding=stock[code]||(stock[code]={amount:0,cost:0});
-    const summary=realized[code]||(realized[code]={profit:0,matchedAmount:0,unmatchedAmount:0});
-    const qty=Number(t.foreign_amount)||0, rate=Number(t.exchange_rate)||0;
-    if(t.direction==='BUY'){
-     const next=holding.amount+qty;
-     holding.cost=next>0?((holding.amount*holding.cost)+(qty*rate))/next:0;
-     holding.amount=next;
-    }else{
-     const matched=Math.min(qty,Math.max(0,holding.amount));
-     const unmatched=Math.max(0,qty-matched);
-     if(t.date.startsWith(period.trim())){summary.profit+=(rate-holding.cost)*matched;summary.matchedAmount+=matched;summary.unmatchedAmount+=unmatched;}
-     holding.amount=Math.max(0,holding.amount-matched);
-     if(holding.amount===0)holding.cost=0;
-    }
-   }
-   setExchangeProfits(Object.entries(realized).map(([currency_code,x])=>({currency_code,...x})).filter(x=>x.matchedAmount>0||x.unmatchedAmount>0).sort((a,b)=>a.currency_code.localeCompare(b.currency_code)));
+   setExchangeProfits(calculateWeightedFxProfit(allTrades,period));
   } finally {setLoading(false);}
  },[db,period]);
  useEffect(()=>{load();},[load]);
