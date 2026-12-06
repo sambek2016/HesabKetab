@@ -32,6 +32,8 @@ jobs:
         run: npm install
       - name: Check TypeScript
         run: npm run typecheck
+      - name: Run accounting tests
+        run: npm test
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
       - name: Build debug APK
