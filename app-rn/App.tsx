@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -930,6 +930,7 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
 }
 function AppShell() {
   const [screen,setScreen]=useState<ModuleKey|null>(null);
+  const [dashboardScrollY,setDashboardScrollY]=useState(0);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'}];
   const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'}];
@@ -951,7 +952,7 @@ function AppShell() {
     screen==='settings'?<GroupScreen title="تنظیمات" items={settings} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
     screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
-    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen}/>}
+    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY}/>}
   </View>;
 }
 
@@ -997,9 +998,11 @@ function SupportScreen({onBack}:{onBack:()=>void}) {
  </View>;
 }
 
-function Dashboard({ onOpen }: { onOpen: (key: ModuleKey) => void }) {
+function Dashboard({ onOpen, scrollY, onScrollYChange }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void }) {
+  const scrollRef=useRef<ScrollView|null>(null);
+  useEffect(()=>{const frame=requestAnimationFrame(()=>scrollRef.current?.scrollTo({y:scrollY,animated:false}));return()=>cancelAnimationFrame(frame);},[]);
   return (
-    <ScrollView contentContainerStyle={styles.dashboard}>
+    <ScrollView ref={scrollRef} onScroll={event=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
       <Surface style={styles.hero} elevation={2}>
         <View style={styles.heroTop}>
           <Avatar.Icon size={48} icon="wallet-outline" style={styles.logo} color="#FFFFFF" />
