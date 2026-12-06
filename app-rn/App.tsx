@@ -428,7 +428,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',parentTable,String(parentLocalId)
        );
        if(!parentLink){
-        if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers')){
+        if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
          payloadOverrides[field]=parentTable==='account_transactions'?null:0;
          continue;
         }
@@ -526,7 +526,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       parentTable,String(parentLocalId)
      );
      if(!parentLink){
-      if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers')){
+      if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
        payloadOverrides[field]=parentTable==='account_transactions'?null:0;
        continue;
       }
@@ -562,7 +562,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
      await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     }
-    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['remittances','payments','broker_ledger','broker_payment_ledger'];
+    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
     const refs:Record<string,Record<string,string>>={
      customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
      exchange_transactions:{customer_id:'customers'},
@@ -612,7 +612,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        if(field==='broker_id'&&!mapped._sync_refs?.[field]&&remote.broker_id!=null){mapped[field]=Number(remote.broker_id);continue;}
        if(profile.role==='employee'){
         if(field==='broker_id'){mapped[field]=Number(profile.broker_id)||0;continue;}
-        if(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
+        if(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions'){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
        }
        const refMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
        const parent=await db.getFirstAsync<{local_id:string}>(
@@ -625,7 +625,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(blocked){skipped++;continue;}
       const values:Record<string,any>={};
       for(const col of columns){
-       if(col==='image_path'){values[col]=null;continue;}
+       if(col==='image_path'){continue;}
        if(Object.prototype.hasOwnProperty.call(mapped,col))values[col]=mapped[col];
       }
       let localId:string|number=link?.local_id||'';
