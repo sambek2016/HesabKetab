@@ -105,6 +105,10 @@ async function initializeDatabase(db: SQLiteDatabase) {
       received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       deleted_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS cloud_sync_state (
+      state_key TEXT PRIMARY KEY,
+      state_value TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS cloud_sync_outbox (
       source_table TEXT NOT NULL,
       local_id TEXT NOT NULL,
@@ -705,11 +709,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const pageSize=500;
    let offset=0;
    let received=0;
+   let latestUpdatedAt:string|null=null;
+   const stateKey='last_pull_'+session.user.id;
+   const savedCursor=await db.getFirstAsync<{state_value:string}>('SELECT state_value FROM cloud_sync_state WHERE state_key=?',stateKey);
+   const cursor=savedCursor?.state_value||null;
    while(true){
-    const {data,error}=await supabase.from('financial_records')
+    let request=supabase.from('financial_records')
      .select('id,source_table,local_id,origin_device_id,payload,broker_id,updated_at,deleted_at')
      .order('updated_at',{ascending:true})
+     .order('id',{ascending:true})
      .range(offset,offset+pageSize-1);
+    if(cursor)request=request.gte('updated_at',cursor);
+    const {data,error}=await request;
     if(error)throw error;
     const rows=data||[];
     if(rows.length){
@@ -722,11 +733,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       }
      });
      received+=rows.length;
+     const pageLatest=rows.reduce((latest,row)=>!latest||row.updated_at>latest?row.updated_at:latest,latestUpdatedAt);
+     latestUpdatedAt=pageLatest;
     }
     if(rows.length<pageSize)break;
     offset+=pageSize;
    }
-   setSyncMessage('دریافت '+received+' رکورد از سرور موفق بود.');
+   if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
+   setSyncMessage('دریافت '+received+' تغییر جدید از سرور موفق بود.');
    return true;
   }catch(e:any){
    setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
