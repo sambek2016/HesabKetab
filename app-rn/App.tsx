@@ -413,7 +413,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       const originDeviceId=existingLink?.origin_device_id||deviceId;
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
-       payload:{...row,_sync_refs:syncRefs},broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+       payload:{...row,_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
        created_by:session.user.id,updated_by:session.user.id
       });
       linkRows.push({localId,remoteLocalId,originDeviceId});
@@ -446,8 +446,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const allowed=profile.role==='admin'
     ? ['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger']
     : ['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
-   const pending=await db.getAllAsync<{source_table:string;local_id:string}>(
-    'SELECT source_table,local_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
+   const pending=await db.getAllAsync<{source_table:string;local_id:string;operation:string;broker_id:number|null}>(
+    'SELECT source_table,local_id,operation,broker_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
    );
    const eligible=pending.filter(item=>allowed.includes(item.source_table));
    const relationMap:Record<string,Record<string,string>>={
@@ -463,15 +463,29 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    };
    for(const item of eligible){
     const key=item.source_table==='exchange_rates'?'currency_code':'id';
+    const link=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string;remote_id:string|null}>(
+     'SELECT remote_local_id,origin_device_id,remote_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',
+     item.source_table,item.local_id
+    );
+    if(item.operation==='delete'){
+     if(!link){await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);continue;}
+     if(profile.role==='employee'&&(Number(item.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
+     const tombstone={
+      source_table:item.source_table,local_id:link.remote_local_id,origin_device_id:link.origin_device_id,
+      payload:{id:item.local_id,broker_id:item.broker_id},broker_id:item.broker_id,
+      deleted_at:new Date().toISOString(),created_by:session.user.id,updated_by:session.user.id
+     };
+     const {data:saved,error}=await supabase.from('financial_records').upsert(tombstone,{onConflict:'source_table,local_id,origin_device_id'}).select('id,updated_at').single();
+     if(error)throw error;
+     await db.runAsync('UPDATE cloud_sync_links SET remote_id=?,remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',saved.id,saved.updated_at,item.source_table,link.origin_device_id,link.remote_local_id);
+     await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
+     continue;
+    }
     const row=await db.getFirstAsync<Record<string,any>>(
      'SELECT * FROM '+item.source_table+' WHERE '+key+'=?',item.local_id
     );
     if(!row)continue;
     if(profile.role==='employee'&&(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
-    const link=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string}>(
-     'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',
-     item.source_table,item.local_id
-    );
     const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
     let missingParent=false;
     for(const [field,parentTable] of Object.entries(relationMap[item.source_table]||{})){
@@ -488,7 +502,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(missingParent)continue;
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
-     origin_device_id:link?.origin_device_id||deviceId,payload:{...row,_sync_refs:syncRefs},
+     origin_device_id:link?.origin_device_id||deviceId,payload:{...row,_sync_refs:syncRefs},deleted_at:null,
      broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
      created_by:session.user.id,updated_by:session.user.id
     };
@@ -618,7 +632,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    let received=0;
    while(true){
     const {data,error}=await supabase.from('financial_records')
-     .select('id,source_table,local_id,origin_device_id,payload,broker_id,updated_at')
+     .select('id,source_table,local_id,origin_device_id,payload,broker_id,updated_at,deleted_at')
      .order('updated_at',{ascending:true})
      .range(offset,offset+pageSize-1);
     if(error)throw error;
@@ -627,8 +641,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      await db.withTransactionAsync(async()=>{
       for(const row of rows){
        await db.runAsync(
-        'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,remote_updated_at,received_at) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP)',
-        row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.updated_at
+        'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,remote_updated_at,received_at,deleted_at) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)',
+        row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.updated_at,row.deleted_at??null
        );
       }
      });
