@@ -381,6 +381,28 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
   }finally{setSyncBusy(false);}
  };
+
+ useEffect(()=>{
+  if(!supabase||!session?.user?.id||!profile)return;
+  let active=true;
+  let running=false;
+  const pullUpdates=async()=>{
+   if(!active||running||AppState.currentState!=='active')return;
+   running=true;
+   try{await syncFromCloud();}finally{running=false;}
+  };
+  pullUpdates();
+  const timer=setInterval(pullUpdates,30000);
+  const appStateSub=AppState.addEventListener('change',state=>{
+   if(state==='active')pullUpdates();
+  });
+  return()=>{
+   active=false;
+   clearInterval(timer);
+   appStateSub.remove();
+  };
+ },[session?.user?.id,profile?.role,profile?.broker_id]);
+
  const signOut=async()=>{if(!supabase)return;await supabase.auth.signOut();setPassword('');setProfile(null);};
  if(loading)return <View style={styles.loading}><Text style={{color:colors.text}}>در حال بررسی حساب کاربری…</Text></View>;
  if(!session){
