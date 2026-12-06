@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -20,7 +20,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox';
+type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
 
 
@@ -257,10 +257,8 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'customers', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و اطلاعات تماس' },
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
   { key: 'expenses', title: 'مصارف', icon: 'cash-minus', color: colors.orange, description: 'ثبت کرایه، برق، معاش و سایر هزینه‌ها' },
-  { key: 'reports', title: 'گزارش‌ها', icon: 'chart-box-outline', color: colors.green, description: 'گزارش روزانه، ماهانه و سود و زیان' },
-  { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.orange, description: 'نقدینه، طلب‌ها و بدهی‌ها' },
-  { key: 'backup', title: 'پشتیبان‌گیری', icon: 'cloud-upload-outline', color: colors.blue, description: 'پشتیبان‌گیری و امنیت اطلاعات' },
-  { key: 'activity', title: 'تاریخچه فعالیت‌ها', icon: 'history', color: colors.orange, description: 'مشاهده ثبت، ویرایش و حذف اطلاعات' },
+  { key: 'reportCenter', title: 'گزارش', icon: 'chart-box-outline', color: colors.green, description: 'گزارش‌ها، بیلانس و تاریخچه فعالیت‌ها' },
+  { key: 'settings', title: 'تنظیمات', icon: 'cog-outline', color: colors.blue, description: 'امنیت، پشتیبان‌گیری و پشتیبانی برنامه' },
   { key: 'inbox', title: 'صندوق بررسی اطلاعات دریافتی', icon: 'tray-arrow-down', color: colors.blue, description: 'مشاهده رکوردهای دریافت‌شده از سرور' }
 ];
 
@@ -453,14 +451,22 @@ function Root() {
 }
 
 const PIN_STORAGE_KEY='hesab-ketab-security-pin-v1';
+const PIN_ENABLED_KEY='hesab-ketab-security-enabled-v1';
+const PIN_AUTO_LOCK_KEY='hesab-ketab-security-auto-lock-v1';
 const PIN_ATTEMPTS_KEY='hesab-ketab-security-attempts-v1';
 const PIN_LOCKOUT_KEY='hesab-ketab-security-lockout-v1';
 const PIN_MAX_ATTEMPTS=5;
 const PIN_LOCKOUT_MS=60_000;
+type PinSettingsApi = { enabled:boolean; autoLock:boolean; changePin:(current:string,next:string,confirm:string)=>Promise<string>; disablePin:(current:string)=>Promise<string>; enablePin:(next:string,confirm:string)=>Promise<string>; setAutoLock:(value:boolean)=>Promise<void>; lockNow:()=>void };
+const PinSettingsContext=createContext<PinSettingsApi|null>(null);
+function usePinSettings(){const value=useContext(PinSettingsContext);if(!value)throw new Error('تنظیمات امنیتی در دسترس نیست');return value;}
+
 function SecurityGate({children}:{children:React.ReactNode}) {
  const [storedPin,setStoredPin]=useState<string|null>(null);
  const [loading,setLoading]=useState(true);
  const [locked,setLocked]=useState(true);
+ const [pinEnabled,setPinEnabled]=useState(true);
+ const [autoLock,setAutoLockState]=useState(true);
  const [pin,setPin]=useState('');
  const [confirmPin,setConfirmPin]=useState('');
  const [error,setError]=useState('');
@@ -469,25 +475,43 @@ function SecurityGate({children}:{children:React.ReactNode}) {
  const [lockedUntil,setLockedUntil]=useState(0);
  useEffect(()=>{
   let alive=true;
-  Promise.all([SecureStore.getItemAsync(PIN_STORAGE_KEY),SecureStore.getItemAsync(PIN_ATTEMPTS_KEY),SecureStore.getItemAsync(PIN_LOCKOUT_KEY)]).then(([value,attempts,until])=>{if(alive){const count=Math.max(0,Math.min(PIN_MAX_ATTEMPTS,Number(attempts)||0));const expiry=Math.max(0,Number(until)||0);setStoredPin(value);setFailedAttempts(expiry>Date.now()?count:0);setLockedUntil(expiry>Date.now()?expiry:0);setLoading(false);}}).catch(()=>{if(alive){setError('خواندن تنظیمات قفل ممکن نشد.');setLoading(false);}});
+  Promise.all([SecureStore.getItemAsync(PIN_STORAGE_KEY),SecureStore.getItemAsync(PIN_ATTEMPTS_KEY),SecureStore.getItemAsync(PIN_LOCKOUT_KEY),SecureStore.getItemAsync(PIN_ENABLED_KEY),SecureStore.getItemAsync(PIN_AUTO_LOCK_KEY)]).then(([value,attempts,until,enabled,auto])=>{if(alive){const count=Math.max(0,Math.min(PIN_MAX_ATTEMPTS,Number(attempts)||0));const expiry=Math.max(0,Number(until)||0);setStoredPin(value);setPinEnabled(enabled!=='false');setAutoLockState(auto!=='false');setFailedAttempts(expiry>Date.now()?count:0);setLockedUntil(expiry>Date.now()?expiry:0);setLoading(false);}}).catch(()=>{if(alive){setError('خواندن تنظیمات قفل ممکن نشد.');setLoading(false);}});
   LocalAuthentication.hasHardwareAsync().then(async has=>{if(!has)return;const enrolled=await LocalAuthentication.isEnrolledAsync();if(alive)setBiometric(enrolled);}).catch(()=>{});
-  const sub=AppState.addEventListener('change',state=>{if(state!=='active')setLocked(true);});
+  const sub=AppState.addEventListener('change',state=>{if(state!=='active'&&autoLock&&pinEnabled)setLocked(true);});
   return()=>{alive=false;sub.remove();};
- },[]);
+ },[autoLock,pinEnabled]);
  const unlockBiometric=async()=>{
   try{const result=await LocalAuthentication.authenticateAsync({promptMessage:'بازکردن قفل حساب کتاب',cancelLabel:'استفاده از رمز',disableDeviceFallback:true});if(result.success){setLocked(false);setPin('');setError('');}}
   catch{setError('اثر انگشت یا تشخیص چهره در دسترس نیست.');}
  };
+ const validPin=(v:string)=>/^\\d{4,8}$/.test(v);
+ const changePin=async(current:string,next:string,confirm:string)=>{
+  if(storedPin===null||current!==storedPin)return 'رمز فعلی درست نیست.';
+  if(!validPin(next))return 'رمز جدید باید ۴ تا ۸ رقم باشد.';
+  if(next!==confirm)return 'رمز جدید و تکرار آن یکسان نیست.';
+  try{await SecureStore.setItemAsync(PIN_STORAGE_KEY,next,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});setStoredPin(next);return 'رمز امنیتی تغییر کرد.';}catch{return 'ذخیره رمز جدید انجام نشد.';}
+ };
+ const disablePin=async(current:string)=>{
+  if(storedPin===null||current!==storedPin)return 'رمز فعلی درست نیست.';
+  try{await SecureStore.deleteItemAsync(PIN_STORAGE_KEY);await SecureStore.setItemAsync(PIN_ENABLED_KEY,'false');setStoredPin(null);setPinEnabled(false);setLocked(false);return 'قفل PIN خاموش شد.';}catch{return 'خاموش‌کردن قفل انجام نشد.';}
+ };
+ const enablePin=async(next:string,confirm:string)=>{
+  if(!validPin(next))return 'رمز باید ۴ تا ۸ رقم باشد.';
+  if(next!==confirm)return 'رمز و تکرار آن یکسان نیست.';
+  try{await SecureStore.setItemAsync(PIN_STORAGE_KEY,next,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});await SecureStore.setItemAsync(PIN_ENABLED_KEY,'true');setStoredPin(next);setPinEnabled(true);setLocked(false);return 'قفل PIN فعال شد.';}catch{return 'فعال‌سازی قفل انجام نشد.';}
+ };
+ const setAutoLock=async(value:boolean)=>{await SecureStore.setItemAsync(PIN_AUTO_LOCK_KEY,value?'true':'false');setAutoLockState(value);};
  const submit=async()=>{
   setError('');
   if(lockedUntil>Date.now()){setError('به دلیل تلاش‌های ناموفق، قفل موقت فعال است. یک دقیقه بعد دوباره تلاش کن.');return;}
-  if(!/^\d{4,8}$/.test(pin)){setError('رمز باید ۴ تا ۸ رقم باشد.');return;}
+  if(!validPin(pin)){setError('رمز باید ۴ تا ۸ رقم باشد.');return;}
   try{
    if(storedPin===null){
     if(pin!==confirmPin){setError('دو رمز یکسان نیستند.');return;}
     await SecureStore.setItemAsync(PIN_STORAGE_KEY,pin,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+    await SecureStore.setItemAsync(PIN_ENABLED_KEY,'true');
     await SecureStore.deleteItemAsync(PIN_ATTEMPTS_KEY);await SecureStore.deleteItemAsync(PIN_LOCKOUT_KEY);
-    setStoredPin(pin);setFailedAttempts(0);setLockedUntil(0);setLocked(false);setPin('');setConfirmPin('');
+    setStoredPin(pin);setPinEnabled(true);setFailedAttempts(0);setLockedUntil(0);setLocked(false);setPin('');setConfirmPin('');
    }else if(pin===storedPin){
     await SecureStore.deleteItemAsync(PIN_ATTEMPTS_KEY);await SecureStore.deleteItemAsync(PIN_LOCKOUT_KEY);
     setFailedAttempts(0);setLockedUntil(0);setLocked(false);setPin('');
@@ -505,8 +529,9 @@ function SecurityGate({children}:{children:React.ReactNode}) {
    }
   }catch{setError('ذخیره یا بررسی تنظیمات امنیتی انجام نشد. دوباره تلاش کن.');}
  };
+ const api:PinSettingsApi={enabled:pinEnabled,autoLock,changePin,disablePin,enablePin,setAutoLock,lockNow:()=>setLocked(true)};
  if(loading)return <View style={[styles.root,{alignItems:'center',justifyContent:'center'}]}><Text style={{color:colors.text}}>در حال بررسی قفل امنیتی…</Text></View>;
- if(storedPin===null||locked)return <View style={[styles.root,{justifyContent:'center',padding:24}]}>
+ if(pinEnabled&&(storedPin===null||locked))return <View style={[styles.root,{justifyContent:'center',padding:24}]}>
   <Surface style={{backgroundColor:colors.surface,borderRadius:22,padding:22,borderWidth:1,borderColor:colors.outline,gap:14}}>
    <Avatar.Icon size={68} icon="shield-lock" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
    <Text variant="headlineSmall" style={{color:colors.text,textAlign:'center'}}>قفل امنیتی حساب کتاب</Text>
@@ -514,33 +539,90 @@ function SecurityGate({children}:{children:React.ReactNode}) {
    <TextInput mode="outlined" label="رمز عددی" value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={8} textAlign="center"/>
    {storedPin===null&&<TextInput mode="outlined" label="تکرار رمز" value={confirmPin} onChangeText={setConfirmPin} keyboardType="number-pad" secureTextEntry maxLength={8} textAlign="center"/>}
    {!!error&&<Text style={{color:'#FF9B9B',textAlign:'center'}}>{error}</Text>}
-   <Button mode="contained" onPress={submit}> {storedPin===null?'ثبت رمز و ورود':'بازکردن قفل'} </Button>
+   <Button mode="contained" onPress={submit}>{storedPin===null?'ثبت رمز و ورود':'بازکردن قفل'}</Button>
    {storedPin!==null&&biometric&&<Button mode="outlined" icon="fingerprint" onPress={unlockBiometric}>ورود با اثر انگشت</Button>}
   </Surface>
  </View>;
- return <>{children}</>;
+ return <PinSettingsContext.Provider value={api}>{children}</PinSettingsContext.Provider>;
 }
 
+function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:ModuleKey;title:string;icon:string;description:string}[];onBack:()=>void;onOpen:(key:ModuleKey)=>void}) {
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={title} titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,gap:12}}>
+   {items.map(item=><Card key={item.key} style={[styles.entryCard,{borderWidth:1,borderColor:colors.outline}]} onPress={()=>onOpen(item.key)}><Card.Content style={{flexDirection:'row-reverse',alignItems:'center',gap:12}}>
+    <Avatar.Icon size={44} icon={item.icon} style={{backgroundColor:colors.blue}} color="#FFFFFF"/>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{item.title}</Text><Text style={styles.customerMeta}>{item.description}</Text></View>
+    <Icon source="chevron-left" size={22} color={colors.muted}/>
+   </Card.Content></Card>)}
+  </ScrollView>
+ </View>;
+}
 function AppShell() {
-  const [screen, setScreen] = useState<ModuleKey | null>(null);
-  const selected = useMemo(() => menuItems.find(x => x.key === screen), [screen]);
-  return (
-    <View style={styles.root}>
-      {screen === 'customers' ? <CustomersScreen onBack={() => setScreen(null)} /> :
-       screen === 'exchange' ? <ExchangeScreen onBack={() => setScreen(null)} /> :
-       screen === 'brokers' ? <BrokersScreen onBack={() => setScreen(null)} /> :
-       screen === 'remittances' ? <RemittancesScreen onBack={() => setScreen(null)} /> :
-       screen === 'payments' ? <PaymentsScreen onBack={() => setScreen(null)} /> :screen === 'expenses' ? <ExpensesScreen onBack={() => setScreen(null)} /> :
-       
-       screen === 'reports' ? <ReportsScreen onBack={() => setScreen(null)} /> :
-       screen === 'balance' ? <BalanceScreen onBack={() => setScreen(null)} /> :
-       screen === 'backup' ? <BackupScreen onBack={() => setScreen(null)} /> :
-       screen === 'activity' ? <ActivityScreen onBack={() => setScreen(null)} /> :
-       screen === 'inbox' ? <CloudInboxScreen onBack={() => setScreen(null)} /> :
-       screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
-       <Dashboard onOpen={setScreen} />}
-    </View>
-  );
+  const [screen,setScreen]=useState<ModuleKey|null>(null);
+  const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
+  const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'}];
+  const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'}];
+  return <View style={styles.root}>
+   {screen==='customers'?<CustomersScreen onBack={()=>setScreen(null)}/>:
+    screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)}/>:
+    screen==='brokers'?<BrokersScreen onBack={()=>setScreen(null)}/>:
+    screen==='remittances'?<RemittancesScreen onBack={()=>setScreen(null)}/>:
+    screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)}/>:
+    screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)}/>:
+    screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')}/>:
+    screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')}/>:
+    screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
+    screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
+    screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen(null)}/>:
+    screen==='reportCenter'?<GroupScreen title="گزارش" items={reports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='settings'?<GroupScreen title="تنظیمات" items={settings} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
+    screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
+    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen}/>}
+  </View>;
+}
+
+function PinSettingsScreen({onBack}:{onBack:()=>void}) {
+ const security=usePinSettings();
+ const [current,setCurrent]=useState('');const [next,setNext]=useState('');const [confirm,setConfirm]=useState('');const [message,setMessage]=useState('');
+ const run=async(action:()=>Promise<string>)=>{const result=await action();setMessage(result);if(result.includes('موفق')||result.includes('تغییر کرد')||result.includes('فعال شد')||result.includes('خاموش شد')){setCurrent('');setNext('');setConfirm('');}};
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تنظیمات قفل و PIN" titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,gap:12}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:8}}>
+    <Text style={{color:colors.text,textAlign:'right'}}>وضعیت قفل PIN: {security.enabled?'فعال':'خاموش'}</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>قفل خودکار هنگام خارج‌شدن از برنامه: {security.autoLock?'فعال':'خاموش'}</Text>
+    <Button mode="outlined" onPress={()=>security.setAutoLock(!security.autoLock).then(()=>setMessage('تنظیم قفل خودکار ذخیره شد.'))}>{security.autoLock?'خاموش‌کردن قفل خودکار':'فعال‌کردن قفل خودکار'}</Button>
+    {security.enabled?<>
+     <TextInput mode="outlined" label="رمز فعلی" value={current} onChangeText={setCurrent} secureTextEntry keyboardType="number-pad" maxLength={8}/>
+     <TextInput mode="outlined" label="رمز جدید (۴ تا ۸ رقم)" value={next} onChangeText={setNext} secureTextEntry keyboardType="number-pad" maxLength={8}/>
+     <TextInput mode="outlined" label="تکرار رمز جدید" value={confirm} onChangeText={setConfirm} secureTextEntry keyboardType="number-pad" maxLength={8}/>
+     <Button mode="contained" onPress={()=>run(()=>security.changePin(current,next,confirm))}>تغییر رمز PIN</Button>
+     <Button mode="outlined" textColor="#FF9B9B" onPress={()=>run(()=>security.disablePin(current))}>خاموش‌کردن PIN</Button>
+    </>:<>
+     <TextInput mode="outlined" label="رمز جدید (۴ تا ۸ رقم)" value={next} onChangeText={setNext} secureTextEntry keyboardType="number-pad" maxLength={8}/>
+     <TextInput mode="outlined" label="تکرار رمز جدید" value={confirm} onChangeText={setConfirm} secureTextEntry keyboardType="number-pad" maxLength={8}/>
+     <Button mode="contained" onPress={()=>run(()=>security.enablePin(next,confirm))}>فعال‌کردن PIN</Button>
+    </>}
+    <Button mode="outlined" icon="lock" onPress={()=>{security.lockNow();setMessage('قفل برنامه فعال شد.')}}>قفل‌کردن فوری برنامه</Button>
+    {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{message}</Text>}
+   </Surface>
+   <Text style={{color:colors.muted,textAlign:'right',lineHeight:23}}>رمز PIN فقط روی همین گوشی ذخیره می‌شود و با رمز ورود حساب کاربری سرور فرق دارد.</Text>
+  </ScrollView>
+ </View>;
+}
+function SupportScreen({onBack}:{onBack:()=>void}) {
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="پشتیبانی" titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <View style={{padding:20,gap:12}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:18,borderWidth:1,borderColor:colors.outline}}>
+    <Avatar.Icon size={54} icon="lifebuoy" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>راهنمای پشتیبانی حساب کتاب</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:27,marginTop:10}}>برای حفظ امنیت اطلاعات مالی، رمز عبور یا کلیدهای اتصال را برای هیچ‌کس ارسال نکن. برای گزارش مشکل، متن خطا و تصویر صفحه را بدون نمایش اطلاعات محرمانه آماده کن.</Text>
+   </Surface>
+  </View>
+ </View>;
 }
 
 function Dashboard({ onOpen }: { onOpen: (key: ModuleKey) => void }) {
