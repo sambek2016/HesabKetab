@@ -102,12 +102,14 @@ async function initializeDatabase(db: SQLiteDatabase) {
       payload_json TEXT NOT NULL,
       broker_id INTEGER,
       remote_updated_at TEXT,
-      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TEXT
     );
     CREATE TABLE IF NOT EXISTS cloud_sync_outbox (
       source_table TEXT NOT NULL,
       local_id TEXT NOT NULL,
       operation TEXT NOT NULL DEFAULT 'upsert',
+      broker_id INTEGER,
       changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY(source_table, local_id)
     );
@@ -272,15 +274,25 @@ async function initializeDatabase(db: SQLiteDatabase) {
     ['payments','id'],['expenses','id'],['customer_manual_ledger','id'],['remittances','id'],['brokers','id'],
     ['broker_ledger','id'],['broker_exchange_ledger','id'],['broker_payment_ledger','id']
   ];
+  const inboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_inbox)');
+  if(!inboxColumns.some(c=>c.name==='deleted_at'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN deleted_at TEXT');
+  const outboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_outbox)');
+  if(!outboxColumns.some(c=>c.name==='broker_id'))await db.execAsync('ALTER TABLE cloud_sync_outbox ADD COLUMN broker_id INTEGER');
   for (const [table,key] of syncTables) {
+    const hasBroker=['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'].includes(table);
+    const oldBroker=hasBroker?'CAST(OLD.broker_id AS INTEGER)':'NULL';
     await db.execAsync(`
       CREATE TRIGGER IF NOT EXISTS sync_${table}_insert AFTER INSERT ON ${table} BEGIN
-        INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,changed_at)
-        VALUES('${table}',CAST(NEW.${key} AS TEXT),'upsert',CURRENT_TIMESTAMP);
+        INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,broker_id,changed_at)
+        VALUES('${table}',CAST(NEW.${key} AS TEXT),'upsert',${hasBroker?'CAST(NEW.broker_id AS INTEGER)':'NULL'},CURRENT_TIMESTAMP);
       END;
       CREATE TRIGGER IF NOT EXISTS sync_${table}_update AFTER UPDATE ON ${table} BEGIN
-        INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,changed_at)
-        VALUES('${table}',CAST(NEW.${key} AS TEXT),'upsert',CURRENT_TIMESTAMP);
+        INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,broker_id,changed_at)
+        VALUES('${table}',CAST(NEW.${key} AS TEXT),'upsert',${hasBroker?'CAST(NEW.broker_id AS INTEGER)':'NULL'},CURRENT_TIMESTAMP);
+      END;
+      CREATE TRIGGER IF NOT EXISTS sync_${table}_delete AFTER DELETE ON ${table} BEGIN
+        INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,broker_id,changed_at)
+        VALUES('${table}',CAST(OLD.${key} AS TEXT),'delete',${oldBroker},CURRENT_TIMESTAMP);
       END;
     `);
   }
