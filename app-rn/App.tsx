@@ -573,8 +573,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
     let merged=0,skipped=0,updated=0;
     for(const table of order){
-     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null}>(
-      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
+     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null;broker_id:number|null}>(
+      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at,broker_id FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
      );
      const columns=(await db.getAllAsync<{name:string}>('PRAGMA table_info('+table+')')).map(x=>x.name);
      const key=table==='exchange_rates'?'currency_code':'id';
@@ -605,6 +605,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       for(const [field,parentTable] of Object.entries(refs[table]||{})){
        const value=Number(mapped[field]||0);
        if(!value)continue;
+       if(field==='broker_id'&&!mapped._sync_refs?.[field]&&remote.broker_id!=null){mapped[field]=Number(remote.broker_id);continue;}
        if(profile.role==='employee'){
         if(field==='broker_id'){mapped[field]=Number(profile.broker_id)||0;continue;}
         if(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
