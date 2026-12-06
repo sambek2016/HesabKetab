@@ -827,7 +827,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   {!!deviceMessage&&<Text style={{color:deviceState==='error'?'#FF9B9B':colors.muted,textAlign:'center',lineHeight:24}}>{deviceMessage}</Text>}
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
- return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>;
+ return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   <View style={{backgroundColor:colors.surface,paddingHorizontal:12,paddingVertical:8,gap:4}}>
    <View style={{width:'100%',alignItems:'flex-end'}}>
     <Text style={{color:colors.text,textAlign:'right',width:'100%'}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
