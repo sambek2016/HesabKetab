@@ -118,9 +118,10 @@ async function initializeDatabase(db: SQLiteDatabase) {
       origin_device_id TEXT NOT NULL,
       remote_id TEXT,
       remote_updated_at TEXT,
-      PRIMARY KEY(source_table, local_id),
-      UNIQUE(source_table, remote_local_id, origin_device_id)
+      PRIMARY KEY(source_table, origin_device_id, remote_local_id)
     );
+    CREATE INDEX IF NOT EXISTS idx_cloud_sync_links_local
+      ON cloud_sync_links(source_table, local_id);
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
