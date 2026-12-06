@@ -266,6 +266,10 @@ function Root() {
 }
 
 const PIN_STORAGE_KEY='hesab-ketab-security-pin-v1';
+const PIN_ATTEMPTS_KEY='hesab-ketab-security-attempts-v1';
+const PIN_LOCKOUT_KEY='hesab-ketab-security-lockout-v1';
+const PIN_MAX_ATTEMPTS=5;
+const PIN_LOCKOUT_MS=60_000;
 function SecurityGate({children}:{children:React.ReactNode}) {
  const [storedPin,setStoredPin]=useState<string|null>(null);
  const [loading,setLoading]=useState(true);
@@ -274,9 +278,11 @@ function SecurityGate({children}:{children:React.ReactNode}) {
  const [confirmPin,setConfirmPin]=useState('');
  const [error,setError]=useState('');
  const [biometric,setBiometric]=useState(false);
+ const [failedAttempts,setFailedAttempts]=useState(0);
+ const [lockedUntil,setLockedUntil]=useState(0);
  useEffect(()=>{
   let alive=true;
-  SecureStore.getItemAsync(PIN_STORAGE_KEY).then(value=>{if(alive){setStoredPin(value);setLoading(false);}}).catch(()=>{if(alive){setError('خواندن تنظیمات قفل ممکن نشد.');setLoading(false);}});
+  Promise.all([SecureStore.getItemAsync(PIN_STORAGE_KEY),SecureStore.getItemAsync(PIN_ATTEMPTS_KEY),SecureStore.getItemAsync(PIN_LOCKOUT_KEY)]).then(([value,attempts,until])=>{if(alive){const count=Math.max(0,Math.min(PIN_MAX_ATTEMPTS,Number(attempts)||0));const expiry=Math.max(0,Number(until)||0);setStoredPin(value);setFailedAttempts(expiry>Date.now()?count:0);setLockedUntil(expiry>Date.now()?expiry:0);setLoading(false);}}).catch(()=>{if(alive){setError('خواندن تنظیمات قفل ممکن نشد.');setLoading(false);}});
   LocalAuthentication.hasHardwareAsync().then(async has=>{if(!has)return;const enrolled=await LocalAuthentication.isEnrolledAsync();if(alive)setBiometric(enrolled);}).catch(()=>{});
   const sub=AppState.addEventListener('change',state=>{if(state!=='active')setLocked(true);});
   return()=>{alive=false;sub.remove();};
@@ -287,15 +293,30 @@ function SecurityGate({children}:{children:React.ReactNode}) {
  };
  const submit=async()=>{
   setError('');
+  if(lockedUntil>Date.now()){setError('به دلیل تلاش‌های ناموفق، قفل موقت فعال است. یک دقیقه بعد دوباره تلاش کن.');return;}
   if(!/^\d{4,8}$/.test(pin)){setError('رمز باید ۴ تا ۸ رقم باشد.');return;}
   try{
    if(storedPin===null){
     if(pin!==confirmPin){setError('دو رمز یکسان نیستند.');return;}
     await SecureStore.setItemAsync(PIN_STORAGE_KEY,pin,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
-    setStoredPin(pin);setLocked(false);setPin('');setConfirmPin('');
-   }else if(pin===storedPin){setLocked(false);setPin('');}
-   else setError('رمز نادرست است.');
-  }catch{setError('ذخیره یا بررسی رمز انجام نشد. دوباره تلاش کن.');}
+    await SecureStore.deleteItemAsync(PIN_ATTEMPTS_KEY);await SecureStore.deleteItemAsync(PIN_LOCKOUT_KEY);
+    setStoredPin(pin);setFailedAttempts(0);setLockedUntil(0);setLocked(false);setPin('');setConfirmPin('');
+   }else if(pin===storedPin){
+    await SecureStore.deleteItemAsync(PIN_ATTEMPTS_KEY);await SecureStore.deleteItemAsync(PIN_LOCKOUT_KEY);
+    setFailedAttempts(0);setLockedUntil(0);setLocked(false);setPin('');
+   }else{
+    const next=failedAttempts+1;
+    if(next>=PIN_MAX_ATTEMPTS){
+     const expiry=Date.now()+PIN_LOCKOUT_MS;
+     await SecureStore.setItemAsync(PIN_ATTEMPTS_KEY,String(PIN_MAX_ATTEMPTS));
+     await SecureStore.setItemAsync(PIN_LOCKOUT_KEY,String(expiry));
+     setFailedAttempts(PIN_MAX_ATTEMPTS);setLockedUntil(expiry);setError('۵ بار رمز اشتباه وارد شد؛ قفل برای یک دقیقه فعال گردید.');
+    }else{
+     await SecureStore.setItemAsync(PIN_ATTEMPTS_KEY,String(next));
+     setFailedAttempts(next);setError('رمز نادرست است. '+(PIN_MAX_ATTEMPTS-next)+' فرصت باقی مانده.');
+    }
+   }
+  }catch{setError('ذخیره یا بررسی تنظیمات امنیتی انجام نشد. دوباره تلاش کن.');}
  };
  if(loading)return <View style={[styles.root,{alignItems:'center',justifyContent:'center'}]}><Text style={{color:colors.text}}>در حال بررسی قفل امنیتی…</Text></View>;
  if(storedPin===null||locked)return <View style={[styles.root,{justifyContent:'center',padding:24}]}>
