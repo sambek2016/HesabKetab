@@ -286,7 +286,7 @@ function SecurityGate({children}:{children:React.ReactNode}) {
  };
  const submit=async()=>{
   setError('');
-  if(!/^\\d{4,8}$/.test(pin)){setError('رمز باید ۴ تا ۸ رقم باشد.');return;}
+  if(!/^\d{4,8}$/.test(pin)){setError('رمز باید ۴ تا ۸ رقم باشد.');return;}
   try{
    if(storedPin===null){
     if(pin!==confirmPin){setError('دو رمز یکسان نیستند.');return;}
