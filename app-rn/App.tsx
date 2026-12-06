@@ -542,8 +542,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
     let merged=0,skipped=0,updated=0;
     for(const table of order){
-     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null}>(
-      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
+     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null}>(
+      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
      );
      const columns=(await db.getAllAsync<{name:string}>('PRAGMA table_info('+table+')')).map(x=>x.name);
      const key=table==='exchange_rates'?'currency_code':'id';
@@ -551,6 +551,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       let payload:Record<string,any>;
       try{payload=JSON.parse(remote.payload_json);}catch{skipped++;continue;}
       if(!payload||typeof payload!=='object'){skipped++;continue;}
+      if(remote.deleted_at)continue;
       let link=await db.getFirstAsync<{local_id:string;remote_updated_at:string|null}>(
        'SELECT local_id,remote_updated_at FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
        table,remote.origin_device_id,remote.local_id
@@ -619,7 +620,45 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,String(localId));
      }
     }
-    setSyncMessage('ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص یا تغییر محلی در صندوق باقی ماند.');
+    const childRefs:Record<string,Array<[string,string]>>={
+     customers:[['customer_ledger','customer_id'],['exchange_transactions','customer_id'],['account_transactions','customer_id'],['payments','customer_id'],['customer_manual_ledger','customer_id'],['remittances','sender_customer_id'],['remittances','receiver_customer_id']],
+     brokers:[['payments','broker_id'],['remittances','broker_id'],['remittances','forwarded_broker_id'],['broker_ledger','broker_id'],['broker_exchange_ledger','broker_id'],['broker_payment_ledger','broker_id']],
+     remittances:[['customer_ledger','remittance_id'],['broker_ledger','remittance_id']],
+     account_transactions:[['transaction_items','transaction_id'],['payments','transaction_id']],
+     products:[['transaction_items','product_id']],
+     exchange_transactions:[['broker_exchange_ledger','exchange_transaction_id']],
+     payments:[['broker_payment_ledger','payment_id']]
+    };
+    for(const table of [...order].reverse()){
+     const tombstones=await db.getAllAsync<{local_id:string;origin_device_id:string;remote_updated_at:string|null}>(
+      'SELECT local_id,origin_device_id,remote_updated_at FROM cloud_sync_inbox WHERE source_table=? AND deleted_at IS NOT NULL',table
+     );
+     const key=table==='exchange_rates'?'currency_code':'id';
+     for(const remote of tombstones){
+      const link=await db.getFirstAsync<{local_id:string}>(
+       'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
+       table,remote.origin_device_id,remote.local_id
+      );
+      if(!link)continue;
+      if(remote.origin_device_id!==deviceId){
+       const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
+       if(pending){skipped++;continue;}
+       let hasChildren=false;
+       for(const [childTable,field] of childRefs[table]||[]){
+        const child=await db.getFirstAsync<{n:number}>('SELECT COUNT(*) AS n FROM '+childTable+' WHERE '+field+'=?',Number(link.local_id));
+        if(Number(child?.n||0)>0){hasChildren=true;break;}
+       }
+       if(hasChildren){skipped++;continue;}
+       await db.runAsync('DELETE FROM '+table+' WHERE '+key+'=?',link.local_id);
+       await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
+      }
+      await db.runAsync(
+       'UPDATE cloud_sync_links SET remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
+       remote.remote_updated_at,table,remote.origin_device_id,remote.local_id
+      );
+     }
+    }
+    setSyncMessage('ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
    }catch(e:any){setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));}
    finally{setSyncBusy(false);}
   };
