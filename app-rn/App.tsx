@@ -257,6 +257,9 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
 type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null };
 
 function AuthGate({ children }: { children: React.ReactNode }) {
+ const db=useSQLiteContext();
+ const [syncBusy,setSyncBusy]=useState(false);
+ const [syncMessage,setSyncMessage]=useState('');
  const [session,setSession]=useState<any>(null);
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
@@ -301,6 +304,40 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(error)setError('ورود ناموفق بود: '+error.message);
   setBusy(false);
  };
+ const syncToCloud=async()=>{
+  if(!supabase||!session?.user?.id||!profile)return;
+  setSyncBusy(true);setSyncMessage('');
+  try{
+   const deviceKey='hesab-ketab-sync-device-v1';
+   let deviceId=await SecureStore.getItemAsync(deviceKey);
+   if(!deviceId){
+    deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
+    await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+   }
+   const adminTables=['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
+   const employeeTables=['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
+   const tables=profile.role==='admin'?adminTables:employeeTables;
+   let uploaded=0;
+   for(const table of tables){
+    const rows=await db.getAllAsync<Record<string,any>>('SELECT * FROM '+table);
+    const eligible=profile.role==='admin'?rows:rows.filter(row=>Number(row.broker_id)===Number(profile.broker_id)&&Number(profile.broker_id)>0);
+    for(let i=0;i<eligible.length;i+=100){
+     const batch=eligible.slice(i,i+100).map(row=>({
+      source_table:table,local_id:String(row.id??row.currency_code??''),origin_device_id:deviceId,
+      payload:row,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+      created_by:session.user.id,updated_by:session.user.id
+     }));
+     if(!batch.length)continue;
+     const {error}=await supabase.from('financial_records').upsert(batch,{onConflict:'source_table,local_id,origin_device_id'});
+     if(error)throw error;
+     uploaded+=batch.length;
+    }
+   }
+   setSyncMessage('ارسال '+uploaded+' رکورد به سرور موفق بود.');
+  }catch(e:any){
+   setSyncMessage('همگام‌سازی ناموفق: '+(e?.message||'خطای نامشخص'));
+  }finally{setSyncBusy(false);}
+ };
  const signOut=async()=>{if(!supabase)return;await supabase.auth.signOut();setPassword('');setProfile(null);};
  if(loading)return <View style={styles.loading}><Text style={{color:colors.text}}>در حال بررسی حساب کاربری…</Text></View>;
  if(!session){
@@ -324,7 +361,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  </View>;
  return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   <View style={{backgroundColor:colors.surface,paddingHorizontal:14,paddingVertical:7,flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
-   <Text style={{color:colors.text}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
+   <View style={{flex:1}}>
+    <Text style={{color:colors.text}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
+    {!!syncMessage&&<Text style={{color:colors.secondary,fontSize:11}}>{syncMessage}</Text>}
+   </View>
+   <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
    <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
   </View>
   {children}
