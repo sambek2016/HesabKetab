@@ -1662,6 +1662,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  const [selectedTable,setSelectedTable]=useState<string|null>(null);
  const [records,setRecords]=useState<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;broker_id:number|null;remote_updated_at:string|null;received_at:string}[]>([]);
  const [selectedRecord,setSelectedRecord]=useState<typeof records[number]|null>(null);
+ const [brokerNames,setBrokerNames]=useState<Record<string,string>>({});
  const names:Record<string,string>={customers:'مشتریان',customer_ledger:'دفتر حساب مشتریان',exchange_rates:'نرخ ارز',rate_history:'تاریخچه نرخ ارز',exchange_transactions:'معاملات ارز',products:'اجناس',account_transactions:'معاملات حساب',transaction_items:'اقلام معاملات',payments:'دریافت و پرداخت',expenses:'مصارف',customer_manual_ledger:'حساب دستی مشتریان',remittances:'حواله‌ها',brokers:'صراف‌ها',broker_ledger:'دفتر حساب صراف',broker_exchange_ledger:'دفتر معاملات ارز صراف',broker_payment_ledger:'دفتر پرداخت صراف'};
  const labels:Record<string,string>={id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'آخرین ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع',tracking_number:'شماره پیگیری',sender_name:'فرستنده',receiver_name:'گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',buy_rate:'نرخ خرید',sell_rate:'نرخ فروش',foreign_amount:'مبلغ ارز',afn_amount:'مبلغ معادل',type:'نوع گردش',category:'دسته‌بندی',quantity:'تعداد',price:'قیمت',total:'مجموع'};
  const load=useCallback(async()=>{
@@ -1669,6 +1670,12 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
   try{
    const result=await db.getAllAsync<{source_table:string;total:number;latest:string|null}>('SELECT source_table,COUNT(*) AS total,MAX(received_at) AS latest FROM cloud_sync_inbox GROUP BY source_table ORDER BY source_table');
    setRows(result);setTotal(result.reduce((sum,r)=>sum+Number(r.total||0),0));
+   const brokerMap:Record<string,string>={};
+   const localBrokers=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers');
+   localBrokers.forEach(b=>{brokerMap[String(b.id)]=b.name;});
+   const remoteBrokers=await db.getAllAsync<{local_id:string;payload_json:string}>("SELECT local_id,payload_json FROM cloud_sync_inbox WHERE source_table='brokers'");
+   remoteBrokers.forEach(b=>{try{const p=JSON.parse(b.payload_json);if(p?.name)brokerMap[String(b.local_id)]=String(p.name);}catch{}});
+   setBrokerNames(brokerMap);
   }catch(e){setError(e instanceof Error?e.message:'خطای نامشخص');}
   finally{setBusy(false);}
  },[db]);
@@ -1719,10 +1726,14 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
    <Dialog.ScrollArea style={{maxHeight:480}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10,gap:10}}>
     <Text style={styles.customerMeta}>جدول: {selectedTable?names[selectedTable]||selectedTable:''} • شناسه محلی: {selectedRecord?.local_id||'—'}</Text>
     <Text style={styles.customerMeta}>شناسه دستگاه مبدأ: {selectedRecord?.origin_device_id||'—'}</Text>
-    {Object.entries(parsed).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}>
-     <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{labels[key]||key}</Text>
-     <Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{displayValue(value)}</Text>
-    </View>)}
+    {Object.entries(parsed).map(([key,value])=>{
+     const brokerId=key==='broker_id'?String(value):'';
+     const shownValue=key==='broker_id'?(brokerNames[brokerId]||('صراف با شماره '+brokerId+' (نام در صندوق موجود نیست)')):displayValue(value);
+     return <View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}>
+      <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{key==='broker_id'?'نام صراف':labels[key]||key}</Text>
+      <Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{shownValue}</Text>
+     </View>;
+    })}
     <Text style={styles.customerMeta}>آخرین به‌روزرسانی سرور: {selectedRecord?.remote_updated_at||'—'}</Text>
    </ScrollView></Dialog.ScrollArea>
    <Dialog.Actions><Button onPress={()=>setSelectedRecord(null)}>بستن</Button></Dialog.Actions>
