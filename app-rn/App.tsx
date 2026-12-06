@@ -587,7 +587,7 @@ function RemittancesScreen({onBack}:{onBack:()=>void}) {
     }
     if(brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,direction==='OUTGOING'?-n:n,direction==='OUTGOING'?'حواله ارسالی به صراف':'حواله دریافتی از صراف',date);
     if(direction==='OUTGOING'&&brokerId>0&&brokerFeeValue>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,brokerFeeCurrency,-brokerFeeValue,'کارمزد صراف حواله ارسالی',date);
-    if(editId!==null){const forwarded=await db.getFirstAsync<{forwarded_broker_id:number}>('SELECT forwarded_broker_id FROM remittances WHERE id=?',id);if(forwarded?.forwarded_broker_id>0){const forwardedBroker=await db.getFirstAsync<{name:string}>('SELECT name FROM brokers WHERE id=?',forwarded.forwarded_broker_id);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwarded.forwarded_broker_id,id,sourceCurrency,-n,'حواله پاس‌شده به صراف '+(forwardedBroker?.name||''),date);}}
+    if(editId!==null){const forwarded=await db.getFirstAsync<{forwarded_broker_id:number}>('SELECT forwarded_broker_id FROM remittances WHERE id=?',id);if(forwarded&&Number(forwarded.forwarded_broker_id)>0){const forwardedBrokerId=Number(forwarded.forwarded_broker_id);const forwardedBroker=await db.getFirstAsync<{name:string}>('SELECT name FROM brokers WHERE id=?',forwardedBrokerId);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardedBrokerId,id,sourceCurrency,-n,'حواله پاس‌شده به صراف '+(forwardedBroker?.name||''),date);}}
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
   }catch(e){console.warn(e);}finally{setSaving(false);}
@@ -1343,6 +1343,42 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   </Dialog></Portal>
  </View>;
 }
+type AuditRow = { id:number; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null };
+function ActivityScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [rows,setRows]=useState<AuditRow[]>([]);
+ const [query,setQuery]=useState('');
+ const [filter,setFilter]=useState('همه');
+ const load=useCallback(async()=>{
+   setRows(await db.getAllAsync<AuditRow>('SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 500'));
+ },[db]);
+ useEffect(()=>{load();},[load]);
+ const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',expenses:'مصارف',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز'};
+ const pretty=(value:string)=>value.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت').replace(/USD/g,'دالر').replace(/AFN/g,'افغانی').replace(/PKR/g,'کلدار').replace(/IRR/g,'تومان').replace(/قبل:/g,'قبل از تغییر:').replace(/بعد:/g,'بعد از تغییر:').replace(/ \\| /g,'  •  ');
+ const filtered=rows.filter(r=>(filter==='همه'||r.operation===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'').toLowerCase().includes(query.toLowerCase().trim()));
+ const color=(op:string)=>op==='ثبت'?'#70DDB6':op==='حذف'?'#FF9B9B':colors.primary;
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <View style={{paddingHorizontal:16,paddingTop:12}}>
+   <Searchbar placeholder="جستجو در فعالیت‌ها" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
+   <View style={{flexDirection:'row',gap:8,marginVertical:12,flexWrap:'wrap'}}>
+    {['همه','ثبت','ویرایش','حذف'].map(x=><Chip key={x} selected={filter===x} onPress={()=>setFilter(x)}>{x}</Chip>)}
+   </View>
+   <Text style={styles.customerMeta}>آخرین {rows.length} فعالیت ذخیره‌شده</Text>
+  </View>
+  <ScrollView contentContainerStyle={{padding:16,paddingTop:4,gap:10}}>
+   {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>فعالیتی برای نمایش وجود ندارد.</Text></Surface>:filtered.map(r=><Card key={r.id} style={styles.entryCard}><Card.Content style={{gap:7}}>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+     <Text style={[styles.customerName,{color:color(r.operation)}]}>{r.operation} {names[r.table_name]||r.table_name}</Text>
+     <Chip compact>{'#'+(r.record_id||'—')}</Chip>
+    </View>
+    <Text style={styles.customerMeta}>{r.created_at?dateBoth(r.created_at.slice(0,10))+' • '+r.created_at.slice(11,19):'زمان نامشخص'}</Text>
+    {!!r.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>{pretty(r.details)}</Text>}
+   </Card.Content></Card>)}
+  </ScrollView>
+ </View>;
+}
+
 const BACKUP_FORMAT = 'hesab-ketab-backup';
 const BACKUP_VERSION = 2;
 type BackupFile = { originalPath:string; fileName:string; base64:string };
