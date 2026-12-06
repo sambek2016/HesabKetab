@@ -20,7 +20,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity';
+type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
 
 
@@ -260,7 +260,8 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'reports', title: 'گزارش‌ها', icon: 'chart-box-outline', color: colors.green, description: 'گزارش روزانه، ماهانه و سود و زیان' },
   { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.orange, description: 'نقدینه، طلب‌ها و بدهی‌ها' },
   { key: 'backup', title: 'پشتیبان‌گیری', icon: 'cloud-upload-outline', color: colors.blue, description: 'پشتیبان‌گیری و امنیت اطلاعات' },
-  { key: 'activity', title: 'تاریخچه فعالیت‌ها', icon: 'history', color: colors.orange, description: 'مشاهده ثبت، ویرایش و حذف اطلاعات' }
+  { key: 'activity', title: 'تاریخچه فعالیت‌ها', icon: 'history', color: colors.orange, description: 'مشاهده ثبت، ویرایش و حذف اطلاعات' },
+  { key: 'inbox', title: 'صندوق بررسی اطلاعات دریافتی', icon: 'tray-arrow-down', color: colors.blue, description: 'مشاهده رکوردهای دریافت‌شده از سرور' }
 ];
 
 
@@ -535,6 +536,7 @@ function AppShell() {
        screen === 'balance' ? <BalanceScreen onBack={() => setScreen(null)} /> :
        screen === 'backup' ? <BackupScreen onBack={() => setScreen(null)} /> :
        screen === 'activity' ? <ActivityScreen onBack={() => setScreen(null)} /> :
+       screen === 'inbox' ? <CloudInboxScreen onBack={() => setScreen(null)} /> :
        screen && selected ? <PlaceholderScreen item={selected} onBack={() => setScreen(null)} /> :
        <Dashboard onOpen={setScreen} />}
     </View>
@@ -1564,6 +1566,41 @@ function ActivityScreen({onBack}:{onBack:()=>void}) {
     <Text style={styles.customerMeta}>{r.created_at?dateBoth(r.created_at.slice(0,10))+' • '+r.created_at.slice(11,19):'زمان نامشخص'}</Text>
     {!!r.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>{pretty(r.details)}</Text>}
    </Card.Content></Card>)}
+  </ScrollView>
+ </View>;
+}
+
+function CloudInboxScreen({ onBack }: { onBack: () => void }) {
+ const db=useSQLiteContext();
+ const [rows,setRows]=useState<{source_table:string;total:number;latest:string|null}[]>([]);
+ const [total,setTotal]=useState(0);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const names:Record<string,string>={customers:'مشتریان',customer_ledger:'دفتر حساب مشتریان',exchange_rates:'نرخ ارز',rate_history:'تاریخچه نرخ ارز',exchange_transactions:'معاملات ارز',products:'اجناس',account_transactions:'معاملات حساب',transaction_items:'اقلام معاملات',payments:'دریافت و پرداخت',expenses:'مصارف',customer_manual_ledger:'حساب دستی مشتریان',remittances:'حواله‌ها',brokers:'صراف‌ها',broker_ledger:'دفتر حساب صراف',broker_exchange_ledger:'دفتر معاملات ارز صراف',broker_payment_ledger:'دفتر پرداخت صراف'};
+ const load=useCallback(async()=>{
+  setBusy(true);setError('');
+  try{
+   const result=await db.getAllAsync<{source_table:string;total:number;latest:string|null}>('SELECT source_table,COUNT(*) AS total,MAX(received_at) AS latest FROM cloud_sync_inbox GROUP BY source_table ORDER BY source_table');
+   setRows(result);setTotal(result.reduce((sum,r)=>sum+Number(r.total||0),0));
+  }catch(e){setError(e instanceof Error?e.message:'خطای نامشخص');}
+  finally{setBusy(false);}
+ },[db]);
+ useEffect(()=>{load();},[load]);
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="صندوق بررسی اطلاعات دریافتی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
+    <Text style={{color:colors.muted,textAlign:'right'}}>مجموع رکوردهای ذخیره‌شده از سرور</Text>
+    <Text variant="headlineLarge" style={{color:colors.secondary,textAlign:'right',marginTop:5}}>{total}</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24,marginTop:8}}>این اطلاعات فقط برای بررسی نگه‌داری می‌شوند و هنوز وارد جدول‌های اصلی معاملات نشده‌اند.</Text>
+   </Surface>
+   {busy&&<Text style={{color:colors.muted,textAlign:'center'}}>در حال خواندن صندوق…</Text>}
+   {!!error&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>خواندن صندوق ناموفق بود: {error}</Text>}
+   {rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز رکوردی در صندوق نیست. ابتدا از سرور دریافت کن.</Text></Surface>:rows.map(r=><Card key={r.source_table} style={styles.entryCard}><Card.Content style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:10}}>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{names[r.source_table]||r.source_table}</Text><Text style={styles.customerMeta}>{r.latest?'آخرین دریافت: '+r.latest:'زمان نامشخص'}</Text></View>
+    <Chip compact>{Number(r.total)} رکورد</Chip>
+   </Card.Content></Card>)}
+   <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>فعلاً هیچ دکمه‌ای برای انتقال یا حذف وجود ندارد؛ تا زمانی که پیوندهای حساب‌ها با اطمینان بررسی نشوند، اطلاعات اصلی تغییر نمی‌کند.</Text>
   </ScrollView>
  </View>;
 }
