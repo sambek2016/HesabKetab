@@ -20,7 +20,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices';
+type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
 
 
@@ -965,6 +965,81 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
   </ScrollView>
  </View>;
 }
+type ManagedProfile = {user_id:string;display_name:string;role:'admin'|'employee';active:boolean;broker_id:number|null};
+function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
+ const db=useSQLiteContext();
+ const [profiles,setProfiles]=useState<ManagedProfile[]>([]);
+ const [brokers,setBrokers]=useState<{id:number;name:string}[]>([]);
+ const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean}>>({});
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState<string|null>(null);
+ const [message,setMessage]=useState('');
+ const load=async()=>{
+  if(!supabase){setMessage('اتصال سرور تنظیم نشده است.');setLoading(false);return;}
+  setLoading(true);setMessage('');
+  try{
+   const [{data,error},localBrokers]=await Promise.all([
+    supabase.from('user_profiles').select('user_id,display_name,role,active,broker_id').order('created_at',{ascending:true}),
+    db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name COLLATE NOCASE')
+   ]);
+   if(error)throw error;
+   const rows=(data||[]) as ManagedProfile[];
+   setProfiles(rows);setBrokers(localBrokers);
+   const next:Record<string,{display_name:string;broker_id:string;active:boolean}>={};
+   rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active};});
+   setDrafts(next);
+  }catch(e:any){setMessage('خواندن حساب‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setLoading(false);}
+ };
+ useEffect(()=>{load();},[]);
+ const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
+ const save=async(p:ManagedProfile)=>{
+  if(p.role==='admin'){setMessage('تغییر حساب مدیر از این صفحه مجاز نیست.');return;}
+  const d=drafts[p.user_id];if(!d)return;
+  const raw=d.broker_id.trim();const brokerId=raw===''?null:Number(raw);
+  if(brokerId!==null&&(!Number.isInteger(brokerId)||!brokers.some(b=>b.id===brokerId))){setMessage('شماره صراف معتبر نیست؛ یکی از صراف‌های همین گوشی را انتخاب کن.');return;}
+  if(d.active&&brokerId===null){setMessage('برای فعال‌کردن کارمند، ابتدا یک صراف تعیین کن.');return;}
+  setBusy(p.user_id);setMessage('');
+  try{
+   const {error}=await supabase!.from('user_profiles').update({display_name:d.display_name.trim(),broker_id:brokerId,active:d.active,updated_at:new Date().toISOString()}).eq('user_id',p.user_id);
+   if(error)throw error;
+   setMessage('تنظیمات کارمند ذخیره شد.');await load();
+  }catch(e:any){setMessage('ذخیره انجام نشد: '+(e?.message||'خطای نامشخص'));}
+  finally{setBusy(null);}
+ };
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت کارمندان" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading||!!busy}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,gap:12}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:8}}>
+    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>افزودن حساب کارمند</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24}}>ابتدا حساب کارمند را در Supabase بخش Authentication → Users بساز. پس از ساخت، حساب به‌صورت خودکار در این فهرست ظاهر می‌شود. رمز کارمند را در اختیار خودش بگذار.</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>پس از ساخت حساب، این صفحه را تازه‌سازی کن و نام و صراف کارمند را تعیین کن.</Text>
+   </Surface>
+   <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>حساب‌ها ({profiles.length})</Text>
+   {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت حساب‌ها…</Text>:profiles.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>حسابی پیدا نشد.</Text>:profiles.map(p=>{
+    const d=drafts[p.user_id]||{display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active};
+    const chosen=brokers.find(b=>String(b.id)===d.broker_id);
+    return <Surface key={p.user_id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:9}}>
+     <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>{p.role==='admin'?'مدیر اصلی':'کارمند'}</Text>
+     <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>شناسه حساب: {p.user_id}</Text>
+     {p.role==='admin'?<Text style={{color:colors.secondary,textAlign:'right'}}>حساب مدیر برای جلوگیری از قفل‌شدن دسترسی از اینجا تغییر نمی‌کند.</Text>:<>
+      <TextInput mode="outlined" label="نام کارمند" value={d.display_name} onChangeText={v=>patch(p.user_id,{display_name:v})}/>
+      <Text style={{color:colors.text,textAlign:'right'}}>صراف تعیین‌شده: {chosen?chosen.name:(d.broker_id?'شماره '+d.broker_id:'تعیین نشده')}</Text>
+      <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
+       {brokers.map(b=><Button key={b.id} compact mode={d.broker_id===String(b.id)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{broker_id:String(b.id)})}>{b.name}</Button>)}
+       <Button compact mode={!d.broker_id?'contained-tonal':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{broker_id:''})}>بدون صراف</Button>
+      </View>
+      <Button compact mode="outlined" onPress={()=>patch(p.user_id,{active:!d.active})} textColor={d.active?'#FF9B9B':colors.secondary}>{d.active?'غیرفعال‌کردن حساب':'فعال‌کردن حساب'}</Button>
+      <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
+     </>}
+    </Surface>;
+   })}
+   {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{message}</Text>}
+   <Text style={{color:colors.muted,textAlign:'right',lineHeight:23,fontSize:12}}>توجه: شماره صراف‌ها از بانک اطلاعاتی همین گوشی خوانده می‌شود. پیش از فعال‌کردن کارمند روی چند گوشی، باید شناسه ثابت صراف‌ها در همگام‌سازی مرکزی یکسان‌سازی شود.</Text>
+  </ScrollView>
+ </View>;
+}
+
 function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
  const [devices,setDevices]=useState<any[]>([]);
  const [limit,setLimit]=useState('5');
@@ -1055,6 +1130,7 @@ function AppShell() {
     screen==='settings'?<GroupScreen title="تنظیمات" items={settings} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
     screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen(null)}/>:
+    screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen(null)}/>:
     screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
     screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin}/>}
   </View>;
@@ -1123,7 +1199,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin }: { onOpen: (key
         <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
       </View>
       <View style={styles.grid}>
-        {[...menuItems,...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'}]:[])].map(item => (
+        {[...menuItems,...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب در سرور، تعیین صراف و فعال یا غیرفعال‌کردن کارمند'}]:[])].map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
