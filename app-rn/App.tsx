@@ -424,6 +424,111 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
    }
   };
+  const mergeCloudInbox=async()=>{
+   if(profile?.role!=='admin'){setSyncMessage('ادغام اطلاعات اصلی فقط از حساب مدیر انجام می‌شود.');return;}
+   setSyncBusy(true);setSyncMessage('');
+   try{
+    const deviceKey='hesab-ketab-sync-device-v1';
+    let deviceId=await SecureStore.getItemAsync(deviceKey);
+    if(!deviceId){
+     deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
+     await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+    }
+    const order=['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
+    const refs:Record<string,Record<string,string>>={
+     customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
+     exchange_transactions:{customer_id:'customers'},
+     account_transactions:{customer_id:'customers'},
+     transaction_items:{transaction_id:'account_transactions',product_id:'products'},
+     payments:{customer_id:'customers',transaction_id:'account_transactions',broker_id:'brokers'},
+     customer_manual_ledger:{customer_id:'customers'},
+     remittances:{sender_customer_id:'customers',receiver_customer_id:'customers',broker_id:'brokers',forwarded_broker_id:'brokers'},
+     broker_ledger:{broker_id:'brokers',remittance_id:'remittances'},
+     broker_exchange_ledger:{broker_id:'brokers',exchange_transaction_id:'exchange_transactions'},
+     broker_payment_ledger:{broker_id:'brokers',payment_id:'payments'}
+    };
+    let merged=0,skipped=0,updated=0;
+    for(const table of order){
+     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null}>(
+      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
+     );
+     const columns=(await db.getAllAsync<{name:string}>('PRAGMA table_info('+table+')')).map(x=>x.name);
+     const key=table==='exchange_rates'?'currency_code':'id';
+     for(const remote of records){
+      let payload:Record<string,any>;
+      try{payload=JSON.parse(remote.payload_json);}catch{skipped++;continue;}
+      if(!payload||typeof payload!=='object'){skipped++;continue;}
+      let link=await db.getFirstAsync<{local_id:string;remote_updated_at:string|null}>(
+       'SELECT local_id,remote_updated_at FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
+       table,remote.origin_device_id,remote.local_id
+      );
+      if(!link&&remote.origin_device_id===deviceId){
+       const own=await db.getFirstAsync<Record<string,any>>('SELECT '+key+' FROM '+table+' WHERE '+key+'=?',remote.local_id);
+       if(own){
+        await db.runAsync('INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,?,?)',table,String(own[key]),remote.local_id,remote.origin_device_id,remote.remote_id,remote.remote_updated_at);
+        continue;
+       }
+      }
+      if(link&&remote.origin_device_id===deviceId)continue;
+      if(link&&link.remote_updated_at===remote.remote_updated_at)continue;
+      if(link){
+       const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
+       if(pending){skipped++;continue;}
+      }
+      const mapped={...payload};
+      let blocked=false;
+      for(const [field,parentTable] of Object.entries(refs[table]||{})){
+       const value=Number(mapped[field]||0);
+       if(!value)continue;
+       const parent=await db.getFirstAsync<{local_id:string}>(
+        'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
+        parentTable,remote.origin_device_id,String(value)
+       );
+       if(!parent){blocked=true;break;}
+       mapped[field]=Number(parent.local_id);
+      }
+      if(blocked){skipped++;continue;}
+      const values:Record<string,any>={};
+      for(const col of columns){
+       if(col==='image_path'){values[col]=null;continue;}
+       if(Object.prototype.hasOwnProperty.call(mapped,col))values[col]=mapped[col];
+      }
+      let localId:string|number=link?.local_id||'';
+      if(link){
+       const sets=Object.keys(values).filter(k=>k!==key);
+       if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
+       updated++;
+      }else{
+       if(table==='brokers'&&mapped.name){
+        const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',String(mapped.name));
+        if(existing)localId=existing.id;
+       }
+       if(table==='remittances'&&mapped.tracking_number){
+        const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE tracking_number=?',String(mapped.tracking_number));
+        if(existing)localId=existing.id;
+       }
+       if(!localId){
+        const insertCols=Object.keys(values).filter(k=>table==='exchange_rates'||k!==key);
+        if(!insertCols.length){skipped++;continue;}
+        const result=await db.runAsync('INSERT INTO '+table+' ('+insertCols.join(',')+') VALUES ('+insertCols.map(()=>'?').join(',')+')',...insertCols.map(k=>values[k]));
+        localId=table==='exchange_rates'?String(values.currency_code):result.lastInsertRowId;
+       }else{
+        const sets=Object.keys(values).filter(k=>k!==key);
+        if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
+       }
+       merged++;
+      }
+      await db.runAsync(
+       'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,?,?)',
+       table,String(localId),remote.local_id,remote.origin_device_id,remote.remote_id,remote.remote_updated_at
+      );
+      await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,String(localId));
+     }
+    }
+    setSyncMessage('ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص یا تغییر محلی در صندوق باقی ماند.');
+   }catch(e:any){setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));}
+   finally{setSyncBusy(false);}
+  };
   const syncFromCloud=async()=>{
   if(!supabase||!session?.user?.id||!profile)return;
   setSyncBusy(true);setSyncMessage('');
@@ -508,6 +613,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    </View>
    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncFromCloud} textColor={colors.secondary}>دریافت از سرور</Button>
+   {profile.role==='admin'&&<Button compact loading={syncBusy} disabled={syncBusy} onPress={()=>Alert.alert('ادغام اطلاعات دریافتی','رکوردهای سرور پس از بررسی ارتباط مشتری، صراف و معاملات وارد اطلاعات اصلی می‌شوند. موارد دارای ارتباط ناقص در صندوق باقی می‌مانند.',[{text:'انصراف',style:'cancel'},{text:'ادغام',onPress:mergeCloudInbox}])} textColor={colors.secondary}>ادغام اطلاعات</Button>}
    <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
   </View>
   {children}
