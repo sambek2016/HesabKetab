@@ -124,6 +124,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
     );
     CREATE INDEX IF NOT EXISTS idx_cloud_sync_links_local
       ON cloud_sync_links(source_table, local_id);
+    
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -274,6 +275,22 @@ async function initializeDatabase(db: SQLiteDatabase) {
     ['payments','id'],['expenses','id'],['customer_manual_ledger','id'],['remittances','id'],['brokers','id'],
     ['broker_ledger','id'],['broker_exchange_ledger','id'],['broker_payment_ledger','id']
   ];
+  const linkColumns=await db.getAllAsync<{name:string;pk:number}>('PRAGMA table_info(cloud_sync_links)');
+  const linkPk=linkColumns.filter(c=>c.pk>0).sort((a,b)=>a.pk-b.pk).map(c=>c.name).join(',');
+  if(linkPk!=='source_table,origin_device_id,remote_local_id'){
+    await db.execAsync(`
+      ALTER TABLE cloud_sync_links RENAME TO cloud_sync_links_legacy;
+      CREATE TABLE cloud_sync_links (
+        source_table TEXT NOT NULL,local_id TEXT NOT NULL,remote_local_id TEXT NOT NULL,
+        origin_device_id TEXT NOT NULL,remote_id TEXT,remote_updated_at TEXT,
+        PRIMARY KEY(source_table,origin_device_id,remote_local_id)
+      );
+      INSERT OR IGNORE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at)
+      SELECT source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at FROM cloud_sync_links_legacy;
+      DROP TABLE cloud_sync_links_legacy;
+    `);
+  }
+  await db.execAsync('CREATE INDEX IF NOT EXISTS idx_cloud_sync_links_local ON cloud_sync_links(source_table,local_id)');
   const inboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_inbox)');
   if(!inboxColumns.some(c=>c.name==='deleted_at'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN deleted_at TEXT');
   const outboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_outbox)');
