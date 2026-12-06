@@ -20,7 +20,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings';
+type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
 
 
@@ -253,8 +253,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
 const menuItems: { key: ModuleKey; title: string; icon: string; color: string; description: string }[] = [
   { key: 'exchange', title: 'خرید و فروش ارز', icon: 'swap-horizontal', color: colors.cyan, description: 'ثبت معاملات خرید و فروش ارز' },
   { key: 'remittances', title: 'حواله‌ها', icon: 'send', color: colors.violet, description: 'ثبت و پیگیری حواله‌های ورودی و خروجی' },
-  { key: 'brokers', title: 'صراف‌ها', icon: 'handshake-outline', color: colors.teal, description: 'مدیریت حساب صراف‌ها' },
-  { key: 'customers', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و اطلاعات تماس' },
+  { key: 'parties', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و صراف‌ها' },
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
   { key: 'expenses', title: 'مصارف', icon: 'cash-minus', color: colors.orange, description: 'ثبت کرایه، برق، معاش و سایر هزینه‌ها' },
   { key: 'reportCenter', title: 'گزارش', icon: 'chart-box-outline', color: colors.green, description: 'گزارش‌ها، بیلانس و تاریخچه فعالیت‌ها' },
@@ -563,10 +562,12 @@ function AppShell() {
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'}];
   const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'}];
+  const parties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}];
   return <View style={styles.root}>
-   {screen==='customers'?<CustomersScreen onBack={()=>setScreen(null)}/>:
+   {screen==='parties'?<GroupScreen title="مشتریان" items={parties} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')}/>:
     screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)}/>:
-    screen==='brokers'?<BrokersScreen onBack={()=>setScreen(null)}/>:
+    screen==='brokers'?<BrokersScreen onBack={()=>setScreen('parties')}/>:
     screen==='remittances'?<RemittancesScreen onBack={()=>setScreen(null)}/>:
     screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)}/>:
     screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)}/>:
@@ -1658,7 +1659,11 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  const [total,setTotal]=useState(0);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+ const [selectedTable,setSelectedTable]=useState<string|null>(null);
+ const [records,setRecords]=useState<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;broker_id:number|null;remote_updated_at:string|null;received_at:string}[]>([]);
+ const [selectedRecord,setSelectedRecord]=useState<typeof records[number]|null>(null);
  const names:Record<string,string>={customers:'مشتریان',customer_ledger:'دفتر حساب مشتریان',exchange_rates:'نرخ ارز',rate_history:'تاریخچه نرخ ارز',exchange_transactions:'معاملات ارز',products:'اجناس',account_transactions:'معاملات حساب',transaction_items:'اقلام معاملات',payments:'دریافت و پرداخت',expenses:'مصارف',customer_manual_ledger:'حساب دستی مشتریان',remittances:'حواله‌ها',brokers:'صراف‌ها',broker_ledger:'دفتر حساب صراف',broker_exchange_ledger:'دفتر معاملات ارز صراف',broker_payment_ledger:'دفتر پرداخت صراف'};
+ const labels:Record<string,string>={id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'آخرین ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع',tracking_number:'شماره پیگیری',sender_name:'فرستنده',receiver_name:'گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',buy_rate:'نرخ خرید',sell_rate:'نرخ فروش',foreign_amount:'مبلغ ارز',afn_amount:'مبلغ معادل',type:'نوع گردش',category:'دسته‌بندی',quantity:'تعداد',price:'قیمت',total:'مجموع'};
  const load=useCallback(async()=>{
   setBusy(true);setError('');
   try{
@@ -1667,23 +1672,61 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
   }catch(e){setError(e instanceof Error?e.message:'خطای نامشخص');}
   finally{setBusy(false);}
  },[db]);
+ const openTable=async(table:string)=>{
+  setSelectedTable(table);setRecords([]);
+  try{
+   const found=await db.getAllAsync<typeof records[number]>('SELECT remote_id,local_id,origin_device_id,payload_json,broker_id,remote_updated_at,received_at FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at DESC LIMIT 100',table);
+   setRecords(found);
+  }catch(e){setError(e instanceof Error?e.message:'خواندن جزئیات ناموفق بود.');}
+ };
  useEffect(()=>{load();},[load]);
+ const displayValue=(value:unknown)=>{
+  if(value===null||value===undefined||value==='')return '—';
+  if(typeof value==='object')return JSON.stringify(value);
+  const s=String(value);
+  return s.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت');
+ };
+ let parsed:Record<string,unknown>={};
+ if(selectedRecord){try{const value=JSON.parse(selectedRecord.payload_json);if(value&&typeof value==='object'&&!Array.isArray(value))parsed=value;}catch{}}
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="صندوق بررسی اطلاعات دریافتی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={selectedTable?()=>{setSelectedTable(null);setRecords([]);}:onBack} iconColor={colors.text}/><Appbar.Content title={selectedTable?(names[selectedTable]||selectedTable):'صندوق بررسی اطلاعات دریافتی'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={selectedTable?()=>openTable(selectedTable):load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
+   {!selectedTable&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
     <Text style={{color:colors.muted,textAlign:'right'}}>مجموع رکوردهای ذخیره‌شده از سرور</Text>
     <Text variant="headlineLarge" style={{color:colors.secondary,textAlign:'right',marginTop:5}}>{total}</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24,marginTop:8}}>این اطلاعات فقط برای بررسی نگه‌داری می‌شوند و هنوز وارد جدول‌های اصلی معاملات نشده‌اند.</Text>
-   </Surface>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24,marginTop:8}}>برای دیدن جزئیات، روی نام هر جدول بزن. اطلاعات هنوز فقط در صندوق بررسی است و با معاملات اصلی یکجا نشده است.</Text>
+   </Surface>}
    {busy&&<Text style={{color:colors.muted,textAlign:'center'}}>در حال خواندن صندوق…</Text>}
-   {!!error&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>خواندن صندوق ناموفق بود: {error}</Text>}
-   {rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز رکوردی در صندوق نیست. ابتدا از سرور دریافت کن.</Text></Surface>:rows.map(r=><Card key={r.source_table} style={styles.entryCard}><Card.Content style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:10}}>
-    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{names[r.source_table]||r.source_table}</Text><Text style={styles.customerMeta}>{r.latest?'آخرین دریافت: '+r.latest:'زمان نامشخص'}</Text></View>
-    <Chip compact>{Number(r.total)} رکورد</Chip>
-   </Card.Content></Card>)}
-   <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>فعلاً هیچ دکمه‌ای برای انتقال یا حذف وجود ندارد؛ تا زمانی که پیوندهای حساب‌ها با اطمینان بررسی نشوند، اطلاعات اصلی تغییر نمی‌کند.</Text>
+   {!!error&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>خطا: {error}</Text>}
+   {!selectedTable?(rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز رکوردی در صندوق نیست. ابتدا از سرور دریافت کن.</Text></Surface>:rows.map(r=><Card key={r.source_table} style={styles.entryCard} onPress={()=>openTable(r.source_table)}><Card.Content style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:10}}>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{names[r.source_table]||r.source_table}</Text><Text style={styles.customerMeta}>{r.latest?'آخرین دریافت: '+r.latest:'زمان نامشخص'} • برای دیدن جزئیات لمس کن</Text></View>
+    <Chip compact>{Number(r.total)} رکورد</Chip><Icon source="chevron-left" size={20} color={colors.muted}/>
+   </Card.Content></Card>)):
+    records.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این جدول رکوردی نیست.</Text></Surface>:records.map((r,i)=>{
+     let p:Record<string,unknown>={};try{const x=JSON.parse(r.payload_json);if(x&&typeof x==='object'&&!Array.isArray(x))p=x;}catch{}
+     const headline=String(p.name||p.tracking_number||p.currency_name||p.category||p.type||('رکورد '+(i+1)));
+     const detail=[p.amount!==undefined?displayValue(p.amount)+' '+displayValue(p.currency_code):'',p.date?displayValue(p.date):''].filter(Boolean).join(' • ');
+     return <Card key={r.remote_id} style={styles.entryCard} onPress={()=>setSelectedRecord(r)}><Card.Content style={{gap:5}}>
+      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={styles.customerName}>{headline}</Text><Chip compact>#{r.local_id}</Chip></View>
+      <Text style={styles.customerMeta}>{detail||'برای مشاهده تمام مشخصات لمس کن'}</Text>
+      <Text style={[styles.customerMeta,{fontSize:11}]}>دریافت: {r.received_at||'نامشخص'}</Text>
+     </Card.Content></Card>;
+    })}
+   {selectedTable&&<Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24}}>این رکوردها فقط برای بررسی هستند؛ هنوز به جدول‌های اصلی معاملات انتقال داده نشده‌اند.</Text>}
   </ScrollView>
+  <Portal><Dialog visible={selectedRecord!==null} onDismiss={()=>setSelectedRecord(null)} style={styles.dialog}>
+   <Dialog.Title style={styles.dialogTitle}>جزئیات کامل رکورد</Dialog.Title>
+   <Dialog.ScrollArea style={{maxHeight:480}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10,gap:10}}>
+    <Text style={styles.customerMeta}>جدول: {selectedTable?names[selectedTable]||selectedTable:''} • شناسه محلی: {selectedRecord?.local_id||'—'}</Text>
+    <Text style={styles.customerMeta}>شناسه دستگاه مبدأ: {selectedRecord?.origin_device_id||'—'}</Text>
+    {Object.entries(parsed).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}>
+     <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{labels[key]||key}</Text>
+     <Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{displayValue(value)}</Text>
+    </View>)}
+    <Text style={styles.customerMeta}>آخرین به‌روزرسانی سرور: {selectedRecord?.remote_updated_at||'—'}</Text>
+   </ScrollView></Dialog.ScrollArea>
+   <Dialog.Actions><Button onPress={()=>setSelectedRecord(null)}>بستن</Button></Dialog.Actions>
+  </Dialog></Portal>
  </View>;
 }
 
