@@ -414,6 +414,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',table,localId
       );
       const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
+      const payloadOverrides:Record<string,any>={};
       let missingParent=false;
       for(const [field,parentTable] of Object.entries(relationMap[table]||{})){
        const parentLocalId=Number(row[field]||0);
@@ -422,7 +423,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        const parentLink=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string}>(
         'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',parentTable,String(parentLocalId)
        );
-       if(!parentLink){missingParent=true;break;}
+       if(!parentLink){
+        if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers')){
+         payloadOverrides[field]=parentTable==='account_transactions'?null:0;
+         continue;
+        }
+        missingParent=true;break;
+       }
        syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
       }
       if(missingParent){waiting++;continue;}
@@ -430,7 +437,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       const originDeviceId=existingLink?.origin_device_id||deviceId;
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
-       payload:{...row,_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+       payload:{...row,...payloadOverrides,_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
        created_by:session.user.id,updated_by:session.user.id
       });
       linkRows.push({localId,remoteLocalId,originDeviceId});
@@ -504,6 +511,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(!row)continue;
     if(profile.role==='employee'&&(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
     const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
+    const payloadOverrides:Record<string,any>={};
     let missingParent=false;
     for(const [field,parentTable] of Object.entries(relationMap[item.source_table]||{})){
      const parentLocalId=Number(row[field]||0);
@@ -513,13 +521,19 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',
       parentTable,String(parentLocalId)
      );
-     if(!parentLink){missingParent=true;break;}
+     if(!parentLink){
+      if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers')){
+       payloadOverrides[field]=parentTable==='account_transactions'?null:0;
+       continue;
+      }
+      missingParent=true;break;
+     }
      syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
     }
     if(missingParent)continue;
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
-     origin_device_id:link?.origin_device_id||deviceId,payload:{...row,_sync_refs:syncRefs},deleted_at:null,
+     origin_device_id:link?.origin_device_id||deviceId,payload:{...row,...payloadOverrides,_sync_refs:syncRefs},deleted_at:null,
      broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
      created_by:session.user.id,updated_by:session.user.id
     };
@@ -535,7 +549,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
   };
   const mergeCloudInbox=async()=>{
-   if(profile?.role!=='admin'){setSyncMessage('ادغام اطلاعات اصلی فقط از حساب مدیر انجام می‌شود.');return;}
+   if(!profile){return;}
    setSyncBusy(true);setSyncMessage('');
    try{
     const deviceKey='hesab-ketab-sync-device-v1';
@@ -544,7 +558,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
      await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     }
-    const order=['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
+    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['remittances','payments','broker_ledger','broker_payment_ledger'];
     const refs:Record<string,Record<string,string>>={
      customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
      exchange_transactions:{customer_id:'customers'},
@@ -591,6 +605,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       for(const [field,parentTable] of Object.entries(refs[table]||{})){
        const value=Number(mapped[field]||0);
        if(!value)continue;
+       if(profile.role==='employee'){
+        if(field==='broker_id'){mapped[field]=Number(profile.broker_id)||0;continue;}
+        if(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
+       }
        const refMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
        const parent=await db.getFirstAsync<{local_id:string}>(
         'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
@@ -722,7 +740,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const pullUpdates=async()=>{
    if(!active||running||AppState.currentState!=='active')return;
    running=true;
-   try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(receivedOk&&profile.role==='admin')await mergeCloudInbox();}catch(e){/* background sync retries on the next cycle */}finally{running=false;}
+   try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(receivedOk)await mergeCloudInbox();}catch(e){/* background sync retries on the next cycle */}finally{running=false;}
   };
   pullUpdates();
   const timer=setInterval(pullUpdates,30000);
@@ -765,7 +783,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    </View>
    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncFromCloud} textColor={colors.secondary}>دریافت از سرور</Button>
-   {profile.role==='admin'&&<Button compact loading={syncBusy} disabled={syncBusy} onPress={()=>Alert.alert('ادغام اطلاعات دریافتی','رکوردهای سرور پس از بررسی ارتباط مشتری، صراف و معاملات وارد اطلاعات اصلی می‌شوند. موارد دارای ارتباط ناقص در صندوق باقی می‌مانند.',[{text:'انصراف',style:'cancel'},{text:'ادغام',onPress:mergeCloudInbox}])} textColor={colors.secondary}>ادغام اطلاعات</Button>}
+   <Button compact loading={syncBusy} disabled={syncBusy} onPress={()=>Alert.alert('ادغام اطلاعات دریافتی','اطلاعات صراف تعیین‌شده وارد معاملات اصلی می‌شود. ارتباط‌های مشتری که در دستگاه کارمند موجود نیستند، بدون اتصال مشتری وارد می‌شوند.',[{text:'انصراف',style:'cancel'},{text:'ادغام',onPress:mergeCloudInbox}])} textColor={colors.secondary}>ادغام اطلاعات</Button>
    <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
   </View>
   {children}
