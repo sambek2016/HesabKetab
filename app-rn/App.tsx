@@ -94,6 +94,16 @@ const paperTheme = {
 async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS cloud_sync_inbox (
+      remote_id TEXT PRIMARY KEY,
+      source_table TEXT NOT NULL,
+      local_id TEXT NOT NULL,
+      origin_device_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      broker_id INTEGER,
+      remote_updated_at TEXT,
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -338,6 +348,39 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    setSyncMessage('همگام‌سازی ناموفق: '+(e?.message||'خطای نامشخص'));
   }finally{setSyncBusy(false);}
  };
+ const syncFromCloud=async()=>{
+  if(!supabase||!session?.user?.id||!profile)return;
+  setSyncBusy(true);setSyncMessage('');
+  try{
+   const pageSize=500;
+   let offset=0;
+   let received=0;
+   while(true){
+    const {data,error}=await supabase.from('financial_records')
+     .select('id,source_table,local_id,origin_device_id,payload,broker_id,updated_at')
+     .order('updated_at',{ascending:true})
+     .range(offset,offset+pageSize-1);
+    if(error)throw error;
+    const rows=data||[];
+    if(rows.length){
+     await db.withTransactionAsync(async()=>{
+      for(const row of rows){
+       await db.runAsync(
+        'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,remote_updated_at,received_at) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP)',
+        row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.updated_at
+       );
+      }
+     });
+     received+=rows.length;
+    }
+    if(rows.length<pageSize)break;
+    offset+=pageSize;
+   }
+   setSyncMessage('دریافت '+received+' رکورد از سرور موفق بود. اطلاعات در صندوق بررسی ذخیره شد و هنوز با معاملات اصلی یکجا نشده است.');
+  }catch(e:any){
+   setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
+  }finally{setSyncBusy(false);}
+ };
  const signOut=async()=>{if(!supabase)return;await supabase.auth.signOut();setPassword('');setProfile(null);};
  if(loading)return <View style={styles.loading}><Text style={{color:colors.text}}>در حال بررسی حساب کاربری…</Text></View>;
  if(!session){
@@ -366,6 +409,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     {!!syncMessage&&<Text style={{color:colors.secondary,fontSize:11}}>{syncMessage}</Text>}
    </View>
    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
+   <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncFromCloud} textColor={colors.secondary}>دریافت از سرور</Button>
    <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
   </View>
   {children}
