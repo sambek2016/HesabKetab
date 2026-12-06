@@ -1293,44 +1293,12 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
   </Dialog></Portal>
  </View>;
 }
-const BACKUP_TABLES = ['customers','expenses','customer_ledger','customer_manual_ledger','exchange_rates','rate_history','exchange_transactions','payments','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger','audit_logs'] as const;
-
-
-type AuditRow = { id:number; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null };
-function ActivityScreen({onBack}:{onBack:()=>void}) {
- const db=useSQLiteContext();
- const [rows,setRows]=useState<AuditRow[]>([]);
- const [query,setQuery]=useState('');
- const [filter,setFilter]=useState('همه');
- const load=useCallback(async()=>{
-   setRows(await db.getAllAsync<AuditRow>('SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 500'));
- },[db]);
- useEffect(()=>{load();},[load]);
- const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',expenses:'مصارف',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز'};
- const pretty=(value:string)=>value.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت').replace(/USD/g,'دالر').replace(/AFN/g,'افغانی').replace(/PKR/g,'کلدار').replace(/IRR/g,'تومان').replace(/قبل:/g,'قبل از تغییر:').replace(/بعد:/g,'بعد از تغییر:').replace(/ \\| /g,'  •  ');
- const filtered=rows.filter(r=>(filter==='همه'||r.operation===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'').toLowerCase().includes(query.toLowerCase().trim()));
- const color=(op:string)=>op==='ثبت'?'#70DDB6':op==='حذف'?'#FF9B9B':colors.primary;
- return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
-  <View style={{paddingHorizontal:16,paddingTop:12}}>
-   <Searchbar placeholder="جستجو در فعالیت‌ها" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
-   <View style={{flexDirection:'row',gap:8,marginVertical:12,flexWrap:'wrap'}}>
-    {['همه','ثبت','ویرایش','حذف'].map(x=><Chip key={x} selected={filter===x} onPress={()=>setFilter(x)}>{x}</Chip>)}
-   </View>
-   <Text style={styles.customerMeta}>آخرین {rows.length} فعالیت ذخیره‌شده</Text>
-  </View>
-  <ScrollView contentContainerStyle={{padding:16,paddingTop:4,gap:10}}>
-   {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>فعالیتی برای نمایش وجود ندارد.</Text></Surface>:filtered.map(r=><Card key={r.id} style={styles.entryCard}><Card.Content style={{gap:7}}>
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-     <Text style={[styles.customerName,{color:color(r.operation)}]}>{r.operation} {names[r.table_name]||r.table_name}</Text>
-     <Chip compact>{'#'+(r.record_id||'—')}</Chip>
-    </View>
-    <Text style={styles.customerMeta}>{r.created_at?dateBoth(r.created_at.slice(0,10))+' • '+r.created_at.slice(11,19):'زمان نامشخص'}</Text>
-    {!!r.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>{pretty(r.details)}</Text>}
-   </Card.Content></Card>)}
-  </ScrollView>
- </View>;
-}
+const BACKUP_FORMAT = 'hesab-ketab-backup';
+const BACKUP_VERSION = 2;
+type BackupFile = { originalPath:string; fileName:string; base64:string };
+type BackupPayload = { format:string; version:number; createdAt:string; tables:Record<string,Record<string,unknown>[]>; files?:BackupFile[] };
+const isMediaPathColumn=(name:string)=>/(image|photo|receipt|avatar).*path|path.*(image|photo|receipt|avatar)/i.test(name);
+function safeMediaExtension(path:string){const ext=path.split('?')[0].split('.').pop()?.replace(/[^a-zA-Z0-9]/g,'').slice(0,8);return ext||'jpg';}
 
 function BackupScreen({ onBack }: { onBack: () => void }) {
  const db=useSQLiteContext();
@@ -1341,17 +1309,34 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
   if(busy)return;
   setBusy(true);setMessage('');
   try{
-   const tables:Record<string,unknown[]>={};
-   for(const table of BACKUP_TABLES) tables[table]=await db.getAllAsync(`SELECT * FROM ${table}`);
-   const payload={format:'hesab-ketab-backup',version:1,createdAt:new Date().toISOString(),tables};
-   const json=JSON.stringify(payload,null,2);
-   const filename=`hesab-ketab-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+   const tableRows=await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+   const tableNames=tableRows.map(x=>x.name).filter(x=>/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(x));
+   const tables:Record<string,Record<string,unknown>[]>= {};
+   const files:BackupFile[]=[];
+   const seen=new Set<string>();
+   for(const table of tableNames){
+    const rows=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM "'+table+'"');
+    tables[table]=rows;
+    for(const row of rows){
+     for(const [column,value] of Object.entries(row)){
+      if(!isMediaPathColumn(column)||typeof value!=='string'||!value||seen.has(value))continue;
+      seen.add(value);
+      const info=await FileSystem.getInfoAsync(value);
+      if(!info.exists||info.isDirectory)throw new Error('فایل عکس پیدا نشد: '+value.split('/').pop());
+      const base64=await FileSystem.readAsStringAsync(value,{encoding:FileSystem.EncodingType.Base64});
+      files.push({originalPath:value,fileName:value.split('/').pop()||'image.'+safeMediaExtension(value),base64});
+     }
+    }
+   }
+   const payload:BackupPayload={format:BACKUP_FORMAT,version:BACKUP_VERSION,createdAt:new Date().toISOString(),tables,files};
+   const json=JSON.stringify(payload);
+   const filename='hesab-ketab-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
    const uri=(FileSystem.documentDirectory||FileSystem.cacheDirectory||'')+filename;
    if(!uri)throw new Error('فضای ذخیره‌سازی در دسترس نیست.');
    await FileSystem.writeAsStringAsync(uri,json,{encoding:FileSystem.EncodingType.UTF8});
-   if(await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri,{mimeType:'application/json',dialogTitle:'ذخیرهٔ پشتیبان حساب کتاب'});
-   else setMessage('فایل پشتیبان ساخته شد، اما امکان اشتراک‌گذاری در این دستگاه فعال نیست.');
-   if(await Sharing.isAvailableAsync())setMessage('فایل پشتیبان آماده شد. آن را در حافظه یا فضای ابری ذخیره کن.');
+   if(!(await Sharing.isAvailableAsync()))throw new Error('اشتراک‌گذاری فایل در این دستگاه پشتیبانی نمی‌شود.');
+   await Sharing.shareAsync(uri,{mimeType:'application/json',dialogTitle:'ذخیرهٔ پشتیبان کامل حساب کتاب'});
+   setMessage('پشتیبان کامل آماده شد: '+tableNames.length+' جدول و '+files.length+' فایل عکس. فایل را در جای امن نگه‌داری کن.');
   }catch(e){setMessage('ساخت پشتیبان ناموفق بود: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
   finally{setBusy(false);}
  },[db,busy]);
@@ -1360,26 +1345,54 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
   setBusy(true);setMessage('');
   try{
    const picked=await DocumentPicker.getDocumentAsync({type:['application/json','text/json'],copyToCacheDirectory:true,multiple:false});
-   if(picked.canceled){setBusy(false);return;}
+   if(picked.canceled)return;
    const raw=await FileSystem.readAsStringAsync(picked.assets[0].uri,{encoding:FileSystem.EncodingType.UTF8});
-   const parsed=JSON.parse(raw);
-   if(parsed?.format!=='hesab-ketab-backup'||parsed?.version!==1||!parsed?.tables||typeof parsed.tables!=='object')throw new Error('ساختار فایل پشتیبان معتبر نیست.');
-   for(const table of BACKUP_TABLES)if(parsed.tables[table]!==undefined&&!Array.isArray(parsed.tables[table]))throw new Error('ساختار جدول '+table+' نادرست است.');
+   const parsed=JSON.parse(raw) as BackupPayload;
+   if(parsed?.format!==BACKUP_FORMAT||![1,BACKUP_VERSION].includes(parsed?.version)||!parsed?.tables||typeof parsed.tables!=='object'||Array.isArray(parsed.tables))throw new Error('ساختار فایل پشتیبان معتبر نیست.');
+   const available=await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+   const allowed=new Set(available.map(x=>x.name));
+   const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)&&/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(t));
+   if(importTables.length===0)throw new Error('هیچ جدول سازگار در فایل پشتیبان پیدا نشد.');
+   for(const table of importTables)if(!Array.isArray(parsed.tables[table]))throw new Error('ساختار جدول '+table+' نادرست است.');
+   const mediaMap=new Map<string,string>();
+   const files=Array.isArray(parsed.files)?parsed.files:[];
+   let restoredFiles=0;
+   for(let i=0;i<files.length;i++){
+    const file=files[i];
+    if(!file||typeof file.originalPath!=='string'||typeof file.base64!=='string'||!file.base64)throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
+    const ext=safeMediaExtension(file.fileName||file.originalPath);
+    const newPath=(FileSystem.documentDirectory||FileSystem.cacheDirectory||'')+'restored-media-'+Date.now()+'-'+i+'.'+ext;
+    await FileSystem.writeAsStringAsync(newPath,file.base64,{encoding:FileSystem.EncodingType.Base64});
+    mediaMap.set(file.originalPath,newPath);restoredFiles++;
+   }
+   const existingColumns:Record<string,Set<string>>={};
+   for(const table of importTables){
+    const cols=await db.getAllAsync<{name:string}>('PRAGMA table_info("'+table+'")');
+    existingColumns[table]=new Set(cols.map(c=>c.name));
+   }
+   for(const table of importTables){
+    for(const row of parsed.tables[table]){
+     if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('رکورد نامعتبر در '+table);
+     for(const key of Object.keys(row))if(!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key))throw new Error('نام ستون نامعتبر است.');
+    }
+   }
    await db.withTransactionAsync(async()=>{
-    for(const table of [...BACKUP_TABLES].reverse())await db.runAsync('DELETE FROM '+table);
-    for(const table of BACKUP_TABLES){
-     const rows=parsed.tables[table]||[];
-     for(const row of rows){
-      if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('رکورد نامعتبر در '+table);
-      const columns=Object.keys(row);
+    for(const table of [...importTables].reverse())await db.runAsync('DELETE FROM "'+table+'"');
+    for(const table of importTables){
+     for(const row of parsed.tables[table]){
+      const columns=Object.keys(row).filter(k=>existingColumns[table].has(k));
       if(columns.length===0)continue;
-      if(columns.some(k=>!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k)))throw new Error('نام ستون نامعتبر است.');
+      const values=columns.map(k=>{
+       const value=row[k];
+       return isMediaPathColumn(k)&&typeof value==='string'?(mediaMap.get(value)||value):value??null;
+      });
       const marks=columns.map(()=>'?').join(',');
-      await db.runAsync('INSERT INTO '+table+' ('+columns.join(',')+') VALUES ('+marks+')',...columns.map(k=>(row as Record<string,any>)[k]??null));
+      await db.runAsync('INSERT INTO "'+table+'" ('+columns.map(k=>'"'+k+'"').join(',')+') VALUES ('+marks+')',...values as (string|number|null|Uint8Array)[]);
      }
     }
    });
-   setMessage('بازیابی انجام شد. اطلاعات فعلی با اطلاعات فایل پشتیبان جایگزین گردید.');  }catch(e){setMessage('بازیابی انجام نشد: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));}
+   setMessage('بازیابی موفق شد: '+importTables.length+' جدول و '+restoredFiles+' عکس بازیابی شد. برنامه را یک‌بار ببند و باز کن.');
+  }catch(e){setMessage('بازیابی انجام نشد: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));}
   finally{setBusy(false);setConfirmRestore(false);}
  },[db,busy]);
  return <View style={styles.screen}>
@@ -1387,20 +1400,20 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:14}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
     <Avatar.Icon size={58} icon="cloud-upload-outline" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
-    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>از اطلاعاتت محافظت کن</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25,marginTop:8}}>از مشتریان، صراف‌ها، حواله‌ها، نرخ ارز، معاملات، دریافت‌ها و پرداخت‌ها یک فایل پشتیبان JSON تهیه کن. فایل را در جای امن یا فضای ابری نگه‌داری کن.</Text>
-    <Button mode="contained" icon="download" loading={busy} disabled={busy} onPress={makeBackup} style={{marginTop:18}}>ساخت و اشتراک فایل پشتیبان</Button>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>پشتیبان کامل اطلاعات و عکس‌ها</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25,marginTop:8}}>تمام جدول‌های دیتابیس، معاملات، حواله‌ها، مشتریان، صراف‌ها، تاریخچه و عکس‌های ذخیره‌شده در گوشی داخل یک فایل پشتیبان قرار می‌گیرند.</Text>
+    <Button mode="contained" icon="download" loading={busy} disabled={busy} onPress={makeBackup} style={{marginTop:18}}>ساخت و ذخیره پشتیبان کامل</Button>
    </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
     <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>
-    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات</Text>
-    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>توجه: بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل پشتیبان جایگزین می‌کند. پیش از بازیابی، حتماً یک پشتیبان تازه بساز.</Text>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات و عکس‌ها</Text>
+    <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>بازیابی، اطلاعات فعلی جدول‌های موجود را با نسخهٔ پشتیبان جایگزین می‌کند. پیش از بازیابی، از اطلاعات فعلی نیز پشتیبان بگیر.</Text>
     <Button mode="outlined" icon="file-upload-outline" loading={busy} disabled={busy} onPress={()=>setConfirmRestore(true)} style={{marginTop:16}}>انتخاب فایل و بازیابی</Button>
    </Surface>
    {!!message&&<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:14}}><Text style={{color:colors.text,textAlign:'right',lineHeight:24}}>{message}</Text></Surface>}
-   <Text style={{color:colors.muted,textAlign:'center',lineHeight:22}}>فایل پشتیبان شامل اطلاعات مالی است؛ آن را فقط با افراد مورد اعتماد به اشتراک بگذار.</Text>
+   <Text style={{color:colors.muted,textAlign:'center',lineHeight:22}}>فایل پشتیبان شامل اطلاعات مالی و عکس‌ها است؛ آن را فقط در فضای امن نگه‌داری کن.</Text>
   </ScrollView>
-  <Portal><Dialog visible={confirmRestore} onDismiss={()=>setConfirmRestore(false)} style={{backgroundColor:colors.surface}}><Dialog.Title style={{color:colors.text,textAlign:'right'}}>تأیید بازیابی اطلاعات</Dialog.Title><Dialog.Content><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>با ادامه، داده‌های فعلی حذف و داده‌های فایل انتخابی وارد می‌شوند. آیا مطمئنی؟</Text></Dialog.Content><Dialog.Actions><Button onPress={()=>setConfirmRestore(false)}>انصراف</Button><Button textColor="#FF9B9B" onPress={restoreBackup}>ادامه و انتخاب فایل</Button></Dialog.Actions></Dialog></Portal>
+  <Portal><Dialog visible={confirmRestore} onDismiss={()=>setConfirmRestore(false)} style={{backgroundColor:colors.surface}}><Dialog.Title style={{color:colors.text,textAlign:'right'}}>تأیید بازیابی اطلاعات</Dialog.Title><Dialog.Content><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>با ادامه، داده‌های فعلی جدول‌های موجود پاک و داده‌های فایل انتخابی وارد می‌شوند. آیا مطمئنی؟</Text></Dialog.Content><Dialog.Actions><Button onPress={()=>setConfirmRestore(false)}>انصراف</Button><Button textColor="#FF9B9B" onPress={restoreBackup}>ادامه و انتخاب فایل</Button></Dialog.Actions></Dialog></Portal>
  </View>;
 }
 
