@@ -8,6 +8,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { supabase, isSupabaseConfigured } from './supabase';
 import { calculateWeightedFxProfit } from './accounting';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
@@ -252,6 +253,84 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'activity', title: 'تاریخچه فعالیت‌ها', icon: 'history', color: colors.orange, description: 'مشاهده ثبت، ویرایش و حذف اطلاعات' }
 ];
 
+
+type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null };
+
+function AuthGate({ children }: { children: React.ReactNode }) {
+ const [session,setSession]=useState<any>(null);
+ const [email,setEmail]=useState('');
+ const [password,setPassword]=useState('');
+ const [busy,setBusy]=useState(false);
+ const [loading,setLoading]=useState(true);
+ const [profile,setProfile]=useState<AccountProfile|null>(null);
+ const [error,setError]=useState('');
+ useEffect(()=>{
+  if(!supabase){setLoading(false);return;}
+  let alive=true;
+  supabase.auth.getSession().then(({data,error})=>{
+   if(!alive)return;
+   if(error)setError('بررسی نشست ناموفق بود: '+error.message);
+   setSession(data.session);
+   setLoading(false);
+  });
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>{
+   if(alive){setSession(nextSession);setProfile(null);setError('');}
+  });
+  return()=>{alive=false;subscription.unsubscribe();};
+ },[]);
+ useEffect(()=>{
+  if(!supabase||!session?.user?.id){setProfile(null);return;}
+  let alive=true;
+  setLoading(true);
+  supabase.from('user_profiles').select('display_name, role, active, broker_id').eq('user_id',session.user.id).maybeSingle()
+   .then(({data,error})=>{
+    if(!alive)return;
+    if(error)setError('خواندن حساب کاربری ناموفق بود: '+error.message);
+    else if(!data)setError('پروفایل این کاربر در سرور پیدا نشد.');
+    else if(!data.active)setError('این حساب توسط مدیر غیرفعال شده است.');
+    else {setProfile(data as AccountProfile);setError('');}
+    setLoading(false);
+   });
+  return()=>{alive=false;};
+ },[session]);
+ const signIn=async()=>{
+  if(!supabase){setError('تنظیمات اتصال سرور پیدا نشد. فایل app-rn/.env را بررسی کنید و Expo را دوباره اجرا کنید.');return;}
+  if(!email.trim()||!password){setError('ایمیل و رمز عبور را وارد کنید.');return;}
+  setBusy(true);setError('');
+  const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+  if(error)setError('ورود ناموفق بود: '+error.message);
+  setBusy(false);
+ };
+ const signOut=async()=>{if(!supabase)return;await supabase.auth.signOut();setPassword('');setProfile(null);};
+ if(loading)return <View style={styles.loading}><Text style={{color:colors.text}}>در حال بررسی حساب کاربری…</Text></View>;
+ if(!session){
+  return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:colors.background,justifyContent:'center',padding:22}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:22,padding:20,gap:12,borderWidth:1,borderColor:colors.outline}}>
+    <Avatar.Icon size={64} icon="wallet-outline" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="headlineSmall" style={{color:colors.text,textAlign:'center'}}>ورود به حساب کتاب</Text>
+    <Text style={{color:colors.muted,textAlign:'center',lineHeight:24}}>برای ورود، ایمیل و رمز عبور حسابی را وارد کنید که مدیر در سرور ساخته است.</Text>
+    <TextInput mode="outlined" label="ایمیل" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" textAlign="left"/>
+    <TextInput mode="outlined" label="رمز عبور" value={password} onChangeText={setPassword} secureTextEntry textAlign="left"/>
+    {!!error&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{error}</Text>}
+    {!isSupabaseConfigured&&<Text style={{color:'#FFBE91',textAlign:'right'}}>کلید اتصال در فایل .env تنظیم نشده یا Expo هنوز دوباره راه‌اندازی نشده است.</Text>}
+    <Button mode="contained" loading={busy} disabled={busy} onPress={signIn}>ورود</Button>
+   </Surface>
+  </KeyboardAvoidingView>;
+ }
+ if(!profile)return <View style={[styles.loading,{padding:24,gap:14}]}>
+  <Text style={{color:colors.text,textAlign:'center'}}>حساب وارد شده، اما پروفایل قابل تأیید نیست.</Text>
+  {!!error&&<Text style={{color:'#FF9B9B',textAlign:'center'}}>{error}</Text>}
+  <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
+ </View>;
+ return <View style={{flex:1}}>
+  <View style={{backgroundColor:colors.surface,paddingHorizontal:14,paddingVertical:7,flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
+   <Text style={{color:colors.text}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
+   <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
+  </View>
+  {children}
+ </View>;
+}
+
 function Root() {
   const [fontsLoaded] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold });
   if (!fontsLoaded) return <View style={styles.loading}><Text>در حال آماده‌سازی حساب کتاب…</Text></View>;
@@ -259,7 +338,7 @@ function Root() {
     <PaperProvider theme={paperTheme}>
       <SQLiteProvider databaseName="hesab-ketab-rn.db" onInit={initializeDatabase}>
         <StatusBar style="light" backgroundColor={colors.background} />
-        <SecurityGate><AppShell /></SecurityGate>
+        <AuthGate><SecurityGate><AppShell /></SecurityGate></AuthGate>
       </SQLiteProvider>
     </PaperProvider>
   );
