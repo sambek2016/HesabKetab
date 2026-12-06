@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState } from 'react-native';
+import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -322,7 +322,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   {!!error&&<Text style={{color:'#FF9B9B',textAlign:'center'}}>{error}</Text>}
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
- return <View style={{flex:1}}>
+ return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   <View style={{backgroundColor:colors.surface,paddingHorizontal:14,paddingVertical:7,flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
    <Text style={{color:colors.text}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
    <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
