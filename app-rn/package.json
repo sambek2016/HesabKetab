@@ -7,7 +7,9 @@
     "start": "expo start",
     "android": "expo start --android",
     "prebuild": "expo prebuild",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:accounting": "tsc accounting.ts --target es2020 --module commonjs --outDir .test-build --strict --skipLibCheck && node tests/accounting.test.cjs",
+    "test": "npm run test:accounting"
   },
   "dependencies": {
     "@expo-google-fonts/vazirmatn": "^0.4.0",
