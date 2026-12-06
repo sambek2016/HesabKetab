@@ -11,13 +11,20 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#061326"
-  }
+      }
     },
     "plugins": [
       [
         "expo-sqlite",
         {
           "enableFTS": false
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "اجازه دهید حساب کتاب از احراز هویت برای بازکردن قفل استفاده کند."
         }
       ]
     ]
