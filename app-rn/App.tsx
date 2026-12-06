@@ -20,7 +20,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support';
+type ModuleKey = 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
 
 
@@ -484,7 +484,7 @@ function SecurityGate({children}:{children:React.ReactNode}) {
   try{const result=await LocalAuthentication.authenticateAsync({promptMessage:'بازکردن قفل حساب کتاب',cancelLabel:'استفاده از رمز',disableDeviceFallback:true});if(result.success){setLocked(false);setPin('');setError('');}}
   catch{setError('اثر انگشت یا تشخیص چهره در دسترس نیست.');}
  };
- const validPin=(v:string)=>/^\\d{4,8}$/.test(v);
+ const validPin=(v:string)=>/^\d{4,8}$/.test(v);
  const changePin=async(current:string,next:string,confirm:string)=>{
   if(storedPin===null||current!==storedPin)return 'رمز فعلی درست نیست.';
   if(!validPin(next))return 'رمز جدید باید ۴ تا ۸ رقم باشد.';
