@@ -733,7 +733,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       }
      });
      received+=rows.length;
-     const pageLatest=rows.reduce((latest,row)=>!latest||row.updated_at>latest?row.updated_at:latest,latestUpdatedAt);
+     const pageLatest: string | null = rows.reduce<string | null>((latest,row)=>!latest||row.updated_at>latest?row.updated_at:latest,latestUpdatedAt);
      latestUpdatedAt=pageLatest;
     }
     if(rows.length<pageSize)break;
