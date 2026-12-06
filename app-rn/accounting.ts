@@ -1,0 +1,34 @@
+export type FxTrade = { id:number; direction:string; currency_code:string; foreign_amount:number; exchange_rate:number; date:string };
+export type FxProfit = { currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
+
+export function calculateWeightedFxProfit(trades:FxTrade[],period:string):FxProfit[] {
+ const stock:Record<string,{amount:number;cost:number}>={};
+ const realized:Record<string,{profit:number;matchedAmount:number;unmatchedAmount:number}>={};
+ for(const trade of trades){
+  const code=trade.currency_code;
+  const holding=stock[code]||(stock[code]={amount:0,cost:0});
+  const summary=realized[code]||(realized[code]={profit:0,matchedAmount:0,unmatchedAmount:0});
+  const qty=Number(trade.foreign_amount)||0;
+  const rate=Number(trade.exchange_rate)||0;
+  if(qty<=0||rate<0)continue;
+  if(trade.direction==='BUY'){
+   const next=holding.amount+qty;
+   holding.cost=next>0?((holding.amount*holding.cost)+(qty*rate))/next:0;
+   holding.amount=next;
+  }else if(trade.direction==='SELL'){
+   const matched=Math.min(qty,Math.max(0,holding.amount));
+   const unmatched=Math.max(0,qty-matched);
+   if(trade.date.startsWith(period.trim())){
+    summary.profit+=(rate-holding.cost)*matched;
+    summary.matchedAmount+=matched;
+    summary.unmatchedAmount+=unmatched;
+   }
+   holding.amount=Math.max(0,holding.amount-matched);
+   if(holding.amount===0)holding.cost=0;
+  }
+ }
+ return Object.entries(realized)
+  .map(([currency_code,value])=>({currency_code,...value}))
+  .filter(value=>value.matchedAmount>0||value.unmatchedAmount>0)
+  .sort((a,b)=>a.currency_code.localeCompare(b.currency_code));
+}
