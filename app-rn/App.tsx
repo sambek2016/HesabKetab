@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share } from 'react-native';
+import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import * as SecureStore from 'expo-secure-store';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -256,10 +258,58 @@ function Root() {
     <PaperProvider theme={paperTheme}>
       <SQLiteProvider databaseName="hesab-ketab-rn.db" onInit={initializeDatabase}>
         <StatusBar style="light" backgroundColor={colors.background} />
-        <AppShell />
+        <SecurityGate><AppShell /></SecurityGate>
       </SQLiteProvider>
     </PaperProvider>
   );
+}
+
+const PIN_STORAGE_KEY='hesab-ketab-security-pin-v1';
+function SecurityGate({children}:{children:React.ReactNode}) {
+ const [storedPin,setStoredPin]=useState<string|null>(null);
+ const [loading,setLoading]=useState(true);
+ const [locked,setLocked]=useState(true);
+ const [pin,setPin]=useState('');
+ const [confirmPin,setConfirmPin]=useState('');
+ const [error,setError]=useState('');
+ const [biometric,setBiometric]=useState(false);
+ useEffect(()=>{
+  let alive=true;
+  SecureStore.getItemAsync(PIN_STORAGE_KEY).then(value=>{if(alive){setStoredPin(value);setLoading(false);}}).catch(()=>{if(alive){setError('خواندن تنظیمات قفل ممکن نشد.');setLoading(false);}});
+  LocalAuthentication.hasHardwareAsync().then(async has=>{if(!has)return;const enrolled=await LocalAuthentication.isEnrolledAsync();if(alive)setBiometric(enrolled);}).catch(()=>{});
+  const sub=AppState.addEventListener('change',state=>{if(state!=='active')setLocked(true);});
+  return()=>{alive=false;sub.remove();};
+ },[]);
+ const unlockBiometric=async()=>{
+  try{const result=await LocalAuthentication.authenticateAsync({promptMessage:'بازکردن قفل حساب کتاب',cancelLabel:'استفاده از رمز',disableDeviceFallback:true});if(result.success){setLocked(false);setPin('');setError('');}}
+  catch{setError('اثر انگشت یا تشخیص چهره در دسترس نیست.');}
+ };
+ const submit=async()=>{
+  setError('');
+  if(!/^\\d{4,8}$/.test(pin)){setError('رمز باید ۴ تا ۸ رقم باشد.');return;}
+  try{
+   if(storedPin===null){
+    if(pin!==confirmPin){setError('دو رمز یکسان نیستند.');return;}
+    await SecureStore.setItemAsync(PIN_STORAGE_KEY,pin,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+    setStoredPin(pin);setLocked(false);setPin('');setConfirmPin('');
+   }else if(pin===storedPin){setLocked(false);setPin('');}
+   else setError('رمز نادرست است.');
+  }catch{setError('ذخیره یا بررسی رمز انجام نشد. دوباره تلاش کن.');}
+ };
+ if(loading)return <View style={[styles.root,{alignItems:'center',justifyContent:'center'}]}><Text style={{color:colors.text}}>در حال بررسی قفل امنیتی…</Text></View>;
+ if(storedPin===null||locked)return <View style={[styles.root,{justifyContent:'center',padding:24}]}>
+  <Surface style={{backgroundColor:colors.surface,borderRadius:22,padding:22,borderWidth:1,borderColor:colors.outline,gap:14}}>
+   <Avatar.Icon size={68} icon="shield-lock" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
+   <Text variant="headlineSmall" style={{color:colors.text,textAlign:'center'}}>قفل امنیتی حساب کتاب</Text>
+   <Text style={{color:colors.muted,textAlign:'center',lineHeight:24}}>{storedPin===null?'برای محافظت از اطلاعات مالی، یک رمز ۴ تا ۸ رقمی تعیین کن.':'برای ورود رمز امنیتی را وارد کن.'}</Text>
+   <TextInput mode="outlined" label="رمز عددی" value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={8} textAlign="center"/>
+   {storedPin===null&&<TextInput mode="outlined" label="تکرار رمز" value={confirmPin} onChangeText={setConfirmPin} keyboardType="number-pad" secureTextEntry maxLength={8} textAlign="center"/>}
+   {!!error&&<Text style={{color:'#FF9B9B',textAlign:'center'}}>{error}</Text>}
+   <Button mode="contained" onPress={submit}> {storedPin===null?'ثبت رمز و ورود':'بازکردن قفل'} </Button>
+   {storedPin!==null&&biometric&&<Button mode="outlined" icon="fingerprint" onPress={unlockBiometric}>ورود با اثر انگشت</Button>}
+  </Surface>
+ </View>;
+ return <>{children}</>;
 }
 
 function AppShell() {
