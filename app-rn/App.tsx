@@ -111,6 +111,16 @@ async function initializeDatabase(db: SQLiteDatabase) {
       changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY(source_table, local_id)
     );
+    CREATE TABLE IF NOT EXISTS cloud_sync_links (
+      source_table TEXT NOT NULL,
+      local_id TEXT NOT NULL,
+      remote_local_id TEXT NOT NULL,
+      origin_device_id TEXT NOT NULL,
+      remote_id TEXT,
+      remote_updated_at TEXT,
+      PRIMARY KEY(source_table, local_id),
+      UNIQUE(source_table, remote_local_id, origin_device_id)
+    );
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -393,13 +403,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     );
     if(!row)continue;
     if(profile.role==='employee'&&(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
+    const link=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string}>(
+     'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',
+     item.source_table,item.local_id
+    );
     const record={
-     source_table:item.source_table,local_id:item.local_id,origin_device_id:deviceId,payload:row,
+     source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
+     origin_device_id:link?.origin_device_id||deviceId,payload:row,
      broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
      created_by:session.user.id,updated_by:session.user.id
     };
-    const {error}=await supabase.from('financial_records').upsert(record,{onConflict:'source_table,local_id,origin_device_id'});
+    const {data:saved,error}=await supabase.from('financial_records')
+     .upsert(record,{onConflict:'source_table,local_id,origin_device_id'})
+     .select('id,updated_at').single();
     if(error)throw error;
+    await db.runAsync(
+     'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,?,?)',
+     item.source_table,item.local_id,record.local_id,record.origin_device_id,saved.id,saved.updated_at
+    );
     await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
    }
   };
