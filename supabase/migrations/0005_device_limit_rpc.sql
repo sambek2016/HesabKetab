@@ -62,7 +62,7 @@ begin
     insert into public.user_devices(user_id, device_fingerprint, device_label, status)
     values(v_user, p_device_fingerprint, coalesce(nullif(trim(p_device_label), ''), 'Android device'), 'pending')
     on conflict(user_id, device_fingerprint) do update
-      set device_label = excluded.device_label;
+      set device_label = excluded.device_label, status = 'pending', approved_at = null;
     v_status := 'pending';
   end if;
 
