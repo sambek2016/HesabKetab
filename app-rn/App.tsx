@@ -974,6 +974,28 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState<string|null>(null);
  const [message,setMessage]=useState('');
+ const [newName,setNewName]=useState('');
+ const [newEmail,setNewEmail]=useState('');
+ const [newPassword,setNewPassword]=useState('');
+ const [newBrokerId,setNewBrokerId]=useState('');
+ const [creating,setCreating]=useState(false);
+ const createEmployee=async()=>{
+  const name=newName.trim(),email=newEmail.trim().toLowerCase(),password=newPassword;
+  if(!name||!email||password.length<8||!newBrokerId){setMessage('نام، ایمیل، رمز حداقل ۸ حرفی و صراف را کامل وارد کن.');return;}
+  const brokerId=Number(newBrokerId);
+  if(!Number.isInteger(brokerId)||!brokers.some(b=>b.id===brokerId)){setMessage('صراف انتخاب‌شده معتبر نیست.');return;}
+  if(!supabase)return;
+  setCreating(true);setMessage('');
+  try{
+   const {data,error}=await supabase.functions.invoke('create-employee',{body:{display_name:name,email,password,broker_id:brokerId}});
+   if(error)throw error;
+   if(data?.error)throw new Error(data.error);
+   setMessage('حساب کارمند ساخته شد: '+email+' — رمز را امن به کارمند بده.');
+   setNewName('');setNewEmail('');setNewPassword('');setNewBrokerId('');
+   await load();
+  }catch(e:any){setMessage('ساخت حساب ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setCreating(false);}
+ };
  const load=async()=>{
   if(!supabase){setMessage('اتصال سرور تنظیم نشده است.');setLoading(false);return;}
   setLoading(true);setMessage('');
@@ -1011,9 +1033,17 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت کارمندان" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading||!!busy}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:8}}>
-    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>افزودن حساب کارمند</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24}}>ابتدا حساب کارمند را در Supabase بخش Authentication → Users بساز. پس از ساخت، حساب به‌صورت خودکار در این فهرست ظاهر می‌شود. رمز کارمند را در اختیار خودش بگذار.</Text>
-    <Text style={{color:colors.muted,textAlign:'right'}}>پس از ساخت حساب، این صفحه را تازه‌سازی کن و نام و صراف کارمند را تعیین کن.</Text>
+    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>ساخت حساب کارمند از داخل برنامه</Text>
+    <TextInput mode="outlined" label="نام کارمند" value={newName} onChangeText={setNewName}/>
+    <TextInput mode="outlined" label="ایمیل ورود" value={newEmail} onChangeText={setNewEmail} autoCapitalize="none" keyboardType="email-address"/>
+    <TextInput mode="outlined" label="رمز عبور (حداقل ۸ حرف یا عدد)" value={newPassword} onChangeText={setNewPassword} secureTextEntry/>
+    <Text style={{color:colors.text,textAlign:'right'}}>صراف مربوط به کارمند را انتخاب کن:</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
+     {brokers.map(b=><Button key={b.id} compact mode={newBrokerId===String(b.id)?'contained':'outlined'} disabled={creating} onPress={()=>setNewBrokerId(String(b.id))}>{b.name}</Button>)}
+    </View>
+    <Button mode="contained" loading={creating} disabled={creating||loading||brokers.length===0} onPress={createEmployee}>ایجاد حساب کارمند</Button>
+    {brokers.length===0&&<Text style={{color:colors.secondary,textAlign:'right'}}>برای ساخت حساب، ابتدا فهرست صراف‌ها را در همین گوشی بارگذاری کن.</Text>}
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:23,fontSize:12}}>حساب با نقش کارمند ساخته می‌شود. رمز را فقط به صاحب حساب بده. کلید محرمانهٔ سرور در گوشی ذخیره نمی‌شود.</Text>
    </Surface>
    <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>حساب‌ها ({profiles.length})</Text>
    {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت حساب‌ها…</Text>:profiles.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>حسابی پیدا نشد.</Text>:profiles.map(p=>{
