@@ -20,7 +20,7 @@ import {
 
 I18nManager.allowRTL(true);
 
-type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings';
+type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
 
 
@@ -965,8 +965,74 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
   </ScrollView>
  </View>;
 }
+function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
+ const [devices,setDevices]=useState<any[]>([]);
+ const [limit,setLimit]=useState('5');
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ const load=async()=>{
+  if(!supabase){setMessage('اتصال سرور تنظیم نشده است.');setLoading(false);return;}
+  setLoading(true);setMessage('');
+  try{
+   const [{data:settings,error:settingsError},{data:rows,error:rowsError}]=await Promise.all([
+    supabase.from('device_access_settings').select('max_devices').eq('singleton',true).maybeSingle(),
+    supabase.from('user_devices').select('id,user_id,device_label,status,requested_at,approved_at,last_seen_at').order('requested_at',{ascending:false})
+   ]);
+   if(settingsError)throw settingsError;if(rowsError)throw rowsError;
+   if(settings?.max_devices!=null)setLimit(String(settings.max_devices));
+   const ids=[...new Set((rows||[]).map((x:any)=>x.user_id))];
+   let profiles:any[]=[];
+   if(ids.length){const {data,error}=await supabase.from('user_profiles').select('user_id,display_name,role,broker_id').in('user_id',ids);if(error)throw error;profiles=data||[];}
+   const map=new Map(profiles.map((p:any)=>[p.user_id,p]));
+   setDevices((rows||[]).map((d:any)=>({...d,profile:map.get(d.user_id)})));
+  }catch(e:any){setMessage('خواندن فهرست گوشی‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setLoading(false);}
+ };
+ useEffect(()=>{load();},[]);
+ const changeStatus=async(id:string,status:'approved'|'revoked')=>{
+  if(!supabase)return;setBusy(true);setMessage('');
+  try{const {error}=await supabase.rpc('admin_set_device_status',{p_device_id:id,p_status:status});if(error)throw error;setMessage(status==='approved'?'گوشی تأیید شد.':'دسترسی گوشی لغو شد.');await load();}
+  catch(e:any){setMessage('تغییر وضعیت انجام نشد: '+(e?.message||'خطای نامشخص'));}
+  finally{setBusy(false);}
+ };
+ const saveLimit=async()=>{
+  const n=Number(limit);if(!Number.isInteger(n)||n<1||n>100){setMessage('تعداد باید عدد صحیح بین ۱ تا ۱۰۰ باشد.');return;}
+  if(!supabase)return;setBusy(true);setMessage('');
+  try{const {error}=await supabase.rpc('admin_set_device_limit',{p_limit:n});if(error)throw error;setMessage('محدودیت تعداد گوشی‌ها ذخیره شد.');await load();}
+  catch(e:any){setMessage('ذخیره محدودیت ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setBusy(false);}
+ };
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت گوشی‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading||busy}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,gap:12}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:10}}>
+    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>محدودیت تعداد گوشی‌های مجاز</Text>
+    <TextInput mode="outlined" label="حداکثر تعداد گوشی" value={limit} onChangeText={setLimit} keyboardType="number-pad"/>
+    <Button mode="contained" loading={busy} disabled={busy||loading} onPress={saveLimit}>ذخیره محدودیت</Button>
+    <Text style={{color:colors.muted,textAlign:'right'}}>مقدار مجاز بین ۱ تا ۱۰۰ گوشی است. کاهش محدودیت به کمتر از تعداد گوشی‌های تأییدشده پذیرفته نمی‌شود.</Text>
+   </Surface>
+   <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>درخواست‌ها و گوشی‌های ثبت‌شده ({devices.length})</Text>
+   {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت اطلاعات…</Text>:devices.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>هنوز گوشی ثبت نشده است.</Text>:devices.map(d=><Surface key={d.id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:7}}>
+    <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>{d.profile?.display_name||'کاربر بدون نام'} • {d.profile?.role==='admin'?'مدیر':'کارمند'}</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>ایمیل/شناسه کاربر: {String(d.user_id).slice(0,8)}…</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>دستگاه: {d.device_label||'نامشخص'}</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>وضعیت: {d.status==='approved'?'تأییدشده':d.status==='pending'?'در انتظار تأیید':'لغوشده'}</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>درخواست: {d.requested_at?new Date(d.requested_at).toLocaleString():'—'}</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
+     {d.status!=='approved'&&<Button compact mode="contained" disabled={busy} loading={busy} onPress={()=>changeStatus(d.id,'approved')}>تأیید گوشی</Button>}
+     {d.status!=='revoked'&&<Button compact mode="outlined" textColor="#FF9B9B" disabled={busy} onPress={()=>changeStatus(d.id,'revoked')}>لغو دسترسی</Button>}
+    </View>
+   </Surface>)}
+   {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{message}</Text>}
+  </ScrollView>
+ </View>;
+}
+
 function AppShell() {
   const [screen,setScreen]=useState<ModuleKey|null>(null);
+  const [isAdmin,setIsAdmin]=useState(false);
+  useEffect(()=>{let alive=true;(async()=>{if(!supabase)return;const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)return;const {data}=await supabase.from('user_profiles').select('role,active').eq('user_id',session.user.id).maybeSingle();if(alive)setIsAdmin(!!data?.active&&data?.role==='admin');})();return()=>{alive=false;};},[]);
   const [dashboardScrollY,setDashboardScrollY]=useState(0);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'}];
@@ -988,8 +1054,9 @@ function AppShell() {
     screen==='reportCenter'?<GroupScreen title="گزارش" items={reports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='settings'?<GroupScreen title="تنظیمات" items={settings} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
+    screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen(null)}/>:
     screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
-    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY}/>}
+    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin}/>}
   </View>;
 }
 
@@ -1035,7 +1102,7 @@ function SupportScreen({onBack}:{onBack:()=>void}) {
  </View>;
 }
 
-function Dashboard({ onOpen, scrollY, onScrollYChange }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void }) {
+function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean }) {
   const scrollRef=useRef<ScrollView|null>(null);
   useEffect(()=>{const frame=requestAnimationFrame(()=>scrollRef.current?.scrollTo({y:scrollY,animated:false}));return()=>cancelAnimationFrame(frame);},[]);
   return (
@@ -1056,7 +1123,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange }: { onOpen: (key: ModuleK
         <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
       </View>
       <View style={styles.grid}>
-        {menuItems.map(item => (
+        {[...menuItems,...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'}]:[])].map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
