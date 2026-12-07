@@ -413,6 +413,51 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   })();
   return()=>{alive=false;};
  },[session?.user?.id,profile?.role,profile?.broker_id]);
+ // Re-check the server account and this device while the app is open or returns to foreground.
+ // Deleted/inactive profiles and revoked devices are signed out locally, even if an old JWT remains cached.
+ useEffect(()=>{
+  if(!supabase||!session?.user?.id||!profile)return;
+  let alive=true;
+  let checking=false;
+  const verifyAccess=async()=>{
+   if(!alive||checking||AppState.currentState!=='active')return;
+   checking=true;
+   try{
+    const userId=session.user.id;
+    const [{data:account,error:accountError},deviceId]=await Promise.all([
+     supabase.from('user_profiles').select('active').eq('user_id',userId).maybeSingle(),
+     SecureStore.getItemAsync('hesab-ketab-sync-device-v1')
+    ]);
+    if(!alive)return;
+    if(accountError)throw accountError;
+    if(!account?.active){
+     setProfile(null);
+     setDeviceState('error');
+     setDeviceMessage('این حساب حذف یا غیرفعال شده است. دسترسی برنامه بسته شد.');
+     await supabase.auth.signOut({scope:'local'});
+     return;
+    }
+    if(deviceId){
+     const {data:device,error:deviceError}=await supabase.from('user_devices')
+      .select('status').eq('user_id',userId).eq('device_fingerprint',deviceId).maybeSingle();
+     if(!alive)return;
+     if(deviceError)throw deviceError;
+     if(!device||device.status!=='approved'){
+      setProfile(null);
+      setDeviceState('error');
+      setDeviceMessage('دسترسی این گوشی لغو شده است. ورود دوباره لازم است.');
+      await supabase.auth.signOut({scope:'local'});
+     }
+    }
+   }catch(e:any){
+    // A temporary network error does not alter the saved session; the next foreground/interval check retries.
+   }finally{checking=false;}
+  };
+  verifyAccess();
+  const timer=setInterval(verifyAccess,30000);
+  const appStateSub=AppState.addEventListener('change',state=>{if(state==='active')verifyAccess();});
+  return()=>{alive=false;clearInterval(timer);appStateSub.remove();};
+ },[session?.user?.id,profile?.role,profile?.broker_id]);
  const signIn=async()=>{
   if(!supabase){setError('تنظیمات اتصال سرور پیدا نشد. فایل app-rn/.env را بررسی کنید و Expo را دوباره اجرا کنید.');return;}
   if(!email.trim()||!password){setError('ایمیل و رمز عبور را وارد کنید.');return;}
