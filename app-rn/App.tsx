@@ -491,7 +491,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
-   const employeeTables=['remittances'];
+   const employeeTables=['remittances','customers','expenses'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
    const relationMap:Record<string,Record<string,string>>={
     customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
@@ -507,7 +507,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    let uploaded=0,waiting=0;
    for(const table of tables){
     const rows=await db.getAllAsync<Record<string,any>>('SELECT * FROM '+table);
-    const eligible=profile.role==='admin'?rows:rows.filter(row=>Number(row.broker_id)===Number(profile.broker_id)&&Number(profile.broker_id)>0);
+    const eligible=profile.role==='admin'?rows:rows.filter(row=>['customers','expenses'].includes(table)?row.owner_user_id===session.user.id:(Number(row.broker_id)===Number(profile.broker_id)&&Number(profile.broker_id)>0));
     for(let i=0;i<eligible.length;i+=100){
      const batch:any[]=[];
      const linkRows:Array<{localId:string;remoteLocalId:string;originDeviceId:string}>=[];
@@ -540,7 +540,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       const originDeviceId=existingLink?.origin_device_id||deviceId;
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
-       payload:{...row,...payloadOverrides,_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+       payload:{...row,...payloadOverrides,...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
        broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_id?((await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.broker_id)))?.broker_uuid??null):null),
        created_by:row.created_by_user_id||session.user.id,updated_by:session.user.id
       });
