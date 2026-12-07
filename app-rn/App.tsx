@@ -1144,7 +1144,7 @@ function AppShell() {
   const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'}];
   const parties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}];
   return <View style={styles.root}>
-   {screen==='parties'?<GroupScreen title="مشتریان" items={parties} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+   {!isAdmin && screen!==null && !['support','pinSettings','settings'].includes(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی محدود" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً برای حساب کارمند بسته است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>برای جلوگیری از تغییر نرخ‌ها و ثبت عملیات روی صراف دیگر، دسترسی مالی تا تکمیل محدودیت صرافی موقتاً غیرفعال شده است.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={parties} onBack={()=>setScreen(null)} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')}/>:
     screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)}/>:
     screen==='brokers'?<BrokersScreen onBack={()=>setScreen('parties')}/>:
@@ -1157,7 +1157,7 @@ function AppShell() {
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
     screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen(null)}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={reports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
-    screen==='settings'?<GroupScreen title="تنظیمات" items={settings} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>x.key==='pinSettings'||x.key==='support')} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
     screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen(null)}/>:
     screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen(null)}/>:
@@ -1229,7 +1229,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin }: { onOpen: (key
         <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
       </View>
       <View style={styles.grid}>
-        {[...menuItems,...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب در سرور، تعیین صراف و فعال یا غیرفعال‌کردن کارمند'}]:[])].map(item => (
+        {(isAdmin?[...menuItems,{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب در سرور، تعیین صراف و فعال یا غیرفعال‌کردن کارمند'}]:[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنمای استفاده و دریافت کمک'}]).map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
