@@ -1809,7 +1809,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <Dialog.Actions><Button onPress={()=>setForwardOpen(false)} disabled={forwardSaving}>انصراف</Button><Button mode="contained" onPress={forwardRemittance} loading={forwardSaving} disabled={!forwardTarget||forwardTarget===selectedRemittance?.broker_id||forwardSaving}>تأیید و پاس‌کردن</Button></Dialog.Actions>
    </Dialog>
    <Dialog visible={brokerPickerOpen} onDismiss={()=>setBrokerPickerOpen(false)} style={styles.dialog}>
-    <Dialog.Title style={styles.dialogTitle}>{direction==='OUTGOING'?'انتخاب پرداخت‌کننده':'انتخاب ارسال‌کننده'}</Dialog.Title>
+    <Dialog.Title style={styles.dialogTitle}>{isEmployee?'صراف مربوط':direction==='OUTGOING'?'انتخاب پرداخت‌کننده':'انتخاب ارسال‌کننده'}</Dialog.Title>
     <Dialog.Content>
      <Text style={styles.customerMeta}>یک صراف را انتخاب کنید تا فرم حواله باز شود.</Text>
      <ScrollView style={{maxHeight:320}}>{(isEmployee?brokers.filter(b=>b.id===assignedBrokerId):brokers).map(b=><Button key={b.id} mode={brokerId===b.id?'contained':'outlined'} onPress={()=>{setBrokerId(b.id);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');setBrokerPickerOpen(false);}} style={{marginVertical:4}}>{b.name}</Button>)}</ScrollView>
@@ -1828,7 +1828,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    </Dialog>
    <Dialog visible={dialog} onDismiss={()=>!saving&&setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editId!==null?'ویرایش حواله':'ثبت حواله جدید'}</Dialog.Title><Dialog.ScrollArea style={{maxHeight:520,paddingHorizontal:0}}><ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:12}}>
    <View style={styles.entryKinds}><Button compact mode={direction==='OUTGOING'?'contained':'outlined'} disabled={isEmployee} onPress={()=>{setDirection('OUTGOING');setBrokerId(isEmployee?(assignedBrokerId||0):0);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');}}>حواله ارسالی</Button>{!isEmployee&&<Button compact mode={direction==='INCOMING'?'contained':'outlined'} onPress={()=>{setDirection('INCOMING');setBrokerId(0);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');}}>حواله دریافتی</Button>}</View>
-   <Button mode={brokerId>0?'contained':'outlined'} icon="account-switch" onPress={()=>setBrokerPickerOpen(true)} style={{marginBottom:10}}>{direction==='OUTGOING'?'پرداخت‌کننده':'ارسال‌کننده'}: {brokers.find(b=>b.id===brokerId)?.name||'انتخاب صراف'}</Button>
+   <Button mode={brokerId>0?'contained':'outlined'} icon="account-switch" onPress={()=>setBrokerPickerOpen(true)} style={{marginBottom:10}}>{isEmployee?'صراف مربوط':direction==='OUTGOING'?'پرداخت‌کننده':'ارسال‌کننده'}: {brokers.find(b=>b.id===brokerId)?.name||'انتخاب صراف'}</Button>
    {brokerId<=0?<Text style={[styles.customerMeta,{marginBottom:12}]}>برای ادامه، ابتدا از فهرست «{direction==='OUTGOING'?'پرداخت‌کننده':'ارسال‌کننده'}» صراف را انتخاب کنید.</Text>:<>
    <TextInput mode="outlined" label="نمبر حواله (خالی = خودکار)" value={tracking} onChangeText={setTracking} style={styles.formInput}/>
    <TextInput mode="outlined" label="نام فرستنده *" value={sender} onChangeText={setSender} style={styles.formInput}/>
