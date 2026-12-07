@@ -1825,8 +1825,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <Dialog.Content>
      <ScrollView style={{maxHeight:360}}>
       <Button mode="outlined" onPress={()=>{if(customerPickerSide==='sender')setSenderId(0);else setReceiverId(0);setCustomerPickerOpen(false);}}>بدون حساب مشتری</Button>
-      {customerOwnerResolved&&remittanceCustomers.length===0&&<Text style={styles.customerMeta}>{isEmployee?'برای حساب شما هنوز مشتری ثبت نشده است.':'برای این صراف کارمند فعال یا مشتری ثبت‌شده پیدا نشد.'}</Text>}
-      {remittanceCustomers.map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
+      {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>مشتریان من</Text>}
+      {remittanceCustomers.filter(c=>isEmployee?c.owner_user_id===currentUserId:c.owner_user_id===customerOwnerUserId).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
+      {isEmployee&&<><Text style={[styles.customerMeta,{marginTop:12}]}>مشتریان مرکز</Text>{remittanceCustomers.filter(c=>c.owner_user_id===null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}</>}
+      {customerOwnerResolved&&remittanceCustomers.length===0&&<Text style={styles.customerMeta}>مشتری برای نمایش پیدا نشد.</Text>}
      </ScrollView>
     </Dialog.Content><Dialog.Actions><Button onPress={()=>setCustomerPickerOpen(false)}>بستن</Button></Dialog.Actions>
    </Dialog>
@@ -2168,6 +2170,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const [rows,setRows]=useState<ExpenseRow[]>([]);
  const [expenseQuery,setExpenseQuery]=useState('');
  const [expenseCurrency,setExpenseCurrency]=useState('ALL');
+ const [expenseScope,setExpenseScope]=useState<'mine'|'center'>('mine');
  const [open,setOpen]=useState(false);
  const [category,setCategory]=useState('');
  const [amount,setAmount]=useState('');
@@ -2178,20 +2181,21 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const [editingId,setEditingId]=useState<number|null>(null);
  const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?'WHERE owner_user_id=? OR owner_user_id IS NULL':'')+' ORDER BY date DESC,id DESC LIMIT 300',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[]))),[db,isEmployee,currentUserId,ownerFilterUserId]);
  useEffect(()=>{load();},[load]);
- const filteredExpenses=rows.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
+ const scopedExpenses=isEmployee?rows.filter(x=>expenseScope==='mine'?x.owner_user_id===currentUserId:x.owner_user_id===null):rows;
+ const filteredExpenses=scopedExpenses.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const startEdit=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');setOpen(true);};
  const resetForm=()=>{setEditingId(null);setCategory('');setAmount('');setNote('');setDate(today());setCurrency('AFN');};
  const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id) VALUES(?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||currentUserId);}resetForm();setOpen(false);await load();}finally{setSaving(false);}};
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مصارف" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isEmployee?(expenseScope==='mine'?'مصارف من':'مصارف مرکز'):'مصارف'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت مصارف دفتر و هزینه‌های جاری</Text>
     <Text style={styles.customerMeta}>مانند کرایه، برق، انترنت، معاش، ترانسپورت و سایر هزینه‌ها. این ثبت به حساب مشتری یا صراف اضافه نمی‌شود.</Text>
     <Button mode="contained" icon="plus" onPress={()=>{resetForm();setOpen(true);}} style={{marginTop:12}}>ثبت مصرف جدید</Button>
    </Surface>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
+   {isEmployee&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:10,marginBottom:8}}><Button mode={expenseScope==='mine'?'contained':'outlined'} onPress={()=>setExpenseScope('mine')}>مصارف من ({rows.filter(x=>x.owner_user_id===currentUserId).length})</Button><Button mode={expenseScope==='center'?'contained':'outlined'} onPress={()=>setExpenseScope('center')}>مصارف مرکز ({rows.filter(x=>x.owner_user_id===null).length})</Button></View>}<View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
    <Searchbar placeholder="جستجو: نوع مصرف، مبلغ، ارز یا تاریخ" value={expenseQuery} onChangeText={setExpenseQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{['ALL','AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={expenseCurrency===c} onPress={()=>setExpenseCurrency(c)}>{c==='ALL'?'همه ارزها':c}</Chip>)}</View>
    {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text></Card.Content></Card>)}
