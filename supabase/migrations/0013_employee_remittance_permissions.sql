@@ -52,6 +52,7 @@ with check (
   and payload->>'direction' = 'OUTGOING'
   and payload->>'status' = 'PENDING'
   and payload->>'created_by_user_id' = (select auth.uid())::text
+  and payload->>'created_by_role' = 'employee'
 );
 
 create policy "employees update permitted remittances"
@@ -82,6 +83,8 @@ declare
   v_assigned_broker uuid;
   v_display_name text;
   v_expected_payer_name text;
+  v_creator_user_id uuid;
+  v_creator_role text;
 begin
   select p.role, p.active, p.assigned_broker_uuid, p.display_name
     into v_role, v_active, v_assigned_broker, v_display_name
@@ -124,9 +127,21 @@ begin
     raise exception 'Remittance identity and creator cannot be changed';
   end if;
 
+  -- Resolve the original author's role from the trusted profile table.
+  begin
+    v_creator_user_id := nullif(old.payload->>'created_by_user_id', '')::uuid;
+  exception when invalid_text_representation then
+    v_creator_user_id := null;
+  end;
+  v_creator_user_id := coalesce(v_creator_user_id, old.created_by);
+  select p.role into v_creator_role
+  from public.user_profiles p
+  where p.user_id = v_creator_user_id;
+
   -- Employee may edit or cancel only their own pending outgoing remittance.
   if old.payload->>'direction' = 'OUTGOING'
      and old.payload->>'created_by_user_id' = (select auth.uid())::text
+     and v_creator_role = 'employee'
      and old.payload->>'status' = 'PENDING' then
     if new.payload->>'direction' is distinct from 'OUTGOING'
        or new.payload->>'created_by_user_id' is distinct from (select auth.uid())::text
@@ -140,8 +155,10 @@ begin
     return new;
   end if;
 
-  -- Employee may only mark an assigned-broker incoming remittance as paid.
-  if old.payload->>'direction' = 'INCOMING'
+  -- An admin's OUTGOING remittance is INCOMING from the connected broker's perspective.
+  -- The assigned employee may record delivery to the customer, but cannot alter its details.
+  if old.payload->>'direction' = 'OUTGOING'
+     and v_creator_role = 'admin'
      and old.payload->>'status' = 'PENDING'
      and new.payload->>'status' = 'PAID'
      and new.payload->>'paid_by_user_id' = (select auth.uid())::text then
