@@ -1053,6 +1053,9 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [profiles,setProfiles]=useState<ManagedProfile[]>([]);
  const [brokers,setBrokers]=useState<{id:number;name:string;broker_uuid:string|null}[]>([]);
+ const [canonicalBrokers,setCanonicalBrokers]=useState<{id:string;name:string}[]>([]);
+ const [sourceDeviceId,setSourceDeviceId]=useState('');
+ const [linkingBrokerId,setLinkingBrokerId]=useState<number|null>(null);
  const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean}>>({});
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState<string|null>(null);
@@ -1098,6 +1101,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     sourceDeviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
     await SecureStore.setItemAsync(deviceKey,sourceDeviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
+   setSourceDeviceId(sourceDeviceId);
    const mappedBrokers:{id:number;name:string;broker_uuid:string|null}[]=[];
    for(const broker of localBrokers){
     const {data:brokerUuid,error:registerError}=await supabase.rpc('admin_register_broker_identity',{
@@ -1108,8 +1112,10 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,String(brokerUuid),sourceDeviceId);
     mappedBrokers.push({...broker,broker_uuid:String(brokerUuid)});
    }
+   const {data:canonicalRows,error:canonicalError}=await supabase.from('broker_accounts').select('id,name').eq('active',true).order('name');
+   if(canonicalError)throw new Error('خواندن فهرست صراف‌های مرکزی ناموفق بود: '+canonicalError.message);
    const rows=(data||[]) as ManagedProfile[];
-   setProfiles(rows);setBrokers(mappedBrokers);
+   setProfiles(rows);setBrokers(mappedBrokers);setCanonicalBrokers((canonicalRows||[]) as {id:string;name:string}[]);
    const next:Record<string,{display_name:string;broker_id:string;active:boolean}>={};
    rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active};});
    setDrafts(next);
@@ -1118,6 +1124,20 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  };
  useEffect(()=>{load();},[]);
  const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
+ const linkLocalBroker=async(localBrokerId:number,canonicalId:string)=>{
+  if(!supabase||!sourceDeviceId)return;
+  setLinkingBrokerId(localBrokerId);setMessage('');
+  try{
+   const {error}=await supabase.rpc('admin_link_broker_source',{
+    p_broker_uuid:canonicalId,p_source_device_id:sourceDeviceId,p_source_local_id:String(localBrokerId)
+   });
+   if(error)throw error;
+   await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localBrokerId,canonicalId,sourceDeviceId);
+   setBrokers(old=>old.map(b=>b.id===localBrokerId?{...b,broker_uuid:canonicalId}:b));
+   setMessage('اتصال صراف این گوشی به شناسه مرکزی انتخاب‌شده ذخیره شد.');
+  }catch(e:any){setMessage('اتصال صراف ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setLinkingBrokerId(null);}
+ };
  const deleteEmployee=(p:ManagedProfile)=>{
   if(p.role!=='employee'||busy||!supabase)return;
   Alert.alert('حذف حساب کارمند', 'آیا مطمئنی؟ حساب ورود این کارمند حذف و دسترسی تمام گوشی‌های ثبت‌شدهٔ او لغو می‌شود. این کار قابل برگشت نیست.', [
@@ -1187,6 +1207,18 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     <Button mode="contained" loading={creating} disabled={creating||loading||brokers.length===0} onPress={createEmployee}>ایجاد حساب کارمند</Button>
     {brokers.length===0&&<Text style={{color:colors.secondary,textAlign:'right'}}>برای ساخت حساب، ابتدا فهرست صراف‌ها را در همین گوشی بارگذاری کن.</Text>}
     <Text style={{color:colors.muted,textAlign:'right',lineHeight:23,fontSize:12}}>حساب با نقش کارمند ساخته می‌شود. رمز را فقط به صاحب حساب بده. کلید محرمانهٔ سرور در گوشی ذخیره نمی‌شود.</Text>
+   </Surface>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:9}}>
+    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>اتصال صراف‌های این گوشی به صراف مرکزی</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:22,fontSize:12}}>اگر همین صراف در گوشی دیگری هم ثبت شده، از فهرست زیر حساب مرکزیِ درست را انتخاب کن. این کار را فقط پس از اطمینان از یکسان‌بودن صراف انجام بده.</Text>
+    {brokers.map(local=><View key={local.id} style={{gap:6,borderTopWidth:1,borderTopColor:colors.outline,paddingTop:8}}>
+     <Text style={{color:colors.text,textAlign:'right'}}>صراف این گوشی: {local.name}</Text>
+     <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>شناسه مرکزی فعلی: {local.broker_uuid||'ندارد'}</Text>
+     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
+      {canonicalBrokers.map(c=><Button key={c.id} compact mode={local.broker_uuid===c.id?'contained':'outlined'} disabled={linkingBrokerId!==null||loading} loading={linkingBrokerId===local.id&&local.broker_uuid===c.id} onPress={()=>linkLocalBroker(local.id,c.id)}>{c.name}</Button>)}
+     </View>
+    </View>)}
+    {canonicalBrokers.length===0&&<Text style={{color:colors.secondary,textAlign:'right'}}>هنوز صراف مرکزی ثبت نشده است.</Text>}
    </Surface>
    <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>حساب‌ها ({profiles.length})</Text>
    {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت حساب‌ها…</Text>:profiles.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>حسابی پیدا نشد.</Text>:profiles.map(p=>{
