@@ -450,7 +450,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      }
     }
    }catch(e:any){
-    // A temporary network error does not alter the saved session; the next foreground/interval check retries.
+    if(!alive)return;
+    // Fail closed: if the server cannot confirm the account/device, do not leave financial screens accessible.
+    setProfile(null);
+    setError('تأیید امنیتی حساب از سرور ممکن نشد؛ برای جلوگیری از دسترسی غیرمجاز، برنامه قفل شد. اتصال اینترنت را بررسی و دوباره وارد شو.');
    }finally{checking=false;}
   };
   verifyAccess();
