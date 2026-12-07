@@ -597,7 +597,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
   };
   const mergeCloudInbox=async()=>{
-   if(!profile){return;}
+   if(!profile||profile.role!=='admin'){return;}
    setSyncBusy(true);setSyncMessage('');
    try{
     const deviceKey='hesab-ketab-sync-device-v1';
@@ -846,9 +846,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     {!!syncMessage&&<Text style={{color:colors.secondary,fontSize:11,textAlign:'right',width:'100%'}}>{syncMessage}</Text>}
    </View>
    <View style={{width:'100%',flexDirection:'row-reverse',flexWrap:'wrap',alignItems:'center',justifyContent:'flex-start',columnGap:2,rowGap:0}}>
-    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
-    <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncFromCloud} textColor={colors.secondary}>دریافت از سرور</Button>
-    <Button compact loading={syncBusy} disabled={syncBusy} onPress={()=>Alert.alert('ادغام اطلاعات دریافتی','اطلاعات صراف تعیین‌شده وارد معاملات اصلی می‌شود. ارتباط‌های مشتری که در دستگاه کارمند موجود نیستند، بدون اتصال مشتری وارد می‌شوند.',[{text:'انصراف',style:'cancel'},{text:'ادغام',onPress:mergeCloudInbox}])} textColor={colors.secondary}>ادغام اطلاعات</Button>
+    {profile.role==='admin'&&<>
+     <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncToCloud} textColor={colors.secondary}>ارسال به سرور</Button>
+     <Button compact loading={syncBusy} disabled={syncBusy} onPress={syncFromCloud} textColor={colors.secondary}>دریافت از سرور</Button>
+     <Button compact loading={syncBusy} disabled={syncBusy} onPress={()=>Alert.alert('ادغام اطلاعات دریافتی','اطلاعات صراف تعیین‌شده وارد معاملات اصلی می‌شود. ارتباط‌های مشتری که در دستگاه کارمند موجود نیستند، بدون اتصال مشتری وارد می‌شوند.',[{text:'انصراف',style:'cancel'},{text:'ادغام',onPress:mergeCloudInbox}])} textColor={colors.secondary}>ادغام اطلاعات</Button>
+    </>}
     <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
    </View>
   </View>
