@@ -1563,7 +1563,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('');setPaymentAmount('');setPaymentCurrency('');setFee('0');setFeeCurrency('');setBrokerFee('0');setBrokerFeeCurrency('');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(isEmployee?(assignedBrokerId||0):0);setDirection('OUTGOING');};
  const save=async()=>{
   if(isEmployee&&(direction!=='OUTGOING'||!assignedBrokerId||Number(brokerId)!==Number(assignedBrokerId))){Alert.alert('دسترسی محدود','کارمند فقط می‌تواند حواله ارسالی را به صراف تعیین‌شده ثبت کند.');return;}
-  if(editId!==null){const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}}
+  if(editId!==null){const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}if(isEmployee&&(current.direction!=='OUTGOING'||current.created_by_user_id!==currentUserId||Number(current.broker_id)!==Number(assignedBrokerId))){Alert.alert('دسترسی محدود','فقط حوالهٔ ارسالیِ ثبت‌شده توسط خودتان و مربوط به صراف تعیین‌شده قابل ویرایش است.');setDialog(false);reset();return;}}
   const enteredSource=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   const n=enteredSource>0?enteredSource:payout;
   const sourceCurrency=enteredSource>0?currency:paymentCurrency;
@@ -1576,7 +1576,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    await db.withTransactionAsync(async()=>{
     let id:number;
     if(editId!==null){
-     const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.');
+     const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.');if(isEmployee&&(current.direction!=='OUTGOING'||current.created_by_user_id!==currentUserId||Number(current.broker_id)!==Number(assignedBrokerId)))throw new Error('کارمند فقط می‌تواند حوالهٔ ارسالیِ ثبت‌شده توسط خودش و مربوط به صراف تعیین‌شده را ویرایش کند.');
      await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=? WHERE id=?',code,direction,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,senderId,receiverId,brokerId,date,note.trim(),editId);
      id=editId;
      await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
@@ -1603,8 +1603,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   if(isEmployee&&!((status==='PAID'&&r.direction==='INCOMING'&&!!assignedBrokerId&&Number(r.broker_id)===Number(assignedBrokerId))||(status==='CANCELLED'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId&&r.status==='PENDING'))){Alert.alert('دسترسی محدود','کارمند فقط مجاز است حواله دریافتی صراف تعیین‌شده را پرداخت‌شده علامت بزند.');return;}
   if(r.status===status)return;
-  const current=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',r.id);
+  const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',r.id);
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
+  if(isEmployee&&!((status==='PAID'&&current.direction==='INCOMING'&&!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId))||(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId)))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
     await db.withTransactionAsync(async()=>{
    await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,r.id);
    if(status==='CANCELLED'){
