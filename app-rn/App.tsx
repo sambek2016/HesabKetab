@@ -1049,6 +1049,25 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  };
  useEffect(()=>{load();},[]);
  const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
+ const deleteEmployee=(p:ManagedProfile)=>{
+  if(p.role!=='employee'||busy||!supabase)return;
+  Alert.alert('حذف حساب کارمند', 'آیا مطمئنی؟ حساب ورود این کارمند حذف و دسترسی تمام گوشی‌های ثبت‌شدهٔ او لغو می‌شود. این کار قابل برگشت نیست.', [
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف کارمند',style:'destructive',onPress:async()=>{
+    setBusy(p.user_id);setMessage('');
+    try{
+     const {data,error}=await supabase!.functions.invoke('delete-employee',{body:{user_id:p.user_id}});
+     if(error)throw error;
+     if(data?.error)throw new Error(data.error);
+     setProfiles(old=>old.filter(x=>x.user_id!==p.user_id));
+     setDrafts(old=>{const next={...old};delete next[p.user_id];return next;});
+     setMessage('حساب کارمند حذف شد و دسترسی گوشی‌های او لغو گردید.');
+     await load();
+    }catch(e:any){setMessage('حذف کارمند کامل نشد: '+(e?.message||'خطای نامشخص'));}
+    finally{setBusy(null);}
+   }}
+  ]);
+ };
  const save=async(p:ManagedProfile)=>{
   if(p.role==='admin'){setMessage('تغییر حساب مدیر از این صفحه مجاز نیست.');return;}
   const d=drafts[p.user_id];if(!d)return;
@@ -1104,6 +1123,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
       </View>
       <Button compact mode="outlined" onPress={()=>patch(p.user_id,{active:!d.active})} textColor={d.active?'#FF9B9B':colors.secondary}>{d.active?'غیرفعال‌کردن حساب':'فعال‌کردن حساب'}</Button>
       <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
+      <Button compact mode="outlined" icon="delete-outline" textColor="#FF9B9B" loading={busy===p.user_id} disabled={!!busy} onPress={()=>deleteEmployee(p)}>حذف حساب کارمند</Button>
      </>}
     </Surface>;
    })}
