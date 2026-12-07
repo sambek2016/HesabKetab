@@ -1674,6 +1674,16 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   await Share.share({message:text,title:'مشخصات حواله'});
  };
  const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim()));
+ const detailBrokerName=(id:number|null|undefined)=>id?brokers.find(b=>Number(b.id)===Number(id))?.name||'صراف ثبت‌شده':'مرکز';
+ const detailParties=selectedRemittance?(()=>{
+  const r=selectedRemittance;
+  const ownEmployeeOutgoing=isEmployee&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId;
+  const ownEmployeeIncoming=isEmployee&&r.direction==='INCOMING'&&Number(r.broker_id)===Number(assignedBrokerId);
+  if(ownEmployeeOutgoing)return {sender:detailBrokerName(assignedBrokerId),payer:'مرکز'};
+  if(ownEmployeeIncoming)return {sender:'مرکز',payer:detailBrokerName(assignedBrokerId)};
+  if(r.direction==='OUTGOING')return {sender:'مرکز',payer:detailBrokerName(r.forwarded_broker_id||r.broker_id)};
+  return {sender:detailBrokerName(r.broker_id),payer:'مرکز'};
+ })():null;
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="حواله‌ها" titleStyle={styles.appbarTitle}/>{(!isEmployee||!!assignedBrokerId)&&<Appbar.Action icon="plus" onPress={()=>{reset();setDialog(true);}} iconColor={colors.text}/>}</Appbar.Header>
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
@@ -1701,9 +1711,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
      <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
      <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?statusLabel(selectedRemittance.status):''}</Text>
      {!!selectedRemittance?.created_by_name&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name}</Text>}
-     {selectedRemittance?.status==='PAID'&&<Text style={styles.customerMeta}>پرداخت‌کننده: {selectedRemittance.paid_by_name||'در نسخه قبلی ثبت نشده'}</Text>}
-     {!!selectedRemittance?.broker_id&&<Text style={styles.customerMeta}>صراف مربوط به حواله: {brokers.find(b=>b.id===selectedRemittance.broker_id)?.name||'—'}</Text>}
-     {!!selectedRemittance?.forwarded_broker_id&&<Text style={styles.customerMeta}>پاس‌شده به صراف: {brokers.find(b=>b.id===selectedRemittance.forwarded_broker_id)?.name||'—'}</Text>}
+     {!!detailParties&&<Text style={styles.customerMeta}>ارسال‌کننده: {detailParties.sender}</Text>}
+     {!!detailParties&&<Text style={styles.customerMeta}>پرداخت‌کننده: {detailParties.payer}</Text>}
+     {selectedRemittance?.status==='PAID'&&<Text style={styles.customerMeta}>پرداخت را ثبت کرده: {selectedRemittance.paid_by_name||'در نسخه قبلی ثبت نشده'}</Text>}
      <Text style={styles.customerMeta}>فرستنده: {selectedRemittance?.sender_name}</Text>
      <Text style={styles.customerMeta}>گیرنده: {selectedRemittance?.receiver_name}</Text>
      <Text style={styles.customerMeta}>مبلغ مبدأ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
