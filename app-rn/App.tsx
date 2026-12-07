@@ -101,6 +101,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
       origin_device_id TEXT NOT NULL,
       payload_json TEXT NOT NULL,
       broker_id INTEGER,
+      broker_uuid TEXT,
       remote_updated_at TEXT,
       received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       deleted_at TEXT
@@ -303,6 +304,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync('CREATE INDEX IF NOT EXISTS idx_cloud_sync_links_local ON cloud_sync_links(source_table,local_id)');
   const inboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_inbox)');
   if(!inboxColumns.some(c=>c.name==='deleted_at'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN deleted_at TEXT');
+  if(!inboxColumns.some(c=>c.name==='broker_uuid'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN broker_uuid TEXT');
   const outboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_outbox)');
   if(!outboxColumns.some(c=>c.name==='broker_id'))await db.execAsync('ALTER TABLE cloud_sync_outbox ADD COLUMN broker_id INTEGER');
   for (const [table,key] of syncTables) {
@@ -502,7 +504,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   finally{setSyncBusy(false);}
  };
  const syncPendingToCloud=async()=>{
-   if(!supabase||!session?.user?.id||!profile)return;
+   if(!supabase||!session?.user?.id||!profile||profile.role!=='admin')return;
    const deviceKey='hesab-ketab-sync-device-v1';
    let deviceId=await SecureStore.getItemAsync(deviceKey);
    if(!deviceId){
@@ -536,9 +538,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(item.operation==='delete'){
      if(!link){await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);continue;}
      if(profile.role==='employee'&&(Number(item.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
+     const deletedBrokerId=item.source_table==='brokers'?Number(item.local_id):Number(item.broker_id)||0;
+     const deletedBrokerLink=deletedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',deletedBrokerId):null;
      const tombstone={
       source_table:item.source_table,local_id:link.remote_local_id,origin_device_id:link.origin_device_id,
-      payload:{id:item.local_id,broker_id:item.broker_id},broker_id:item.broker_id,
+      payload:{id:item.local_id,broker_id:item.broker_id},broker_id:item.broker_id,broker_uuid:deletedBrokerLink?.broker_uuid??null,
       deleted_at:new Date().toISOString(),created_by:session.user.id,updated_by:session.user.id
      };
      const {data:saved,error}=await supabase.from('financial_records').upsert(tombstone,{onConflict:'source_table,local_id,origin_device_id'}).select('id,updated_at').single();
@@ -573,10 +577,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
     }
     if(missingParent)continue;
+    const canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
+    const canonicalBroker=canonicalBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',canonicalBrokerId):null;
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
      origin_device_id:link?.origin_device_id||deviceId,payload:{...row,...payloadOverrides,_sync_refs:syncRefs},deleted_at:null,
-     broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+     broker_id:row.broker_id==null?null:Number(row.broker_id)||null,broker_uuid:canonicalBroker?.broker_uuid??null,
      created_by:session.user.id,updated_by:session.user.id
     };
     const {data:saved,error}=await supabase.from('financial_records')
@@ -741,7 +747,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    finally{setSyncBusy(false);}
   };
   const syncFromCloud=async()=>{
-  if(!supabase||!session?.user?.id||!profile)return;
+  if(!supabase||!session?.user?.id||!profile||profile.role!=='admin')return;
   setSyncBusy(true);setSyncMessage('');
   try{
    const pageSize=500;
@@ -753,7 +759,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const cursor=savedCursor?.state_value||null;
    while(true){
     let request=supabase.from('financial_records')
-     .select('id,source_table,local_id,origin_device_id,payload,broker_id,updated_at,deleted_at')
+     .select('id,source_table,local_id,origin_device_id,payload,broker_id,broker_uuid,updated_at,deleted_at')
      .order('updated_at',{ascending:true})
      .order('id',{ascending:true})
      .range(offset,offset+pageSize-1);
@@ -765,8 +771,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      await db.withTransactionAsync(async()=>{
       for(const row of rows){
        await db.runAsync(
-        'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,remote_updated_at,received_at,deleted_at) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)',
-        row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.updated_at,row.deleted_at??null
+        'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,broker_uuid,remote_updated_at,received_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)',
+        row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.broker_uuid??null,row.updated_at,row.deleted_at??null
        );
       }
      });
