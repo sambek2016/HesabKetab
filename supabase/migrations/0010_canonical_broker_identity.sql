@@ -53,106 +53,12 @@ create policy "employees read assigned broker account"
     )
   );
 
--- Employee access is deliberately limited to broker-scoped tables.
--- Legacy integer broker_id is NOT trusted because it is local to each device.
+-- Financial-record access remains fully locked for employees.
+-- Do not add employee policies here. Migration 0009's lockdown stays in force
+-- until the broker mapping, operation permissions, and sync workflow are tested.
 drop policy if exists "employee read assigned broker records" on public.financial_records;
 drop policy if exists "employee insert assigned broker records" on public.financial_records;
 drop policy if exists "employee update assigned broker records" on public.financial_records;
-
-create policy "employee read canonical broker records"
-  on public.financial_records
-  for select
-  to authenticated
-  using (
-    source_table in (
-      'brokers',
-      'remittances',
-      'payments',
-      'broker_ledger',
-      'broker_exchange_ledger',
-      'broker_payment_ledger'
-    )
-    and broker_uuid is not null
-    and exists (
-      select 1
-      from public.user_profiles p
-      where p.user_id = (select auth.uid())
-        and p.role = 'employee'
-        and p.active = true
-        and p.assigned_broker_uuid = financial_records.broker_uuid
-    )
-  );
-
-create policy "employee insert canonical broker records"
-  on public.financial_records
-  for insert
-  to authenticated
-  with check (
-    source_table in (
-      'brokers',
-      'remittances',
-      'payments',
-      'broker_ledger',
-      'broker_exchange_ledger',
-      'broker_payment_ledger'
-    )
-    and broker_uuid is not null
-    and created_by = (select auth.uid())
-    and updated_by = (select auth.uid())
-    and exists (
-      select 1
-      from public.user_profiles p
-      where p.user_id = (select auth.uid())
-        and p.role = 'employee'
-        and p.active = true
-        and p.assigned_broker_uuid = financial_records.broker_uuid
-    )
-  );
-
-create policy "employee update canonical broker records"
-  on public.financial_records
-  for update
-  to authenticated
-  using (
-    source_table in (
-      'brokers',
-      'remittances',
-      'payments',
-      'broker_ledger',
-      'broker_exchange_ledger',
-      'broker_payment_ledger'
-    )
-    and broker_uuid is not null
-    and exists (
-      select 1
-      from public.user_profiles p
-      where p.user_id = (select auth.uid())
-        and p.role = 'employee'
-        and p.active = true
-        and p.assigned_broker_uuid = financial_records.broker_uuid
-    )
-  )
-  with check (
-    source_table in (
-      'brokers',
-      'remittances',
-      'payments',
-      'broker_ledger',
-      'broker_exchange_ledger',
-      'broker_payment_ledger'
-    )
-    and broker_uuid is not null
-    and updated_by = (select auth.uid())
-    and exists (
-      select 1
-      from public.user_profiles p
-      where p.user_id = (select auth.uid())
-        and p.role = 'employee'
-        and p.active = true
-        and p.assigned_broker_uuid = financial_records.broker_uuid
-    )
-  );
-
--- No employee DELETE policy is created. The admin policy from the earlier
--- schema remains in force. Employees remain unable to sync financial rows
--- until the app supplies canonical broker_uuid values.
+drop policy if exists "employee read canonical broker records" on public.financial_records;
+drop policy if exists "employee insert canonical broker records" on public.financial_records;
+drop policy if exists "employee update canonical broker records" on public.financial_records;
