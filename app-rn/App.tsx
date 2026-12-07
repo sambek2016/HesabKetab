@@ -284,6 +284,9 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!remittanceColumns.some(c => c.name === 'created_by_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN created_by_name TEXT');
   if (!remittanceColumns.some(c => c.name === 'paid_by_user_id')) await db.execAsync('ALTER TABLE remittances ADD COLUMN paid_by_user_id TEXT');
   if (!remittanceColumns.some(c => c.name === 'paid_by_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN paid_by_name TEXT');
+  if (!remittanceColumns.some(c => c.name === 'cancelled_by_user_id')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_user_id TEXT');
+  if (!remittanceColumns.some(c => c.name === 'cancelled_by_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_name TEXT');
+  if (!remittanceColumns.some(c => c.name === 'cancelled_by_role')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_role TEXT');
   const syncTables: Array<[string,string]> = [
     ['customers','id'],['customer_ledger','id'],['exchange_rates','currency_code'],['rate_history','id'],
     ['exchange_transactions','id'],['products','id'],['account_transactions','id'],['transaction_items','id'],
@@ -1536,7 +1539,7 @@ function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:bo
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null };
+type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_role:string|null };
 function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName=''}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -1622,7 +1625,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
   if(isEmployee&&!((status==='PAID'&&current.direction==='INCOMING'&&!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId))||(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId)))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
     await db.withTransactionAsync(async()=>{
-   await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,r.id);
+   await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_role=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,status==='CANCELLED'?currentUserId:null,status==='CANCELLED'?(currentUserName||'کاربر نامشخص'):null,status==='CANCELLED'?(isEmployee?'employee':'admin'):null,r.id);
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',r.id);
@@ -1728,6 +1731,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
      {!!detailParties&&<Text style={styles.customerMeta}>ارسال‌کننده: {detailParties.sender}</Text>}
      {!!detailParties&&<Text style={styles.customerMeta}>پرداخت‌کننده: {detailParties.payer}</Text>}
      {selectedRemittance?.status==='PAID'&&<Text style={styles.customerMeta}>پرداخت را ثبت کرده: {selectedRemittance.paid_by_name||'در نسخه قبلی ثبت نشده'}</Text>}
+     {selectedRemittance?.status==='CANCELLED'&&<Text style={styles.customerMeta}>لغوکننده: {selectedRemittance.cancelled_by_role==='admin'?'مدیر':selectedRemittance.cancelled_by_name||'صراف'}</Text>}
      <Text style={styles.customerMeta}>فرستنده: {selectedRemittance?.sender_name}</Text>
      <Text style={styles.customerMeta}>گیرنده: {selectedRemittance?.receiver_name}</Text>
      <Text style={styles.customerMeta}>مبلغ مبدأ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
