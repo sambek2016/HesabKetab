@@ -21,7 +21,7 @@ import {
 I18nManager.allowRTL(true);
 
 type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees';
-type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null };
+type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null };
 
 
 const jalaliMonths=['حمل','ثور','جوزا','سرطان','اسد','سنبله','میزان','عقرب','قوس','جدی','دلو','حوت'];
@@ -141,6 +141,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
       name TEXT NOT NULL,
       phone TEXT,
       address TEXT,
+      owner_user_id TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS customer_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, remittance_id INTEGER NOT NULL DEFAULT 0, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL);
@@ -182,7 +183,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
       total REAL NOT NULL
     );
     CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, transaction_id INTEGER, type TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', broker_id INTEGER DEFAULT 0, date TEXT NOT NULL, note TEXT);
-    CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', date TEXT NOT NULL, note TEXT);
+    CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL, currency_code TEXT NOT NULL DEFAULT 'AFN', date TEXT NOT NULL, note TEXT, owner_user_id TEXT);
     CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
     CREATE TABLE IF NOT EXISTS customer_manual_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS idx_customer_manual_ledger ON customer_manual_ledger(customer_id, currency_code, date);
@@ -275,7 +276,10 @@ async function initializeDatabase(db: SQLiteDatabase) {
   for (const table of ['customers','brokers']) {
     const columns = await db.getAllAsync<{name:string}>(`PRAGMA table_info(${table})`);
     if (!columns.some(c => c.name === 'image_path')) await db.execAsync(`ALTER TABLE ${table} ADD COLUMN image_path TEXT`);
+    if (table === 'customers' && !columns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE customers ADD COLUMN owner_user_id TEXT');
   }
+  const expenseColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(expenses)');
+  if (!expenseColumns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE expenses ADD COLUMN owner_user_id TEXT');
   const exchangeColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(exchange_transactions)');
   if (!exchangeColumns.some(c => c.name === 'counter_currency_code')) await db.execAsync("ALTER TABLE exchange_transactions ADD COLUMN counter_currency_code TEXT NOT NULL DEFAULT 'AFN'");
   const remittanceColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(remittances)');
@@ -569,7 +573,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
    const allowed=profile.role==='admin'
     ? ['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger']
-    : ['remittances'];
+    : ['remittances','customers','expenses'];
    const pending=await db.getAllAsync<{source_table:string;local_id:string;operation:string;broker_id:number|null}>(
     'SELECT source_table,local_id,operation,broker_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
    );
@@ -612,7 +616,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      'SELECT * FROM '+item.source_table+' WHERE '+key+'=?',item.local_id
     );
     if(!row)continue;
-    if(profile.role==='employee'&&(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
+    if(profile.role==='employee'&&(['customers','expenses'].includes(item.source_table)?row.owner_user_id!==session.user.id:(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0)))continue;
     const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
     const payloadOverrides:Record<string,any>={};
     let missingParent=false;
@@ -647,6 +651,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(remoteMetaError)throw remoteMetaError;
      if(remoteMeta?.created_by)recordCreator=remoteMeta.created_by;
     }
+    if(profile.role==='employee'&&['customers','expenses'].includes(item.source_table))syncPayload.owner_user_id=session.user.id;
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
      origin_device_id:link?.origin_device_id||deviceId,payload:syncPayload,deleted_at:null,
@@ -675,7 +680,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
      await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     }
-    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['remittances'];
+    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['customers','expenses','remittances'];
     const refs:Record<string,Record<string,string>>={
      customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
      exchange_transactions:{customer_id:'customers'},
@@ -1324,12 +1329,12 @@ function AppShell() {
   const parties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}];
   return <View style={styles.root}>
    {!isAdmin && screen!==null && !['support','pinSettings','settings','reportCenter','reports','balance','activity','remittances','parties','customers','brokers','exchange','payments','expenses'].includes(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={parties} onBack={()=>setScreen(null)} onOpen={setScreen} />:
-    screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin}/>:
+    screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
     screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
     screen==='brokers'?<BrokersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin}/>:
     screen==='remittances'?<RemittancesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} currentUserId={currentUserId} currentUserName={currentUserName}/>:
     screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
-    screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
+    screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
     screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
@@ -1425,7 +1430,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin }: { onOpen: (key
 
 type CustomerBalance = { currency_code: string; balance: number };
 type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string; tracking_number: string; source: string; extra:string|null; balance_after:number };
-function CustomersScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmployee?:boolean }) {
+function CustomersScreen({ onBack,isEmployee=false,currentUserId=null }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null }) {
  const db=useSQLiteContext();
  const [customers,setCustomers]=useState<Customer[]>([]);
  const [balances,setBalances]=useState<Record<number,CustomerBalance[]>>({});
@@ -1443,7 +1448,7 @@ function CustomersScreen({ onBack,isEmployee=false }: { onBack: () => void; isEm
  const load=useCallback(async()=>{
   // اصلاح مانده حواله‌های ورودی قدیمی: مشتری گیرنده باید مبلغ و ارز پرداختی مقصد را بگیرد.
   await db.runAsync(`UPDATE customer_ledger SET currency_code=(SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id), amount=(SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id), description='مبلغ حواله دریافتی (مقصد)' WHERE description LIKE 'مبلغ حواله دریافتی%' AND remittance_id IN (SELECT id FROM remittances WHERE direction='INCOMING' AND payment_amount>0) AND customer_id IN (SELECT receiver_customer_id FROM remittances WHERE id=customer_ledger.remittance_id)`);
-  setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path FROM customers ORDER BY id DESC'));
+  setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id FROM customers '+(isEmployee?'WHERE owner_user_id=? ':'')+'ORDER BY id DESC',...(isEmployee?[currentUserId||'']:[])));
   const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>(`SELECT customer_id,currency_code,SUM(amount) balance FROM (
    SELECT customer_id,currency_code,amount FROM customer_manual_ledger
    UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger
@@ -1466,9 +1471,9 @@ function CustomersScreen({ onBack,isEmployee=false }: { onBack: () => void; isEm
  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
  useEffect(()=>{load();},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- const saveCustomer=async()=>{if(isEmployee)return;if(!name.trim()||saving)return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address) VALUES(?,?,?)',name.trim(),phone.trim()||null,address.trim()||null);setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
- const openCustomerEdit=()=>{if(!selected)return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditOpen(true);};
- const saveCustomerEdit=async()=>{if(isEmployee)return;if(!selected||!editName.trim()||saving)return;setSaving(true);try{const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE name=? COLLATE NOCASE AND id<>?',editName.trim(),selected.id);if(duplicate){Alert.alert('نام تکراری','مشتری دیگری با این نام وجود دارد.');return;}await db.runAsync('UPDATE customers SET name=?,phone=?,address=? WHERE id=?',editName.trim(),editPhone.trim()||null,editAddress.trim()||null,selected.id);setSelected({...selected,name:editName.trim(),phone:editPhone.trim()||null,address:editAddress.trim()||null});setEditOpen(false);await load();}finally{setSaving(false);}};
+ const saveCustomer=async()=>{if(!name.trim()||saving||!currentUserId)return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id) VALUES(?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,currentUserId);setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
+ const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditOpen(true);};
+ const saveCustomerEdit=async()=>{if(!selected||!editName.trim()||saving||(isEmployee&&selected.owner_user_id!==currentUserId))return;setSaving(true);try{const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE name=? COLLATE NOCASE AND id<>?',editName.trim(),selected.id);if(duplicate){Alert.alert('نام تکراری','مشتری دیگری با این نام وجود دارد.');return;}await db.runAsync('UPDATE customers SET name=?,phone=?,address=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,selected.id,currentUserId]:[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,selected.id]));setSelected({...selected,name:editName.trim(),phone:editPhone.trim()||null,address:editAddress.trim()||null});setEditOpen(false);await load();}finally{setSaving(false);}};
  const deleteCustomer=()=>{if(isEmployee)return;if(!selected)return;Alert.alert('حذف مشتری','آیا این مشتری حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{const used=await db.getFirstAsync<{n:number}>(`SELECT (SELECT COUNT(*) FROM customer_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM customer_manual_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM payments WHERE customer_id=?)+(SELECT COUNT(*) FROM exchange_transactions WHERE customer_id=?)+(SELECT COUNT(*) FROM remittances WHERE sender_customer_id=? OR receiver_customer_id=?) n`,selected.id,selected.id,selected.id,selected.id,selected.id,selected.id);if((used?.n||0)>0){Alert.alert('حذف ممکن نیست','این مشتری سابقه مالی یا حواله دارد. برای حفظ تاریخچه، نام او را ویرایش کنید.');return;}await db.runAsync('DELETE FROM customers WHERE id=?',selected.id);setSelected(null);await load();}}]);};
  const saveEntry=async()=>{if(isEmployee)return;const n=Number(amount.replace(/,/g,''));if(!selected||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{const d=new Date().toISOString().slice(0,10);const v=kind==='OWES_US'?-n:n;await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم'),d);setAmount('');setNote('');setEntryOpen(false);await load();await loadEntries(selected.id);}finally{setSaving(false);}};
  const filtered=customers.filter(c=>(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
@@ -1532,7 +1537,7 @@ function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:bo
    UNION ALL SELECT r.id+300000000,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی' ELSE 'حواله دریافتی' END,r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=?)
    UNION ALL SELECT p.id+400000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,p.date,'','پرداخت قدیمی',COALESCE(p.note,'') FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=?)
   ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id));
- },[db]);
+ },[db,isEmployee,currentUserId]);
  useEffect(()=>{load();},[load]);
  useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const save=async()=>{
@@ -2142,7 +2147,7 @@ function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMo
 
 
 type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null};
-function ExpensesScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:boolean}) {
+function ExpensesScreen({onBack,isEmployee=false,currentUserId=null}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ExpenseRow[]>([]);
  const [expenseQuery,setExpenseQuery]=useState('');
@@ -2154,32 +2159,35 @@ function ExpensesScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:b
  const [date,setDate]=useState(today());
  const [note,setNote]=useState('');
  const [saving,setSaving]=useState(false);
- const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses ORDER BY date DESC,id DESC LIMIT 300')),[db]);
+ const [editingId,setEditingId]=useState<number|null>(null);
+ const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses '+(isEmployee?'WHERE owner_user_id=? ':'')+'ORDER BY date DESC,id DESC LIMIT 300',...(isEmployee?[currentUserId||'']:[]))),[db,isEmployee,currentUserId]);
  useEffect(()=>{load();},[load]);
  const filteredExpenses=rows.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- const save=async()=>{if(isEmployee)return;const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note) VALUES(?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null);setCategory('');setAmount('');setNote('');setDate(today());setOpen(false);await load();}finally{setSaving(false);}};
+ const startEdit=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');setOpen(true);};
+ const resetForm=()=>{setEditingId(null);setCategory('');setAmount('');setNote('');setDate(today());setCurrency('AFN');};
+ const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||!currentUserId)return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id) VALUES(?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,currentUserId);}resetForm();setOpen(false);await load();}finally{setSaving(false);}};
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مصارف" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت مصارف دفتر و هزینه‌های جاری</Text>
     <Text style={styles.customerMeta}>مانند کرایه، برق، انترنت، معاش، ترانسپورت و سایر هزینه‌ها. این ثبت به حساب مشتری یا صراف اضافه نمی‌شود.</Text>
-    {!isEmployee&&<Button mode="contained" icon="plus" onPress={()=>setOpen(true)} style={{marginTop:12}}>ثبت مصرف جدید</Button>}
+    <Button mode="contained" icon="plus" onPress={()=>{resetForm();setOpen(true);}} style={{marginTop:12}}>ثبت مصرف جدید</Button>
    </Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
    <Searchbar placeholder="جستجو: نوع مصرف، مبلغ، ارز یا تاریخ" value={expenseQuery} onChangeText={setExpenseQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{['ALL','AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={expenseCurrency===c} onPress={()=>setExpenseCurrency(c)}>{c==='ALL'?'همه ارزها':c}</Chip>)}</View>
-   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}</Text></View><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text></Card.Content></Card>)}
+   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}</Text></View><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text></Card.Content></Card>)}
   </ScrollView>
-  {!isEmployee&&<FAB icon="plus" label="ثبت مصرف" style={styles.fab} color="#fff" onPress={()=>setOpen(true)}/>}
-  <Portal><Dialog visible={open&&!isEmployee} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت مصرف جدید</Dialog.Title><Dialog.Content>
+  <FAB icon="plus" label="ثبت مصرف" style={styles.fab} color="#fff" onPress={()=>{resetForm();setOpen(true);}}/>
+  <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editingId!==null?'ویرایش مصرف':'ثبت مصرف جدید'}</Dialog.Title><Dialog.Content>
    <TextInput mode="outlined" label="نوع مصرف (مثلاً کرایه، برق، معاش) *" value={category} onChangeText={setCategory} style={styles.formInput}/>
    <TextInput mode="outlined" label="مبلغ *" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
    <Text style={styles.customerMeta}>نوع ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
    <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
    <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
-  </Dialog.Content><Dialog.Actions><Button onPress={()=>setOpen(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!category.trim()||!amount.trim()||saving}>ذخیره مصرف</Button></Dialog.Actions></Dialog></Portal>
+  </Dialog.Content><Dialog.Actions><Button onPress={()=>{setOpen(false);resetForm();}}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!category.trim()||!amount.trim()||saving}>{editingId!==null?'ذخیره تغییرات':'ذخیره مصرف'}</Button></Dialog.Actions></Dialog></Portal>
  </View>;
 }
 
