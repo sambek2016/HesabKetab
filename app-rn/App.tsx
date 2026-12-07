@@ -638,12 +638,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
      if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:row.paid_by_user_id,paid_by_name:row.paid_by_name};}catch{}}
     }
+    let recordCreator=row.created_by_user_id||session.user.id;
+    if(profile.role==='employee'&&link?.remote_id){
+     const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by').eq('id',link.remote_id).maybeSingle();
+     if(remoteMetaError)throw remoteMetaError;
+     if(remoteMeta?.created_by)recordCreator=remoteMeta.created_by;
+    }
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
      origin_device_id:link?.origin_device_id||deviceId,payload:syncPayload,deleted_at:null,
      broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
      broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:(canonicalBroker?.broker_uuid??null),
-     created_by:row.created_by_user_id||session.user.id,updated_by:session.user.id
+     created_by:recordCreator,updated_by:session.user.id
     };
     const {data:saved,error}=await supabase.from('financial_records')
      .upsert(record,{onConflict:'source_table,local_id,origin_device_id'})
