@@ -343,7 +343,7 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
 ];
 
 
-type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null };
+type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null; assigned_broker_uuid: string | null };
 
 function AuthGate({ children }: { children: React.ReactNode }) {
  const db=useSQLiteContext();
@@ -376,7 +376,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(!supabase||!session?.user?.id){setProfile(null);return;}
   let alive=true;
   setLoading(true);
-  supabase.from('user_profiles').select('display_name, role, active, broker_id').eq('user_id',session.user.id).maybeSingle()
+  supabase.from('user_profiles').select('display_name, role, active, broker_id, assigned_broker_uuid').eq('user_id',session.user.id).maybeSingle()
    .then(({data,error})=>{
     if(!alive)return;
     if(error)setError('خواندن حساب کاربری ناموفق بود: '+error.message);
@@ -484,7 +484,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
-   const employeeTables=['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
+   const employeeTables=['remittances'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
    const relationMap:Record<string,Record<string,string>>={
     customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
@@ -534,7 +534,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
        payload:{...row,...payloadOverrides,_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
-       created_by:session.user.id,updated_by:session.user.id
+       broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_id?((await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.broker_id)))?.broker_uuid??null):null),
+       created_by:row.created_by_user_id||session.user.id,updated_by:session.user.id
       });
       linkRows.push({localId,remoteLocalId,originDeviceId});
      }
@@ -556,7 +557,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   finally{setSyncBusy(false);}
  };
  const syncPendingToCloud=async()=>{
-   if(!supabase||!session?.user?.id||!profile||profile.role!=='admin')return;
+   if(!supabase||!session?.user?.id||!profile)return;
    const deviceKey='hesab-ketab-sync-device-v1';
    let deviceId=await SecureStore.getItemAsync(deviceKey);
    if(!deviceId){
@@ -565,7 +566,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
    const allowed=profile.role==='admin'
     ? ['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger']
-    : ['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
+    : ['remittances'];
    const pending=await db.getAllAsync<{source_table:string;local_id:string;operation:string;broker_id:number|null}>(
     'SELECT source_table,local_id,operation,broker_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
    );
@@ -588,6 +589,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      item.source_table,item.local_id
     );
     if(item.operation==='delete'){
+     if(profile.role==='employee')continue;
      if(!link){await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);continue;}
      if(profile.role==='employee'&&(Number(item.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
      const deletedBrokerId=item.source_table==='brokers'?Number(item.local_id):Number(item.broker_id)||0;
@@ -631,11 +633,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(missingParent)continue;
     const canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
     const canonicalBroker=canonicalBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',canonicalBrokerId):null;
+    let syncPayload:Record<string,any>={...row,...payloadOverrides,_sync_refs:syncRefs};
+    if(profile.role==='employee'&&item.source_table==='remittances'&&row.direction==='INCOMING'&&row.status==='PAID'&&link?.remote_id){
+     const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
+     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:row.paid_by_user_id,paid_by_name:row.paid_by_name};}catch{}}
+    }
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
-     origin_device_id:link?.origin_device_id||deviceId,payload:{...row,...payloadOverrides,_sync_refs:syncRefs},deleted_at:null,
-     broker_id:row.broker_id==null?null:Number(row.broker_id)||null,broker_uuid:canonicalBroker?.broker_uuid??null,
-     created_by:session.user.id,updated_by:session.user.id
+     origin_device_id:link?.origin_device_id||deviceId,payload:syncPayload,deleted_at:null,
+     broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+     broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:(canonicalBroker?.broker_uuid??null),
+     created_by:row.created_by_user_id||session.user.id,updated_by:session.user.id
     };
     const {data:saved,error}=await supabase.from('financial_records')
      .upsert(record,{onConflict:'source_table,local_id,origin_device_id'})
@@ -649,7 +657,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
   };
   const mergeCloudInbox=async()=>{
-   if(!profile||profile.role!=='admin'){return;}
+   if(!profile){return;}
    setSyncBusy(true);setSyncMessage('');
    try{
     const deviceKey='hesab-ketab-sync-device-v1';
@@ -658,7 +666,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
      await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     }
-    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
+    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['remittances'];
     const refs:Record<string,Record<string,string>>={
      customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
      exchange_transactions:{customer_id:'customers'},
@@ -799,7 +807,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    finally{setSyncBusy(false);}
   };
   const syncFromCloud=async()=>{
-  if(!supabase||!session?.user?.id||!profile||profile.role!=='admin')return;
+  if(!supabase||!session?.user?.id||!profile)return;
   setSyncBusy(true);setSyncMessage('');
   try{
    const pageSize=500;
