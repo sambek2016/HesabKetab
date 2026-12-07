@@ -1063,7 +1063,19 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
      setDrafts(old=>{const next={...old};delete next[p.user_id];return next;});
      setMessage('حساب کارمند حذف شد و دسترسی گوشی‌های او لغو گردید.');
      await load();
-    }catch(e:any){setMessage('حذف کارمند کامل نشد: '+(e?.message||'خطای نامشخص'));}
+    }catch(e:any){
+     let detail=e?.message||'خطای نامشخص';
+     try{
+      const response=e?.context;
+      if(response&&typeof response.clone==='function'){
+       const payload=await response.clone().json();
+       if(payload?.error)detail=String(payload.error);
+       else if(payload?.message)detail=String(payload.message);
+       else detail=JSON.stringify(payload);
+      }
+     }catch{}
+     setMessage('حذف کارمند کامل نشد: '+detail);
+    }
     finally{setBusy(null);}
    }}
   ]);
