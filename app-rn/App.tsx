@@ -1537,7 +1537,7 @@ function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:bo
    UNION ALL SELECT r.id+300000000,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی' ELSE 'حواله دریافتی' END,r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=?)
    UNION ALL SELECT p.id+400000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,p.date,'','پرداخت قدیمی',COALESCE(p.note,'') FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=?)
   ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id));
- },[db,isEmployee,currentUserId]);
+ },[db,isEmployee]);
  useEffect(()=>{load();},[load]);
  useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const save=async()=>{
