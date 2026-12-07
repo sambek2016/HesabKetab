@@ -133,6 +133,7 @@ begin
        or new.payload->>'broker_id' is distinct from old.payload->>'broker_id'
        or new.payload->>'paid_by_user_id' is distinct from old.payload->>'paid_by_user_id'
        or new.payload->>'paid_by_name' is distinct from old.payload->>'paid_by_name'
+       or new.payload->>'status' is null
        or new.payload->>'status' not in ('PENDING', 'CANCELLED') then
       raise exception 'Employees may only edit or cancel their own pending outgoing remittances';
     end if;
