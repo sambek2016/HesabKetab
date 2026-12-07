@@ -33,7 +33,9 @@ with check (
   and updated_by = (select auth.uid())
   and exists (
     select 1 from public.user_devices d
-    where d.user_id = (select auth.uid()) and d.status = 'approved'
+    where d.user_id = (select auth.uid())
+      and d.status = 'approved'
+      and d.device_fingerprint = financial_records.origin_device_id::text
   )
 );
 
