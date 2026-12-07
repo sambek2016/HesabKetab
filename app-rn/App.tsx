@@ -1710,6 +1710,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
      <Text style={styles.customerMeta}>کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
+    {r.status==='CANCELLED'&&<Text style={styles.customerMeta}>لغوکننده: {r.cancelled_by_role==='admin'?'مدیر':r.cancelled_by_name||'صراف'}</Text>}
     {!!(r.destination_city||r.source_city)&&<Text style={styles.customerMeta}>مبدأ: {r.source_city||'—'}  |  شهر مقصد: {r.destination_city||'—'}</Text>}
     {!!r.note&&<Text style={styles.customerMeta}>{r.note}</Text>}
     {!!r.image_path&&<Text style={styles.customerMeta}>عکس رسید ضمیمه شده است</Text>}
