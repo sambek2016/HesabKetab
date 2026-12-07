@@ -1685,7 +1685,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     {!!r.note&&<Text style={styles.customerMeta}>{r.note}</Text>}
     {!!r.image_path&&<Text style={styles.customerMeta}>عکس رسید ضمیمه شده است</Text>}
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
-     {r.direction==='INCOMING'&&(!isEmployee||r.broker_id===assignedBrokerId)&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
+     {r.direction==='INCOMING'&&(!isEmployee||Number(r.broker_id)===Number(assignedBrokerId))&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
      <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
      {r.status==='PENDING'&&(!isEmployee||(r.direction==='INCOMING'&&r.broker_id===assignedBrokerId))?<Button compact onPress={()=>changeStatus(r,'PAID')} mode="contained">پرداخت شد</Button>:<Text style={styles.customerMeta}>{r.status==='PAID'?'این حواله پرداخت شده است.':isEmployee?'فقط حواله دریافتی صراف تعیین‌شده قابل پرداخت است.':'این حواله قابل تغییر نیست.'}</Text>}{(!isEmployee&&r.status==='PENDING'||isEmployee&&r.status==='PENDING'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId)&&<><Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button><Button compact icon="pencil" onPress={()=>startEdit(r)}>ویرایش حواله</Button></>}
     </View>
@@ -1699,7 +1699,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
      <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
      <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?statusLabel(selectedRemittance.status):''}</Text>
      {!!selectedRemittance?.created_by_name&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name}</Text>}
-     {!!selectedRemittance?.paid_by_name&&<Text style={styles.customerMeta}>پرداخت‌کننده: {selectedRemittance.paid_by_name}</Text>
+     {selectedRemittance?.status==='PAID'&&<Text style={styles.customerMeta}>پرداخت‌کننده: {selectedRemittance.paid_by_name||'در نسخه قبلی ثبت نشده'}</Text>}
      {!!selectedRemittance?.broker_id&&<Text style={styles.customerMeta}>صراف مربوط به حواله: {brokers.find(b=>b.id===selectedRemittance.broker_id)?.name||'—'}</Text>}
      {!!selectedRemittance?.forwarded_broker_id&&<Text style={styles.customerMeta}>پاس‌شده به صراف: {brokers.find(b=>b.id===selectedRemittance.forwarded_broker_id)?.name||'—'}</Text>}
      <Text style={styles.customerMeta}>فرستنده: {selectedRemittance?.sender_name}</Text>
