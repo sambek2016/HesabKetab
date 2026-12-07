@@ -128,6 +128,12 @@ async function initializeDatabase(db: SQLiteDatabase) {
     );
     CREATE INDEX IF NOT EXISTS idx_cloud_sync_links_local
       ON cloud_sync_links(source_table, local_id);
+    CREATE TABLE IF NOT EXISTS canonical_broker_links (
+      local_broker_id INTEGER PRIMARY KEY,
+      broker_uuid TEXT NOT NULL,
+      source_device_id TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -965,11 +971,11 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
   </ScrollView>
  </View>;
 }
-type ManagedProfile = {user_id:string;display_name:string;role:'admin'|'employee';active:boolean;broker_id:number|null};
+type ManagedProfile = {user_id:string;display_name:string;role:'admin'|'employee';active:boolean;broker_id:number|null;assigned_broker_uuid:string|null};
 function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [profiles,setProfiles]=useState<ManagedProfile[]>([]);
- const [brokers,setBrokers]=useState<{id:number;name:string}[]>([]);
+ const [brokers,setBrokers]=useState<{id:number;name:string;broker_uuid:string|null}[]>([]);
  const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean}>>({});
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState<string|null>(null);
@@ -987,10 +993,14 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   if(!supabase)return;
   setCreating(true);setMessage('');
   try{
+   const selectedBroker=brokers.find(b=>b.id===brokerId);
+   if(!selectedBroker?.broker_uuid)throw new Error('شناسه مرکزی صراف آماده نیست؛ فهرست را تازه‌سازی کن.');
    const {data,error}=await supabase.functions.invoke('create-employee',{body:{display_name:name,email,password,broker_id:brokerId}});
    if(error)throw error;
    if(data?.error)throw new Error(data.error);
-   setMessage('حساب کارمند ساخته شد: '+email+' — رمز را امن به کارمند بده.');
+   const {error:assignError}=await supabase.rpc('admin_assign_employee_broker',{p_employee_user_id:data.user_id,p_broker_uuid:selectedBroker.broker_uuid});
+   if(assignError)throw new Error('حساب ساخته شد، اما اختصاص شناسه مرکزی صراف انجام نشد: '+assignError.message);
+   setMessage('حساب کارمند ساخته و به صراف مرکزی وصل شد: '+email+' — رمز را امن به کارمند بده.');
    setNewName('');setNewEmail('');setNewPassword('');setNewBrokerId('');
    await load();
   }catch(e:any){setMessage('ساخت حساب ناموفق بود: '+(e?.message||'خطای نامشخص'));}
@@ -1001,12 +1011,28 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   setLoading(true);setMessage('');
   try{
    const [{data,error},localBrokers]=await Promise.all([
-    supabase.from('user_profiles').select('user_id,display_name,role,active,broker_id').order('created_at',{ascending:true}),
+    supabase.from('user_profiles').select('user_id,display_name,role,active,broker_id,assigned_broker_uuid').order('created_at',{ascending:true}),
     db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name COLLATE NOCASE')
    ]);
    if(error)throw error;
+   const deviceKey='hesab-ketab-sync-device-v1';
+   let sourceDeviceId=await SecureStore.getItemAsync(deviceKey);
+   if(!sourceDeviceId){
+    sourceDeviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
+    await SecureStore.setItemAsync(deviceKey,sourceDeviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+   }
+   const mappedBrokers:{id:number;name:string;broker_uuid:string|null}[]=[];
+   for(const broker of localBrokers){
+    const {data:brokerUuid,error:registerError}=await supabase.rpc('admin_register_broker_identity',{
+     p_source_device_id:sourceDeviceId,p_source_local_id:String(broker.id),p_name:broker.name
+    });
+    if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
+    if(!brokerUuid)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
+    await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,String(brokerUuid),sourceDeviceId);
+    mappedBrokers.push({...broker,broker_uuid:String(brokerUuid)});
+   }
    const rows=(data||[]) as ManagedProfile[];
-   setProfiles(rows);setBrokers(localBrokers);
+   setProfiles(rows);setBrokers(mappedBrokers);
    const next:Record<string,{display_name:string;broker_id:string;active:boolean}>={};
    rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active};});
    setDrafts(next);
@@ -1025,7 +1051,16 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   try{
    const {error}=await supabase!.from('user_profiles').update({display_name:d.display_name.trim(),broker_id:brokerId,active:d.active,updated_at:new Date().toISOString()}).eq('user_id',p.user_id);
    if(error)throw error;
-   setMessage('تنظیمات کارمند ذخیره شد.');await load();
+   const selectedBroker=brokerId===null?null:brokers.find(b=>b.id===brokerId);
+   if(brokerId!==null&&!selectedBroker?.broker_uuid)throw new Error('صراف انتخاب‌شده شناسه مرکزی ندارد؛ فهرست را تازه‌سازی کن.');
+   if(selectedBroker){
+    const {error:assignError}=await supabase!.rpc('admin_assign_employee_broker',{p_employee_user_id:p.user_id,p_broker_uuid:selectedBroker.broker_uuid});
+    if(assignError)throw assignError;
+   }else{
+    const {error:clearError}=await supabase!.from('user_profiles').update({assigned_broker_uuid:null}).eq('user_id',p.user_id);
+    if(clearError)throw clearError;
+   }
+   setMessage('تنظیمات و شناسه مرکزی صراف ذخیره شد.');await load();
   }catch(e:any){setMessage('ذخیره انجام نشد: '+(e?.message||'خطای نامشخص'));}
   finally{setBusy(null);}
  };
