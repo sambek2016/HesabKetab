@@ -707,7 +707,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
      await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     }
-    const order=profile.role==='admin'?['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses']:['customers','expenses','remittances'];
+    const order=['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
     const refs:Record<string,Record<string,string>>={
      customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
      exchange_transactions:{customer_id:'customers'},
@@ -764,7 +764,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         mapped[field]=Number(localBrokerLinks[0].local_broker_id);
         continue;
        }
-       if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
+       if(profile.role==='employee'&&(parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
        const refMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
        const parent=await db.getFirstAsync<{local_id:string}>(
         'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
