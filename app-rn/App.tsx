@@ -692,8 +692,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
     let merged=0,skipped=0,updated=0;
     for(const table of order){
-     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null;broker_id:number|null}>(
-      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at,broker_id FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
+     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null;broker_id:number|null;broker_uuid:string|null}>(
+      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at,broker_id,broker_uuid FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
      );
      const columns=(await db.getAllAsync<{name:string}>('PRAGMA table_info('+table+')')).map(x=>x.name);
      const key=table==='exchange_rates'?'currency_code':'id';
@@ -724,10 +724,20 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       for(const [field,parentTable] of Object.entries(refs[table]||{})){
        const value=Number(mapped[field]||0);
        if(!value)continue;
-       if(field==='broker_id'&&!mapped._sync_refs?.[field]&&remote.broker_id!=null){mapped[field]=Number(remote.broker_id);continue;}
        if(profile.role==='employee'){
-        if(field==='broker_id'){mapped[field]=Number(profile.broker_id)||0;continue;}
+        if(field==='broker_id'){
+         const assignedUuid=profile.assigned_broker_uuid;
+         if(!remote.broker_uuid||!assignedUuid||remote.broker_uuid!==assignedUuid){blocked=true;break;}
+         const localBrokerLinks=await db.getAllAsync<{local_broker_id:number}>(
+          'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid
+         );
+         if(localBrokerLinks.length!==1){blocked=true;break;}
+         mapped[field]=Number(localBrokerLinks[0].local_broker_id);
+         continue;
+        }
         if(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions'){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
+       }else if(field==='broker_id'&&!mapped._sync_refs?.[field]&&remote.broker_id!=null){
+        mapped[field]=Number(remote.broker_id);continue;
        }
        const refMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
        const parent=await db.getFirstAsync<{local_id:string}>(
