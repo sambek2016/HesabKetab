@@ -40,9 +40,9 @@ jobs:
         run: npm test
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
-      - name: Build debug APK
+      - name: Build standalone release APK (embed JavaScript bundle)
         working-directory: app-rn/android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleRelease
       - name: Upload dependency audit report
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,6 +55,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HesabKetab-ReactNative-APK
-          path: app-rn/android/app/build/outputs/apk/debug/app-debug.apk
+          path: app-rn/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
