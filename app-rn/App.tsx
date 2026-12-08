@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState, StatusBar as RNStatusBar } from 'react-native';
+import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState, BackHandler, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -1493,6 +1493,16 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
 
 function AppShell() {
   const [screen,setScreen]=useState<ModuleKey|null>(null);
+  // Android dispatches both the 3-button Back key and the system edge-swipe Back
+  // gesture through hardwareBackPress. Keep system navigation enabled and
+  // return to the dashboard whenever an app section is open.
+  useEffect(()=>{
+   const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
+    if(screen!==null){setScreen(null);return true;}
+    return false;
+   });
+   return()=>subscription.remove();
+  },[screen]);
   const [isAdmin,setIsAdmin]=useState(false);
   const [employeeBrokerId,setEmployeeBrokerId]=useState<number|null>(null);
   const [currentUserId,setCurrentUserId]=useState<string|null>(null);
