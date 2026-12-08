@@ -1157,6 +1157,8 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
    if(data?.error)throw new Error(data.error);
    const {error:assignError}=await supabase.rpc('admin_assign_employee_broker',{p_employee_user_id:data.user_id,p_broker_uuid:selectedBroker.broker_uuid});
    if(assignError)throw new Error('حساب ساخته شد، اما اختصاص شناسه مرکزی صراف انجام نشد: '+assignError.message);
+   const {error:permissionError}=await supabase.from('user_profiles').update({allowed_modules:newAllowedModules}).eq('user_id',data.user_id);
+   if(permissionError)throw new Error('حساب ساخته شد، اما مجوز بخش‌ها ذخیره نشد: '+permissionError.message);
    setMessage('حساب کارمند ساخته و به صراف مرکزی وصل شد: '+email+' — رمز را امن به کارمند بده.');
    setNewName('');setNewEmail('');setNewPassword('');setNewBrokerId('');setNewAllowedModules(defaultEmployeeModules);
    await load();
