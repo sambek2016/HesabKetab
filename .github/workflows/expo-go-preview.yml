@@ -33,5 +33,7 @@ jobs:
         run: npm install
       - name: Verify Expo Go compatibility
         run: npx expo install --check
+      - name: Install tunnel helper
+        run: npm install --global @expo/ngrok
       - name: Start Expo Go tunnel
-        run: npx expo start --tunnel --go --non-interactive --port 8081
+        run: npx expo start --tunnel --go --port 8081
