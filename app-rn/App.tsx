@@ -346,6 +346,18 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'settings', title: 'تنظیمات', icon: 'cog-outline', color: colors.blue, description: 'امنیت، پشتیبان‌گیری و پشتیبانی برنامه' },
   { key: 'inbox', title: 'صندوق بررسی اطلاعات دریافتی', icon: 'tray-arrow-down', color: colors.blue, description: 'مشاهده رکوردهای دریافت‌شده از سرور' }
 ];
+const employeePermissionOptions: {key:ModuleKey;title:string}[] = [
+ {key:'exchange',title:'خرید و فروش ارز'},{key:'remittances',title:'حواله‌ها'},
+ {key:'parties',title:'بخش مشتریان و صراف‌ها'},{key:'customers',title:'مشتریان'},
+ {key:'brokers',title:'دفتر صراف‌ها'},{key:'payments',title:'دریافت و پرداخت'},
+ {key:'expenses',title:'مصارف'},{key:'reportCenter',title:'بخش گزارش'},
+ {key:'reports',title:'گزارش‌ها'},{key:'balance',title:'بیلانس'},
+ {key:'activity',title:'تاریخچه فعالیت‌ها'},{key:'settings',title:'تنظیمات'},
+ {key:'backup',title:'پشتیبان‌گیری'},{key:'pinSettings',title:'قفل و رمز PIN'},
+ {key:'support',title:'پشتیبانی'}
+];
+const defaultEmployeeModules = employeePermissionOptions.map(x=>x.key);
+
 
 
 type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null; assigned_broker_uuid: string | null };
@@ -1112,7 +1124,7 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
   </ScrollView>
  </View>;
 }
-type ManagedProfile = {user_id:string;display_name:string;role:'admin'|'employee';active:boolean;broker_id:number|null;assigned_broker_uuid:string|null};
+type ManagedProfile = {user_id:string;display_name:string;role:'admin'|'employee';active:boolean;broker_id:number|null;assigned_broker_uuid:string|null;allowed_modules:ModuleKey[]};
 function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const db=useSQLiteContext();
  const [profiles,setProfiles]=useState<ManagedProfile[]>([]);
@@ -1120,7 +1132,8 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const [canonicalBrokers,setCanonicalBrokers]=useState<{id:string;name:string}[]>([]);
  const [sourceDeviceId,setSourceDeviceId]=useState('');
  const [linkingBrokerId,setLinkingBrokerId]=useState<number|null>(null);
- const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean}>>({});
+ const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>>({});
+ const [newAllowedModules,setNewAllowedModules]=useState<ModuleKey[]>(defaultEmployeeModules);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState<string|null>(null);
  const [message,setMessage]=useState('');
@@ -1139,13 +1152,13 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   try{
    const selectedBroker=brokers.find(b=>b.id===brokerId);
    if(!selectedBroker?.broker_uuid)throw new Error('شناسه مرکزی صراف آماده نیست؛ فهرست را تازه‌سازی کن.');
-   const {data,error}=await supabase.functions.invoke('create-employee',{body:{display_name:name,email,password,broker_id:brokerId}});
+   const {data,error}=await supabase.functions.invoke('create-employee',{body:{display_name:name,email,password,broker_id:brokerId,allowed_modules:newAllowedModules}});
    if(error)throw error;
    if(data?.error)throw new Error(data.error);
    const {error:assignError}=await supabase.rpc('admin_assign_employee_broker',{p_employee_user_id:data.user_id,p_broker_uuid:selectedBroker.broker_uuid});
    if(assignError)throw new Error('حساب ساخته شد، اما اختصاص شناسه مرکزی صراف انجام نشد: '+assignError.message);
    setMessage('حساب کارمند ساخته و به صراف مرکزی وصل شد: '+email+' — رمز را امن به کارمند بده.');
-   setNewName('');setNewEmail('');setNewPassword('');setNewBrokerId('');
+   setNewName('');setNewEmail('');setNewPassword('');setNewBrokerId('');setNewAllowedModules(defaultEmployeeModules);
    await load();
   }catch(e:any){setMessage('ساخت حساب ناموفق بود: '+(e?.message||'خطای نامشخص'));}
   finally{setCreating(false);}
@@ -1155,7 +1168,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   setLoading(true);setMessage('');
   try{
    const [{data,error},localBrokers]=await Promise.all([
-    supabase.from('user_profiles').select('user_id,display_name,role,active,broker_id,assigned_broker_uuid').order('created_at',{ascending:true}),
+    supabase.from('user_profiles').select('user_id,display_name,role,active,broker_id,assigned_broker_uuid,allowed_modules').order('created_at',{ascending:true}),
     db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name COLLATE NOCASE')
    ]);
    if(error)throw error;
@@ -1199,14 +1212,15 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
    }
    const rows=(data||[]) as ManagedProfile[];
    setProfiles(rows);setBrokers(mappedBrokers);setCanonicalBrokers(centralBrokers as {id:string;name:string}[]);
-   const next:Record<string,{display_name:string;broker_id:string;active:boolean}>={};
-   rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active};});
+   const next:Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>={};
+   rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:(Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules) as ModuleKey[]};});
    setDrafts(next);
   }catch(e:any){setMessage('خواندن حساب‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
   finally{setLoading(false);}
  };
  useEffect(()=>{load();},[]);
- const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
+ const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
+ const toggleModule=(values:ModuleKey[],key:ModuleKey)=>values.includes(key)?values.filter(x=>x!==key):[...values,key];
  const linkLocalBroker=async(localBrokerId:number,canonicalId:string)=>{
   if(!supabase||!sourceDeviceId)return;
   setLinkingBrokerId(localBrokerId);setMessage('');
@@ -1260,7 +1274,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   if(d.active&&brokerId===null){setMessage('برای فعال‌کردن کارمند، ابتدا یک صراف تعیین کن.');return;}
   setBusy(p.user_id);setMessage('');
   try{
-   const {error}=await supabase!.from('user_profiles').update({display_name:d.display_name.trim(),broker_id:brokerId,active:d.active,updated_at:new Date().toISOString()}).eq('user_id',p.user_id);
+   const {error}=await supabase!.from('user_profiles').update({display_name:d.display_name.trim(),broker_id:brokerId,active:d.active,allowed_modules:d.allowed_modules,updated_at:new Date().toISOString()}).eq('user_id',p.user_id);
    if(error)throw error;
    const selectedBroker=brokerId===null?null:brokers.find(b=>b.id===brokerId);
    if(brokerId!==null&&!selectedBroker?.broker_uuid)throw new Error('صراف انتخاب‌شده شناسه مرکزی ندارد؛ فهرست را تازه‌سازی کن.');
@@ -1287,6 +1301,11 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
      {brokers.map(b=><Button key={b.id} compact mode={newBrokerId===String(b.id)?'contained':'outlined'} disabled={creating} onPress={()=>setNewBrokerId(String(b.id))}>{b.name}</Button>)}
     </View>
+    <Text style={{color:colors.text,textAlign:'right',fontSize:15,marginTop:8}}>اجازه دیدن بخش‌ها برای این کارمند:</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
+     {employeePermissionOptions.map(item=><Button key={item.key} compact mode={newAllowedModules.includes(item.key)?'contained':'outlined'} disabled={creating} onPress={()=>setNewAllowedModules(old=>toggleModule(old,item.key))}>{item.title}</Button>)}
+    </View>
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>فقط بخش‌های انتخاب‌شده در صفحه اصلی کارمند نمایش داده می‌شود.</Text>
     <Button mode="contained" loading={creating} disabled={creating||loading||brokers.length===0} onPress={createEmployee}>ایجاد حساب کارمند</Button>
     {brokers.length===0&&<Text style={{color:colors.secondary,textAlign:'right'}}>برای ساخت حساب، ابتدا فهرست صراف‌ها را در همین گوشی بارگذاری کن.</Text>}
     <Text style={{color:colors.muted,textAlign:'right',lineHeight:23,fontSize:12}}>حساب با نقش کارمند ساخته می‌شود. رمز را فقط به صاحب حساب بده. کلید محرمانهٔ سرور در گوشی ذخیره نمی‌شود.</Text>
@@ -1318,6 +1337,10 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
        <Button compact mode={!d.broker_id?'contained-tonal':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{broker_id:''})}>بدون صراف</Button>
       </View>
       <Button compact mode="outlined" onPress={()=>patch(p.user_id,{active:!d.active})} textColor={d.active?'#FF9B9B':colors.secondary}>{d.active?'غیرفعال‌کردن حساب':'فعال‌کردن حساب'}</Button>
+      <Text style={{color:colors.text,textAlign:'right',fontSize:15,marginTop:6}}>اجازه دیدن بخش‌ها:</Text>
+      <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
+       {employeePermissionOptions.map(item=><Button key={item.key} compact mode={(d.allowed_modules||defaultEmployeeModules).includes(item.key)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{allowed_modules:toggleModule(d.allowed_modules||defaultEmployeeModules,item.key)})}>{item.title}</Button>)}
+      </View>
       <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
       <Button compact mode="outlined" icon="delete-outline" textColor="#FF9B9B" loading={busy===p.user_id} disabled={!!busy} onPress={()=>deleteEmployee(p)}>حذف حساب کارمند</Button>
      </>}
@@ -1399,14 +1422,17 @@ function AppShell() {
   const [employeeBrokerId,setEmployeeBrokerId]=useState<number|null>(null);
   const [currentUserId,setCurrentUserId]=useState<string|null>(null);
   const [currentUserName,setCurrentUserName]=useState('');
-  useEffect(()=>{let alive=true;(async()=>{if(!supabase)return;const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)return;const {data}=await supabase.from('user_profiles').select('role,active,broker_id,display_name').eq('user_id',session.user.id).maybeSingle();if(alive){setCurrentUserId(session.user.id);setCurrentUserName(data?.display_name||session.user.email||'');setIsAdmin(!!data?.active&&data?.role==='admin');setEmployeeBrokerId(data?.role==='employee'&&data?.broker_id!=null?Number(data.broker_id):null);}})();return()=>{alive=false;};},[]);
+  const [allowedModules,setAllowedModules]=useState<ModuleKey[]>(defaultEmployeeModules);
+  useEffect(()=>{let alive=true;(async()=>{if(!supabase)return;const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)return;const {data}=await supabase.from('user_profiles').select('role,active,broker_id,display_name,allowed_modules').eq('user_id',session.user.id).maybeSingle();if(alive){setCurrentUserId(session.user.id);setCurrentUserName(data?.display_name||session.user.email||'');setIsAdmin(!!data?.active&&data?.role==='admin');setEmployeeBrokerId(data?.role==='employee'&&data?.broker_id!=null?Number(data.broker_id):null);setAllowedModules(Array.isArray(data?.allowed_modules)?data.allowed_modules as ModuleKey[]:defaultEmployeeModules);}})();return()=>{alive=false;};},[]);
   const [dashboardScrollY,setDashboardScrollY]=useState(0);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'}];
   const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'}];
-  const parties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}];
+  const visibleReports=reports.filter(x=>isAdmin||allowedModules.includes(x.key));
+  const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}].filter(x=>isAdmin||allowedModules.includes(x.key));
+  const canSee=(key:ModuleKey)=>isAdmin||allowedModules.includes(key)||(key==='parties'&&visibleParties.length>0)||(key==='reportCenter'&&visibleReports.length>0)||(key==='settings'&&allowedModules.some(x=>['backup','pinSettings','support'].includes(x)));
   return <View style={styles.root}>
-   {!isAdmin && screen!==null && !['support','pinSettings','settings','reportCenter','reports','balance','activity','remittances','parties','customers','brokers','exchange','payments','expenses'].includes(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={parties} onBack={()=>setScreen(null)} onOpen={setScreen} />:
+   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={()=>setScreen(null)} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
     screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
     screen==='brokers'?<BrokersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin}/>:
@@ -1418,13 +1444,13 @@ function AppShell() {
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
     screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen(null)}/>:
-    screen==='reportCenter'?<GroupScreen title="گزارش" items={reports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
-    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>x.key==='pinSettings'||x.key==='support')} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>allowedModules.includes(x.key))} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
     screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen(null)}/>:
     screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen(null)}/>:
     screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
-    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin}/>}
+    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules}/>}
   </View>;
 }
 
@@ -1470,7 +1496,7 @@ function SupportScreen({onBack}:{onBack:()=>void}) {
  </View>;
 }
 
-function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean }) {
+function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean; allowedModules: ModuleKey[] }) {
   const scrollRef=useRef<ScrollView|null>(null);
   useEffect(()=>{const frame=requestAnimationFrame(()=>scrollRef.current?.scrollTo({y:scrollY,animated:false}));return()=>cancelAnimationFrame(frame);},[]);
   return (
@@ -1491,7 +1517,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin }: { onOpen: (key
         <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
       </View>
       <View style={styles.grid}>
-        {(isAdmin?[...menuItems,{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب در سرور، تعیین صراف و فعال یا غیرفعال‌کردن کارمند'}]:[...menuItems.filter(item=>item.key!=='inbox'),{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنمای استفاده و دریافت کمک'}]).map(item => (
+        {(isAdmin?[...menuItems,{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب در سرور، تعیین صراف و فعال یا غیرفعال‌کردن کارمند'}]:[...menuItems.filter(item=>item.key!=='inbox'&&(allowedModules.includes(item.key)||(item.key==='parties'&&(allowedModules.includes('customers')||allowedModules.includes('brokers')))||(item.key==='reportCenter'&&allowedModules.some(k=>['reports','balance','activity'].includes(k)))||(item.key==='settings'&&allowedModules.some(k=>['backup','pinSettings','support'].includes(k))))),...(allowedModules.includes('pinSettings')?[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'}]:[]),...(allowedModules.includes('support')?[{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنمای استفاده و دریافت کمک'}]:[])]).map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
