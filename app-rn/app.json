@@ -10,7 +10,8 @@
       "package": "com.example.hesabketab.rn",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#061326"
+        "backgroundColor": "#061a48",
+        "foregroundImage": "./assets/icon.png"
       }
     },
     "plugins": [
@@ -27,6 +28,7 @@
           "faceIDPermission": "اجازه دهید حساب کتاب از احراز هویت برای بازکردن قفل استفاده کند."
         }
       ]
-    ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }
