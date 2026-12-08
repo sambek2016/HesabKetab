@@ -1104,20 +1104,22 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     await SecureStore.setItemAsync(deviceKey,sourceDeviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
    setSourceDeviceId(sourceDeviceId);
-   const {data:canonicalRows,error:canonicalError}=await supabase.from('broker_accounts').select('id,name').eq('active',true).order('name');
+   const {data:canonicalRows,error:canonicalError}=await supabase.from('broker_accounts').select('id,name,source_device_id,source_local_id').eq('active',true).order('name');
    if(canonicalError)throw new Error('خواندن فهرست صراف‌های مرکزی ناموفق بود: '+canonicalError.message);
    const centralBrokers=[...(canonicalRows||[])];
    const mappedBrokers:{id:number;name:string;broker_uuid:string|null}[]=[];
    for(const broker of localBrokers){
     const normalizedName=broker.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase();
     const sameName=centralBrokers.filter((row:any)=>row.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase()===normalizedName);
+    const exactSource=sameName.filter((row:any)=>row.source_device_id===sourceDeviceId&&String(row.source_local_id)===String(broker.id));
+    const selectedCanonical=exactSource.length===1?exactSource[0]:(sameName.length===1?sameName[0]:null);
     let brokerUuid:string|null=null;
-    if(sameName.length===1){
+    if(selectedCanonical){
      const {error:linkError}=await supabase.rpc('admin_link_broker_source',{
-      p_broker_uuid:sameName[0].id,p_source_device_id:sourceDeviceId,p_source_local_id:String(broker.id)
+      p_broker_uuid:selectedCanonical.id,p_source_device_id:sourceDeviceId,p_source_local_id:String(broker.id)
      });
      if(linkError)throw new Error('اتصال صراف «'+broker.name+'» به شناسه مرکزی موجود ناموفق بود: '+linkError.message);
-     brokerUuid=String(sameName[0].id);
+     brokerUuid=String(selectedCanonical.id);
     }else if(sameName.length===0){
      const {data:registered,error:registerError}=await supabase.rpc('admin_register_broker_identity',{
       p_source_device_id:sourceDeviceId,p_source_local_id:String(broker.id),p_name:broker.name
