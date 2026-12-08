@@ -1094,18 +1094,33 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     await SecureStore.setItemAsync(deviceKey,sourceDeviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
    setSourceDeviceId(sourceDeviceId);
-   const mappedBrokers:{id:number;name:string;broker_uuid:string|null}[]=[];
-   for(const broker of localBrokers){
-    const {data:brokerUuid,error:registerError}=await supabase.rpc('admin_register_broker_identity',{
-     p_source_device_id:sourceDeviceId,p_source_local_id:String(broker.id),p_name:broker.name
-    });
-    if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
-    if(!brokerUuid)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
-    await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,String(brokerUuid),sourceDeviceId);
-    mappedBrokers.push({...broker,broker_uuid:String(brokerUuid)});
-   }
    const {data:canonicalRows,error:canonicalError}=await supabase.from('broker_accounts').select('id,name').eq('active',true).order('name');
    if(canonicalError)throw new Error('خواندن فهرست صراف‌های مرکزی ناموفق بود: '+canonicalError.message);
+   const mappedBrokers:{id:number;name:string;broker_uuid:string|null}[]=[];
+   for(const broker of localBrokers){
+    const normalizedName=broker.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+    const sameName=(canonicalRows||[]).filter((row:any)=>row.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase()===normalizedName);
+    let brokerUuid:string|null=null;
+    if(sameName.length===1){
+     const {error:linkError}=await supabase.rpc('admin_link_broker_source',{
+      p_broker_uuid:sameName[0].id,p_source_device_id:sourceDeviceId,p_source_local_id:String(broker.id)
+     });
+     if(linkError)throw new Error('اتصال صراف «'+broker.name+'» به شناسه مرکزی موجود ناموفق بود: '+linkError.message);
+     brokerUuid=String(sameName[0].id);
+    }else if(sameName.length===0){
+     const {data:registered,error:registerError}=await supabase.rpc('admin_register_broker_identity',{
+      p_source_device_id:sourceDeviceId,p_source_local_id:String(broker.id),p_name:broker.name
+     });
+     if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
+     if(!registered)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
+     brokerUuid=String(registered);
+    }
+    // If several central accounts share this name, do not guess or create another duplicate.
+    if(brokerUuid){
+     await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,brokerUuid,sourceDeviceId);
+    }
+    mappedBrokers.push({...broker,broker_uuid:brokerUuid});
+   }
    const rows=(data||[]) as ManagedProfile[];
    setProfiles(rows);setBrokers(mappedBrokers);setCanonicalBrokers((canonicalRows||[]) as {id:string;name:string}[]);
    const next:Record<string,{display_name:string;broker_id:string;active:boolean}>={};
@@ -1283,7 +1298,9 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
     <Button mode="contained" loading={busy} disabled={busy||loading} onPress={saveLimit}>ذخیره محدودیت</Button>
     <Text style={{color:colors.muted,textAlign:'right'}}>مقدار مجاز بین ۱ تا ۱۰۰ گوشی است. کاهش محدودیت به کمتر از تعداد گوشی‌های تأییدشده پذیرفته نمی‌شود.</Text>
    </Surface>
-   <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>درخواست‌ها و گوشی‌های ثبت‌شده ({devices.length})</Text>
+   <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>گزارش دستگاه‌ها</Text>
+   <Text style={{color:colors.muted,textAlign:'right'}}>مجموع سوابق: {devices.length} • تأییدشده: {devices.filter(d=>d.status==='approved').length} • در انتظار: {devices.filter(d=>d.status==='pending').length} • لغوشده: {devices.filter(d=>d.status==='revoked').length}</Text>
+   <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>فهرست گوشی‌ها و درخواست‌ها</Text>
    {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت اطلاعات…</Text>:devices.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>هنوز گوشی ثبت نشده است.</Text>:devices.map(d=><Surface key={d.id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:7}}>
     <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>{d.profile?.display_name||'کاربر بدون نام'} • {d.profile?.role==='admin'?'مدیر':'کارمند'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>ایمیل/شناسه کاربر: {String(d.user_id).slice(0,8)}…</Text>
