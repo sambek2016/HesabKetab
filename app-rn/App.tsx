@@ -585,6 +585,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
       }
       if(missingParent){waiting++;continue;}
+      if(table==='remittances'&&Number(row.forwarded_broker_id||0)>0){
+       const forwardedCanonical=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.forwarded_broker_id));
+       if(forwardedCanonical?.broker_uuid)payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
+      }
       const brokerLocalId=table==='brokers'?Number(row.id):Number(row.broker_id)||0;
       const canonicalBroker=brokerLocalId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerLocalId):null;
       if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
@@ -688,6 +692,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      }
      syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
     }
+    if(item.source_table==='remittances'&&profile.role==='admin'&&Number(row.forwarded_broker_id||0)>0){
+     const forwardedCanonical=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.forwarded_broker_id));
+     if(forwardedCanonical?.broker_uuid)payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
+    }
     if(missingParent)continue;
     const canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
     const canonicalBroker=canonicalBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',canonicalBrokerId):null;
@@ -774,10 +782,28 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        if(pending){skipped++;continue;}
       }
       const mapped={...payload};
+      const employeeForwardedToMe=profile.role==='employee'&&table==='remittances'&&payload.forwarded_broker_uuid===profile.assigned_broker_uuid;
+      if(employeeForwardedToMe){
+       mapped.broker_id=Number(profile.broker_id);
+       mapped.forwarded_broker_id=Number(profile.broker_id);
+      }
       let blocked=false;
       for(const [field,parentTable] of Object.entries(refs[table]||{})){
        const value=Number(mapped[field]||0);
        if(!value)continue;
+       if(parentTable==='brokers'&&profile.role==='employee'){
+        if(employeeForwardedToMe&&(field==='broker_id'||field==='forwarded_broker_id'))continue;
+        if(field==='broker_id'&&remote.broker_uuid===profile.assigned_broker_uuid){
+         mapped[field]=Number(profile.broker_id);continue;
+        }
+        const brokerRefMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
+        const brokerRecord=await db.getFirstAsync<{broker_uuid:string|null}>(
+         'SELECT broker_uuid FROM cloud_sync_inbox WHERE source_table=? AND origin_device_id=? AND local_id=? ORDER BY received_at DESC LIMIT 1',
+         brokerRefMeta.source_table,brokerRefMeta.origin_device_id,String(brokerRefMeta.local_id)
+        );
+        mapped[field]=brokerRecord?.broker_uuid===profile.assigned_broker_uuid?Number(profile.broker_id):0;
+        continue;
+       }
        if(field==='broker_id'){
         if(remote.broker_uuid){
          const localBrokerLinks=await db.getAllAsync<{local_broker_id:number}>(
@@ -802,7 +828,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
         refMeta.source_table,refMeta.origin_device_id,String(refMeta.local_id)
        );
-       if(!parent){blocked=true;break;}
+       if(!parent){
+        if(profile.role==='employee'&&['customers','account_transactions','exchange_transactions','products'].includes(parentTable)){
+         mapped[field]=parentTable==='account_transactions'?null:0;continue;
+        }
+        blocked=true;break;
+       }
        mapped[field]=Number(parent.local_id);
       }
       if(blocked){skipped++;continue;}
@@ -813,7 +844,21 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       }
       let localId:string|number=link?.local_id||'';
       let registerBrokerAlias=false;
-      if(link){       const sets=Object.keys(values).filter(k=>k!==key);
+      if(table==='brokers'&&profile.role==='employee'){
+       if(remote.broker_uuid!==profile.assigned_broker_uuid){skipped++;continue;}
+       localId=Number(profile.broker_id);
+       values[key]=localId;
+       const existingBroker=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE id=?',localId);
+       const brokerCols=Object.keys(values).filter(k=>k!==key);
+       if(existingBroker){
+        if(brokerCols.length)await db.runAsync('UPDATE brokers SET '+brokerCols.map(k=>k+'=?').join(',')+' WHERE id=?',...brokerCols.map(k=>values[k]),localId);
+       }else{
+        const insertCols=Object.keys(values);
+        await db.runAsync('INSERT INTO brokers ('+insertCols.join(',')+') VALUES ('+insertCols.map(()=>'?').join(',')+')',...insertCols.map(k=>values[k]));
+       }
+       await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,remote.broker_uuid,deviceId);
+       merged++;
+      }else if(link){       const sets=Object.keys(values).filter(k=>k!==key);
        if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
        updated++;      }else{
        if(table==='brokers'){
@@ -1634,7 +1679,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
   UNION ALL SELECT r.id+400000000,CASE WHEN r.direction='OUTGOING' THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.payment_amount END,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (مبدأ)' ELSE 'مبلغ حواله دریافتی (مقصد)' END||' • '||COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,''),r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • شهر مبدا: '||COALESCE(r.source_city,'')||' • شهر مقصد: '||COALESCE(r.destination_city,'')||' • مبلغ مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'')||' • کارمزد: '||COALESCE(r.fee,0)||' '||COALESCE(r.fee_currency_code,'')||' • وضعیت: '||COALESCE(r.status,'')||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
   UNION ALL SELECT r.id+500000000,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date,r.tracking_number,'کارمزد حواله قدیمی','کارمزد حواله: '||r.fee||' '||r.fee_currency_code||' • شماره حواله: '||r.tracking_number||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'کارمزد%')
  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
- useEffect(()=>{load();},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id) VALUES(?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||currentUserId);setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
  const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditOpen(true);};
