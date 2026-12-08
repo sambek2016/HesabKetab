@@ -46,17 +46,16 @@ jobs:
       - name: Build standalone release APK (embed JavaScript bundle)
         working-directory: app-rn/android
         run: ./gradlew assembleRelease
-      - name: Install Android signing tools
-        uses: android-actions/setup-android@v3
       - name: Sign and verify standalone APK
         working-directory: app-rn/android
         run: |
           set -euo pipefail
-          SDK_BUILD_TOOLS="$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
-          sdkmanager "build-tools;$SDK_BUILD_TOOLS"
+          SDK_BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort -V | tail -n 1)"
+          test -n "$SDK_BUILD_TOOLS"
+          apksigner="$ANDROID_HOME/build-tools/$SDK_BUILD_TOOLS/apksigner"
+          test -x "$apksigner"
           key="$RUNNER_TEMP/hesabketab-debug.keystore"
           keytool -genkeypair -v -keystore "$key" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          apksigner="$ANDROID_HOME/build-tools/$SDK_BUILD_TOOLS/apksigner"
           "$apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out app/build/outputs/apk/release/app-release-signed.apk app/build/outputs/apk/release/app-release.apk
           "$apksigner" verify --verbose app/build/outputs/apk/release/app-release-signed.apk
       - name: Upload dependency audit report
