@@ -755,13 +755,21 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        const value=Number(mapped[field]||0);
        if(!value)continue;
        if(field==='broker_id'){
-        if(!remote.broker_uuid){blocked=true;break;}
-        if(!remote.broker_uuid){blocked=true;break;}
-        const localBrokerLinks=await db.getAllAsync<{local_broker_id:number}>(
-         'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid
-        );
-        if(localBrokerLinks.length!==1){blocked=true;break;}
-        mapped[field]=Number(localBrokerLinks[0].local_broker_id);
+        if(remote.broker_uuid){
+         const localBrokerLinks=await db.getAllAsync<{local_broker_id:number}>(
+          'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid
+         );
+         if(localBrokerLinks.length!==1){blocked=true;break;}
+         mapped[field]=Number(localBrokerLinks[0].local_broker_id);
+        }else{
+         const refMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
+         const parent=await db.getFirstAsync<{local_id:string}>(
+          'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
+          refMeta.source_table,refMeta.origin_device_id,String(refMeta.local_id)
+         );
+         if(!parent){blocked=true;break;}
+         mapped[field]=Number(parent.local_id);
+        }
         continue;
        }
        
