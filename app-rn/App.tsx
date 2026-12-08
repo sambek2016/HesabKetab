@@ -497,7 +497,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     for(const local of localBrokers){
      const current=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',local.id);
      if(current?.broker_uuid)continue;
-     const norm=(s:string)=>s.trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+     const norm=(s:string)=>s.trim().replace(/\s+/g,' ').toLocaleLowerCase();
      const same=central.filter((x:any)=>norm(x.name)===norm(local.name));
      const {data:alias,error:aliasError}=await supabase.from('broker_account_sources').select('broker_uuid').eq('source_device_id',deviceId).eq('source_local_id',String(local.id)).maybeSingle();
      if(aliasError)throw new Error('خواندن اتصال قبلی صراف «'+local.name+'» ناموفق بود: '+aliasError.message);
