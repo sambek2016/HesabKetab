@@ -1601,6 +1601,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const [brokerPickerOpen,setBrokerPickerOpen]=useState(false);
  const [customerPickerOpen,setCustomerPickerOpen]=useState(false);
  const [customerPickerSide,setCustomerPickerSide]=useState<'sender'|'receiver'>('sender');
+ const [customerPickerScope,setCustomerPickerScope]=useState<'center'|'broker'>('center');
  const [saving,setSaving]=useState(false);
  const [editId,setEditId]=useState<number|null>(null);
  const [addBrokerOpen,setAddBrokerOpen]=useState(false);
@@ -1812,14 +1813,19 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <Dialog.Content>
      <ScrollView style={{maxHeight:360}}>
       <Button mode="outlined" onPress={()=>{if(customerPickerSide==='sender')setSenderId(0);else setReceiverId(0);setCustomerPickerOpen(false);}}>بدون حساب مشتری</Button>
-      <Text style={[styles.customerMeta,{marginTop:8,fontWeight:'bold'}]}>{isEmployee?'مشتریان من':'مشتریان صراف'}</Text>
-      {remittanceCustomers.filter(c=>c.owner_user_id===(isEmployee?currentUserId:customerOwnerUserId)&&c.owner_user_id!==null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
-      {remittanceCustomers.filter(c=>c.owner_user_id===(isEmployee?currentUserId:customerOwnerUserId)&&c.owner_user_id!==null).length===0&&<Text style={styles.customerMeta}>مشتری ثبت نشده است.</Text>}
-      <Text style={[styles.customerMeta,{marginTop:12,fontWeight:'bold'}]}>مشتریان مرکز</Text>
-      {remittanceCustomers.filter(c=>c.owner_user_id===null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
-      {remittanceCustomers.filter(c=>c.owner_user_id===null).length===0&&<Text style={styles.customerMeta}>مشتری مرکز ثبت نشده است.</Text>}
-      {!customerOwnerResolved&&!isEmployee&&<Text style={styles.customerMeta}>در حال دریافت فهرست مشتریان صراف...</Text>}
-      {customerOwnerResolved&&remittanceCustomers.length===0&&<Text style={styles.customerMeta}>مشتری برای نمایش پیدا نشد.</Text>}
+      <View style={{flexDirection:'row-reverse',gap:8,marginTop:10,marginBottom:8}}>
+       <Button mode={customerPickerScope==='center'?'contained':'outlined'} onPress={()=>setCustomerPickerScope('center')} style={{flex:1}}>مشتریان مرکز</Button>
+       <Button mode={customerPickerScope==='broker'?'contained':'outlined'} onPress={()=>setCustomerPickerScope('broker')} style={{flex:1}}>{isEmployee?'مشتریان من':'مشتریان صراف'}</Button>
+      </View>
+      {customerPickerScope==='center'&&<>
+       {remittanceCustomers.filter(c=>c.owner_user_id===null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
+       {remittanceCustomers.filter(c=>c.owner_user_id===null).length===0&&<Text style={styles.customerMeta}>مشتری مرکز ثبت نشده است.</Text>}
+      </>}
+      {customerPickerScope==='broker'&&<>
+       {remittanceCustomers.filter(c=>c.owner_user_id===(isEmployee?currentUserId:customerOwnerUserId)&&c.owner_user_id!==null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
+       {!customerOwnerResolved&&!isEmployee&&<Text style={styles.customerMeta}>در حال دریافت فهرست مشتریان صراف...</Text>}
+       {customerOwnerResolved&&remittanceCustomers.filter(c=>c.owner_user_id===(isEmployee?currentUserId:customerOwnerUserId)&&c.owner_user_id!==null).length===0&&<Text style={styles.customerMeta}>مشتری این صراف پیدا نشد. اتصال صراف به حساب مرکزی را در مدیریت صراف‌ها بررسی کنید.</Text>}
+      </>}
      </ScrollView>
     </Dialog.Content><Dialog.Actions><Button onPress={()=>setCustomerPickerOpen(false)}>بستن</Button></Dialog.Actions>
    </Dialog>
