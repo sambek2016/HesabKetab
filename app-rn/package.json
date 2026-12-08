@@ -37,7 +37,6 @@
   },
   "overrides": {
     "image-size": "^2.0.3",
-    "postcss": "^8.5.23",
-    "tar": "^8.0.2"
+    "postcss": "^8.5.23"
   }
 }
