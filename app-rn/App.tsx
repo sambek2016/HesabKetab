@@ -39,6 +39,7 @@ function dateBoth(value:string){
  const months=['جنوری','فبروری','مارچ','اپریل','می','جون','جولای','اگست','سپتمبر','اکتوبر','نومبر','دسمبر'];
  return `${j.jd} ${jalaliMonths[j.jm-1]} ${j.jy}  |  ${gd} ${months[gm-1]} ${gy}`;
 }
+function timeOnly(value?:string|null){if(!value)return '—';const normalized=value.includes('T')?value:value.replace(' ','T');const hasZone=/([zZ]|[+-]\d{2}:?\d{2})$/.test(normalized);const parsed=new Date(hasZone?normalized:normalized+'Z');return Number.isNaN(parsed.getTime())?value.slice(11,16)||'—':parsed.toLocaleTimeString('fa-AF',{hour:'2-digit',minute:'2-digit',hour12:false});}
 const wordOnes=['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه'],wordTeens=['ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'],wordTens=['','','بیست','سی','چهل','پنجاه','شصت','هفتاد','هشتاد','نود'],wordHundreds=['','یکصد','دویست','سهصد','چهارصد','پانصد','ششصد','هفتصد','هشتصد','نهصد'];
 function underThousandWords(n:number){const a:string[]=[];const h=Math.floor(n/100),r=n%100;if(h)a.push(wordHundreds[h]);if(r>=10&&r<20)a.push(wordTeens[r-10]);else{const t=Math.floor(r/10),o=r%10;if(t)a.push(wordTens[t]);if(o)a.push(wordOnes[o]);}return a.join(' و ');}
 function amountWords(value:number){let n=Math.floor(Math.abs(value));if(!n)return 'صفر';const units=[{v:1000000000,n:'میلیارد'},{v:1000000,n:'میلیون'},{v:1000,n:'هزار'},{v:1,n:''}];const parts:string[]=[];for(const u of units){const q=Math.floor(n/u.v);if(q){parts.push(underThousandWords(q)+(u.n?' '+u.n:''));n%=u.v;}}return (value<0?'منفی ':'')+parts.join(' و ');}
@@ -289,6 +290,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!remittanceColumns.some(c => c.name === 'cancelled_by_user_id')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_user_id TEXT');
   if (!remittanceColumns.some(c => c.name === 'cancelled_by_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_name TEXT');
   if (!remittanceColumns.some(c => c.name === 'cancelled_by_role')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_role TEXT');
+  if (!remittanceColumns.some(c => c.name === 'paid_at')) await db.execAsync('ALTER TABLE remittances ADD COLUMN paid_at TEXT');
   const syncTables: Array<[string,string]> = [
     ['customers','id'],['customer_ledger','id'],['exchange_rates','currency_code'],['rate_history','id'],
     ['exchange_transactions','id'],['products','id'],['account_transactions','id'],['transaction_items','id'],
@@ -1794,7 +1796,7 @@ function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:bo
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_role:string|null };
+type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
 function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName=''}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -1834,7 +1836,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
-  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances ORDER BY id DESC'));
+  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC'));
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers ORDER BY name'));
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db]);
@@ -1953,7 +1955,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
 💬 به حروف : *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}*`;
   await Share.share({message:text,title:'مشخصات حواله'});
  };
- const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim()));
+ const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim())).sort((a,b)=>(b.created_at||b.date||'').localeCompare(a.created_at||a.date||'')||b.id-a.id);
  const detailBrokerName=(id:number|null|undefined)=>id?brokers.find(b=>Number(b.id)===Number(id))?.name||'صراف ثبت‌شده':'مرکز';
  const detailParties=selectedRemittance?(()=>{
   const r=selectedRemittance;  const ownEmployeeOutgoing=isEmployee&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId;
@@ -1968,7 +1970,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>setSelectedRemittance(r)}><Card.Content style={{gap:8}}>
-    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):statusLabel(r.status)}</Chip></View>
+    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {r.direction==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):statusLabel(r.status)}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
      <Text style={styles.customerMeta}>کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
@@ -1990,10 +1992,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <Dialog.Content>
      <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
      <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?(selectedRemittance.status==='CANCELLED'?'لغو شده توسط '+(selectedRemittance.cancelled_by_role==='admin'?'مرکز':selectedRemittance.cancelled_by_name||'صراف'):statusLabel(selectedRemittance.status)):''}</Text>
-     {!!selectedRemittance?.created_by_name&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name}</Text>}
+     {!!selectedRemittance&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name||'نامشخص'} • {selectedRemittance.created_by_user_id?'صراف: '+detailBrokerName(selectedRemittance.broker_id):'مرکز'} • ساعت ثبت: {timeOnly(selectedRemittance.created_at)}</Text>}
      {!!detailParties&&<Text style={styles.customerMeta}>ارسال‌کننده: {detailParties.sender}</Text>}
      {!!detailParties&&<Text style={styles.customerMeta}>پرداخت‌کننده: {detailParties.payer}</Text>}
-     {selectedRemittance?.status==='PAID'&&<Text style={styles.customerMeta}>پرداخت را ثبت کرده: {selectedRemittance.paid_by_name||'در نسخه قبلی ثبت نشده'}</Text>}
+     {selectedRemittance?.status==='PAID'&&<Text style={styles.customerMeta}>پرداخت را ثبت کرده: {selectedRemittance.paid_by_name||'در نسخه قبلی ثبت نشده'} • ساعت پرداخت: {timeOnly(selectedRemittance.paid_at)}</Text>}
      
      <Text style={styles.customerMeta}>فرستنده: {selectedRemittance?.sender_name}</Text>
      <Text style={styles.customerMeta}>گیرنده: {selectedRemittance?.receiver_name}</Text>
