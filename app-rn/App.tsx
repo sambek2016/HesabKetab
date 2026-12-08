@@ -1424,8 +1424,39 @@ function AppShell() {
   const [employeeBrokerId,setEmployeeBrokerId]=useState<number|null>(null);
   const [currentUserId,setCurrentUserId]=useState<string|null>(null);
   const [currentUserName,setCurrentUserName]=useState('');
-  const [allowedModules,setAllowedModules]=useState<ModuleKey[]>(defaultEmployeeModules);
-  useEffect(()=>{let alive=true;(async()=>{if(!supabase)return;const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)return;const {data}=await supabase.from('user_profiles').select('role,active,broker_id,display_name,allowed_modules').eq('user_id',session.user.id).maybeSingle();if(alive){setCurrentUserId(session.user.id);setCurrentUserName(data?.display_name||session.user.email||'');setIsAdmin(!!data?.active&&data?.role==='admin');setEmployeeBrokerId(data?.role==='employee'&&data?.broker_id!=null?Number(data.broker_id):null);setAllowedModules(Array.isArray(data?.allowed_modules)?data.allowed_modules as ModuleKey[]:defaultEmployeeModules);}})();return()=>{alive=false;};},[]);
+  const [allowedModules,setAllowedModules]=useState<ModuleKey[]>([]);
+  useEffect(()=>{
+   let alive=true;
+   let running=false;
+   const refreshPermissions=async()=>{
+    if(!supabase||!alive||running)return;
+    running=true;
+    try{
+     const {data:{session}}=await supabase.auth.getSession();
+     if(!session?.user?.id){
+      if(alive){setCurrentUserId(null);setCurrentUserName('');setIsAdmin(false);setEmployeeBrokerId(null);setAllowedModules([]);}
+      return;
+     }
+     const {data,error}=await supabase.from('user_profiles')
+      .select('role,active,broker_id,display_name,allowed_modules')
+      .eq('user_id',session.user.id).maybeSingle();
+     if(error)throw error;
+     if(!alive)return;
+     const active=!!data?.active;
+     setCurrentUserId(session.user.id);
+     setCurrentUserName(data?.display_name||session.user.email||'');
+     setIsAdmin(active&&data?.role==='admin');
+     setEmployeeBrokerId(active&&data?.role==='employee'&&data?.broker_id!=null?Number(data.broker_id):null);
+     setAllowedModules(active&&data?.role==='employee'&&Array.isArray(data?.allowed_modules)?data.allowed_modules as ModuleKey[]:[]);
+    }catch{
+     if(alive){setIsAdmin(false);setEmployeeBrokerId(null);setAllowedModules([]);}
+    }finally{running=false;}
+   };
+   refreshPermissions();
+   const timer=setInterval(refreshPermissions,30000);
+   const appStateSub=AppState.addEventListener('change',state=>{if(state==='active')refreshPermissions();});
+   return()=>{alive=false;clearInterval(timer);appStateSub.remove();};
+  },[]);
   const [dashboardScrollY,setDashboardScrollY]=useState(0);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'}];
