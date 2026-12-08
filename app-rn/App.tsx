@@ -1155,7 +1155,8 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const [newBrokerId,setNewBrokerId]=useState('');
  const [creating,setCreating]=useState(false);
  const createEmployee=async()=>{
-  const name=newName.trim(),email=newEmail.trim().toLowerCase(),password=newPassword;\n  const selectedModules=normalizeEmployeeModules(newAllowedModules);
+  const name=newName.trim(),email=newEmail.trim().toLowerCase(),password=newPassword;
+  const selectedModules=normalizeEmployeeModules(newAllowedModules);
   if(!name||!email||password.length<8||!newBrokerId){setMessage('نام، ایمیل، رمز حداقل ۸ حرفی و صراف را کامل وارد کن.');return;}
   const brokerId=Number(newBrokerId);
   if(!Number.isInteger(brokerId)||!brokers.some(b=>b.id===brokerId)){setMessage('صراف انتخاب‌شده معتبر نیست.');return;}
