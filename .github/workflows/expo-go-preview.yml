@@ -1,0 +1,37 @@
+name: Expo Go mobile preview
+
+on:
+  push:
+    branches: [react-native-port]
+    paths:
+      - 'app-rn/**'
+      - '.github/workflows/expo-go-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CI: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://ffciifhgodnhhnuokzdt.supabase.co
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_lt9TMyxxl0hVf-BNrNrtHg_dZq4EVor
+    defaults:
+      run:
+        working-directory: app-rn
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Verify Expo Go compatibility
+        run: npx expo install --check
+      - name: Start Expo Go tunnel
+        run: npx expo start --tunnel --go --non-interactive --port 8081
