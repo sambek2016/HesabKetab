@@ -107,7 +107,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
       broker_uuid TEXT,
       remote_updated_at TEXT,
       received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TEXT
+      deleted_at TEXT,
+      updated_by TEXT
     );
     CREATE TABLE IF NOT EXISTS cloud_sync_state (
       state_key TEXT PRIMARY KEY,
@@ -317,6 +318,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync('CREATE INDEX IF NOT EXISTS idx_cloud_sync_links_local ON cloud_sync_links(source_table,local_id)');
   const inboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_inbox)');
   if(!inboxColumns.some(c=>c.name==='deleted_at'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN deleted_at TEXT');
+   if(!inboxColumns.some(c=>c.name==='updated_by'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN updated_by TEXT');
   if(!inboxColumns.some(c=>c.name==='broker_uuid'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN broker_uuid TEXT');
   const outboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_outbox)');
   if(!outboxColumns.some(c=>c.name==='broker_id'))await db.execAsync('ALTER TABLE cloud_sync_outbox ADD COLUMN broker_id INTEGER');
@@ -757,8 +759,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
     let merged=0,skipped=0,updated=0;
     for(const table of order){
-     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null;broker_id:number|null;broker_uuid:string|null}>(
-      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at,broker_id,broker_uuid FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
+     const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null;broker_id:number|null;broker_uuid:string|null;updated_by:string|null}>(
+      'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at,broker_id,broker_uuid,updated_by FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
      );
      const columns=(await db.getAllAsync<{name:string}>('PRAGMA table_info('+table+')')).map(x=>x.name);
      const key=table==='exchange_rates'?'currency_code':'id';
@@ -778,7 +780,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         continue;
        }
       }
-      if(link&&remote.origin_device_id===deviceId)continue;
+      if(link&&remote.origin_device_id===deviceId&&remote.updated_by===session.user.id){
+       await db.runAsync('UPDATE cloud_sync_links SET remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',remote.remote_updated_at,table,remote.origin_device_id,remote.local_id);
+       continue;
+      }
       if(link&&link.remote_updated_at===remote.remote_updated_at)continue;
       if(link){
        const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
@@ -972,7 +977,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const cursor=savedCursor?.state_value||null;
    while(true){
     let request=supabase.from('financial_records')
-     .select('id,source_table,local_id,origin_device_id,payload,broker_id,broker_uuid,updated_at,deleted_at')
+     .select('id,source_table,local_id,origin_device_id,payload,broker_id,broker_uuid,updated_at,updated_by,deleted_at')
      .order('updated_at',{ascending:true})
      .order('id',{ascending:true})
      .range(offset,offset+pageSize-1);
@@ -984,8 +989,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      await db.withTransactionAsync(async()=>{
       for(const row of rows){
        await db.runAsync(
-        'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,broker_uuid,remote_updated_at,received_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)',
-        row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.broker_uuid??null,row.updated_at,row.deleted_at??null
+        'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,broker_uuid,remote_updated_at,received_at,deleted_at,updated_by) VALUES (?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?,?)',
+        row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.broker_uuid??null,row.updated_at,row.deleted_at??null,row.updated_by??null
        );
       }
      });
