@@ -348,7 +348,6 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'expenses', title: 'مصارف', icon: 'cash-minus', color: colors.orange, description: 'ثبت کرایه، برق، معاش و سایر هزینه‌ها' },
   { key: 'reportCenter', title: 'گزارش', icon: 'chart-box-outline', color: colors.green, description: 'گزارش‌ها، بیلانس و تاریخچه فعالیت‌ها' },
   { key: 'settings', title: 'تنظیمات', icon: 'cog-outline', color: colors.blue, description: 'امنیت، پشتیبان‌گیری و پشتیبانی برنامه' },
-  { key: 'inbox', title: 'صندوق بررسی اطلاعات دریافتی', icon: 'tray-arrow-down', color: colors.blue, description: 'مشاهده رکوردهای دریافت‌شده از سرور' }
 ];
 const employeePermissionOptions: {key:ModuleKey;title:string}[] = [
  {key:'exchange',title:'خرید و فروش ارز'},{key:'remittances',title:'حواله‌ها'},
@@ -1542,8 +1541,8 @@ function AppShell() {
   },[]);
   const [dashboardScrollY,setDashboardScrollY]=useState(0);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
-  const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'}];
-  const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'}];
+  const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'},...(isAdmin?[{key:'inbox' as ModuleKey,title:'صندوق بررسی اطلاعات دریافتی',icon:'tray-arrow-down',description:'بازبینی رکوردهای دریافت‌شده از سرور'}]:[])];
+  const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'},...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',description:'ساخت حساب، تعیین صراف و سطح دسترسی'}]:[])];
   const visibleReports=reports.filter(x=>isAdmin||allowedModules.includes(x.key));
   const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}].filter(x=>isAdmin||allowedModules.includes(x.key));
   const canSee=(key:ModuleKey)=>isAdmin||allowedModules.includes(key)||(key==='parties'&&visibleParties.length>0)||(key==='reportCenter'&&visibleReports.length>0)||(key==='settings'&&allowedModules.some(x=>['backup','pinSettings','support'].includes(x)));
@@ -1559,12 +1558,12 @@ function AppShell() {
     screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
-    screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen(null)}/>:
+    screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>allowedModules.includes(x.key))} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
-    screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen(null)}/>:
-    screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen(null)}/>:
+    screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen('settings')}/>:
+    screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen('settings')}/>:
     screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
     screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName}/>}
   </View>;
@@ -1648,12 +1647,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
           </Card>
         ))}
       </View>
-      {isAdmin&&<>
-        <View style={[styles.sectionHead,{marginTop:8}]}><Text variant="titleLarge" style={styles.sectionTitle}>مدیریت سیستم</Text><Text variant="bodySmall" style={styles.sectionCaption}>تنظیمات مدیریتی در بخش جداگانه برای خلوت‌ماندن پنل مالی</Text></View>
-        <View style={styles.grid}>
-          {[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب، تعیین صراف و سطح دسترسی'}].map(item=><Card key={item.key} mode="contained" style={[styles.menuCard,{backgroundColor:item.color}]} onPress={()=>onOpen(item.key)}><Card.Content style={styles.menuContent}><View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF"/></View><Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text><Text variant="bodySmall" style={styles.menuHint}>{item.description}</Text></Card.Content></Card>)}
-        </View>
-      </>}
+
       <Text variant="bodySmall" style={styles.footer}>نسخه React Native • اطلاعات نسخه Java جداگانه محفوظ است</Text>
     </ScrollView>
   );
@@ -2731,7 +2725,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  const [error,setError]=useState('');
  const [selectedTable,setSelectedTable]=useState<string|null>(null);
  const [records,setRecords]=useState<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;broker_id:number|null;remote_updated_at:string|null;received_at:string}[]>([]);
- const [selectedRecord,setSelectedRecord]=useState<typeof records[number]|null>(null); const [brokerNames,setBrokerNames]=useState<Record<string,string>>({});
+ const [selectedRecord,setSelectedRecord]=useState<typeof records[number]|null>(null); const [brokerNames,setBrokerNames]=useState<Record<string,string>>({}); const [search,setSearch]=useState('');
  const names:Record<string,string>={customers:'مشتریان',customer_ledger:'دفتر حساب مشتریان',exchange_rates:'نرخ ارز',rate_history:'تاریخچه نرخ ارز',exchange_transactions:'معاملات ارز',products:'اجناس',account_transactions:'معاملات حساب',transaction_items:'اقلام معاملات',payments:'دریافت و پرداخت',expenses:'مصارف',customer_manual_ledger:'حساب دستی مشتریان',remittances:'حواله‌ها',brokers:'صراف‌ها',broker_ledger:'دفتر حساب صراف',broker_exchange_ledger:'دفتر معاملات ارز صراف',broker_payment_ledger:'دفتر پرداخت صراف'};
  const labels:Record<string,string>={id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'آخرین ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع',tracking_number:'شماره پیگیری',sender_name:'فرستنده',receiver_name:'گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',buy_rate:'نرخ خرید',sell_rate:'نرخ فروش',foreign_amount:'مبلغ ارز',afn_amount:'مبلغ معادل',type:'نوع گردش',category:'دسته‌بندی',quantity:'تعداد',price:'قیمت',total:'مجموع'};
  const load=useCallback(async()=>{
@@ -2750,11 +2744,13 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  const openTable=async(table:string)=>{
   setSelectedTable(table);setRecords([]);
   try{
-   const found=await db.getAllAsync<typeof records[number]>('SELECT remote_id,local_id,origin_device_id,payload_json,broker_id,remote_updated_at,received_at FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at DESC LIMIT 100',table);
+   const found=await db.getAllAsync<typeof records[number]>('SELECT remote_id,local_id,origin_device_id,payload_json,broker_id,remote_updated_at,received_at,deleted_at FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at DESC LIMIT 500',table);
    setRecords(found);
   }catch(e){setError(e instanceof Error?e.message:'خواندن جزئیات ناموفق بود.');}
  };
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active'){load();if(selectedTable)openTable(selectedTable);}},15000);return()=>clearInterval(refresh);},[load,selectedTable]);
+ const visibleRows=rows.filter(r=>(names[r.source_table]||r.source_table).toLowerCase().includes(search.trim().toLowerCase())||r.source_table.toLowerCase().includes(search.trim().toLowerCase()));
+ const visibleRecords=records.filter(r=>{if(!search.trim())return true;const q=search.trim().toLowerCase();return r.local_id.toLowerCase().includes(q)||r.payload_json.toLowerCase().includes(q);});
  const displayValue=(value:unknown)=>{
   if(value===null||value===undefined||value==='')return '—';
   if(typeof value==='object')return JSON.stringify(value);
@@ -2766,6 +2762,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={selectedTable?()=>{setSelectedTable(null);setRecords([]);}:onBack} iconColor={colors.text}/><Appbar.Content title={selectedTable?(names[selectedTable]||selectedTable):'صندوق بررسی اطلاعات دریافتی'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={selectedTable?()=>openTable(selectedTable):load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
+   <TextInput mode="outlined" dense value={search} onChangeText={setSearch} placeholder={selectedTable?'جستجو در رکوردها و مشخصات…':'جستجو در جدول‌های صندوق…'} left={<TextInput.Icon icon="magnify"/>} style={{backgroundColor:colors.surface}}/>
    {!selectedTable&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
     <Text style={{color:colors.muted,textAlign:'right'}}>مجموع رکوردهای ذخیره‌شده از سرور</Text>
     <Text variant="headlineLarge" style={{color:colors.secondary,textAlign:'right',marginTop:5}}>{total}</Text>
@@ -2773,11 +2770,11 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
    </Surface>}
    {busy&&<Text style={{color:colors.muted,textAlign:'center'}}>در حال خواندن صندوق…</Text>}
    {!!error&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>خطا: {error}</Text>}
-   {!selectedTable?(rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز رکوردی در صندوق نیست. ابتدا از سرور دریافت کن.</Text></Surface>:rows.map(r=><Card key={r.source_table} style={styles.entryCard} onPress={()=>openTable(r.source_table)}><Card.Content style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:10}}>
+   {!selectedTable?(rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز رکوردی در صندوق نیست. ابتدا از بخش همگام‌سازی، دریافت از سرور را اجرا کن.</Text></Surface>:visibleRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>جدولی با این جستجو پیدا نشد.</Text></Surface>:visibleRows.map(r=><Card key={r.source_table} style={styles.entryCard} onPress={()=>openTable(r.source_table)}><Card.Content style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:10}}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{names[r.source_table]||r.source_table}</Text><Text style={styles.customerMeta}>{r.latest?'آخرین دریافت: '+r.latest:'زمان نامشخص'} • برای دیدن جزئیات لمس کن</Text></View>
     <Chip compact>{Number(r.total)} رکورد</Chip><Icon source="chevron-left" size={20} color={colors.muted}/>
    </Card.Content></Card>)):
-    records.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این جدول رکوردی نیست.</Text></Surface>:records.map((r,i)=>{
+    records.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این جدول رکوردی نیست.</Text></Surface>:visibleRecords.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>رکوردی با این جستجو پیدا نشد.</Text></Surface>:visibleRecords.map((r,i)=>{
      let p:Record<string,unknown>={};try{const x=JSON.parse(r.payload_json);if(x&&typeof x==='object'&&!Array.isArray(x))p=x;}catch{}
      const headline=String(p.name||p.tracking_number||p.currency_name||p.category||p.type||('رکورد '+(i+1)));
      const detail=[p.amount!==undefined?displayValue(p.amount)+' '+displayValue(p.currency_code):'',p.date?displayValue(p.date):''].filter(Boolean).join(' • ');
@@ -2785,6 +2782,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
       <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={styles.customerName}>{headline}</Text><Chip compact>#{r.local_id}</Chip></View>
       <Text style={styles.customerMeta}>{detail||'برای مشاهده تمام مشخصات لمس کن'}</Text>
       <Text style={[styles.customerMeta,{fontSize:11}]}>دریافت: {r.received_at||'نامشخص'}</Text>
+      {!!r.deleted_at&&<Chip compact textStyle={{color:'#FFB4AB'}}>حذف‌شده در سرور • {r.deleted_at}</Chip>}
      </Card.Content></Card>;
     })}
    {selectedTable&&<Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24}}>این رکوردها فقط برای بررسی هستند؛ هنوز به جدول‌های اصلی معاملات انتقال داده نشده‌اند.</Text>}
@@ -2794,6 +2792,8 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
    <Dialog.ScrollArea style={{maxHeight:480}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10,gap:10}}>
     <Text style={styles.customerMeta}>جدول: {selectedTable?names[selectedTable]||selectedTable:''} • شناسه محلی: {selectedRecord?.local_id||'—'}</Text>
     <Text style={styles.customerMeta}>شناسه دستگاه مبدأ: {selectedRecord?.origin_device_id||'—'}</Text>
+    <Text style={styles.customerMeta}>شناسه رکورد سرور: {selectedRecord?.remote_id||'—'}</Text>
+    <Text style={styles.customerMeta}>وضعیت: {selectedRecord?.deleted_at?'حذف‌شده در سرور':'موجود در صندوق بررسی'}</Text>
     {Object.entries(parsed).map(([key,value])=>{
      const brokerId=key==='broker_id'?String(value):'';
      const shownValue=key==='broker_id'?(brokerNames[brokerId]||('صراف با شماره '+brokerId+' (نام در صندوق موجود نیست)')):displayValue(value);
@@ -2803,6 +2803,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
      </View>;
     })}
     <Text style={styles.customerMeta}>آخرین به‌روزرسانی سرور: {selectedRecord?.remote_updated_at||'—'}</Text>
+    <Text style={styles.customerMeta}>زمان دریافت در این گوشی: {selectedRecord?.received_at||'—'}</Text>
    </ScrollView></Dialog.ScrollArea>
    <Dialog.Actions><Button onPress={()=>setSelectedRecord(null)}>بستن</Button></Dialog.Actions>
   </Dialog></Portal>
