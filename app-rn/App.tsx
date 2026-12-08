@@ -20,6 +20,8 @@ import {
 
 I18nManager.allowRTL(true);
 
+const AuthActionsContext = createContext<(() => Promise<void>) | null>(null);
+
 type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null };
 
@@ -1051,17 +1053,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   {!!deviceMessage&&<Text style={{color:deviceState==='error'?'#FF9B9B':colors.muted,textAlign:'center',lineHeight:24}}>{deviceMessage}</Text>}
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
- return <View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
-  <View style={{backgroundColor:colors.surface,paddingHorizontal:12,paddingVertical:8,gap:4}}>
-   <View style={{width:'100%',alignItems:'flex-end'}}>
-    <Text style={{color:colors.text,textAlign:'right',width:'100%'}}>{profile.display_name||session.user.email} • {profile.role==='admin'?'مدیر':'کارمند'}</Text>
-   </View>
-   <View style={{width:'100%',flexDirection:'row-reverse',flexWrap:'wrap',alignItems:'center',justifyContent:'flex-start',columnGap:2,rowGap:0}}>
-    <Button compact onPress={signOut} textColor={colors.secondary}>خروج</Button>
-   </View>
-  </View>
+ return <AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   <View style={{flex:1,minWidth:0}}>{children}</View>
- </View>;
+ </View></AuthActionsContext.Provider>;
 }
 
 function Root() {
@@ -1452,6 +1446,9 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
   finally{setLoading(false);}
  };
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[]);
+ const deleteDevice=(id:string)=>{
+  Alert.alert('حذف گوشی','این گوشی از فهرست دستگاه‌ها حذف و دسترسی آن قطع می‌شود. برای استفاده دوباره، باید درخواست تأیید تازه ثبت کند. ادامه می‌دهید؟',[{text:'انصراف',style:'cancel'},{text:'حذف گوشی',style:'destructive',onPress:async()=>{if(!supabase)return;setBusy(true);setMessage('');try{const {error}=await supabase.from('user_devices').delete().eq('id',id);if(error)throw error;setMessage('گوشی حذف شد و دسترسی آن قطع گردید.');await load();}catch(e:any){setMessage('حذف گوشی ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{setBusy(false);}}}]);
+ };
  const changeStatus=async(id:string,status:'approved'|'revoked')=>{
   if(!supabase)return;setBusy(true);setMessage('');
   try{const {error}=await supabase.rpc('admin_set_device_status',{p_device_id:id,p_status:status});if(error)throw error;setMessage(status==='approved'?'گوشی تأیید شد.':'دسترسی گوشی لغو شد.');await load();}
@@ -1486,6 +1483,7 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
      {d.status!=='approved'&&<Button compact mode="contained" disabled={busy} loading={busy} onPress={()=>changeStatus(d.id,'approved')}>تأیید گوشی</Button>}
      {d.status!=='revoked'&&<Button compact mode="outlined" textColor="#FF9B9B" disabled={busy} onPress={()=>changeStatus(d.id,'revoked')}>لغو دسترسی</Button>}
+     <Button compact mode="outlined" textColor="#FF9B9B" disabled={busy} onPress={()=>deleteDevice(d.id)}>حذف گوشی</Button>
     </View>
    </Surface>)}
    {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{message}</Text>}
@@ -1558,7 +1556,7 @@ function AppShell() {
     screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen(null)}/>:
     screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen(null)}/>:
     screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
-    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules}/>}
+    screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName}/>}
   </View>;
 }
 
@@ -1604,8 +1602,9 @@ function SupportScreen({onBack}:{onBack:()=>void}) {
  </View>;
 }
 
-function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean; allowedModules: ModuleKey[] }) {
+function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, userName }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean; allowedModules: ModuleKey[]; userName:string }) {
   const scrollRef=useRef<ScrollView|null>(null);
+  const signOut=useContext(AuthActionsContext);
   useEffect(()=>{const frame=requestAnimationFrame(()=>scrollRef.current?.scrollTo({y:scrollY,animated:false}));return()=>cancelAnimationFrame(frame);},[]);
   return (
     <ScrollView ref={scrollRef} onScroll={event=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
@@ -1618,14 +1617,18 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules }
         <Text variant="bodyMedium" style={styles.heroSubtitle}>مدیریت هوشمند صرافی و حواله‌جات</Text>
         <View style={styles.heroLine} />
         <Text variant="bodySmall" style={styles.heroFoot}>مدیریت حساب‌ها، معاملات و گزارش‌های مالی</Text>
+        <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:10,gap:8}}>
+          <Text style={{color:colors.muted,fontSize:12,flex:1,textAlign:'right'}}>{userName} • {isAdmin?'مدیر اصلی':'کارمند'}</Text>
+          <Button compact mode="text" icon="logout" onPress={()=>signOut?.()} textColor={colors.secondary}>خروج</Button>
+        </View>
       </Surface>
 
       <View style={styles.sectionHead}>
-        <Text variant="titleLarge" style={styles.sectionTitle}>بخش‌های برنامه</Text>
+        <Text variant="titleLarge" style={styles.sectionTitle}>بخش‌های مالی</Text>
         <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
       </View>
       <View style={styles.grid}>
-        {(isAdmin?[...menuItems,{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید و لغو گوشی‌ها و تعیین محدودیت دستگاه'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب در سرور، تعیین صراف و فعال یا غیرفعال‌کردن کارمند'}]:[...menuItems.filter(item=>item.key!=='inbox'&&(allowedModules.includes(item.key)||(item.key==='parties'&&(allowedModules.includes('customers')||allowedModules.includes('brokers')))||(item.key==='reportCenter'&&allowedModules.some(k=>['reports','balance','activity'].includes(k)))||(item.key==='settings'&&allowedModules.some(k=>['backup','pinSettings','support'].includes(k))))),...(allowedModules.includes('pinSettings')?[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'}]:[]),...(allowedModules.includes('support')?[{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنمای استفاده و دریافت کمک'}]:[])]).map(item => (
+        {(isAdmin?menuItems:[...menuItems.filter(item=>item.key!=='inbox'&&(allowedModules.includes(item.key)||(item.key==='parties'&&(allowedModules.includes('customers')||allowedModules.includes('brokers')))||(item.key==='reportCenter'&&allowedModules.some(k=>['reports','balance','activity'].includes(k)))||(item.key==='settings'&&allowedModules.some(k=>['backup','pinSettings','support'].includes(k))))),...(allowedModules.includes('pinSettings')?[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'}]:[]),...(allowedModules.includes('support')?[{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنمای استفاده و دریافت کمک'}]:[])]).map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
@@ -1635,6 +1638,12 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules }
           </Card>
         ))}
       </View>
+      {isAdmin&&<>
+        <View style={[styles.sectionHead,{marginTop:8}]}><Text variant="titleLarge" style={styles.sectionTitle}>مدیریت سیستم</Text><Text variant="bodySmall" style={styles.sectionCaption}>تنظیمات مدیریتی در بخش جداگانه برای خلوت‌ماندن پنل مالی</Text></View>
+        <View style={styles.grid}>
+          {[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',color:colors.violet,description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',color:colors.blue,description:'ساخت حساب، تعیین صراف و سطح دسترسی'}].map(item=><Card key={item.key} mode="contained" style={[styles.menuCard,{backgroundColor:item.color}]} onPress={()=>onOpen(item.key)}><Card.Content style={styles.menuContent}><View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF"/></View><Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text><Text variant="bodySmall" style={styles.menuHint}>{item.description}</Text></Card.Content></Card>)}
+        </View>
+      </>}
       <Text variant="bodySmall" style={styles.footer}>نسخه React Native • اطلاعات نسخه Java جداگانه محفوظ است</Text>
     </ScrollView>
   );
