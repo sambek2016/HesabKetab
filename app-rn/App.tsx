@@ -538,7 +538,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
        payload:{...row,...payloadOverrides,...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
-       broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_id?((await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.broker_id)))?.broker_uuid??null):null),
+       broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:((table==='brokers'?Number(row.id):Number(row.broker_id))?((await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',table==='brokers'?Number(row.id):Number(row.broker_id)))?.broker_uuid??null):null),
        created_by:row.created_by_user_id||session.user.id,updated_by:session.user.id
       });
       linkRows.push({localId,remoteLocalId,originDeviceId});
