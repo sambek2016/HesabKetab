@@ -5,6 +5,8 @@ on:
     branches: [react-native-port]
     paths:
       - 'app-rn/**'
+      - 'supabase/migrations/**'
+      - 'app-rn/package.json'
       - '.github/workflows/react-native-android.yml'
   workflow_dispatch:
 
