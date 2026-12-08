@@ -667,7 +667,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
   };
   const mergeCloudInbox=async()=>{
-   if(!profile){return;}
+   if(!profile||!supabase){return;}
    setSyncBusy(true);setSyncMessage('');
    try{
     const deviceKey='hesab-ketab-sync-device-v1';
@@ -753,12 +753,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        if(Object.prototype.hasOwnProperty.call(mapped,col))values[col]=mapped[col];
       }
       let localId:string|number=link?.local_id||'';
+      let registerBrokerAlias=false;
       if(link){       const sets=Object.keys(values).filter(k=>k!==key);
        if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
        updated++;      }else{
-       if(table==='brokers'&&mapped.name){
-        const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',String(mapped.name));
-        if(existing)localId=existing.id;
+       if(table==='brokers'){
+        if(!remote.broker_uuid){skipped++;continue;}
+        const canonicalLinks=await db.getAllAsync<{local_broker_id:number}>(
+         'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid
+        );
+        if(canonicalLinks.length===1){
+         localId=Number(canonicalLinks[0].local_broker_id);
+        }else if(canonicalLinks.length>1){
+         skipped++;continue;
+        }else{
+         const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',String(mapped.name||''));
+         // A same-name local broker is not proof of identity. Require an explicit canonical link.
+         if(existing){skipped++;continue;}
+        }
        }
        if(table==='remittances'&&mapped.tracking_number){
         const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE tracking_number=?',String(mapped.tracking_number));
@@ -769,11 +781,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         if(!insertCols.length){skipped++;continue;}
         const result=await db.runAsync('INSERT INTO '+table+' ('+insertCols.join(',')+') VALUES ('+insertCols.map(()=>'?').join(',')+')',...insertCols.map(k=>values[k]));
         localId=table==='exchange_rates'?String(values.currency_code):result.lastInsertRowId;
+        if(table==='brokers'&&remote.broker_uuid)registerBrokerAlias=true;
        }else{
         const sets=Object.keys(values).filter(k=>k!==key);
         if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
        }
        merged++;
+      }
+      if(registerBrokerAlias&&table==='brokers'&&remote.broker_uuid){
+       const {error:aliasError}=await supabase.rpc('admin_link_broker_source',{
+        p_broker_uuid:remote.broker_uuid,p_source_device_id:deviceId,p_source_local_id:String(localId)
+       });
+       if(aliasError)throw new Error('ثبت هویت مرکزی صراف واردشده ناموفق بود: '+aliasError.message);
+       await db.runAsync(
+        'INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',
+        Number(localId),remote.broker_uuid,deviceId
+       );
       }
       await db.runAsync(
        'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,?,?)',
