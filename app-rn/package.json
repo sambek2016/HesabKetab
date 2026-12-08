@@ -38,5 +38,6 @@
   "overrides": {
     "image-size": "^2.0.3",
     "postcss": "^8.5.23"
-  }
+  },
+  "expoGoPreview": true
 }
