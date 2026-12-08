@@ -43,6 +43,21 @@ jobs:
         run: npm test
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
+      - name: Configure installable release signing
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          build_types = s.find("buildTypes")
+          release = s.find("release {", build_types)
+          if build_types < 0 or release < 0:
+              raise SystemExit("Could not locate release build type")
+          end = release + len("release {")
+          if "signingConfig signingConfigs.debug" not in s[release:s.find("\\n        }", release)]:
+              s = s[:end] + "\\n            signingConfig signingConfigs.debug" + s[end:]
+          p.write_text(s)
+          PY
       - name: Build standalone release APK (embed JavaScript bundle)
         working-directory: app-rn/android
         run: ./gradlew assembleRelease
