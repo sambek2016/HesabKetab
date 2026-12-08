@@ -1,6 +1,24 @@
 -- Employees may read every historical/current record authored by the center.
 -- Existing broker-scoped read policies remain in place, and write policies are unchanged.
--- This exposes center-authored history as read-only; it does not transfer ownership.
+-- The helper is SECURITY DEFINER because employees cannot read other users' profiles.
+CREATE OR REPLACE FUNCTION public.is_center_authored_record(p_author_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_profiles author
+    WHERE author.user_id = p_author_id
+      AND author.role = 'admin'
+  );
+$function$;
+
+REVOKE ALL ON FUNCTION public.is_center_authored_record(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_center_authored_record(uuid) TO authenticated;
+
 DROP POLICY IF EXISTS "employees read all center registered records" ON public.financial_records;
 
 CREATE POLICY "employees read all center registered records"
@@ -19,10 +37,5 @@ USING (
       AND p.assigned_broker_uuid IS NOT NULL
       AND d.status = 'approved'
   )
-  AND EXISTS (
-    SELECT 1
-    FROM public.user_profiles author
-    WHERE author.user_id = financial_records.created_by
-      AND author.role = 'admin'
-  )
+  AND (SELECT public.is_center_authored_record(financial_records.created_by))
 );
