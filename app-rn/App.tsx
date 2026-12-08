@@ -1096,10 +1096,11 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
    setSourceDeviceId(sourceDeviceId);
    const {data:canonicalRows,error:canonicalError}=await supabase.from('broker_accounts').select('id,name').eq('active',true).order('name');
    if(canonicalError)throw new Error('خواندن فهرست صراف‌های مرکزی ناموفق بود: '+canonicalError.message);
+   const centralBrokers=[...(canonicalRows||[])];
    const mappedBrokers:{id:number;name:string;broker_uuid:string|null}[]=[];
    for(const broker of localBrokers){
     const normalizedName=broker.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase();
-    const sameName=(canonicalRows||[]).filter((row:any)=>row.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase()===normalizedName);
+    const sameName=centralBrokers.filter((row:any)=>row.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase()===normalizedName);
     let brokerUuid:string|null=null;
     if(sameName.length===1){
      const {error:linkError}=await supabase.rpc('admin_link_broker_source',{
@@ -1114,6 +1115,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
      if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
      if(!registered)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
      brokerUuid=String(registered);
+     centralBrokers.push({id:brokerUuid,name:broker.name});
     }
     // If several central accounts share this name, do not guess or create another duplicate.
     if(brokerUuid){
@@ -1122,7 +1124,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     mappedBrokers.push({...broker,broker_uuid:brokerUuid});
    }
    const rows=(data||[]) as ManagedProfile[];
-   setProfiles(rows);setBrokers(mappedBrokers);setCanonicalBrokers((canonicalRows||[]) as {id:string;name:string}[]);
+   setProfiles(rows);setBrokers(mappedBrokers);setCanonicalBrokers(centralBrokers as {id:string;name:string}[]);
    const next:Record<string,{display_name:string;broker_id:string;active:boolean}>={};
    rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active};});
    setDrafts(next);
