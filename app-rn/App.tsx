@@ -799,8 +799,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
          skipped++;continue;
         }else{
          const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',String(mapped.name||''));
-         // A same-name local broker is not proof of identity. Require an explicit canonical link.
-         if(existing){skipped++;continue;}
+         if(existing){
+          const {data:sourceAlias,error:sourceAliasError}=await supabase.from('broker_account_sources').select('broker_uuid').eq('source_device_id',deviceId).eq('source_local_id',String(existing.id)).maybeSingle();
+          if(sourceAliasError)throw new Error('بررسی هویت صراف محلی ناموفق بود: '+sourceAliasError.message);
+          if(sourceAlias?.broker_uuid!==remote.broker_uuid){skipped++;continue;}
+          localId=existing.id;
+          registerBrokerAlias=true;
+         }
         }
        }
        if(table==='remittances'&&mapped.tracking_number){
