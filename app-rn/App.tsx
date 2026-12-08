@@ -489,6 +489,32 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
     await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
+   if(profile.role==='admin'){
+    const localBrokers=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY id');
+    const {data:centralRows,error:centralError}=await supabase.from('broker_accounts').select('id,name,source_device_id,source_local_id').eq('active',true);
+    if(centralError)throw new Error('خواندن هویت صراف‌های مرکزی ناموفق بود: '+centralError.message);
+    const central=[...(centralRows||[])];
+    for(const local of localBrokers){
+     const current=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',local.id);
+     if(current?.broker_uuid)continue;
+     const norm=(s:string)=>s.trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+     const same=central.filter((x:any)=>norm(x.name)===norm(local.name));
+     const exact=same.filter((x:any)=>x.source_device_id===deviceId&&String(x.source_local_id)===String(local.id));
+     let canonical=exact.length===1?exact[0]:(same.length===1?same[0]:null);
+     if(!canonical&&same.length===0){
+      const {data:id,error}=await supabase.rpc('admin_register_broker_identity',{p_source_device_id:deviceId,p_source_local_id:String(local.id),p_name:local.name});
+      if(error)throw new Error('ثبت هویت صراف «'+local.name+'» ناموفق بود: '+error.message);
+      if(!id)throw new Error('شناسه مرکزی صراف «'+local.name+'» ساخته نشد.');
+      canonical={id,name:local.name,source_device_id:deviceId,source_local_id:String(local.id)};
+      central.push(canonical);
+     }
+     if(canonical){
+      const {error}=await supabase.rpc('admin_link_broker_source',{p_broker_uuid:canonical.id,p_source_device_id:deviceId,p_source_local_id:String(local.id)});
+      if(error)throw new Error('اتصال صراف «'+local.name+'» به شناسه مرکزی ناموفق بود: '+error.message);
+      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',local.id,String(canonical.id),deviceId);
+     }
+    }
+   }
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
    const employeeTables=['remittances','customers','expenses'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
@@ -533,12 +559,15 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        syncRefs[field]={source_table:parentTable,origin_device_id:parentLink.origin_device_id,local_id:parentLink.remote_local_id};
       }
       if(missingParent){waiting++;continue;}
+      const brokerLocalId=table==='brokers'?Number(row.id):Number(row.broker_id)||0;
+      const canonicalBroker=brokerLocalId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerLocalId):null;
+      if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
       const remoteLocalId=existingLink?.remote_local_id||localId;
       const originDeviceId=existingLink?.origin_device_id||deviceId;
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
        payload:{...row,...payloadOverrides,...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
-       broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:((table==='brokers'?Number(row.id):Number(row.broker_id))?((await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',table==='brokers'?Number(row.id):Number(row.broker_id)))?.broker_uuid??null):null),
+       broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:(canonicalBroker?.broker_uuid??null),
        created_by:row.created_by_user_id||session.user.id,updated_by:session.user.id
       });
       linkRows.push({localId,remoteLocalId,originDeviceId});
