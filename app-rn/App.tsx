@@ -357,6 +357,18 @@ const employeePermissionOptions: {key:ModuleKey;title:string}[] = [
  {key:'support',title:'پشتیبانی'}
 ];
 const defaultEmployeeModules = employeePermissionOptions.map(x=>x.key);
+const employeeModuleGroups: Partial<Record<ModuleKey,ModuleKey[]>> = {
+ parties:['customers','brokers'],
+ reportCenter:['reports','balance','activity'],
+ settings:['backup','pinSettings','support']
+};
+function normalizeEmployeeModules(values:ModuleKey[]) {
+ const selected=new Set(values);
+ for(const [parent,children] of Object.entries(employeeModuleGroups) as [ModuleKey,ModuleKey[]][]) {
+  if(selected.has(parent))children.forEach(child=>selected.add(child));
+ }
+ return employeePermissionOptions.map(item=>item.key).filter(key=>selected.has(key));
+}
 
 
 
@@ -1143,7 +1155,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const [newBrokerId,setNewBrokerId]=useState('');
  const [creating,setCreating]=useState(false);
  const createEmployee=async()=>{
-  const name=newName.trim(),email=newEmail.trim().toLowerCase(),password=newPassword;
+  const name=newName.trim(),email=newEmail.trim().toLowerCase(),password=newPassword;\n  const selectedModules=normalizeEmployeeModules(newAllowedModules);
   if(!name||!email||password.length<8||!newBrokerId){setMessage('نام، ایمیل، رمز حداقل ۸ حرفی و صراف را کامل وارد کن.');return;}
   const brokerId=Number(newBrokerId);
   if(!Number.isInteger(brokerId)||!brokers.some(b=>b.id===brokerId)){setMessage('صراف انتخاب‌شده معتبر نیست.');return;}
@@ -1152,12 +1164,12 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   try{
    const selectedBroker=brokers.find(b=>b.id===brokerId);
    if(!selectedBroker?.broker_uuid)throw new Error('شناسه مرکزی صراف آماده نیست؛ فهرست را تازه‌سازی کن.');
-   const {data,error}=await supabase.functions.invoke('create-employee',{body:{display_name:name,email,password,broker_id:brokerId,allowed_modules:newAllowedModules}});
+   const {data,error}=await supabase.functions.invoke('create-employee',{body:{display_name:name,email,password,broker_id:brokerId,allowed_modules:selectedModules}});
    if(error)throw error;
    if(data?.error)throw new Error(data.error);
    const {error:assignError}=await supabase.rpc('admin_assign_employee_broker',{p_employee_user_id:data.user_id,p_broker_uuid:selectedBroker.broker_uuid});
    if(assignError)throw new Error('حساب ساخته شد، اما اختصاص شناسه مرکزی صراف انجام نشد: '+assignError.message);
-   const {error:permissionError}=await supabase.from('user_profiles').update({allowed_modules:newAllowedModules}).eq('user_id',data.user_id);
+   const {error:permissionError}=await supabase.from('user_profiles').update({allowed_modules:selectedModules}).eq('user_id',data.user_id);
    if(permissionError)throw new Error('حساب ساخته شد، اما مجوز بخش‌ها ذخیره نشد: '+permissionError.message);
    setMessage('حساب کارمند ساخته و به صراف مرکزی وصل شد: '+email+' — رمز را امن به کارمند بده.');
    setNewName('');setNewEmail('');setNewPassword('');setNewBrokerId('');setNewAllowedModules(defaultEmployeeModules);
@@ -1215,14 +1227,29 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
    const rows=(data||[]) as ManagedProfile[];
    setProfiles(rows);setBrokers(mappedBrokers);setCanonicalBrokers(centralBrokers as {id:string;name:string}[]);
    const next:Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>={};
-   rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:(Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules) as ModuleKey[]};});
+   rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:normalizeEmployeeModules((Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules) as ModuleKey[])};});
    setDrafts(next);
   }catch(e:any){setMessage('خواندن حساب‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
   finally{setLoading(false);}
  };
  useEffect(()=>{load();},[]);
  const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
- const toggleModule=(values:ModuleKey[],key:ModuleKey)=>values.includes(key)?values.filter(x=>x!==key):[...values,key];
+ const toggleModule=(values:ModuleKey[],key:ModuleKey)=>{
+  const current=normalizeEmployeeModules(values);
+  const group=employeeModuleGroups[key];
+  if(group){
+   const allSelected=group.every(child=>current.includes(child));
+   return allSelected?current.filter(x=>x!==key&&!group.includes(x)):normalizeEmployeeModules([...current,key,...group]);
+  }
+  const next=current.includes(key)?current.filter(x=>x!==key):[...current,key];
+  const parent=(Object.entries(employeeModuleGroups).find(([,children])=>children.includes(key))?.[0] as ModuleKey|undefined);
+  if(parent){
+   const siblings=employeeModuleGroups[parent]||[];
+   if(!next.includes(key))return next.filter(x=>x!==parent);
+   if(siblings.every(child=>next.includes(child)))return [...next,parent];
+  }
+  return next;
+ };
  const linkLocalBroker=async(localBrokerId:number,canonicalId:string)=>{
   if(!supabase||!sourceDeviceId)return;
   setLinkingBrokerId(localBrokerId);setMessage('');
@@ -1276,7 +1303,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   if(d.active&&brokerId===null){setMessage('برای فعال‌کردن کارمند، ابتدا یک صراف تعیین کن.');return;}
   setBusy(p.user_id);setMessage('');
   try{
-   const {error}=await supabase!.from('user_profiles').update({display_name:d.display_name.trim(),broker_id:brokerId,active:d.active,allowed_modules:d.allowed_modules,updated_at:new Date().toISOString()}).eq('user_id',p.user_id);
+   const {error}=await supabase!.from('user_profiles').update({display_name:d.display_name.trim(),broker_id:brokerId,active:d.active,allowed_modules:normalizeEmployeeModules(d.allowed_modules),updated_at:new Date().toISOString()}).eq('user_id',p.user_id);
    if(error)throw error;
    const selectedBroker=brokerId===null?null:brokers.find(b=>b.id===brokerId);
    if(brokerId!==null&&!selectedBroker?.broker_uuid)throw new Error('صراف انتخاب‌شده شناسه مرکزی ندارد؛ فهرست را تازه‌سازی کن.');
@@ -1447,7 +1474,7 @@ function AppShell() {
      setCurrentUserName(data?.display_name||session.user.email||'');
      setIsAdmin(active&&data?.role==='admin');
      setEmployeeBrokerId(active&&data?.role==='employee'&&data?.broker_id!=null?Number(data.broker_id):null);
-     setAllowedModules(active&&data?.role==='employee'&&Array.isArray(data?.allowed_modules)?data.allowed_modules as ModuleKey[]:[]);
+     setAllowedModules(active&&data?.role==='employee'&&Array.isArray(data?.allowed_modules)?normalizeEmployeeModules(data.allowed_modules as ModuleKey[]):[]);
     }catch{
      if(alive){setIsAdmin(false);setEmployeeBrokerId(null);setAllowedModules([]);}
     }finally{running=false;}
