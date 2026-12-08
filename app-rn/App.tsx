@@ -247,8 +247,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
     END;
     CREATE TRIGGER IF NOT EXISTS audit_payments_insert AFTER INSERT ON payments BEGIN
       INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('payments','ثبت',CAST(NEW.id AS TEXT),COALESCE(NEW.type,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.date,''));
-    END;    CREATE TRIGGER IF NOT EXISTS audit_payments_update AFTER UPDATE ON payments BEGIN
-      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('payments','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || COALESCE(OLD.type,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.date,'') || ' | بعد: ' || COALESCE(NEW.type,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.date,''));
+    END;    CREATE TRIGGER IF NOT EXISTS audit_payments_update AFTER UPDATE ON payments BEGIN      INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('payments','ویرایش',CAST(NEW.id AS TEXT),'قبل: ' || COALESCE(OLD.type,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.date,'') || ' | بعد: ' || COALESCE(NEW.type,'') || ' | ' || CAST(NEW.amount AS TEXT) || ' ' || COALESCE(NEW.currency_code,'') || ' | ' || COALESCE(NEW.date,''));
     END;
     CREATE TRIGGER IF NOT EXISTS audit_payments_delete AFTER DELETE ON payments BEGIN
       INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('payments','حذف',CAST(OLD.id AS TEXT),COALESCE(OLD.type,'') || ' | ' || CAST(OLD.amount AS TEXT) || ' ' || COALESCE(OLD.currency_code,'') || ' | ' || COALESCE(OLD.date,''));
@@ -497,8 +496,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     exchange_transactions:{customer_id:'customers'},account_transactions:{customer_id:'customers'},
     transaction_items:{transaction_id:'account_transactions',product_id:'products'},
     payments:{customer_id:'customers',transaction_id:'account_transactions',broker_id:'brokers'},    customer_manual_ledger:{customer_id:'customers'},
-    remittances:{sender_customer_id:'customers',receiver_customer_id:'customers',broker_id:'brokers',forwarded_broker_id:'brokers'},
-    broker_ledger:{broker_id:'brokers',remittance_id:'remittances'},
+    remittances:{sender_customer_id:'customers',receiver_customer_id:'customers',broker_id:'brokers',forwarded_broker_id:'brokers'},    broker_ledger:{broker_id:'brokers',remittance_id:'remittances'},
     broker_exchange_ledger:{broker_id:'brokers',exchange_transaction_id:'exchange_transactions'},
     broker_payment_ledger:{broker_id:'brokers',payment_id:'payments'}
    };
@@ -747,8 +745,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       let localId:string|number=link?.local_id||'';
       if(link){       const sets=Object.keys(values).filter(k=>k!==key);
        if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
-       updated++;
-      }else{
+       updated++;      }else{
        if(table==='brokers'&&mapped.name){
         const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',String(mapped.name));
         if(existing)localId=existing.id;
@@ -997,8 +994,7 @@ function SecurityGate({children}:{children:React.ReactNode}) {
   setError('');  if(lockedUntil>Date.now()){setError('به دلیل تلاش‌های ناموفق، قفل موقت فعال است. یک دقیقه بعد دوباره تلاش کن.');return;}
   if(!validPin(pin)){setError('رمز باید ۴ تا ۸ رقم باشد.');return;}
   try{
-   if(storedPin===null){
-    if(pin!==confirmPin){setError('دو رمز یکسان نیستند.');return;}
+   if(storedPin===null){    if(pin!==confirmPin){setError('دو رمز یکسان نیستند.');return;}
     await SecureStore.setItemAsync(PIN_STORAGE_KEY,pin,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     await SecureStore.setItemAsync(PIN_ENABLED_KEY,'true');
     await SecureStore.deleteItemAsync(PIN_ATTEMPTS_KEY);await SecureStore.deleteItemAsync(PIN_LOCKOUT_KEY);
@@ -1247,8 +1243,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
 }
 
 function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
- const [devices,setDevices]=useState<any[]>([]);
- const [limit,setLimit]=useState('5');
+ const [devices,setDevices]=useState<any[]>([]); const [limit,setLimit]=useState('5');
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
@@ -1497,8 +1492,7 @@ type Broker = { id:number; name:string; phone:string|null; address:string|null; 
 type BrokerBalance = { currency_code:string; balance:number };
 type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string; kind:string; extra:string|null; balance_after:number };
 function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:boolean}) {
- const db=useSQLiteContext();
- const [brokers,setBrokers]=useState<Broker[]>([]);
+ const db=useSQLiteContext(); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
  const [selected,setSelected]=useState<Broker|null>(null);
  const [brokerPage,setBrokerPage]=useState<'customers'|'expenses'|null>(null);
@@ -1747,8 +1741,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   if(ownEmployeeOutgoing||employeeCreatedOutgoing)return {sender:detailBrokerName(isEmployee?assignedBrokerId:r.broker_id),payer:'مرکز'};
   if(ownEmployeeIncoming)return {sender:'مرکز',payer:detailBrokerName(assignedBrokerId)};
   if(r.direction==='OUTGOING')return {sender:'مرکز',payer:detailBrokerName(r.forwarded_broker_id||r.broker_id)};
-  return {sender:detailBrokerName(r.broker_id),payer:'مرکز'};
- })():null;
+  return {sender:detailBrokerName(r.broker_id),payer:'مرکز'}; })():null;
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="حواله‌ها" titleStyle={styles.appbarTitle}/>{(!isEmployee||!!assignedBrokerId)&&<Appbar.Action icon="plus" onPress={()=>{reset();setDialog(true);}} iconColor={colors.text}/>}</Appbar.Header>
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
@@ -1819,9 +1812,13 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <Dialog.Content>
      <ScrollView style={{maxHeight:360}}>
       <Button mode="outlined" onPress={()=>{if(customerPickerSide==='sender')setSenderId(0);else setReceiverId(0);setCustomerPickerOpen(false);}}>بدون حساب مشتری</Button>
-      {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>مشتریان من</Text>}
-      {remittanceCustomers.filter(c=>isEmployee?c.owner_user_id===currentUserId:c.owner_user_id===customerOwnerUserId).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
-      {isEmployee&&<><Text style={[styles.customerMeta,{marginTop:12}]}>مشتریان مرکز</Text>{remittanceCustomers.filter(c=>c.owner_user_id===null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}</>}
+      <Text style={[styles.customerMeta,{marginTop:8,fontWeight:'bold'}]}>{isEmployee?'مشتریان من':'مشتریان صراف'}</Text>
+      {remittanceCustomers.filter(c=>c.owner_user_id===(isEmployee?currentUserId:customerOwnerUserId)&&c.owner_user_id!==null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
+      {remittanceCustomers.filter(c=>c.owner_user_id===(isEmployee?currentUserId:customerOwnerUserId)&&c.owner_user_id!==null).length===0&&<Text style={styles.customerMeta}>مشتری ثبت نشده است.</Text>}
+      <Text style={[styles.customerMeta,{marginTop:12,fontWeight:'bold'}]}>مشتریان مرکز</Text>
+      {remittanceCustomers.filter(c=>c.owner_user_id===null).map(c=><Button key={c.id} mode={(customerPickerSide==='sender'?senderId:receiverId)===c.id?'contained':'outlined'} onPress={()=>{if(customerPickerSide==='sender'){setSenderId(c.id);setSender(c.name);}else{setReceiverId(c.id);setReceiver(c.name);}setCustomerPickerOpen(false);}} style={{marginTop:6}}>{c.name}</Button>)}
+      {remittanceCustomers.filter(c=>c.owner_user_id===null).length===0&&<Text style={styles.customerMeta}>مشتری مرکز ثبت نشده است.</Text>}
+      {!customerOwnerResolved&&!isEmployee&&<Text style={styles.customerMeta}>در حال دریافت فهرست مشتریان صراف...</Text>}
       {customerOwnerResolved&&remittanceCustomers.length===0&&<Text style={styles.customerMeta}>مشتری برای نمایش پیدا نشد.</Text>}
      </ScrollView>
     </Dialog.Content><Dialog.Actions><Button onPress={()=>setCustomerPickerOpen(false)}>بستن</Button></Dialog.Actions>
@@ -1997,8 +1994,7 @@ function ExchangeScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmp
         </View>)}
         {!isEmployee&&<Button mode="outlined" icon="plus" onPress={()=>{setRateCode('');setRateName('');setBuyRate('');setSellRate('');setRateOpen(true);}} style={{marginTop:12}}>ثبت نرخ جدید</Button>}
       </Surface>
-      <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:22,marginBottom:12}}>
-        <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
+      <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:22,marginBottom:12}}>        <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
         <Chip compact>{filteredTrades.length} از {trades.length} معامله</Chip>
       </View>
       <Searchbar placeholder="جستجو: ارز، مشتری، صراف، مبلغ یا تاریخ" value={tradeQuery} onChangeText={setTradeQuery} style={styles.search} inputStyle={styles.searchInput}/>
@@ -2247,8 +2243,7 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
      <Button compact mode="outlined" onPress={()=>setPeriod('')}>همه تاریخ‌ها</Button>
     </View>
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
-   </Surface>
-   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان حواله‌ها</Text></View>
+   </Surface>   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان حواله‌ها</Text></View>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:12}}><Text style={styles.customerMeta}>درآمد کارمزد حواله‌ها جداگانه نشان داده می‌شود. مصارف عمومی در بخش بعدی جداست و تا وقتی به هر حواله وصل نشده، از سود یک حوالهٔ مشخص کم نمی‌شود.</Text></Surface>
    {profits.filter(x=>x.income>0).length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این بازه کارمزد حواله‌ای ثبت نشده است.</Text></Surface>:profits.filter(x=>x.income>0).map(x=><Card key={"rem-"+x.currency_code} style={styles.entryCard}><Card.Content><Text style={[styles.customerName,{fontWeight:"700",fontSize:18}]}>حواله‌ها • {x.currency_code}</Text><Text style={{textAlign:"right",marginTop:10,fontWeight:"700",fontSize:18,color:"#70DDB6"}}>درآمد کارمزد: {money(x.income)} {x.currency_code}</Text><Text style={styles.customerMeta}>این مبلغ قبل از کسر مصارف عمومی است.</Text></Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان خرید و فروش ارز</Text></View>
@@ -2497,8 +2492,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
   try{
    const result=await db.getAllAsync<{source_table:string;total:number;latest:string|null}>('SELECT source_table,COUNT(*) AS total,MAX(received_at) AS latest FROM cloud_sync_inbox GROUP BY source_table ORDER BY source_table');
    setRows(result);setTotal(result.reduce((sum,r)=>sum+Number(r.total||0),0));
-   const brokerMap:Record<string,string>={};
-   const localBrokers=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers');
+   const brokerMap:Record<string,string>={};   const localBrokers=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers');
    localBrokers.forEach(b=>{brokerMap[String(b.id)]=b.name;});
    const remoteBrokers=await db.getAllAsync<{local_id:string;payload_json:string}>("SELECT local_id,payload_json FROM cloud_sync_inbox WHERE source_table='brokers'");
    remoteBrokers.forEach(b=>{try{const p=JSON.parse(b.payload_json);if(p?.name)brokerMap[String(b.local_id)]=String(p.name);}catch{}});
@@ -2747,8 +2741,7 @@ const styles = StyleSheet.create({
   detailDivider: { width: '100%', marginVertical: 16, backgroundColor: colors.outline },
   detailSectionTitle: { color: colors.text, alignSelf: 'flex-end', marginBottom: 12 },
   balanceGrid: { width: '100%', flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 9 },
-  balanceTile: { width: '48.5%', minHeight: 0, backgroundColor: colors.surface2, borderRadius: 14, padding: 10, alignItems: 'flex-end', justifyContent: 'center' },
-  balanceCurrency: { color: colors.muted, fontSize: 12 },
+  balanceTile: { width: '48.5%', minHeight: 0, backgroundColor: colors.surface2, borderRadius: 14, padding: 10, alignItems: 'flex-end', justifyContent: 'center' },  balanceCurrency: { color: colors.muted, fontSize: 12 },
   balanceValue: { fontSize: 17, fontWeight: '700', marginTop: 0 },
   balanceMeaning: { color: colors.muted, fontSize: 10, marginTop: 0 },
   addEntryButton: { marginTop: 17, width: '100%' },
