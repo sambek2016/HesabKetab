@@ -1,22 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#078cf2"/><stop offset=".52" stop-color="#063baf"/><stop offset="1" stop-color="#061326"/></linearGradient>
- <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe76a"/><stop offset="1" stop-color="#f5a900"/></linearGradient>
- <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#08c6d3"/><stop offset=".48" stop-color="#075a91"/><stop offset="1" stop-color="#061a48"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff2a1"/><stop offset=".48" stop-color="#ffc72e"/><stop offset="1" stop-color="#d98208"/></linearGradient>
+ <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#24364c"/><stop offset="1" stop-color="#07172e"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="20"/></filter>
 </defs>
-<rect x="18" y="18" width="988" height="988" rx="220" fill="url(#bg)"/>
-<path d="M175 360 Q175 300 235 300 H480 Q530 300 555 340 L590 390 Q620 340 680 340 H820 Q865 340 865 390 V690 Q865 735 820 735 H205 Q160 735 160 690Z" fill="#001b53" opacity=".7" filter="url(#shadow)"/>
-<path d="M185 355 Q185 315 230 315 H470 Q520 315 560 365 L600 420 Q630 365 685 365 H810 Q850 365 850 405 V675 Q850 715 810 715 H225 Q185 715 185 675Z" fill="#f8fbff" stroke="#c7ddff" stroke-width="18"/>
-<path d="M220 375 H465 Q505 375 545 420 M625 425 Q660 390 700 390 H810" fill="none" stroke="#9ab8e8" stroke-width="18" stroke-linecap="round"/>
-<g fill="#9ab8e8"><path d="M635 470H800v18H635zM620 525H800v18H620zM610 580H800v18H610z"/></g>
-<rect x="215" y="420" width="300" height="255" rx="45" fill="#092b70" stroke="#071b49" stroke-width="18"/>
-<rect x="245" y="450" width="240" height="65" rx="16" fill="#66d2ff"/>
-<g fill="#7899e8"><rect x="250" y="545" width="58" height="48" rx="12"/><rect x="330" y="545" width="58" height="48" rx="12"/><rect x="410" y="545" width="58" height="48" rx="12"/><rect x="250" y="610" width="58" height="40" rx="12"/><rect x="330" y="610" width="58" height="40" rx="12"/></g>
-<rect x="410" y="610" width="58" height="40" rx="12" fill="#ffad08"/>
-<g fill="url(#gold)" stroke="#d88700" stroke-width="8"><rect x="535" y="600" width="120" height="105" rx="18"/><ellipse cx="595" cy="600" rx="60" ry="22"/><rect x="685" y="535" width="120" height="170" rx="18"/><ellipse cx="745" cy="535" rx="60" ry="22"/></g>
-<g fill="url(#gold)"><rect x="565" y="245" width="65" height="120" rx="12"/><rect x="655" y="200" width="65" height="165" rx="12"/><rect x="745" y="150" width="65" height="215" rx="12"/></g>
-<path d="M380 250 Q600 225 780 80 L745 75 L825 45 L805 130 L785 105 Q620 255 380 250Z" fill="url(#gold)"/>
-<circle cx="770" cy="645" r="62" fill="url(#gold)" stroke="#d88700" stroke-width="10"/><text x="770" y="672" text-anchor="middle" font-family="Arial,sans-serif" font-size="82" font-weight="bold" fill="#fff">؋</text>
-<text x="512" y="865" text-anchor="middle" font-family="Arial,sans-serif" font-size="100" font-weight="bold" fill="#fff">حساب کتاب</text>
-<path d="M260 900 Q512 930 764 900" fill="none" stroke="#ffca28" stroke-width="14" stroke-linecap="round"/>
+<rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+<path d="M95 840 Q220 930 420 915 Q750 920 930 760" fill="none" stroke="url(#gold)" stroke-width="26" stroke-linecap="round"/>
+<path d="M140 270 Q260 160 460 190 Q700 190 870 90" fill="none" stroke="url(#gold)" stroke-width="34" stroke-linecap="round"/>
+<path d="M835 60 L920 75 L865 145" fill="none" stroke="url(#gold)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+<g opacity=".95" fill="#eaf7ff"><circle cx="300" cy="145" r="48"/><circle cx="205" cy="185" r="32"/><circle cx="395" cy="190" r="32"/></g>
+<path d="M135 320 Q135 270 190 260 L680 220 Q735 215 760 270 L880 650 Q895 705 835 730 L300 835 Q240 850 220 790Z" fill="#00102b" opacity=".55" filter="url(#shadow)"/>
+<path d="M120 300 Q120 250 175 245 L665 205 Q720 200 740 255 L860 635 Q875 690 815 710 L285 810 Q225 825 205 765Z" fill="url(#leather)" stroke="#dca33b" stroke-width="13"/>
+<path d="M145 305 L685 260 L825 650 L250 760Z" fill="none" stroke="#f5c66a" stroke-width="5" stroke-dasharray="12 15" opacity=".9"/>
+<g fill="url(#gold)"><rect x="310" y="390" width="62" height="110" rx="9"/><rect x="395" y="350" width="62" height="150" rx="9"/><rect x="480" y="310" width="62" height="190" rx="9"/><rect x="565" y="270" width="62" height="230" rx="9"/></g>
+<path d="M285 530 Q460 350 650 280 L620 260 L710 235 L690 325 L672 300 Q470 420 285 530Z" fill="url(#gold)"/>
+<text x="490" y="625" text-anchor="middle" font-family="sans-serif" font-size="83" font-weight="bold" fill="#ffe28a" stroke="#8d4b00" stroke-width="3" paint-order="stroke">حساب‌کتاب</text>
+<path d="M300 660 Q490 690 680 640" fill="none" stroke="url(#gold)" stroke-width="13" stroke-linecap="round"/>
+<g transform="rotate(12 765 680)">
+ <rect x="680" y="470" width="220" height="310" rx="34" fill="#101d31" stroke="#91c8df" stroke-width="14"/>
+ <rect x="705" y="495" width="170" height="62" rx="12" fill="#9ce9ee"/>
+ <g fill="#eaf4fa"><rect x="710" y="585" width="42" height="38" rx="9"/><rect x="765" y="585" width="42" height="38" rx="9"/><rect x="820" y="585" width="42" height="38" rx="9"/><rect x="710" y="638" width="42" height="38" rx="9"/><rect x="765" y="638" width="42" height="38" rx="9"/><rect x="820" y="638" width="42" height="38" rx="9"/><rect x="710" y="691" width="42" height="38" rx="9"/><rect x="765" y="691" width="42" height="38" rx="9"/></g>
+ <rect x="820" y="691" width="42" height="38" rx="9" fill="#ff9e18"/>
+</g>
+<g fill="url(#gold)" stroke="#b96d08" stroke-width="8"><ellipse cx="190" cy="690" rx="72" ry="25"/><path d="M118 690v150q72 40 144 0V690Z"/><ellipse cx="190" cy="740" rx="72" ry="24"/><ellipse cx="190" cy="790" rx="72" ry="24"/><ellipse cx="190" cy="840" rx="72" ry="24"/><circle cx="330" cy="825" r="82"/></g>
+<text x="330" y="852" text-anchor="middle" font-family="sans-serif" font-size="82" font-weight="bold" fill="#fff4c6">؋</text>
 </svg>
