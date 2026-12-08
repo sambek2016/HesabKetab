@@ -87,19 +87,24 @@ Deno.serve(async (req: Request) => {
       return json({ error: "کارمند غیرفعال شد، اما لغو گوشی‌ها ناموفق بود: " + revokeError.message }, 500);
     }
 
-    stage = "delete_auth_user";
-    const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
-    if (deleteError) {
-      console.error("delete-employee auth deletion failed", deleteError.message);
-      return json({ error: "دسترسی کارمند غیرفعال شد، اما حذف حساب ورود انجام نشد: " + deleteError.message }, 500);
+    // Financial records keep created_by/updated_by foreign keys with ON DELETE RESTRICT.
+    // Preserve the Auth identity as an inaccessible audit principal rather than deleting
+    // historical financial data or rewriting its authorship.
+    stage = "block_auth_login";
+    const { error: banError } = await adminClient.auth.admin.updateUserById(userId, {
+      ban_duration: "876000h",
+    });
+    if (banError) {
+      console.error("delete-employee auth ban failed", banError.message);
+      return json({ error: "دسترسی و گوشی‌ها غیرفعال شد، اما مسدودکردن ورود حساب ناموفق بود: " + banError.message }, 500);
     }
 
-    stage = "cleanup_profile";
-    const { error: cleanupError } = await adminClient.from("user_profiles").delete().eq("user_id", userId);
-    if (cleanupError) console.error("delete-employee profile cleanup warning", cleanupError.message);
-
-    console.log("delete-employee completed", { targetUserId: userId });
-    return json({ user_id: userId, message: "حساب کارمند حذف شد و دسترسی گوشی‌های او لغو گردید." });
+    console.log("delete-employee archived", { targetUserId: userId });
+    return json({
+      user_id: userId,
+      archived: true,
+      message: "دسترسی کارمند و ورود حساب او مسدود شد؛ سوابق مالی برای حفظ تاریخچه باقی ماند.",
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("delete-employee unexpected failure", { stage, message });
