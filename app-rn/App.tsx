@@ -1890,7 +1890,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
   if(isEmployee&&!((status==='PAID'&&current.direction==='INCOMING'&&!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId))||(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId)))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
     await db.withTransactionAsync(async()=>{
-   await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_role=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,status==='CANCELLED'?currentUserId:null,status==='CANCELLED'?(isEmployee?(brokers.find(b=>b.id===assignedBrokerId)?.name||currentUserName||'صراف'):'مرکز'):null,status==='CANCELLED'?(isEmployee?'employee':'admin'):null,r.id);
+   await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_role=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,status==='PAID'?new Date().toISOString():null,status==='CANCELLED'?currentUserId:null,status==='CANCELLED'?(isEmployee?(brokers.find(b=>b.id===assignedBrokerId)?.name||currentUserName||'صراف'):'مرکز'):null,status==='CANCELLED'?(isEmployee?'employee':'admin'):null,r.id);
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',r.id);
@@ -1992,7 +1992,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <Dialog.Content>
      <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
      <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?(selectedRemittance.status==='CANCELLED'?'لغو شده توسط '+(selectedRemittance.cancelled_by_role==='admin'?'مرکز':selectedRemittance.cancelled_by_name||'صراف'):statusLabel(selectedRemittance.status)):''}</Text>
-     {!!selectedRemittance&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name||'نامشخص'} • {selectedRemittance.created_by_user_id?'صراف: '+detailBrokerName(selectedRemittance.broker_id):'مرکز'} • ساعت ثبت: {timeOnly(selectedRemittance.created_at)}</Text>}
+     {!!selectedRemittance&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name||'نامشخص'} • {isEmployee||selectedRemittance.created_by_user_id!==currentUserId?'صراف: '+detailBrokerName(selectedRemittance.broker_id):'مرکز'} • ساعت ثبت: {timeOnly(selectedRemittance.created_at)}</Text>}
      {!!detailParties&&<Text style={styles.customerMeta}>ارسال‌کننده: {detailParties.sender}</Text>}
      {!!detailParties&&<Text style={styles.customerMeta}>پرداخت‌کننده: {detailParties.payer}</Text>}
      {selectedRemittance?.status==='PAID'&&<Text style={styles.customerMeta}>پرداخت را ثبت کرده: {selectedRemittance.paid_by_name||'در نسخه قبلی ثبت نشده'} • ساعت پرداخت: {timeOnly(selectedRemittance.paid_at)}</Text>}
