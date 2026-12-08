@@ -429,7 +429,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   let alive=true;
   let checking=false;
   const verifyAccess=async()=>{
-   if(!alive||checking||AppState.currentState!=='active')return;
+   const client=supabase;
+   if(!client||!alive||checking||AppState.currentState!=='active')return;
    checking=true;
    try{
     const userId=session.user.id;
@@ -443,11 +444,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      setProfile(null);
      setDeviceState('error');
      setDeviceMessage('این حساب حذف یا غیرفعال شده است. دسترسی برنامه بسته شد.');
-     await supabase.auth.signOut({scope:'local'});
+     await client.auth.signOut({scope:'local'});
      return;
     }
     if(deviceId){
-     const {data:device,error:deviceError}=await supabase.from('user_devices')
+     const {data:device,error:deviceError}=await client.from('user_devices')
       .select('status').eq('user_id',userId).eq('device_fingerprint',deviceId).maybeSingle();
      if(!alive)return;
      if(deviceError)throw deviceError;
