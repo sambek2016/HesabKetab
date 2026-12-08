@@ -35,6 +35,10 @@ jobs:
           java-version: '17'
       - name: Install dependencies
         run: npm install
+      - name: Render app icon PNG from SVG source
+        run: |
+          npm install --no-save sharp
+          node -e "require('sharp')('assets/icon.svg').resize(1024, 1024).png().toFile('assets/icon.png')"
       - name: Capture dependency audit report
         run: npm audit --json > npm-audit-report.json || true
       - name: Check TypeScript
