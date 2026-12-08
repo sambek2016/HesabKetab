@@ -1,7 +1,9 @@
 -- Employees may read every historical/current record authored by the center.
 -- Existing broker-scoped read policies remain in place, and write policies are unchanged.
--- The helper is SECURITY DEFINER because employees cannot read other users' profiles.
-CREATE OR REPLACE FUNCTION public.is_center_authored_record(p_author_id uuid)
+-- Keep the SECURITY DEFINER helper outside exposed schemas.
+CREATE SCHEMA IF NOT EXISTS private;
+
+CREATE OR REPLACE FUNCTION private.is_center_authored_record(p_author_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -16,8 +18,9 @@ AS $function$
   );
 $function$;
 
-REVOKE ALL ON FUNCTION public.is_center_authored_record(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.is_center_authored_record(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION private.is_center_authored_record(uuid) FROM PUBLIC;
+GRANT USAGE ON SCHEMA private TO authenticated;
+GRANT EXECUTE ON FUNCTION private.is_center_authored_record(uuid) TO authenticated;
 
 DROP POLICY IF EXISTS "employees read all center registered records" ON public.financial_records;
 
@@ -37,5 +40,5 @@ USING (
       AND p.assigned_broker_uuid IS NOT NULL
       AND d.status = 'approved'
   )
-  AND (SELECT public.is_center_authored_record(financial_records.created_by))
+  AND (SELECT private.is_center_authored_record(financial_records.created_by))
 );
