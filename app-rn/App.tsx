@@ -435,7 +435,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    try{
     const userId=session.user.id;
     const [{data:account,error:accountError},deviceId]=await Promise.all([
-     supabase.from('user_profiles').select('active').eq('user_id',userId).maybeSingle(),
+     client.from('user_profiles').select('active').eq('user_id',userId).maybeSingle(),
      SecureStore.getItemAsync('hesab-ketab-sync-device-v1')
     ]);
     if(!alive)return;
@@ -456,7 +456,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       setProfile(null);
       setDeviceState('error');
       setDeviceMessage('دسترسی این گوشی لغو شده است. ورود دوباره لازم است.');
-      await supabase.auth.signOut({scope:'local'});
+      await client.auth.signOut({scope:'local'});
      }
     }
    }catch(e:any){
@@ -595,7 +595,6 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(item.operation==='delete'){
      if(profile.role==='employee')continue;
      if(!link){await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);continue;}
-     if(profile.role==='employee'&&(Number(item.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
      const deletedBrokerId=item.source_table==='brokers'?Number(item.local_id):Number(item.broker_id)||0;
      const deletedBrokerLink=deletedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',deletedBrokerId):null;
      const tombstone={
@@ -1127,7 +1126,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
      if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
      if(!registered)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
      brokerUuid=String(registered);
-     centralBrokers.push({id:brokerUuid,name:broker.name});
+     centralBrokers.push({id:brokerUuid,name:broker.name,source_device_id:sourceDeviceId,source_local_id:String(broker.id)});
     }
     // If several central accounts share this name, do not guess or create another duplicate.
     if(brokerUuid){
