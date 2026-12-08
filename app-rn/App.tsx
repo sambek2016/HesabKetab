@@ -499,8 +499,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(current?.broker_uuid)continue;
      const norm=(s:string)=>s.trim().replace(/\\s+/g,' ').toLocaleLowerCase();
      const same=central.filter((x:any)=>norm(x.name)===norm(local.name));
+     const {data:alias,error:aliasError}=await supabase.from('broker_account_sources').select('broker_uuid').eq('source_device_id',deviceId).eq('source_local_id',String(local.id)).maybeSingle();
+     if(aliasError)throw new Error('خواندن اتصال قبلی صراف «'+local.name+'» ناموفق بود: '+aliasError.message);
      const exact=same.filter((x:any)=>x.source_device_id===deviceId&&String(x.source_local_id)===String(local.id));
-     let canonical=exact.length===1?exact[0]:(same.length===1?same[0]:null);
+     let canonical=(alias?.broker_uuid?central.find((x:any)=>x.id===alias.broker_uuid):null)||(exact.length===1?exact[0]:(same.length===1?same[0]:null));
      if(!canonical&&same.length===0){
       const {data:id,error}=await supabase.rpc('admin_register_broker_identity',{p_source_device_id:deviceId,p_source_local_id:String(local.id),p_name:local.name});
       if(error)throw new Error('ثبت هویت صراف «'+local.name+'» ناموفق بود: '+error.message);
