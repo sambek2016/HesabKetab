@@ -754,21 +754,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       for(const [field,parentTable] of Object.entries(refs[table]||{})){
        const value=Number(mapped[field]||0);
        if(!value)continue;
-       if(profile.role==='employee'){
-        if(field==='broker_id'){
-         const assignedUuid=profile.assigned_broker_uuid;
-         if(!remote.broker_uuid||!assignedUuid||remote.broker_uuid!==assignedUuid){blocked=true;break;}
-         const localBrokerLinks=await db.getAllAsync<{local_broker_id:number}>(
-          'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid
-         );
-         if(localBrokerLinks.length!==1){blocked=true;break;}
-         mapped[field]=Number(localBrokerLinks[0].local_broker_id);
-         continue;
-        }
-        if(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions'){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
-       }else if(field==='broker_id'&&!mapped._sync_refs?.[field]&&remote.broker_id!=null){
-        mapped[field]=Number(remote.broker_id);continue;
+       if(field==='broker_id'){
+        if(profile.role==='employee'&&(!remote.broker_uuid||!profile.assigned_broker_uuid||remote.broker_uuid!==profile.assigned_broker_uuid)){blocked=true;break;}
+        if(!remote.broker_uuid){blocked=true;break;}
+        const localBrokerLinks=await db.getAllAsync<{local_broker_id:number}>(
+         'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid
+        );
+        if(localBrokerLinks.length!==1){blocked=true;break;}
+        mapped[field]=Number(localBrokerLinks[0].local_broker_id);
+        continue;
        }
+       if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){mapped[field]=parentTable==='account_transactions'?null:0;continue;}
        const refMeta=(mapped._sync_refs&&mapped._sync_refs[field])||{source_table:parentTable,origin_device_id:remote.origin_device_id,local_id:String(value)};
        const parent=await db.getFirstAsync<{local_id:string}>(
         'SELECT local_id FROM cloud_sync_links WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
