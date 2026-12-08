@@ -43,24 +43,22 @@ jobs:
         run: npm test
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
-      - name: Configure installable release signing
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle")
-          s = p.read_text()
-          build_types = s.find("buildTypes")
-          release = s.find("release {", build_types)
-          if build_types < 0 or release < 0:
-              raise SystemExit("Could not locate release build type")
-          end = release + len("release {")
-          if "signingConfig signingConfigs.debug" not in s[release:s.find("\n        }", release)]:
-              s = s[:end] + "\n            signingConfig signingConfigs.debug" + s[end:]
-          p.write_text(s)
-          PY
       - name: Build standalone release APK (embed JavaScript bundle)
         working-directory: app-rn/android
         run: ./gradlew assembleRelease
+      - name: Install Android signing tools
+        uses: android-actions/setup-android@v3
+      - name: Sign and verify standalone APK
+        working-directory: app-rn/android
+        run: |
+          set -euo pipefail
+          SDK_BUILD_TOOLS="$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          sdkmanager "build-tools;$SDK_BUILD_TOOLS"
+          key="$RUNNER_TEMP/hesabketab-debug.keystore"
+          keytool -genkeypair -v -keystore "$key" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          apksigner="$ANDROID_HOME/build-tools/$SDK_BUILD_TOOLS/apksigner"
+          "$apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out app/build/outputs/apk/release/app-release-signed.apk app/build/outputs/apk/release/app-release.apk
+          "$apksigner" verify --verbose app/build/outputs/apk/release/app-release-signed.apk
       - name: Upload dependency audit report
         if: always()
         uses: actions/upload-artifact@v4
@@ -73,6 +71,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HesabKetab-ReactNative-APK
-          path: app-rn/android/app/build/outputs/apk/release/app-release.apk
+          path: app-rn/android/app/build/outputs/apk/release/app-release-signed.apk
           if-no-files-found: error
           retention-days: 14
