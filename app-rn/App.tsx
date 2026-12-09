@@ -743,6 +743,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       parentTable,String(parentLocalId)
      );
      if(!parentLink){
+      if(profile.role==='employee'&&item.source_table==='customer_manual_ledger'&&parentTable==='customers'){
+       missingParent=true;break;
+      }
       if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
        payloadOverrides[field]=parentTable==='account_transactions'?null:0;
        continue;
