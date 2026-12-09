@@ -1555,7 +1555,7 @@ function AppShell() {
    {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={()=>setScreen(null)} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
     screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
-    screen==='brokers'?<BrokersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin}/>:
+    screen==='brokers'?<BrokersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId}/>:
     screen==='remittances'?<RemittancesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} currentUserId={currentUserId} currentUserName={currentUserName}/>:
     screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
     screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
@@ -1793,7 +1793,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
 type Broker = { id:number; name:string; phone:string|null; address:string|null; image_path?:string|null };
 type BrokerBalance = { currency_code:string; balance:number };
 type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string; kind:string; extra:string|null; balance_after:number };
-function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:boolean}) {
+function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null}) {
  const db=useSQLiteContext(); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
  const [selected,setSelected]=useState<Broker|null>(null);
@@ -1816,7 +1816,7 @@ function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:bo
  useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);if(alias?.broker_uuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);if(ownerId){const [cs,es]=await Promise.all([db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id FROM customers WHERE owner_user_id=? ORDER BY name',ownerId),db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId)]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}}catch(e){console.warn(e);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
  const load=useCallback(async()=>{
   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
-  setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers ORDER BY name COLLATE NOCASE'));
+  setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[])));
   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
    SELECT broker_id,currency_code,amount FROM broker_ledger
    UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
@@ -1827,7 +1827,7 @@ function BrokersScreen({onBack,isEmployee=false}:{onBack:()=>void;isEmployee?:bo
   const grouped:Record<number,BrokerBalance[]>={};
   rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:r.balance});});
   setBalances(grouped);
- },[db]);
+ },[db,isEmployee,assignedBrokerId]);
  const loadEntries=useCallback(async(id:number)=>{
   setEntries(await db.getAllAsync<BrokerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
    SELECT l.id,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' kind,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') extra FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.broker_id=?
