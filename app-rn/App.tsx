@@ -1425,7 +1425,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
        {employeePermissionOptions.map(item=><Button key={item.key} compact mode={(d.allowed_modules||defaultEmployeeModules).includes(item.key)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{allowed_modules:toggleModule(d.allowed_modules||defaultEmployeeModules,item.key)})}>{item.title}</Button>)}
       </View>
       <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
-      <Button compact mode="outlined" icon="delete-outline" textColor="#FF9B9B" loading={busy===p.user_id} disabled={!!busy} onPress={()=>deleteEmployee(p)}>حذف حساب کارمند</Button>
+      <Button compact mode="outlined" icon="delete-outline" textColor="#FF9B9B" loading={busy===p.user_id} disabled={!!busy} onPress={()=>deleteEmployee(p)}>غیرفعال‌سازی کارمند</Button>
      </>}
     </Surface>;
    })}
