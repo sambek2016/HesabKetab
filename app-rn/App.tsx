@@ -1504,6 +1504,7 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
 }
 
 function AppShell() {
+  const db=useSQLiteContext();
   const [screen,setScreen]=useState<ModuleKey|null>(null);
   // Android dispatches both the 3-button Back key and the system edge-swipe Back
   // gesture through hardwareBackPress. Keep system navigation enabled and
