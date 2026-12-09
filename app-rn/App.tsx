@@ -548,7 +548,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
-   const employeeTables=['remittances','customers','expenses'];
+   const employeeTables=['remittances','customers','customer_manual_ledger','expenses'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
    const ownerBrokerUuids=new Map<string,string>();
    if(profile.role==='admin'){
@@ -724,7 +724,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
      continue;
     }
-    if(profile.role==='employee'&&(['customers','expenses'].includes(item.source_table)?row.owner_user_id!==session.user.id:(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0)))continue;
+    if(profile.role==='employee'){
+     if(['customers','expenses'].includes(item.source_table)&&row.owner_user_id!==session.user.id)continue;
+     if(item.source_table==='customer_manual_ledger'){
+      const parentCustomer=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(row.customer_id||0));
+      if(parentCustomer?.owner_user_id!==session.user.id)continue;
+     }else if(!['customers','expenses'].includes(item.source_table)&&(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
+    }
     const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
     const payloadOverrides:Record<string,any>={};
     let missingParent=false;
