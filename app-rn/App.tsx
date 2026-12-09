@@ -570,6 +570,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       const existingLink=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string}>(
        'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',table,localId
       );
+      if(profile.role==='employee'&&table==='remittances'&&!existingLink&&!(row.direction==='OUTGOING'&&row.status==='PENDING'&&row.created_by_user_id===session.user.id)){waiting++;continue;}
       const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
       const payloadOverrides:Record<string,any>={};
       let missingParent=false;
@@ -599,9 +600,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
       const remoteLocalId=existingLink?.remote_local_id||localId;
       const originDeviceId=existingLink?.origin_device_id||deviceId;
+      const uploadPayload:Record<string,any>={...row,...payloadOverrides,...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs};
+      if(profile.role==='employee'&&table==='remittances'&&!existingLink){delete uploadPayload.cancelled_by_user_id;delete uploadPayload.cancelled_by_name;delete uploadPayload.cancelled_by_role;}
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
-       payload:{...row,...payloadOverrides,...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs},deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+       payload:uploadPayload,deleted_at:null,broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
        broker_uuid:profile.role==='employee'?profile.assigned_broker_uuid:(canonicalBroker?.broker_uuid??null),
        created_by:row.created_by_user_id||session.user.id,updated_by:session.user.id
       });
@@ -676,6 +679,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      'SELECT * FROM '+item.source_table+' WHERE '+key+'=?',item.local_id
     );
     if(!row)continue;
+    if(profile.role==='employee'&&item.source_table==='remittances'&&!link&&!(row.direction==='OUTGOING'&&row.status==='PENDING'&&row.created_by_user_id===session.user.id)){
+     await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
+     continue;
+    }
     if(profile.role==='employee'&&(['customers','expenses'].includes(item.source_table)?row.owner_user_id!==session.user.id:(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0)))continue;
     const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
     const payloadOverrides:Record<string,any>={};
@@ -709,6 +716,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
      if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:row.paid_by_user_id,paid_by_name:row.paid_by_name};}catch{}}
     }
+    if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_role;}
     let recordCreator=row.created_by_user_id||session.user.id;
     if(profile.role==='employee'&&link?.remote_id){
      const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by').eq('id',link.remote_id).maybeSingle();
