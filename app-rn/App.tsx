@@ -1560,7 +1560,7 @@ function AppShell() {
     screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
     screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
     screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')}/>:
-    screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')}/>:
+    screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId}/>:
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
     screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen('reportCenter')}/>:
@@ -1919,7 +1919,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC'));
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers ORDER BY name'));
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
- },[db]);
+ },[db,isEmployee,currentUserId]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
  useEffect(()=>{let active=true;const resolveOwner=async()=>{setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);if(isEmployee){setCustomerOwnerUserId(currentUserId);setCustomerOwnerResolved(true);return;}if(!brokerId){setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);return;}try{const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);if(!alias?.broker_uuid||!supabase){if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}return;}let data:{user_id:string}|null=null;const assigned=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();if(assigned.error)throw assigned.error;data=assigned.data;if(!data){const legacy=await supabase.from('user_profiles').select('user_id').eq('broker_id',brokerId).eq('role','employee').eq('active',true).maybeSingle();if(legacy.error)throw legacy.error;data=legacy.data;}if(active){setCustomerOwnerUserId(data?.user_id||null);setCustomerOwnerResolved(true);}}catch{if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}}};resolveOwner();return()=>{active=false;};},[db,brokerId,isEmployee,currentUserId]);
  const remittanceCustomers=customers.filter(c=>c.owner_user_id===null||(isEmployee?c.owner_user_id===currentUserId:!!customerOwnerUserId&&c.owner_user_id===customerOwnerUserId));
@@ -1971,6 +1971,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   if(isEmployee&&!((status==='PAID'&&current.direction==='INCOMING'&&!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId))||(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId)))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
     await db.withTransactionAsync(async()=>{
    await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_role=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,status==='PAID'?new Date().toISOString():null,status==='CANCELLED'?currentUserId:null,status==='CANCELLED'?(isEmployee?(brokers.find(b=>b.id===assignedBrokerId)?.name||currentUserName||'صراف'):'مرکز'):null,status==='CANCELLED'?(isEmployee?'employee':'admin'):null,r.id);
+   if(status==='PAID'&&r.direction==='INCOMING'&&r.broker_id>0&&!r.forwarded_broker_id){
+    const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
+    if(!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.payment_currency_code||r.currency_code,-(r.payment_amount>0?r.payment_amount:r.amount),'پرداخت حواله دریافتی به گیرنده',r.date);
+   }
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',r.id);
@@ -2355,16 +2359,20 @@ function ExchangeScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmp
           <TextInput mode="outlined" label={`مقدار ${currency}`} value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
           <TextInput mode="outlined" label={currency==='PKR'&&counterCurrency==='USD'?'نرخ: چند کلدار برای ۱ دالر':`نرخ تبدیل به ${counterCurrency}`} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
           <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ مقصد: {money(calculateCounterAmount(Number(foreignAmount.replace(/,/g,''))||0,Number(exchangeRate.replace(/,/g,''))||0,currency,counterCurrency))} {counterCurrency}</Text>
-          <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text>
-          <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
+          <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
+           <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست مشتریان</Text>
+           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
             <Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>
             {customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(null);}}>{x.name}</Chip>)}
-          </View>
-          <Text style={{color:colors.muted,textAlign:'right'}}>صراف (اختیاری)</Text>
-          <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginVertical:7}}>
+           </View>
+          </Surface>
+          <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
+           <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست صرافان</Text>
+           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
             <Chip selected={brokerId===null} onPress={()=>setBrokerId(null)}>بدون صراف</Chip>
             {brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}
-          </View>
+           </View>
+          </Surface>
           <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
         </Dialog.Content>
         <Dialog.Actions><Button onPress={()=>setTradeOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveTrade} loading={saving} disabled={!foreignAmount||!exchangeRate||saving}>ثبت معامله</Button></Dialog.Actions>
@@ -2448,8 +2456,14 @@ function PaymentsScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmp
         <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
         <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
         <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
-        <Text style={{color:colors.muted,textAlign:'right'}}>مشتری (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون مشتری</Chip>{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
-        <Text style={{color:colors.muted,textAlign:'right'}}>صراف (اختیاری)</Text><View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>{setBrokerId(0);setCustomerId(null);}}>بدون صراف</Chip>{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
+        <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
+         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست مشتریان</Text>
+         <View style={styles.currencyChoices}><Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون مشتری</Chip>{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
+        </Surface>
+        <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
+         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست صرافان</Text>
+         <View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>{setBrokerId(0);setCustomerId(null);}}>بدون صراف</Chip>{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
+        </Surface>
         <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
         <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
       </ScrollView></Dialog.ScrollArea>
@@ -2580,9 +2594,11 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
 
 type BalanceLine = { currency_code:string; amount:number };
 type PartyBalance = { id:number; name:string; currency_code:string; balance:number };
-function BalanceScreen({onBack}:{onBack:()=>void}) {
+function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null}) {
  const db=useSQLiteContext();
  const [cash,setCash]=useState<BalanceLine[]>([]);
+ const [centerCash,setCenterCash]=useState<BalanceLine[]>([]);
+ const [personalCash,setPersonalCash]=useState<BalanceLine[]>([]);
  const [expenseRows,setExpenseRows]=useState<BalanceLine[]>([]);
  const [customerRows,setCustomerRows]=useState<PartyBalance[]>([]);
  const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
@@ -2615,6 +2631,24 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     cashRows.push({currency_code:code,amount:row?.amount||0});
    }
    setCash(cashRows);
+   if(isEmployee&&currentUserId){
+    const personalRows:BalanceLine[]=[];
+    for(const code of currencies){
+     const row=await db.getFirstAsync<BalanceLine>(`SELECT
+      COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END) FROM payments p JOIN customers c ON c.id=p.customer_id WHERE c.owner_user_id=? AND p.currency_code=?),0)
+      + COALESCE((SELECT SUM(CASE WHEN t.currency_code=? THEN CASE WHEN t.direction='BUY' THEN t.foreign_amount ELSE -t.foreign_amount END ELSE 0 END + CASE WHEN COALESCE(t.counter_currency_code,'AFN')=? THEN CASE WHEN t.direction='BUY' THEN -t.afn_amount ELSE t.afn_amount END ELSE 0 END) FROM exchange_transactions t JOIN customers c ON c.id=t.customer_id WHERE c.owner_user_id=? AND (t.currency_code=? OR COALESCE(t.counter_currency_code,'AFN')=?)),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND created_by_user_id=? AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?)),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND paid_by_user_id=? AND payment_currency_code=?),0)
+      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID' AND created_by_user_id=?),0)
+      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND owner_user_id=?),0) amount`,
+      currentUserId,code,code,code,currentUserId,code,code,currentUserId,code,code,currentUserId,code,code,currentUserId,code,currentUserId);
+     personalRows.push({currency_code:code,amount:row?.amount||0});
+    }
+    setPersonalCash(personalRows);
+    setCenterCash(cashRows.map(x=>({currency_code:x.currency_code,amount:x.amount-(personalRows.find(p=>p.currency_code===x.currency_code)?.amount||0)})));
+   }else{
+    setPersonalCash([]);setCenterCash(cashRows);
+   }
    setExpenseRows(await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses GROUP BY currency_code ORDER BY currency_code'));
    setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
     SELECT customer_id,currency_code,amount FROM customer_ledger
@@ -2624,15 +2658,15 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
     UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
     UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id>0) OR (r.direction='INCOMING' AND r.receiver_customer_id>0)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
     UNION ALL SELECT r.sender_customer_id,r.fee_currency_code,-r.fee FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id>0 AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
-   ) x ON x.customer_id=c.id GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY c.name,x.currency_code`));
+   ) x ON x.customer_id=c.id WHERE (?=0 OR c.owner_user_id IS NULL OR c.owner_user_id=?) GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY c.name,x.currency_code`,isEmployee?1:0,currentUserId||''));
    setBrokerRows(await db.getAllAsync<PartyBalance>(`SELECT b.id,b.name,x.currency_code,SUM(x.amount) balance FROM brokers b JOIN (
     SELECT broker_id,currency_code,amount FROM broker_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
     UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
-   ) x ON x.broker_id=b.id GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`));
+   ) x ON x.broker_id=b.id WHERE (?=0 OR b.id=?) GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`,isEmployee?1:0,assignedBrokerId||0));
   } finally {setLoading(false);}
- },[db]);
+ },[db,isEmployee,currentUserId,assignedBrokerId]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
  const openTransfer=async(kind: 'customer'|'broker'=transferKind)=>{
   setTransferKind(kind);
@@ -2686,11 +2720,22 @@ function BalanceScreen({onBack}:{onBack:()=>void}) {
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+   {isEmployee?<View style={{gap:12}}>
+    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مرکز</Text>
+     <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.</Text>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View>
+    </Surface>
+    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس شخصی کارمند</Text>
+     <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما.</Text>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View>
+    </Surface>
+   </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نقدینهٔ خالص</Text>
     <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند.</Text>
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View>
-   </Surface>
+   </Surface>}
    <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginTop:16,borderWidth:1,borderColor:colors.outline}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>مصارف کسرشده از نقدینه</Text><Text style={[styles.customerMeta,{marginTop:4}]}>مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.</Text>{expenseRows.length===0?<Text style={[styles.customerMeta,{marginTop:8}]}>مصرفی ثبت نشده است.</Text>:expenseRows.map(x=><View key={x.currency_code} style={[styles.entryRow,{paddingVertical:7}]}><Text style={{color:'#FF9B9B',fontWeight:'700'}}>- {money(x.amount)} {x.currency_code}</Text><Text style={styles.customerMeta}>{x.currency_code}</Text></View>)}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>طلب‌ها و بدهی‌های مشتریان</Text><Chip compact>{customerRows.length} مورد</Chip></View>
    <Text style={[styles.customerMeta,{marginBottom:8}]}>بدهکاری و بستانکاری دستی نیز در همین حساب مشتری جمع می‌شود؛ این گردش‌ها نقدینهٔ صندوق را تغییر نمی‌دهند مگر آن‌که دریافت یا پرداخت واقعی جداگانه ثبت شود.</Text>
