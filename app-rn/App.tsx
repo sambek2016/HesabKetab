@@ -647,6 +647,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
    const ownerBrokerUuids=new Map<string,string>();
    if(profile.role==='admin'){
+    // Global manager-owned records are center records, not private employee records.
+    await db.runAsync('UPDATE customers SET owner_user_id=NULL WHERE owner_user_id=?',session.user.id);
+    await db.runAsync('UPDATE expenses SET owner_user_id=NULL WHERE owner_user_id=?',session.user.id);
     const {data:owners,error:ownersError}=await supabase.from('user_profiles').select('user_id,assigned_broker_uuid').eq('role','employee');
     if(ownersError)throw new Error('خواندن ارتباط کارمند و صراف برای همگام‌سازی مشتریان ناموفق بود: '+ownersError.message);
     for(const owner of owners||[])if(owner.assigned_broker_uuid)ownerBrokerUuids.set(owner.user_id,String(owner.assigned_broker_uuid));
@@ -764,7 +767,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(profile.role==='employee'&&['customers','expenses'].includes(item.source_table))syncPayload.owner_user_id=session.user.id;
     const ownerBrokerUuid=['customers','expenses'].includes(item.source_table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
     if(profile.role==='admin'&&['customers','expenses'].includes(item.source_table)&&row.owner_user_id&&!ownerBrokerUuid)continue;
-    const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(ownerBrokerUuid||canonicalBroker?.broker_uuid||null);
+    let recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(ownerBrokerUuid||canonicalBroker?.broker_uuid||null);
+    if(profile.role==='admin'&&!recordBrokerUuid){
+     const relatedCustomerId=Number(row.customer_id||row.sender_customer_id||row.receiver_customer_id||0);
+     if(relatedCustomerId>0){
+      const parentCustomer=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',relatedCustomerId);
+      if(parentCustomer?.owner_user_id)recordBrokerUuid=ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null;
+     }
+    }
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
      origin_device_id:link?.origin_device_id||deviceId,payload:syncPayload,deleted_at:null,
@@ -772,10 +782,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      broker_uuid:recordBrokerUuid,
      created_by:recordCreator,updated_by:session.user.id
     };
-    const {data:saved,error}=await supabase.from('financial_records')
-     .upsert(record,{onConflict:'source_table,local_id,origin_device_id'})
-     .select('id,updated_at').single();
-    if(error)throw error;
+    let saved:{id:string;updated_at:string}|null=null;
+    let saveError:any=null;
+    if(profile.role==='employee'&&link){
+     // ON CONFLICT still fires BEFORE INSERT triggers. Updating an existing row
+     // directly is required for employee payment/cancellation identity guards.
+     const result=await supabase.from('financial_records').update(record)
+      .eq('source_table',item.source_table).eq('local_id',link.remote_local_id).eq('origin_device_id',link.origin_device_id)
+      .select('id,updated_at').single();
+     saved=result.data;saveError=result.error;
+    }else{
+     const result=await supabase.from('financial_records').upsert(record,{onConflict:'source_table,local_id,origin_device_id'})
+      .select('id,updated_at').single();
+     saved=result.data;saveError=result.error;
+    }
+    if(saveError)throw saveError;
+    if(!saved)throw new Error('سرور رکورد همگام‌سازی‌شده را برنگرداند.');
     await db.runAsync(
      'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,?,?)',
      item.source_table,item.local_id,record.local_id,record.origin_device_id,saved.id,saved.updated_at
@@ -1829,7 +1851,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id) VALUES(?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||currentUserId);setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
+ const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id) VALUES(?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null));setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
  const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditOpen(true);};
  const saveCustomerEdit=async()=>{if(!selected||!editName.trim()||saving||(isEmployee&&selected.owner_user_id!==currentUserId))return;setSaving(true);try{const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE name=? COLLATE NOCASE AND id<>?',editName.trim(),selected.id);if(duplicate){Alert.alert('نام تکراری','مشتری دیگری با این نام وجود دارد.');return;}await db.runAsync('UPDATE customers SET name=?,phone=?,address=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,selected.id,currentUserId]:[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,selected.id]));setSelected({...selected,name:editName.trim(),phone:editPhone.trim()||null,address:editAddress.trim()||null});setEditOpen(false);await load();}finally{setSaving(false);}};
  const deleteCustomer=()=>{if(isEmployee)return;if(!selected)return;Alert.alert('حذف مشتری','آیا این مشتری حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{const used=await db.getFirstAsync<{n:number}>(`SELECT (SELECT COUNT(*) FROM customer_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM customer_manual_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM payments WHERE customer_id=?)+(SELECT COUNT(*) FROM exchange_transactions WHERE customer_id=?)+(SELECT COUNT(*) FROM remittances WHERE sender_customer_id=? OR receiver_customer_id=?) n`,selected.id,selected.id,selected.id,selected.id,selected.id,selected.id);if((used?.n||0)>0){Alert.alert('حذف ممکن نیست','این مشتری سابقه مالی یا حواله دارد. برای حفظ تاریخچه، نام او را ویرایش کنید.');return;}await db.runAsync('DELETE FROM customers WHERE id=?',selected.id);setSelected(null);await load();}}]);};
@@ -2571,7 +2593,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const startEdit=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');setOpen(true);};
  const resetForm=()=>{setEditingId(null);setCategory('');setAmount('');setNote('');setDate(today());setCurrency('AFN');};
- const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id) VALUES(?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||currentUserId);}resetForm();setOpen(false);await load();}finally{setSaving(false);}};
+ const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id) VALUES(?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null));}resetForm();setOpen(false);await load();}finally{setSaving(false);}};
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isEmployee?(expenseScope==='mine'?'مصارف من':'مصارف مرکز'):'مصارف'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
