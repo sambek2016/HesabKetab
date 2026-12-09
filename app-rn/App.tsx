@@ -1533,7 +1533,7 @@ function AppShell() {
       return;
      }
      const {data,error}=await supabase.from('user_profiles')
-      .select('role,active,broker_id,display_name,allowed_modules')
+      .select('role,active,broker_id,assigned_broker_uuid,display_name,allowed_modules')
       .eq('user_id',session.user.id).maybeSingle();
      if(error)throw error;
      if(!alive)return;
@@ -1541,7 +1541,15 @@ function AppShell() {
      setCurrentUserId(session.user.id);
      setCurrentUserName(data?.display_name||session.user.email||'');
      setIsAdmin(active&&data?.role==='admin');
-     setEmployeeBrokerId(active&&data?.role==='employee'&&data?.broker_id!=null?Number(data.broker_id):null);
+     let localAssignedBrokerId:number|null=null;
+     if(active&&data?.role==='employee'&&data?.assigned_broker_uuid){
+      const linked=await db.getFirstAsync<{local_broker_id:number}>(
+       'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=? ORDER BY updated_at DESC LIMIT 1',
+       data.assigned_broker_uuid
+      );
+      localAssignedBrokerId=linked?.local_broker_id??null;
+     }
+     setEmployeeBrokerId(localAssignedBrokerId);
      setAllowedModules(active&&data?.role==='employee'&&Array.isArray(data?.allowed_modules)?normalizeEmployeeModules(data.allowed_modules as ModuleKey[]):[]);
     }catch{
      if(alive){setIsAdmin(false);setEmployeeBrokerId(null);setAllowedModules([]);}
@@ -1979,7 +1987,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
   if(isEmployee&&!((status==='PAID'&&current.direction==='INCOMING'&&!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId))||(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId)))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
     await db.withTransactionAsync(async()=>{
-   await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_role=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,status==='PAID'?new Date().toISOString():null,status==='CANCELLED'?currentUserId:null,status==='CANCELLED'?(isEmployee?(brokers.find(b=>b.id===assignedBrokerId)?.name||currentUserName||'صراف'):'مرکز'):null,status==='CANCELLED'?(isEmployee?'employee':'admin'):null,r.id);
+   await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_role=? WHERE id=?',status,status==='PAID'?currentUserId:null,status==='PAID'?(currentUserName||'کاربر نامشخص'):null,status==='PAID'?new Date().toISOString():null,status==='CANCELLED'?currentUserId:null,status==='CANCELLED'?(isEmployee?(currentUserName||'کارمند'):'مرکز'):null,status==='CANCELLED'?(isEmployee?'employee':'admin'):null,r.id);
    if(status==='PAID'&&r.direction==='INCOMING'&&r.broker_id>0&&!r.forwarded_broker_id){
     const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
     if(!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.payment_currency_code||r.currency_code,-(r.payment_amount>0?r.payment_amount:r.amount),'پرداخت حواله دریافتی به گیرنده',r.date);
