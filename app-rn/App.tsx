@@ -1279,7 +1279,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     mappedBrokers.push({...broker,broker_uuid:brokerUuid});
    }
    const rows=(data||[]) as ManagedProfile[];
-   setProfiles(rows);setBrokers(mappedBrokers);setCanonicalBrokers(centralBrokers as {id:string;name:string}[]);
+   setProfiles(rows.filter(p=>p.role==='admin'||p.active));setBrokers(mappedBrokers);setCanonicalBrokers(centralBrokers as {id:string;name:string}[]);
    const next:Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>={};
    rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:normalizeEmployeeModules((Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules) as ModuleKey[])};});
    setDrafts(next);
@@ -1320,9 +1320,9 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  };
  const deleteEmployee=(p:ManagedProfile)=>{
   if(p.role!=='employee'||busy||!supabase)return;
-  Alert.alert('حذف حساب کارمند', 'آیا مطمئنی؟ حساب ورود این کارمند حذف و دسترسی تمام گوشی‌های ثبت‌شدهٔ او لغو می‌شود. این کار قابل برگشت نیست.', [
+  Alert.alert('غیرفعال‌سازی کارمند', 'ورود این کارمند مسدود و دسترسی تمام گوشی‌هایش لغو می‌شود. سوابق مالی و نام ثبت‌کننده برای حفظ تاریخچه باقی می‌ماند.', [
    {text:'انصراف',style:'cancel'},
-   {text:'حذف کارمند',style:'destructive',onPress:async()=>{
+   {text:'غیرفعال‌سازی',style:'destructive',onPress:async()=>{
     setBusy(p.user_id);setMessage('');
     try{
      const {data,error}=await supabase!.functions.invoke('delete-employee',{body:{user_id:p.user_id}});
@@ -1330,7 +1330,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
      if(data?.error)throw new Error(data.error);
      setProfiles(old=>old.filter(x=>x.user_id!==p.user_id));
      setDrafts(old=>{const next={...old};delete next[p.user_id];return next;});
-     setMessage('حساب کارمند حذف شد و دسترسی گوشی‌های او لغو گردید.');
+     setMessage('دسترسی کارمند غیرفعال و حساب او بایگانی شد؛ سوابق مالی باقی ماند.');
      await load();
     }catch(e:any){
      let detail=e?.message||'خطای نامشخص';
@@ -1343,7 +1343,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
        else detail=JSON.stringify(payload);
       }
      }catch{}
-     setMessage('حذف کارمند کامل نشد: '+detail);
+     setMessage('غیرفعال‌سازی کارمند کامل نشد: '+detail);
     }
     finally{setBusy(null);}
    }}
