@@ -1569,7 +1569,7 @@ function AppShell() {
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
     screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen('settings')}/>:
     screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen('settings')}/>:
-    screen==='support'?<SupportScreen onBack={()=>setScreen('settings')}/>:
+    screen==='support'?<SupportScreen onBack={()=>setScreen('settings')} isAdmin={isAdmin} currentUserName={currentUserName}/>:
     screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName}/>}
   </View>;
 }
@@ -1603,16 +1603,78 @@ function PinSettingsScreen({onBack}:{onBack:()=>void}) {
   </ScrollView>
  </View>;
 }
-function SupportScreen({onBack}:{onBack:()=>void}) {
+type SupportTicket = {id:string;created_by:string;created_by_name:string;subject:string;category:string;message:string;status:'open'|'answered'|'closed';admin_reply:string|null;created_at:string;replied_at:string|null};
+function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>void;isAdmin?:boolean;currentUserName?:string}) {
+ const [tickets,setTickets]=useState<SupportTicket[]>([]);
+ const [subject,setSubject]=useState('');
+ const [message,setMessage]=useState('');
+ const [category,setCategory]=useState<'general'|'bug'|'accounting'|'sync'|'other'>('general');
+ const [replyDraft,setReplyDraft]=useState<Record<string,string>>({});
+ const [loading,setLoading]=useState(false);
+ const [sending,setSending]=useState(false);
+ const [notice,setNotice]=useState('');
+ const load=useCallback(async()=>{
+  if(!supabase){setNotice('اتصال سرور تنظیم نشده است.');return;}
+  setLoading(true);
+  try{
+   let query=supabase.from('support_tickets').select('id,created_by,created_by_name,subject,category,message,status,admin_reply,created_at,replied_at').order('created_at',{ascending:false}).limit(100);
+   if(!isAdmin){const {data:{user}}=await supabase.auth.getUser();if(!user){setNotice('برای استفاده از پشتیبانی وارد حساب شوید.');return;}query=query.eq('created_by',user.id);}
+   const {data,error}=await query;if(error)throw error;
+   setTickets((data||[]) as SupportTicket[]);setNotice('');
+  }catch(e:any){setNotice('دریافت درخواست‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setLoading(false);}
+ },[isAdmin]);
+ useEffect(()=>{load();},[load]);
+ const submit=async()=>{
+  const title=subject.trim(),body=message.trim();
+  if(!title||!body||sending||!supabase)return;
+  setSending(true);setNotice('');
+  try{
+   const {data:{user},error:userError}=await supabase.auth.getUser();if(userError)throw userError;if(!user)throw new Error('نشست ورود معتبر نیست.');
+   const {error}=await supabase.from('support_tickets').insert({created_by:user.id,created_by_name:currentUserName||user.email||'کاربر',subject:title,category,message:body});
+   if(error)throw error;
+   setSubject('');setMessage('');setCategory('general');setNotice('درخواست شما با موفقیت به پشتیبانی ارسال شد.');await load();
+  }catch(e:any){setNotice('ارسال درخواست ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setSending(false);}
+ };
+ const reply=async(ticket:SupportTicket)=>{
+  const text=(replyDraft[ticket.id]||'').trim();if(!text||!supabase)return;
+  setSending(true);setNotice('');
+  try{
+   const {data:{user},error:userError}=await supabase.auth.getUser();if(userError)throw userError;if(!user)throw new Error('نشست ورود معتبر نیست.');
+   const {error}=await supabase.from('support_tickets').update({admin_reply:text,status:'answered',replied_by:user.id,replied_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',ticket.id);
+   if(error)throw error;
+   setReplyDraft(v=>({...v,[ticket.id]:''}));setNotice('پاسخ برای کاربر ثبت شد.');await load();
+  }catch(e:any){setNotice('ثبت پاسخ ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setSending(false);}
+ };
+ const categoryName=(v:string)=>({general:'پرسش عمومی',bug:'گزارش خطا',accounting:'مشکل حسابداری',sync:'مشکل همگام‌سازی',other:'سایر'} as Record<string,string>)[v]||v;
+ const statusName=(v:string)=>v==='answered'?'پاسخ داده‌شده':v==='closed'?'بسته‌شده':'در انتظار پاسخ';
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="پشتیبانی" titleStyle={styles.appbarTitle}/></Appbar.Header>
-  <View style={{padding:20,gap:12}}>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:18,borderWidth:1,borderColor:colors.outline}}>
-    <Avatar.Icon size={54} icon="lifebuoy" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
-    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>راهنمای پشتیبانی حساب کتاب</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:27,marginTop:10}}>برای حفظ امنیت اطلاعات مالی، رمز عبور یا کلیدهای اتصال را برای هیچ‌کس ارسال نکن. برای گزارش مشکل، متن خطا و تصویر صفحه را بدون نمایش اطلاعات محرمانه آماده کن.</Text>
-   </Surface>
-  </View>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isAdmin?'صندوق پشتیبانی':'پشتیبانی'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
+   {!isAdmin&&<Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:10}}>
+    <Avatar.Icon size={48} icon="lifebuoy" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center'}}>ارسال درخواست به پشتیبانی</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24}}>مشکل یا پرسش خود را بنویسید. پاسخ پشتیبانی در همین بخش نمایش داده می‌شود. رمز عبور و اطلاعات محرمانه مالی را ارسال نکنید.</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>موضوع درخواست</Text>
+    <TextInput mode="outlined" value={subject} onChangeText={setSubject} placeholder="خلاصه مشکل یا پرسش" style={styles.formInput}/>
+    <Text style={{color:colors.muted,textAlign:'right'}}>نوع درخواست</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>{([{value:'general',label:'پرسش عمومی'},{value:'bug',label:'گزارش خطا'},{value:'accounting',label:'حسابداری'},{value:'sync',label:'همگام‌سازی'},{value:'other',label:'سایر'}] as const).map(x=><Chip key={x.value} selected={category===x.value} onPress={()=>setCategory(x.value)}>{x.label}</Chip>)}</View>
+    <TextInput mode="outlined" value={message} onChangeText={setMessage} multiline numberOfLines={5} placeholder="شرح کامل مشکل یا درخواست..." style={styles.formInput}/>
+    <Button mode="contained" icon="send" onPress={submit} loading={sending} disabled={sending||!subject.trim()||!message.trim()}>ارسال درخواست</Button>
+   </Surface>}
+   <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>{isAdmin?'درخواست‌های کاربران':'درخواست‌های من'}</Text>
+   {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت…</Text>:tickets.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز درخواستی ثبت نشده است.</Text></Surface>:tickets.map(ticket=><Surface key={ticket.id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:8}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',gap:8}}><Text style={{color:colors.text,fontSize:16,fontWeight:'700',flex:1,textAlign:'right'}}>{ticket.subject}</Text><Chip compact>{statusName(ticket.status)}</Chip></View>
+    {isAdmin&&<Text style={{color:colors.secondary,textAlign:'right'}}>{ticket.created_by_name||'کاربر'} • {ticket.created_by.slice(0,8)}</Text>}
+    <Text style={{color:colors.muted,textAlign:'right'}}>{categoryName(ticket.category)} • {new Date(ticket.created_at).toLocaleString()}</Text>
+    <Text style={{color:colors.text,textAlign:'right',lineHeight:25}}>{ticket.message}</Text>
+    {!!ticket.admin_reply&&<View style={{backgroundColor:colors.surface2,borderRadius:10,padding:12,gap:5}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>پاسخ پشتیبانی</Text><Text style={{color:colors.text,textAlign:'right',lineHeight:24}}>{ticket.admin_reply}</Text>{!!ticket.replied_at&&<Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{new Date(ticket.replied_at).toLocaleString()}</Text>}</View>}
+    {isAdmin&&ticket.status!=='closed'&&<><TextInput mode="outlined" value={replyDraft[ticket.id]||''} onChangeText={v=>setReplyDraft(old=>({...old,[ticket.id]:v}))} multiline placeholder="پاسخ به کاربر..." style={styles.formInput}/><Button compact mode="contained" icon="reply" disabled={sending||!(replyDraft[ticket.id]||'').trim()} loading={sending} onPress={()=>reply(ticket)}>ثبت پاسخ</Button></>}
+   </Surface>)}
+   {!!notice&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{notice}</Text>}
+  </ScrollView>
  </View>;
 }
 
