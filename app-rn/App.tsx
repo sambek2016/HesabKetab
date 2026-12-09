@@ -654,9 +654,31 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const allowed=profile.role==='admin'
     ? ['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger']
     : ['remittances','customers','expenses'];
-   const pending=await db.getAllAsync<{source_table:string;local_id:string;operation:string;broker_id:number|null}>(
+   const pending=[...(await db.getAllAsync<{source_table:string;local_id:string;operation:string;broker_id:number|null}>(
     'SELECT source_table,local_id,operation,broker_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
-   );
+   ))];
+   if(profile.role==='admin'){
+    // Repair older employee-owned customer/expense rows whose cloud record was uploaded
+    // before broker_uuid was attached. Only enqueue rows with missing or mismatched linkage.
+    const ownedRecords=await db.getAllAsync<{source_table:string;local_id:string;owner_user_id:string;remote_id:string|null}>(`\n     SELECT 'customers' source_table,CAST(c.id AS TEXT) local_id,c.owner_user_id,l.remote_id FROM customers c\n     LEFT JOIN cloud_sync_links l ON l.source_table='customers' AND l.local_id=CAST(c.id AS TEXT)\n     WHERE c.owner_user_id IS NOT NULL\n     UNION ALL\n     SELECT 'expenses',CAST(e.id AS TEXT),e.owner_user_id,l.remote_id FROM expenses e\n     LEFT JOIN cloud_sync_links l ON l.source_table='expenses' AND l.local_id=CAST(e.id AS TEXT)\n     WHERE e.owner_user_id IS NOT NULL\n    `);
+    const remoteIds=[...new Set(ownedRecords.map(x=>x.remote_id).filter((x):x is string=>!!x))];
+    const remoteBrokerUuids=new Map<string,string|null>();
+    for(let i=0;i<remoteIds.length;i+=100){
+     const {data,error}=await supabase.from('financial_records').select('id,broker_uuid').in('id',remoteIds.slice(i,i+100));
+     if(error)throw error;
+     for(const row of data||[])remoteBrokerUuids.set(String(row.id),row.broker_uuid?String(row.broker_uuid):null);
+    }
+    const queued=new Set(pending.map(x=>x.source_table+'|'+x.local_id));
+    for(const row of ownedRecords){
+     const expected=ownerBrokerUuids.get(row.owner_user_id);
+     if(!expected)continue;
+     const remote=row.remote_id?remoteBrokerUuids.get(row.remote_id):null;
+     if((!row.remote_id||remote!==expected)&&!queued.has(row.source_table+'|'+row.local_id)){
+      pending.push({source_table:row.source_table,local_id:row.local_id,operation:'upsert',broker_id:null});
+      queued.add(row.source_table+'|'+row.local_id);
+     }
+    }
+   }
    const eligible=pending.filter(item=>allowed.includes(item.source_table));
    const relationMap:Record<string,Record<string,string>>={
     customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
