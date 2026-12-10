@@ -3073,9 +3073,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    if(scopeType==='broker'){const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);brokerUuid=link?.broker_uuid||null;if(!brokerUuid)throw new Error('شناسه مرکزی صراف پیدا نشد؛ ابتدا همگام‌سازی کنید.');}
    const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)throw new Error('نشست کاربری معتبر نیست.');
    const payload={close_date:closingDate,scope_type:scopeType,broker_uuid:brokerUuid,currency_code:closingCurrency,opening_balance:opening,system_closing:closingSystem,counted_closing:counted,difference:counted-closingSystem,note:closingNote.trim(),created_by:session.user.id,updated_at:new Date().toISOString()};
-   let q=supabase.from('daily_cash_closings').select('id').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
+   let q=supabase.from('daily_cash_closings').select('id,created_by').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
    const existing=await q.maybeSingle();if(existing.error)throw existing.error;
-   const saved=existing.data?await supabase.from('daily_cash_closings').update(payload).eq('id',existing.data.id).select('id').single():await supabase.from('daily_cash_closings').insert(payload).select('id').single();
+   const saved=existing.data?await supabase.from('daily_cash_closings').update({...payload,created_by:existing.data.created_by}).eq('id',existing.data.id).select('id').single():await supabase.from('daily_cash_closings').insert(payload).select('id').single();
    if(saved.error)throw saved.error;setClosingSaved(true);Alert.alert('ثبت شد','بستن حساب روزانه در سرور ذخیره شد.');
   }catch(e){Alert.alert('خطا در بستن حساب',e instanceof Error?e.message:'ذخیره‌سازی انجام نشد.');}finally{setClosingBusy(false);}
  };
