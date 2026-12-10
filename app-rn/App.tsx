@@ -2245,6 +2245,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
      {r.direction==='INCOMING'&&(!isEmployee||Number(r.broker_id)===Number(assignedBrokerId))&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
      <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
+     {!isEmployee&&r.direction==='INCOMING'&&r.status==='PENDING'&&<Button compact icon="send" onPress={()=>{setSelectedRemittance(r);setForwardTarget(r.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}
      {r.status==='PENDING'&&(!isEmployee||(r.direction==='INCOMING'&&Number(r.broker_id)===Number(assignedBrokerId)))?<Button compact onPress={()=>changeStatus(r,'PAID')} mode="contained">پرداخت شد</Button>:<Text style={styles.customerMeta}>{r.status==='PAID'?'این حواله پرداخت شده است.':isEmployee?'فقط حواله دریافتی صراف تعیین‌شده قابل پرداخت است.':'این حواله قابل تغییر نیست.'}</Text>}{(!isEmployee&&r.status==='PENDING'||isEmployee&&r.status==='PENDING'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId)&&<><Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button><Button compact icon="pencil" onPress={()=>startEdit(r)}>ویرایش حواله</Button></>}
     </View>
    </Card.Content></Card>)}</ScrollView>
@@ -2670,6 +2671,7 @@ type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;
 function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ExpenseRow[]>([]);
+ const [managerUserIds,setManagerUserIds]=useState<string[]>([]);
  const [expenseQuery,setExpenseQuery]=useState('');
  const [expenseCurrency,setExpenseCurrency]=useState('ALL');
  const [expenseScope,setExpenseScope]=useState<'mine'|'center'|'all'|'employees'>(isEmployee?'mine':'all');
@@ -2681,9 +2683,23 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const [note,setNote]=useState('');
  const [saving,setSaving]=useState(false);
  const [editingId,setEditingId]=useState<number|null>(null);
- const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?(showManagerData?'WHERE owner_user_id=? OR owner_user_id IS NULL':'WHERE owner_user_id=?'):'')+' ORDER BY date DESC,id DESC LIMIT 300',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[]))),[db,isEmployee,currentUserId,ownerFilterUserId,showManagerData]);
+ const load=useCallback(async()=>{
+  let admins=managerUserIds;
+  if(isEmployee&&showManagerData&&supabase){
+   const {data,error}=await supabase.from('user_profiles').select('user_id').eq('role','admin').eq('active',true);
+   if(!error&&data){admins=data.map(x=>String(x.user_id));setManagerUserIds(admins);}
+  }
+  let sql='SELECT * FROM expenses',params:(string|number)[]=[];
+  if(ownerFilterUserId){sql+=' WHERE owner_user_id=?';params=[ownerFilterUserId];}
+  else if(isEmployee){
+   if(showManagerData&&admins.length){sql+=' WHERE owner_user_id=? OR owner_user_id IS NULL OR owner_user_id IN ('+admins.map(()=>'?').join(',')+')';params=[currentUserId||'',...admins];}
+   else sql+=showManagerData?' WHERE owner_user_id=? OR owner_user_id IS NULL':' WHERE owner_user_id=?',params=[currentUserId||''];
+  }
+  sql+=' ORDER BY date DESC,id DESC LIMIT 500';
+  setRows(await db.getAllAsync<ExpenseRow>(sql,...params));
+ },[db,isEmployee,currentUserId,ownerFilterUserId,showManagerData,managerUserIds]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
- const scopedExpenses=isEmployee?rows.filter(x=>expenseScope==='mine'?x.owner_user_id===currentUserId:x.owner_user_id===null):ownerFilterUserId?rows:expenseScope==='center'?rows.filter(x=>x.owner_user_id===null):expenseScope==='employees'?rows.filter(x=>!!x.owner_user_id):rows;
+ const scopedExpenses=isEmployee?rows.filter(x=>expenseScope==='mine'?x.owner_user_id===currentUserId:(x.owner_user_id===null||managerUserIds.includes(String(x.owner_user_id)))):ownerFilterUserId?rows:expenseScope==='center'?rows.filter(x=>x.owner_user_id===null):expenseScope==='employees'?rows.filter(x=>!!x.owner_user_id):rows;
  const filteredExpenses=scopedExpenses.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const startEdit=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');setOpen(true);};
@@ -2698,7 +2714,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
     <Text style={styles.customerMeta}>مانند کرایه، برق، انترنت، معاش، ترانسپورت و سایر هزینه‌ها. این ثبت به حساب مشتری یا صراف اضافه نمی‌شود.</Text>
     <Button mode="contained" icon="plus" onPress={()=>{resetForm();setOpen(true);}} style={{marginTop:12}}>ثبت مصرف جدید</Button>
    </Surface>
-   {(isEmployee||!ownerFilterUserId)&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:10,marginBottom:8,flexWrap:'wrap'}}>{isEmployee?<><Button mode={expenseScope==='mine'?'contained':'outlined'} onPress={()=>setExpenseScope('mine')}>مصارف من ({rows.filter(x=>x.owner_user_id===currentUserId).length})</Button>{showManagerData&&<Button mode={expenseScope==='center'?'contained':'outlined'} onPress={()=>setExpenseScope('center')}>مصارف مرکز ({rows.filter(x=>x.owner_user_id===null).length})</Button>}</>:<><Button mode={expenseScope==='all'?'contained':'outlined'} onPress={()=>setExpenseScope('all')}>همه ({rows.length})</Button><Button mode={expenseScope==='center'?'contained':'outlined'} onPress={()=>setExpenseScope('center')}>مرکز ({rows.filter(x=>x.owner_user_id===null).length})</Button><Button mode={expenseScope==='employees'?'contained':'outlined'} onPress={()=>setExpenseScope('employees')}>کارمندان ({rows.filter(x=>!!x.owner_user_id).length})</Button></>}</View>}<View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
+   {(isEmployee||!ownerFilterUserId)&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:10,marginBottom:8,flexWrap:'wrap'}}>{isEmployee?<><Button mode={expenseScope==='mine'?'contained':'outlined'} onPress={()=>setExpenseScope('mine')}>مصارف من ({rows.filter(x=>x.owner_user_id===currentUserId).length})</Button>{showManagerData&&<Button mode={expenseScope==='center'?'contained':'outlined'} onPress={()=>setExpenseScope('center')}>مصارف مرکز ({rows.filter(x=>x.owner_user_id===null||managerUserIds.includes(String(x.owner_user_id))).length})</Button>}</>:<><Button mode={expenseScope==='all'?'contained':'outlined'} onPress={()=>setExpenseScope('all')}>همه ({rows.length})</Button><Button mode={expenseScope==='center'?'contained':'outlined'} onPress={()=>setExpenseScope('center')}>مرکز ({rows.filter(x=>x.owner_user_id===null).length})</Button><Button mode={expenseScope==='employees'?'contained':'outlined'} onPress={()=>setExpenseScope('employees')}>کارمندان ({rows.filter(x=>!!x.owner_user_id).length})</Button></>}</View>}<View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
    <Searchbar placeholder="جستجو: نوع مصرف، مبلغ، ارز یا تاریخ" value={expenseQuery} onChangeText={setExpenseQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{['ALL','AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={expenseCurrency===c} onPress={()=>setExpenseCurrency(c)}>{c==='ALL'?'همه ارزها':c}</Chip>)}</View>
    {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><View style={{alignItems:'flex-end'}}><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text><View style={{flexDirection:'row-reverse',gap:4,marginTop:6}}><Button compact onPress={()=>startEdit(x)}>ویرایش</Button>{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact textColor="#D9534F" onPress={()=>deleteExpense(x)}>حذف</Button>}</View></View></Card.Content></Card>)}
