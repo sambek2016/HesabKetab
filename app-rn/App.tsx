@@ -2292,14 +2292,14 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const forwardRemittance=async()=>{
   if(isEmployee){Alert.alert('دسترسی محدود','کارمند اجازه پاس‌دادن حواله را ندارد.');return;}
   const r=selectedRemittance;
-  if(!r||r.direction!=='INCOMING'||r.status!=='PENDING'||forwardTarget<=0||forwardTarget===r.broker_id||forwardSaving)return;
+  if(!r||!['INCOMING','OUTGOING'].includes(r.direction)||r.status!=='PENDING'||forwardTarget<=0||forwardTarget===r.broker_id||forwardSaving)return;
   const target=brokers.find(b=>b.id===forwardTarget);
   if(!target)return;
   setForwardSaving(true);
   try{
    await db.withTransactionAsync(async()=>{
     const current=await db.getFirstAsync<{status:string;direction:string;forwarded_broker_id:number}>('SELECT status,direction,forwarded_broker_id FROM remittances WHERE id=?',r.id);
-    if(!current||current.status!=='PENDING'||current.direction!=='INCOMING')throw new Error('فقط حواله دریافتی در انتظار قابل پاس‌دادن است.');
+    if(!current||current.status!=='PENDING'||!['INCOMING','OUTGOING'].includes(current.direction))throw new Error('فقط حوالهٔ در انتظار قابل پاس‌دادن است.');
     await db.runAsync("DELETE FROM broker_ledger WHERE remittance_id=? AND description LIKE 'حواله پاس‌شده به صراف%'",r.id);
     await db.runAsync('UPDATE remittances SET forwarded_broker_id=? WHERE id=?',forwardTarget,r.id);
     const passAmount=r.amount>0?r.amount:r.payment_amount;
@@ -2376,7 +2376,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
      {r.direction==='INCOMING'&&(!isEmployee||Number(r.broker_id)===Number(assignedBrokerId))&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
      <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
-     {!isEmployee&&r.direction==='INCOMING'&&r.status==='PENDING'&&<Button compact icon="send" onPress={()=>{setSelectedRemittance(r);setForwardTarget(r.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}
+     {!isEmployee&&r.status==='PENDING'&&<Button compact icon="send" onPress={()=>{setSelectedRemittance(r);setForwardTarget(r.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}
      {r.status==='PENDING'&&(!isEmployee||r.direction==='INCOMING'||(r.direction==='OUTGOING'&&r.created_by_user_id!==currentUserId))?<Button compact onPress={()=>requestPayment(r)} mode="contained">پرداخت شد</Button>:<Text style={styles.customerMeta}>{r.status==='PAID'?'این حواله پرداخت شده است.':isEmployee?'فقط حواله‌های مربوط به صراف تعیین‌شده قابل پرداخت است.':'این حواله قابل تغییر نیست.'}</Text>}{(!isEmployee&&r.status==='PENDING'||isEmployee&&r.status==='PENDING'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId)&&<><Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button><Button compact icon="pencil" onPress={()=>startEdit(r)}>ویرایش حواله</Button></>}
     </View>
    </Card.Content></Card>)}</ScrollView>
@@ -2406,7 +2406,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
      {selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&<View style={{flexDirection:'row-reverse',gap:6,flexWrap:'wrap',marginTop:8}}><Button compact icon="camera" onPress={()=>attachReceiverIdPhoto(selectedRemittance,'camera')}>عکس تذکره با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceiverIdPhoto(selectedRemittance,'gallery')}>انتخاب عکس تذکره</Button></View>}
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&!!assignedBrokerId&&Number(selectedRemittance.broker_id)===Number(assignedBrokerId)&&<Button mode="contained" onPress={()=>Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+selectedRemittance.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(selectedRemittance)}])}>پرداخت حواله</Button>}{!isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}{!isEmployee&&selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&!!assignedBrokerId&&Number(selectedRemittance.broker_id)===Number(assignedBrokerId)&&<Button mode="contained" onPress={()=>Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+selectedRemittance.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(selectedRemittance)}])}>پرداخت حواله</Button>}{!isEmployee&&selectedRemittance?.status==='PENDING'&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}{!isEmployee&&selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
    <Dialog visible={forwardOpen} onDismiss={()=>!forwardSaving&&setForwardOpen(false)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>پاس‌کردن حواله به صراف دیگر</Dialog.Title>
