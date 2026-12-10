@@ -57,7 +57,7 @@ const colors = {
 
 
 async function exportDateStamp(){return new Date().toISOString().slice(0,10);}
-function safeExportName(value:string){return value.replace(/[\\\\/:*?"<>|]/g,'-').replace(/\\s+/g,'-').replace(/-+/g,'-').slice(0,90);}
+function safeExportName(value:string){return value.replace(/[\\:*?"<>|]/g,'-').replace(/\//g,'-').replace(/\s+/g,'-').replace(/-+/g,'-').slice(0,90);}
 async function exportPdf(title:string,rows:string[][],fileBase:string){
  const esc=(v:string)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
  const body=rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('');
@@ -70,7 +70,7 @@ async function exportPdf(title:string,rows:string[][],fileBase:string){
  else Alert.alert('PDF آماده شد',target);
 }
 async function exportExcel(title:string,rows:string[][],fileBase:string){
- const csv='\\uFEFF'+rows.map(row=>row.map(cell=>'"'+String(cell??'').replace(/"/g,'""')+'"').join(';')).join('\\r\\n');
+ const csv='\uFEFF'+rows.map(row=>row.map(cell=>'"'+String(cell??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
  const target=(FileSystem.cacheDirectory||'')+safeExportName(fileBase)+'-'+exportDateStamp()+'.csv';
  await FileSystem.writeAsStringAsync(target,csv,{encoding:FileSystem.EncodingType.UTF8});
  if(await Sharing.isAvailableAsync())await Sharing.shareAsync(target,{mimeType:'text/csv',dialogTitle:title,UTI:'public.comma-separated-values-text'});
