@@ -1381,7 +1381,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   }catch(e:any){setMessage('خواندن حساب‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
   finally{setLoading(false);}
  };
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[]);
  const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
  const toggleModule=(values:ModuleKey[],key:ModuleKey)=>{
   const current=normalizeEmployeeModules(values);
@@ -1553,7 +1553,7 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
   }catch(e:any){setMessage('خواندن فهرست گوشی‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
   finally{setLoading(false);}
  };
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[]);
  const deleteDevice=(id:string)=>{
   Alert.alert('حذف گوشی','این گوشی از فهرست دستگاه‌ها حذف و دسترسی آن قطع می‌شود. برای استفاده دوباره، باید درخواست تأیید تازه ثبت کند. ادامه می‌دهید؟',[{text:'انصراف',style:'cancel'},{text:'حذف گوشی',style:'destructive',onPress:async()=>{if(!supabase)return;setBusy(true);setMessage('');try{const {error}=await supabase.from('user_devices').delete().eq('id',id);if(error)throw error;setMessage('گوشی حذف شد و دسترسی آن قطع گردید.');await load();}catch(e:any){setMessage('حذف گوشی ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{setBusy(false);}}}]);
  };
@@ -1800,10 +1800,10 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
     <ScrollView ref={scrollRef} onScroll={event=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
       <Surface style={styles.hero} elevation={2}>
         <View style={styles.heroTop}>
-          <Avatar.Icon size={48} icon="wallet-outline" style={styles.logo} color="#FFFFFF" />
+          <Avatar.Icon size={40} icon="wallet-outline" style={styles.logo} color="#FFFFFF" />
           <Chip compact textStyle={styles.chipText} style={styles.chip}>پنل مدیریت مالی</Chip>
         </View>
-        <Text variant="headlineMedium" style={styles.heroTitle}>حساب کتاب</Text>
+        <Text variant="titleLarge" style={styles.heroTitle}>حساب کتاب</Text>
         <Text variant="bodyMedium" style={styles.heroSubtitle}>مدیریت هوشمند صرافی و حواله‌جات</Text>
         <View style={styles.heroLine} />
         <Text variant="bodySmall" style={styles.heroFoot}>مدیریت حساب‌ها، معاملات و گزارش‌های مالی</Text>
@@ -1875,7 +1875,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
   UNION ALL SELECT r.id+400000000,CASE WHEN r.direction='OUTGOING' THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.payment_amount END,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (مبدأ)' ELSE 'مبلغ حواله دریافتی (مقصد)' END||' • '||COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,''),r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • شهر مبدا: '||COALESCE(r.source_city,'')||' • شهر مقصد: '||COALESCE(r.destination_city,'')||' • مبلغ مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'')||' • کارمزد: '||COALESCE(r.fee,0)||' '||COALESCE(r.fee_currency_code,'')||' • وضعیت: '||COALESCE(r.status,'')||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
   UNION ALL SELECT r.id+500000000,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date,r.tracking_number,'کارمزد حواله قدیمی','کارمزد حواله: '||r.fee||' '||r.fee_currency_code||' • شماره حواله: '||r.tracking_number||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'کارمزد%')
  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id) VALUES(?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null));setName('');setPhone('');setAddress('');setAddOpen(false);await load();}finally{setSaving(false);}};
  const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditOpen(true);};
@@ -1967,7 +1967,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null}:{onBack:(
    UNION ALL SELECT p.id+400000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,p.date,'','پرداخت قدیمی',COALESCE(p.note,'') FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=?)
   ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id));
  },[db,isEmployee]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  if(selected&&brokerPage==='customers'&&brokerOwnerUserId)return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId}/>;
  if(selected&&brokerPage==='expenses'&&brokerOwnerUserId)return <ExpensesScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId}/>;
@@ -2062,7 +2062,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    setRefreshingCloud(false);
   }catch(e){setRefreshingCloud(false);Alert.alert('به‌روزرسانی ناموفق','اطلاعات محلی بارگذاری نشد. دوباره تلاش کنید.');}
  };
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  useEffect(()=>{let active=true;const resolveOwner=async()=>{setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);if(isEmployee){setCustomerOwnerUserId(currentUserId);setCustomerOwnerResolved(true);return;}if(!brokerId){setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);return;}try{const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);if(!alias?.broker_uuid||!supabase){if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}return;}let data:{user_id:string}|null=null;const assigned=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();if(assigned.error)throw assigned.error;data=assigned.data;if(!data){const legacy=await supabase.from('user_profiles').select('user_id').eq('broker_id',brokerId).eq('role','employee').eq('active',true).maybeSingle();if(legacy.error)throw legacy.error;data=legacy.data;}if(active){setCustomerOwnerUserId(data?.user_id||null);setCustomerOwnerResolved(true);}}catch{if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}}};resolveOwner();return()=>{active=false;};},[db,brokerId,isEmployee,currentUserId]);
  const remittanceCustomers=customers.filter(c=>c.owner_user_id===null||(isEmployee?c.owner_user_id===currentUserId:!!customerOwnerUserId&&c.owner_user_id===customerOwnerUserId));
  const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('');setPaymentAmount('');setPaymentCurrency('');setFee('0');setFeeCurrency('');setBrokerFee('0');setBrokerFeeCurrency('');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(isEmployee?(assignedBrokerId||0):0);setDirection('OUTGOING');};
@@ -2361,7 +2361,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee?[currentUserId||'']:[])));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name',...(isEmployee?[assignedBrokerId||0]:[])));
   }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
-  useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh); }, [load]);
+  useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh); }, [load]);
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -2570,7 +2570,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
   }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
-  useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh); }, [load]);
+  useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh); }, [load]);
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
   const [editingPaymentId,setEditingPaymentId]=useState<number|null>(null);
   const save = async () => {
@@ -2665,7 +2665,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const [saving,setSaving]=useState(false);
  const [editingId,setEditingId]=useState<number|null>(null);
  const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?(showManagerData?'WHERE owner_user_id=? OR owner_user_id IS NULL':'WHERE owner_user_id=?'):'')+' ORDER BY date DESC,id DESC LIMIT 300',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[]))),[db,isEmployee,currentUserId,ownerFilterUserId,showManagerData]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  const scopedExpenses=isEmployee?rows.filter(x=>expenseScope==='mine'?x.owner_user_id===currentUserId:x.owner_user_id===null):ownerFilterUserId?rows:expenseScope==='center'?rows.filter(x=>x.owner_user_id===null):expenseScope==='employees'?rows.filter(x=>!!x.owner_user_id):rows;
  const filteredExpenses=scopedExpenses.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
@@ -2727,7 +2727,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    setExchangeProfits(calculateWeightedFxProfit(allTrades,period));
   } finally {setLoading(false);}
  },[db,period,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="file-pdf-box" onPress={()=>exportPdf('گزارش مالی '+(period.trim()||'تمام تاریخ‌ها'),items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)]))} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
@@ -2848,7 +2848,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    ) x ON x.broker_id=b.id WHERE (?=0 OR b.id=?) GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`,isEmployee?1:0,assignedBrokerId||0));
   } finally {setLoading(false);}
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  const openTransfer=async(kind: 'customer'|'broker'=transferKind)=>{
   setTransferKind(kind);
   const rows=kind==='customer'
@@ -2983,7 +2983,7 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
  const load=useCallback(async()=>{
    setRows(await db.getAllAsync<AuditRow>(`SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs WHERE (?=1 OR (table_name='customers' AND record_id IN (SELECT CAST(id AS TEXT) FROM customers WHERE owner_user_id=?)) OR (table_name='expenses' AND record_id IN (SELECT CAST(id AS TEXT) FROM expenses WHERE owner_user_id=?)) OR (table_name='brokers' AND record_id=CAST(? AS TEXT)) OR (table_name='payments' AND record_id IN (SELECT CAST(id AS TEXT) FROM payments WHERE customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR broker_id=?)) OR (table_name='exchange_transactions' AND record_id IN (SELECT CAST(t.id AS TEXT) FROM exchange_transactions t WHERE t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))) OR (table_name='remittances' AND record_id IN (SELECT CAST(id AS TEXT) FROM remittances WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?))) ORDER BY id DESC LIMIT 500`,showManagerData?1:0,currentUserId||'',currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,assignedBrokerId||0));
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',expenses:'مصارف',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز'};
  const pretty=(value:string)=>value.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت').replace(/USD/g,'دالر').replace(/AFN/g,'افغانی').replace(/PKR/g,'کلدار').replace(/IRR/g,'تومان').replace(/قبل:/g,'قبل از تغییر:').replace(/بعد:/g,'بعد از تغییر:').replace(/ \\| /g,'  •  ');
  const filtered=rows.filter(r=>(filter==='همه'||r.operation===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'').toLowerCase().includes(query.toLowerCase().trim()));
@@ -3041,7 +3041,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
    setRecords(found);
   }catch(e){setError(e instanceof Error?e.message:'خواندن جزئیات ناموفق بود.');}
  };
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active'){load();if(selectedTable)openTable(selectedTable);}},15000);return()=>clearInterval(refresh);},[load,selectedTable]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active'){load();if(selectedTable)openTable(selectedTable);}},10000);return()=>clearInterval(refresh);},[load,selectedTable]);
  const visibleRows=rows.filter(r=>(names[r.source_table]||r.source_table).toLowerCase().includes(search.trim().toLowerCase())||r.source_table.toLowerCase().includes(search.trim().toLowerCase()));
  const visibleRecords=records.filter(r=>{if(!search.trim())return true;const q=search.trim().toLowerCase();return r.local_id.toLowerCase().includes(q)||r.payload_json.toLowerCase().includes(q);});
  const displayValue=(value:unknown)=>{
@@ -3246,25 +3246,25 @@ function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; o
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   loading: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  dashboard: { padding: 18, paddingBottom: 38 },
-  hero: { backgroundColor: colors.surface, borderRadius: 26, padding: 22, borderWidth: 1, borderColor: colors.outline },
+  dashboard: { padding: 14, paddingBottom: 28 },
+  hero: { backgroundColor: colors.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.outline },
   heroTop: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
   logo: { backgroundColor: colors.primary },
   chip: { backgroundColor: '#1B4168' },
   chipText: { color: '#A8DFFF' },
-  heroTitle: { color: colors.text, textAlign: 'right', marginTop: 20 },
+  heroTitle: { color: colors.text, textAlign: 'right', marginTop: 10 },
   heroSubtitle: { color: colors.muted, textAlign: 'right', marginTop: 5 },
-  heroLine: { height: 1, backgroundColor: colors.outline, marginVertical: 17 },
+  heroLine: { height: 1, backgroundColor: colors.outline, marginVertical: 9 },
   heroFoot: { color: colors.secondary, textAlign: 'right' },
-  sectionHead: { marginTop: 25, marginBottom: 13, alignItems: 'flex-end' },
+  sectionHead: { marginTop: 16, marginBottom: 9, alignItems: 'flex-end' },
   sectionTitle: { color: colors.text },
   sectionCaption: { color: colors.muted, marginTop: 3 },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-  menuCard: { width: '48.2%', borderRadius: 20, borderWidth: 1, borderColor: '#FFFFFF28' },
-  menuContent: { minHeight: 145, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 16 },
-  iconBubble: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#FFFFFF20', alignItems: 'center', justifyContent: 'center' },
-  menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 12 },
-  menuHint: { color: '#FFFFFFD0', textAlign: 'right', marginTop: 4, lineHeight: 19 },
+  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
+  menuCard: { width: '48.2%', borderRadius: 15, borderWidth: 1, borderColor: '#FFFFFF28' },
+  menuContent: { minHeight: 116, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 11, paddingHorizontal: 11 },
+  iconBubble: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#FFFFFF20', alignItems: 'center', justifyContent: 'center' },
+  menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 8 },
+  menuHint: { color: '#FFFFFFD0', textAlign: 'right', marginTop: 3, lineHeight: 17, fontSize: 11 },
   footer: { color: '#7894B5', textAlign: 'center', marginTop: 25 },
   screen: { flex: 1, backgroundColor: colors.background },
   appbar: { backgroundColor: colors.background },
