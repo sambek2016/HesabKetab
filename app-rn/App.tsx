@@ -2816,7 +2816,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
 
 type ReportItem = { category:string; currency_code:string; amount:number; date:string; details:string|null };
 type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
-type ExchangeProfitRow = { currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
+type ExchangeProfitRow = { currency_code:string; counter_currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
 function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
  const [startDate,setStartDate]=useState(today().slice(0,7)+'-01');
