@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { supabase, isSupabaseConfigured } from './supabase';
@@ -21,10 +22,12 @@ import {
 
 I18nManager.allowRTL(true);
 
+Notifications.setNotificationHandler({handleNotification:async()=>({shouldPlaySound:true,shouldSetBadge:false,shouldShowBanner:true,shouldShowList:true})});
+
 const AuthActionsContext = createContext<(() => Promise<void>) | null>(null);
 const CloudSyncContext = createContext<(() => Promise<void>) | null>(null);
 
-type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees';
+type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; due_date?: string | null };
 
 
@@ -387,6 +390,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
 const menuItems: { key: ModuleKey; title: string; icon: string; color: string; description: string }[] = [
   { key: 'exchange', title: 'خرید و فروش ارز', icon: 'swap-horizontal', color: colors.cyan, description: 'ثبت معاملات خرید و فروش ارز' },
   { key: 'remittances', title: 'حواله‌ها', icon: 'send', color: colors.violet, description: 'ثبت و پیگیری حواله‌های ورودی و خروجی' },
+  { key: 'reminders', title: 'یادآوری سررسید', icon: 'bell-alert-outline', color: colors.orange, description: 'یادآوری بدهی مشتری و حواله‌های سررسیدشده' },
   { key: 'parties', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و صراف‌ها' },
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
   { key: 'expenses', title: 'مصارف', icon: 'cash-minus', color: colors.orange, description: 'ثبت کرایه، برق، معاش و سایر هزینه‌ها' },
@@ -401,7 +405,7 @@ const employeePermissionOptions: {key:ModuleKey;title:string}[] = [
  {key:'reports',title:'گزارش‌ها'},{key:'balance',title:'بیلانس'},
  {key:'activity',title:'تاریخچه فعالیت‌ها'},{key:'settings',title:'تنظیمات'},
  {key:'backup',title:'پشتیبان‌گیری'},{key:'pinSettings',title:'قفل و رمز PIN'},
- {key:'support',title:'پشتیبانی'}
+ {key:'support',title:'پشتیبانی'},{key:'reminders',title:'یادآوری سررسید'}
 ];
 const defaultEmployeeModules = employeePermissionOptions.map(x=>x.key);
 const employeeModuleGroups: Partial<Record<ModuleKey,ModuleKey[]>> = {
@@ -1732,6 +1736,7 @@ function AppShell() {
     screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
     screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reports')}/>:
     screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('balance')}/>:
+    screen==='reminders'?<DueRemindersScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reminders')}/>:
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('activity')}/>:
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
     screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen('reportCenter')}/>:
@@ -3193,6 +3198,76 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  </View>;
 }
 type AuditRow = { id:number|string; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null; actor_name?:string|null; actor_user_id?:string|null; broker_uuid?:string|null; record_payload?:Record<string,unknown>|null };
+
+
+type DueReminderRow={id:string;kind:'customer'|'remittance';title:string;due_date:string;detail:string};
+function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}){
+ const db=useSQLiteContext();
+ const [rows,setRows]=useState<DueReminderRow[]>([]);
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ const load=useCallback(async()=>{
+  setBusy(true);setMessage('');
+  try{
+   const customerSql=`SELECT CAST(id AS TEXT) id,'customer' kind,name title,due_date,COALESCE(phone,'') detail FROM customers WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' ${isEmployee?(showManagerData?'AND (owner_user_id=? OR owner_user_id IS NULL)':'AND owner_user_id=?'):''}`;
+   const customerRows=await db.getAllAsync<DueReminderRow>(customerSql,...(isEmployee?[currentUserId||'']:[]));
+   const remittanceSql=`SELECT CAST(id AS TEXT) id,'remittance' kind,('حواله شماره '||tracking_number) title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING' ${isEmployee?'AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)':''}`;
+   const remittanceRows=await db.getAllAsync<DueReminderRow>(remittanceSql,...(isEmployee?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[]));
+   const merged=[...customerRows,...remittanceRows].sort((a,b)=>a.due_date.localeCompare(b.due_date));
+   setRows(merged);
+  }catch(e){setMessage('خواندن سررسیدها ناموفق بود: '+(e instanceof Error?e.message:'خطای نامشخص'));}
+  finally{setBusy(false);}
+ },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
+ useEffect(()=>{load();const timer=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(timer);},[load]);
+ const enableReminders=async()=>{
+  setBusy(true);setMessage('');
+  try{
+   if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('due-reminders',{name:'یادآوری سررسید',importance:Notifications.AndroidImportance.HIGH,vibrationPattern:[0,250,250,250]});
+   let permission=await Notifications.getPermissionsAsync();
+   if(permission.status!=='granted')permission=await Notifications.requestPermissionsAsync();
+   if(permission.status!=='granted'){setMessage('اجازهٔ اعلان‌ها داده نشد. از تنظیمات گوشی، اعلان‌های حساب‌کتاب را فعال کنید.');return;}
+   const scheduled=await Notifications.getAllScheduledNotificationsAsync();
+   for(const item of scheduled){if(item.content.data?.tag==='hesabketab_due')await Notifications.cancelScheduledNotificationAsync(item.identifier);}
+   const now=new Date();let count=0;
+   for(const row of rows){
+    if(count>=60)break;
+    const match=row.due_date.slice(0,10).match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!match)continue;
+    const trigger=new Date(Number(match[1]),Number(match[2])-1,Number(match[3]),9,0,0);
+    if(trigger.getTime()<=now.getTime()){
+     if(row.due_date.slice(0,10)!==today())continue;
+     trigger.setTime(now.getTime()+60000);
+    }
+    await Notifications.scheduleNotificationAsync({content:{title:row.kind==='customer'?'سررسید بدهی مشتری':'سررسید حواله',body:row.title+' • '+dateBoth(row.due_date.slice(0,10)),sound:true,data:{tag:'hesabketab_due',kind:row.kind,id:row.id}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:trigger,channelId:'due-reminders'}});
+    count++;
+   }
+   setMessage(count+' یادآوری روی همین گوشی تنظیم شد. برای یادآوری‌های جدید، این بخش را دوباره بروزرسانی کنید.');
+  }catch(e){setMessage('تنظیم یادآوری ناموفق بود: '+(e instanceof Error?e.message:'خطای نامشخص'));}
+  finally{setBusy(false);}
+ };
+ const overdue=rows.filter(x=>x.due_date.slice(0,10)<today());
+ const upcoming=rows.filter(x=>x.due_date.slice(0,10)>=today());
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="یادآوری سررسید" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:9}}>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری بدهی و حواله</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24}}>برای تاریخ سررسید مشتری و حوالهٔ پرداخت‌نشده، اعلان روی همین گوشی تنظیم می‌شود. اعلان‌ها محلی‌اند و برای هر گوشی باید جداگانه فعال شوند.</Text>
+    <View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap'}}>
+     <Chip compact>{'کل موارد: '+rows.length}</Chip><Chip compact>{'عقب‌افتاده: '+overdue.length}</Chip><Chip compact>{'پیش‌رو: '+upcoming.length}</Chip>
+    </View>
+    <Button mode="contained" icon="bell-ring" loading={busy} disabled={busy||rows.length===0} onPress={enableReminders}>فعال‌سازی / بروزرسانی یادآوری‌ها</Button>
+    {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:22}}>{message}</Text>}
+   </Surface>
+   {rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>سررسید ثبت‌شده‌ای پیدا نشد. برای مشتری تاریخ سررسید و برای حواله تاریخ سررسید تعیین کنید.</Text></Surface>:rows.map(row=><Card key={row.kind+'-'+row.id} style={styles.entryCard}><Card.Content style={{gap:5}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',gap:8}}><Text style={styles.customerName}>{row.title}</Text><Chip compact>{row.kind==='customer'?'بدهی مشتری':'حواله'}</Chip></View>
+    <Text style={styles.customerMeta}>سررسید: {dateBoth(row.due_date.slice(0,10))}</Text>
+    {!!row.detail&&<Text style={styles.customerMeta}>{row.detail}</Text>}
+    <Text style={{color:row.due_date.slice(0,10)<today()?colors.danger:colors.secondary,textAlign:'right',fontSize:12}}>{row.due_date.slice(0,10)<today()?'سررسید گذشته است':row.due_date.slice(0,10)===today()?'سررسید امروز است':'در انتظار سررسید'}</Text>
+   </Card.Content></Card>)}
+  </ScrollView>
+ </View>;
+}
+
 
 function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
