@@ -2913,6 +2913,16 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [transferAmount,setTransferAmount]=useState('');
  const [transferNote,setTransferNote]=useState('');
  const [transferSaving,setTransferSaving]=useState(false);
+ const [closingBrokerId,setClosingBrokerId]=useState(isEmployee?(assignedBrokerId||0):0);
+ const [closingBrokerOptions,setClosingBrokerOptions]=useState<{id:number;name:string}[]>([]);
+ const [closingDate,setClosingDate]=useState(today());
+ const [closingCurrency,setClosingCurrency]=useState('AFN');
+ const [closingOpening,setClosingOpening]=useState('');
+ const [closingCounted,setClosingCounted]=useState('');
+ const [closingSystem,setClosingSystem]=useState(0);
+ const [closingNote,setClosingNote]=useState('');
+ const [closingBusy,setClosingBusy]=useState(false);
+ const [closingSaved,setClosingSaved]=useState(false);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
@@ -3015,10 +3025,74 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency));
   }
  };
+ const loadClosing=useCallback(async()=>{
+  if(!supabase)return;
+  try{
+   const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
+   let brokerUuid:string|null=null;
+   if(scopeType==='broker'){
+    const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);
+    brokerUuid=link?.broker_uuid||null;if(!brokerUuid){setClosingSystem(0);setClosingSaved(false);return;}
+   }
+   let currentQuery=supabase.from('daily_cash_closings').select('*').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);
+   currentQuery=brokerUuid?currentQuery.eq('broker_uuid',brokerUuid):currentQuery.is('broker_uuid',null);
+   const current=await currentQuery.maybeSingle();if(current.error)throw current.error;
+   let opening=0;
+   if(current.data){opening=Number(current.data.opening_balance||0);setClosingOpening(String(opening));setClosingCounted(String(current.data.counted_closing??''));setClosingNote(current.data.note||'');setClosingSaved(true);}
+   else{
+    let priorQuery=supabase.from('daily_cash_closings').select('counted_closing').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
+    priorQuery=brokerUuid?priorQuery.eq('broker_uuid',brokerUuid):priorQuery.is('broker_uuid',null);
+    const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
+    opening=Number(prior.data?.counted_closing||0);setClosingOpening(opening?String(opening):'');setClosingCounted('');setClosingNote('');setClosingSaved(false);
+   }
+   let movement=0;
+   if(scopeType==='broker'){
+    const bid=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
+    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=? AND date=?),0)+COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=? AND date=?),0)+COALESCE((SELECT SUM(amount) FROM broker_payment_ledger WHERE broker_id=? AND currency_code=? AND date=?),0) amount`,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate);
+    movement=Number(row?.amount||0);
+   }else{
+    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND date=?),0)+COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END+CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE date=? AND (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?)),0)+COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -CASE WHEN payment_amount>0 THEN payment_amount ELSE amount END END) FROM remittances WHERE date=? AND status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0),0)+COALESCE((SELECT SUM(fee) FROM remittances WHERE date=? AND fee_currency_code=? AND status='PAID'),0)-COALESCE((SELECT SUM(amount) FROM expenses WHERE date=? AND currency_code=?),0) amount`,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingDate,closingCurrency,closingDate,closingCurrency);
+    movement=Number(row?.amount||0);
+   }
+   setClosingSystem(opening+movement);
+  }catch(e){console.warn('daily closing load',e);}
+ },[db,isEmployee,assignedBrokerId,closingBrokerId,closingDate,closingCurrency]);
+ useEffect(()=>{if(!isEmployee)db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name').then(setClosingBrokerOptions).catch(()=>{});},[db,isEmployee]);
+ useEffect(()=>{loadClosing();},[loadClosing]);
+ const saveDailyClosing=async()=>{
+  if(!supabase||closingBusy)return;
+  const opening=Number(closingOpening.replace(/,/g,''))||0,counted=Number(closingCounted.replace(/,/g,''));
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(closingDate)||!closingCounted.trim()||!Number.isFinite(counted)){Alert.alert('اطلاعات ناقص','تاریخ و موجودی شمارش‌شده را درست وارد کنید.');return;}
+  setClosingBusy(true);
+  try{
+   const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
+   let brokerUuid:string|null=null;
+   if(scopeType==='broker'){const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);brokerUuid=link?.broker_uuid||null;if(!brokerUuid)throw new Error('شناسه مرکزی صراف پیدا نشد؛ ابتدا همگام‌سازی کنید.');}
+   const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)throw new Error('نشست کاربری معتبر نیست.');
+   const payload={close_date:closingDate,scope_type:scopeType,broker_uuid:brokerUuid,currency_code:closingCurrency,opening_balance:opening,system_closing:closingSystem,counted_closing:counted,difference:counted-closingSystem,note:closingNote.trim(),created_by:session.user.id,updated_at:new Date().toISOString()};
+   let q=supabase.from('daily_cash_closings').select('id').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
+   const existing=await q.maybeSingle();if(existing.error)throw existing.error;
+   const saved=existing.data?await supabase.from('daily_cash_closings').update(payload).eq('id',existing.data.id).select('id').single():await supabase.from('daily_cash_closings').insert(payload).select('id').single();
+   if(saved.error)throw saved.error;setClosingSaved(true);Alert.alert('ثبت شد','بستن حساب روزانه در سرور ذخیره شد.');
+  }catch(e){Alert.alert('خطا در بستن حساب',e instanceof Error?e.message:'ذخیره‌سازی انجام نشد.');}finally{setClosingBusy(false);}
+ };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:14}}>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بستن حساب روزانه</Text>
+    <Text style={[styles.customerMeta,{marginTop:4}]}>بیلانس افتتاحیه، اختتامیهٔ سیستم و موجودی واقعی را ثبت کنید؛ اختلاف خودکار محاسبه و در سرور ذخیره می‌شود.</Text>
+    {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginTop:10}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
+    {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
+    <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
+    <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
+    <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} onChangeText={setClosingOpening} keyboardType="decimal-pad" style={styles.formInput}/>
+    <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف شمارش: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
+    <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
+    <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
+    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
+   </Surface>
    {isEmployee?<View style={{gap:12}}>
     {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مرکز</Text><Appbar.Action icon={centerExpanded?'chevron-up':'chevron-down'} onPress={()=>setCenterExpanded(v=>!v)} iconColor={colors.text}/></View>
