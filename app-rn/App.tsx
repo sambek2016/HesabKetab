@@ -1505,6 +1505,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
       <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
        {employeePermissionOptions.map(item=><Button key={item.key} compact mode={(d.allowed_modules||defaultEmployeeModules).includes(item.key)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{allowed_modules:toggleModule(d.allowed_modules||defaultEmployeeModules,item.key)})}>{item.title}</Button>)}
       </View>
+      <Text style={{color:colors.muted,textAlign:'right',fontSize:12,lineHeight:21}}>خاموش‌کردن هر گزینه، خودِ بخش را از کارمند پنهان نمی‌کند؛ فقط معاملات مدیر در همان بخش مخفی می‌شود. معاملات و اطلاعات مربوط به خود کارمند و صراف تعیین‌شده باقی می‌ماند.</Text>
       <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
       <Button compact mode="outlined" icon="delete-outline" textColor="#FF9B9B" loading={busy===p.user_id} disabled={!!busy} onPress={()=>deleteEmployee(p)}>غیرفعال‌سازی کارمند</Button>
      </>}
@@ -2018,7 +2019,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
   setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee&&!showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee&&!showManagerData?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[])));
-  setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers ORDER BY name'));
+  setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  const refreshFromServer=async()=>{
