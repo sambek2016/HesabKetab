@@ -170,6 +170,11 @@ async function initializeDatabase(db: SQLiteDatabase) {
       source_device_id TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS broker_directory_cache (
+      broker_uuid TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      local_broker_id INTEGER
+    );
     
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1130,17 +1135,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    if(profile.role==='employee'&&(profile.allowed_modules||[]).includes('brokers')){
     const {data:directoryRows,error:directoryError}=await supabase.from('broker_accounts').select('id,name,source_device_id').eq('active',true).order('name');
     if(directoryError)throw new Error('دریافت فهرست صراف‌های مدیر ناموفق بود: '+directoryError.message);
+    await db.runAsync('DELETE FROM broker_directory_cache');
     for(const item of directoryRows||[]){
      const mapped=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',item.id);
-     let localId=mapped?.local_broker_id;
-     if(!localId&&item.id===profile.assigned_broker_uuid&&profile.broker_id) localId=profile.broker_id;
-     if(!localId){
-      const max=await db.getFirstAsync<{next_id:number}>('SELECT COALESCE(MAX(id),0)+1 next_id FROM brokers');
-      localId=Number(max?.next_id||1);
+     const localId=mapped?.local_broker_id??(item.id===profile.assigned_broker_uuid?profile.broker_id:null);
+     await db.runAsync('INSERT OR REPLACE INTO broker_directory_cache(broker_uuid,name,local_broker_id) VALUES(?,?,?)',item.id,item.name,localId);
+     if(localId&&item.id===profile.assigned_broker_uuid){
+      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'central-directory');
      }
-     await db.runAsync('INSERT OR IGNORE INTO brokers(id,name,phone,address) VALUES(?,?,NULL,NULL)',localId,item.name);
-     await db.runAsync('UPDATE brokers SET name=? WHERE id=?',item.name,localId);
-     await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,mapped?'central-directory':'central-directory');
     }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
@@ -1998,7 +2000,12 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
  useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);if(alias?.broker_uuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);if(ownerId){const [cs,es]=await Promise.all([db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id FROM customers WHERE owner_user_id=? ORDER BY name',ownerId),db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId)]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}}catch(e){console.warn(e);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
  const load=useCallback(async()=>{
   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
-  setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee&&!showManagerData?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee&&!showManagerData?[assignedBrokerId||0]:[])));
+  if(isEmployee&&showManagerData){
+   const directory=await db.getAllAsync<{broker_uuid:string;name:string;local_broker_id:number|null}>('SELECT broker_uuid,name,local_broker_id FROM broker_directory_cache ORDER BY name COLLATE NOCASE');
+   setBrokers(directory.map((item,index)=>({id:item.local_broker_id??-(index+1),name:item.name,phone:null,address:null,image_path:null})));
+  }else{
+   setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[])));
+  }
   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
    SELECT broker_id,currency_code,amount FROM broker_ledger
    UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
