@@ -2210,15 +2210,14 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   const shareAmount=r.payment_amount>0?r.payment_amount:r.amount;
   const shareCurrency=r.payment_currency_code||r.currency_code;
   const text=`📅 تاریخ: ${dateBoth(r.date)} |
-🔐 نمبر حواله: ${(r.tracking_number.match(/^[A-Z]\\d+-(\\d+)$/i)||[])[1]||r.tracking_number} |
+🔐 نمبر حواله: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number} |
 🧑‍💼 فرستنده: ${r.sender_name} |
 👨‍💼 گیرنده: ${r.receiver_name} |
-🧭 هدف: ${r.destination_city||'—'} |${r.direction==='INCOMING'?'\\n📞 تماس: 0731066648 |':''}
+🧭 هدف: ${r.destination_city||'—'} |${r.direction==='INCOMING'?'\n📞 تماس: 0731066648 |':''}
 
 💸 مبلغ: *${money(shareAmount)} ${currencyInWords(shareCurrency)}* |
 📜 به حروف: *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}* |`;
   await Share.share({message:text,title:'مشخصات حواله'});
- };
  };
  const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim())).sort((a,b)=>(b.created_at||b.date||'').localeCompare(a.created_at||a.date||'')||b.id-a.id);
  const detailBrokerName=(id:number|null|undefined)=>id?brokers.find(b=>Number(b.id)===Number(id))?.name||'صراف ثبت‌شده':'مرکز';
