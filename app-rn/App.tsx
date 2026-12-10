@@ -2687,7 +2687,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
   let admins=managerUserIds;
   if(isEmployee&&showManagerData&&supabase){
    const {data,error}=await supabase.from('user_profiles').select('user_id').eq('role','admin').eq('active',true);
-   if(!error&&data){admins=data.map(x=>String(x.user_id));setManagerUserIds(admins);}
+   if(!error&&data){admins=data.map(x=>String(x.user_id));setManagerUserIds(previous=>previous.length===admins.length&&previous.every((id,index)=>id===admins[index])?previous:admins);}
   }
   let sql='SELECT * FROM expenses',params:(string|number)[]=[];
   if(ownerFilterUserId){sql+=' WHERE owner_user_id=?';params=[ownerFilterUserId];}
