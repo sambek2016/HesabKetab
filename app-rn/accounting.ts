@@ -1,7 +1,7 @@
 export type FxTrade = { id:number; direction:string; currency_code:string; foreign_amount:number; exchange_rate:number; date:string };
 export type FxProfit = { currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
 
-export function calculateWeightedFxProfit(trades:FxTrade[],period:string):FxProfit[] {
+export function calculateWeightedFxProfit(trades:FxTrade[],period:string,endDate?:string):FxProfit[] {
  const stock:Record<string,{amount:number;cost:number}>={};
  const realized:Record<string,{profit:number;matchedAmount:number;unmatchedAmount:number}>={};
  for(const trade of trades){
@@ -18,7 +18,7 @@ export function calculateWeightedFxProfit(trades:FxTrade[],period:string):FxProf
   }else if(trade.direction==='SELL'){
    const matched=Math.min(qty,Math.max(0,holding.amount));
    const unmatched=Math.max(0,qty-matched);
-   if(trade.date.startsWith(period.trim())){
+   if(trade.date>=period.trim()&&(!endDate||trade.date<=endDate.trim())){
     summary.profit+=(rate-holding.cost)*matched;
     summary.matchedAmount+=matched;
     summary.unmatchedAmount+=unmatched;
