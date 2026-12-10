@@ -3197,7 +3197,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   </Dialog></Portal>
  </View>;
 }
-type AuditRow = { id:number|string; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null; actor_name?:string|null; actor_user_id?:string|null; broker_uuid?:string|null; record_payload?:Record<string,unknown>|null };
+type AuditRow = { id:number|string; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null; actor_name?:string|null; actor_user_id?:string|null; broker_uuid?:string|null; record_payload?:Record<string,unknown>|null; old_payload?:Record<string,unknown>|null; new_payload?:Record<string,unknown>|null };
 
 
 type DueReminderRow={id:string;kind:'customer'|'remittance';title:string;due_date:string;detail:string};
@@ -3279,10 +3279,10 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
  const load=useCallback(async()=>{
    if(supabase){
     const {data,error}=await supabase.from('activity_logs')
-     .select('id,source_table,local_id,operation,details,actor_name,actor_user_id,broker_uuid,record_payload,created_at')
+     .select('id,source_table,local_id,operation,details,actor_name,actor_user_id,broker_uuid,record_payload,old_payload,new_payload,created_at')
      .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500);
     if(!error&&data){
-     setRows(data.map((r:any)=>({id:String(r.id),table_name:r.source_table,operation:r.operation,record_id:r.local_id,details:r.details,created_at:r.created_at,actor_name:r.actor_name,actor_user_id:r.actor_user_id,broker_uuid:r.broker_uuid,record_payload:r.record_payload})));
+     setRows(data.map((r:any)=>({id:String(r.id),table_name:r.source_table,operation:r.operation,record_id:r.local_id,details:r.details,created_at:r.created_at,actor_name:r.actor_name,actor_user_id:r.actor_user_id,broker_uuid:r.broker_uuid,record_payload:r.record_payload,old_payload:r.old_payload,new_payload:r.new_payload})));
      setLoadError('');
      return;
     }
@@ -3304,6 +3304,8 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
  const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',expenses:'مصارف',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز',customer_manual_ledger:'حساب دستی مشتری',customer_ledger:'دفتر حساب مشتری',broker_ledger:'دفتر حساب صراف',broker_exchange_ledger:'دفتر معاملات صراف',broker_payment_ledger:'دفتر دریافت و پرداخت صراف',exchange_rates:'نرخ ارز',rate_history:'تاریخچه نرخ',products:'اجناس',account_transactions:'معاملات حساب',transaction_items:'اقلام معامله'};
  const pretty=(value:string)=>value.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت').replace(/USD/g,'دالر').replace(/AFN/g,'افغانی').replace(/PKR/g,'کلدار').replace(/IRR/g,'تومان').replace(/قبل:/g,'قبل از تغییر:').replace(/بعد:/g,'بعد از تغییر:').replace(/ \\| /g,'  •  ');
  const filtered=rows.filter(r=>(filter==='همه'||r.operation===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'',r.actor_name||'').toLowerCase().includes(query.toLowerCase().trim()));
+ const auditLabels:Record<string,string>={id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'زمان ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع',tracking_number:'شماره پیگیری',sender_name:'فرستنده',receiver_name:'گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',owner_user_id:'مالک رکورد',paid_by_name:'پرداخت‌کننده',paid_by_email:'ایمیل پرداخت‌کننده',cancelled_by_name:'لغوکننده',category:'دسته‌بندی'};
+ const renderSnapshot=(heading:string,payload:Record<string,unknown>|null|undefined)=>payload?<View style={{gap:3,marginTop:8}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',marginTop:5}}>{heading}</Text>{Object.entries(payload).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{auditLabels[key]||key}</Text><Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{value===null||value===undefined||value===''?'—':typeof value==='object'?JSON.stringify(value):pretty(String(value))}</Text></View>)}</View>:null;
  const color=(op:string)=>op==='ثبت'?'#70DDB6':op==='حذف'?'#FF9B9B':colors.primary;
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
@@ -3337,12 +3339,8 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
     <Text style={styles.customerMeta}>شناسه صراف مرکزی: {selectedActivity?.broker_uuid||'مرکزی / بدون صراف'}</Text>
     {!!selectedActivity?.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>خلاصه: {pretty(selectedActivity.details)}</Text>}
     <Divider/>
-    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>تمام معلومات رکورد در زمان این فعالیت</Text>
-    {selectedActivity?.record_payload&&Object.entries(selectedActivity.record_payload).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}>
-     <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{({id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'زمان ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع',tracking_number:'شماره پیگیری',sender_name:'فرستنده',receiver_name:'گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',owner_user_id:'مالک رکورد',paid_by_name:'پرداخت‌کننده',paid_by_email:'ایمیل پرداخت‌کننده',cancelled_by_name:'لغوکننده',category:'دسته‌بندی'} as Record<string,string>)[key]||key}</Text>
-     <Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{value===null||value===undefined||value===''?'—':typeof value==='object'?JSON.stringify(value):pretty(String(value))}</Text>
-    </View>)}
-    {!selectedActivity?.record_payload&&<Text style={styles.customerMeta}>برای این فعالیت قدیمی، نسخهٔ کامل رکورد در سرور ذخیره نشده است.</Text>}
+    {selectedActivity?.old_payload||selectedActivity?.new_payload?<>{renderSnapshot('معلومات قبل از تغییر',selectedActivity.old_payload)}{renderSnapshot('معلومات بعد از تغییر',selectedActivity.new_payload)}</>:renderSnapshot('تمام معلومات ثبت‌شده در این فعالیت',selectedActivity?.record_payload)}
+    {!selectedActivity?.record_payload&&!selectedActivity?.old_payload&&!selectedActivity?.new_payload&&<Text style={styles.customerMeta}>برای این فعالیت قدیمی، نسخهٔ کامل رکورد در سرور ذخیره نشده است.</Text>}
    </ScrollView></Dialog.ScrollArea>
    <Dialog.Actions><Button onPress={()=>setSelectedActivity(null)}>بستن</Button></Dialog.Actions>
   </Dialog></Portal>
