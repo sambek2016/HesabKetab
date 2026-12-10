@@ -2922,6 +2922,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingOpening,setClosingOpening]=useState('');
  const [closingCounted,setClosingCounted]=useState('');
  const [closingSystem,setClosingSystem]=useState(0);
+ const [closingMovement,setClosingMovement]=useState(0);
  const [closingNote,setClosingNote]=useState('');
  const [closingBusy,setClosingBusy]=useState(false);
  const [closingSaved,setClosingSaved]=useState(false);
@@ -3056,7 +3057,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND date=?),0)+COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END+CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE date=? AND (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?)),0)+COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -CASE WHEN payment_amount>0 THEN payment_amount ELSE amount END END) FROM remittances WHERE date=? AND status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0),0)+COALESCE((SELECT SUM(fee) FROM remittances WHERE date=? AND fee_currency_code=? AND status='PAID'),0)-COALESCE((SELECT SUM(amount) FROM expenses WHERE date=? AND currency_code=?),0) amount`,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingDate,closingCurrency,closingDate,closingCurrency);
     movement=Number(row?.amount||0);
    }
-   setClosingSystem(opening+movement);
+   setClosingMovement(movement);setClosingSystem(opening+movement);
   }catch(e){console.warn('daily closing load',e);}
  },[db,isEmployee,assignedBrokerId,closingBrokerId,closingDate,closingCurrency]);
  useEffect(()=>{if(!isEmployee)db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name').then(setClosingBrokerOptions).catch(()=>{});},[db,isEmployee]);
@@ -3089,7 +3090,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
     <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
     <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
-    <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} onChangeText={setClosingOpening} keyboardType="decimal-pad" style={styles.formInput}/>
+    <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} onChangeText={v=>{setClosingOpening(v);setClosingSystem((Number(v.replace(/,/g,''))||0)+closingMovement);}} keyboardType="decimal-pad" style={styles.formInput}/>
     <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف شمارش: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
     <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
     <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
