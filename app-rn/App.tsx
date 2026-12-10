@@ -2255,6 +2255,29 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   });
   await load();
   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
+  if(onRefreshFromCloud) await onRefreshFromCloud();
+  if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
+  }catch(e:any){Alert.alert('پرداخت/تغییر وضعیت ناموفق بود',e?.message||'ثبت پرداخت در گوشی یا سرور ناموفق شد. اتصال اینترنت و دسترسی کارمند را بررسی کنید.');console.warn('Remittance status update failed',e);}
+ };
+ const requestPayment=(r:Remittance)=>{
+  if(r.status!=='PENDING')return;
+  Alert.alert('عکس رسید پرداخت','ضمیمه‌کردن عکس رسید اختیاری است. یکی از گزینه‌ها را انتخاب کنید.',[
+   {text:'انصراف',style:'cancel'},
+   {text:'بدون عکس؛ پرداخت شود',onPress:()=>changeStatus(r,'PAID')},
+   {text:'عکس با کمره',onPress:()=>selectPaymentReceipt(r,'camera')},
+   {text:'انتخاب از گالری',onPress:()=>selectPaymentReceipt(r,'gallery')}
+  ]);
+ };
+ const selectPaymentReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
+  try{
+   const result=source==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});
+   if(result.canceled||!result.assets?.[0])return;
+   const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
+   const savedUri=(FileSystem.documentDirectory||'')+'remittance-payment-'+r.id+'-'+Date.now()+'.'+ext;
+   await FileSystem.copyAsync({from:asset.uri,to:savedUri});
+   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',savedUri,r.id);
+   await changeStatus({...r,image_path:savedUri},'PAID');
+  }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
  };
  const startEdit=async(r:Remittance)=>{if(isEmployee&&(r.direction!=='OUTGOING'||r.created_by_user_id!==currentUserId)){Alert.alert('دسترسی محدود','فقط حواله ارسالی ثبت‌شده توسط خودتان قابل ویرایش است.');return;}if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}const bf=await db.getFirstAsync<{amount:number;currency_code:string}>("SELECT amount,currency_code FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد صراف حواله%' LIMIT 1",r.id);setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setBrokerFee(String(bf?.amount?Math.abs(bf.amount):0));setBrokerFeeCurrency(bf?.currency_code||r.currency_code||'AFN');setDate(r.date);setDueDate(r.due_date||'');setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
  const forwardRemittance=async()=>{
