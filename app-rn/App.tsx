@@ -2572,6 +2572,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh); }, [load]);
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
+  const [editingPaymentId,setEditingPaymentId]=useState<number|null>(null);
   const save = async () => {
     if(isEmployee)return;
     const n=Number(amount.replace(/,/g,''));
@@ -2579,13 +2580,21 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
-        const result=await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(?,NULL,?,?,?,?,?,?)',customerId,n===0?0:kind,n,currency,brokerId,date,note.trim()||null);
-        if (brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,result.lastInsertRowId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+        if(editingPaymentId!==null){
+          await db.runAsync('UPDATE payments SET customer_id=?,type=?,amount=?,currency_code=?,broker_id=?,date=?,note=? WHERE id=?',customerId,kind,n,currency,brokerId,date,note.trim()||null,editingPaymentId);
+          await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',editingPaymentId);
+          if(brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,editingPaymentId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+        }else{
+          const result=await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(?,NULL,?,?,?,?,?,?)',customerId,kind,n,currency,brokerId,date,note.trim()||null);
+          if (brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,result.lastInsertRowId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+        }
       });
-      setOpen(false); setAmount(''); setNote(''); setCustomerId(null); setBrokerId(0); setDate(today()); await load();
+      setOpen(false); setEditingPaymentId(null); setAmount(''); setNote(''); setCustomerId(null); setBrokerId(0); setDate(today()); await load();
     } finally { setSaving(false); }
   };
-  const start = () => { setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote(''); setOpen(true); };
+  const start = () => { setEditingPaymentId(null);setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote(''); setOpen(true); };
+  const editPayment=(p:PaymentRow)=>{setEditingPaymentId(p.id);setKind(p.type as 'RECEIVE'|'PAY');setAmount(String(p.amount));setCurrency(p.currency_code);setCustomerId(p.customer_id);setBrokerId(p.broker_id||0);setDate(p.date);setNote(p.note||'');setSelectedPayment(null);setOpen(true);};
+  const deletePayment=(p:PaymentRow)=>Alert.alert('حذف گردش','آیا از حذف این دریافت/پرداخت مطمئن هستید؟ این عمل قابل برگشت نیست.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.withTransactionAsync(async()=>{await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',p.id);await db.runAsync('DELETE FROM payments WHERE id=?',p.id);});setSelectedPayment(null);await load();}}]);
   const filteredPayments=rows.filter(p=>(paymentTypeFilter==='ALL'||p.type===paymentTypeFilter)&&[p.customer_name||'',p.broker_name||'',p.note||'',p.currency_code,p.date,p.type==='RECEIVE'?'دریافت':'پرداخت',String(p.amount)].join(' ').toLowerCase().includes(paymentQuery.trim().toLowerCase()));
   return <View style={styles.screen}>
     <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/></Appbar.Header>
@@ -2613,10 +2622,10 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <Text style={styles.customerMeta}>صراف: {selectedPayment?.broker_name||'ندارد'}</Text>
         <Text style={styles.customerMeta}>یادداشت: {selectedPayment?.note||'ندارد'}</Text>
       </Dialog.Content>
-      <Dialog.Actions><Button onPress={()=>setSelectedPayment(null)}>بستن</Button></Dialog.Actions>
+      <Dialog.Actions>{!isEmployee&&selectedPayment&&<><Button onPress={()=>deletePayment(selectedPayment)} textColor="#D9534F">حذف</Button><Button onPress={()=>editPayment(selectedPayment)}>ویرایش</Button></>}<Button onPress={()=>setSelectedPayment(null)}>بستن</Button></Dialog.Actions>
     </Dialog>
     <Dialog visible={open&&!isEmployee} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}>
-      <Dialog.Title style={styles.dialogTitle}>ثبت {kind==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Dialog.Title>
+      <Dialog.Title style={styles.dialogTitle}>{editingPaymentId!==null?'ویرایش':'ثبت'} {kind==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Dialog.Title>
       <Dialog.ScrollArea style={{maxHeight:500}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10}}>
         <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
         <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
@@ -2632,7 +2641,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
         <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
       </ScrollView></Dialog.ScrollArea>
-      <Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!amount.trim()||saving}>ثبت</Button></Dialog.Actions>
+      <Dialog.Actions><Button onPress={()=>{setOpen(false);setEditingPaymentId(null);}} disabled={saving}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!amount.trim()||saving}>{editingPaymentId!==null?'ذخیره تغییرات':'ثبت'}</Button></Dialog.Actions>
     </Dialog></Portal>
   </View>;
 }
@@ -2662,6 +2671,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const startEdit=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');setOpen(true);};
  const resetForm=()=>{setEditingId(null);setCategory('');setAmount('');setNote('');setDate(today());setCurrency('AFN');};
+ const deleteExpense=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;Alert.alert('حذف مصرف','آیا از حذف این مصرف مطمئن هستید؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM expenses WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[x.id,currentUserId||'']:[x.id]));await load();}}]);};
  const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id) VALUES(?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null));}resetForm();setOpen(false);await load();}finally{setSaving(false);}};
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isEmployee?(expenseScope==='mine'?'مصارف من':'مصارف مرکز'):'مصارف'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
@@ -2674,7 +2684,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
    {(isEmployee||!ownerFilterUserId)&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:10,marginBottom:8,flexWrap:'wrap'}}>{isEmployee?<><Button mode={expenseScope==='mine'?'contained':'outlined'} onPress={()=>setExpenseScope('mine')}>مصارف من ({rows.filter(x=>x.owner_user_id===currentUserId).length})</Button>{showManagerData&&<Button mode={expenseScope==='center'?'contained':'outlined'} onPress={()=>setExpenseScope('center')}>مصارف مرکز ({rows.filter(x=>x.owner_user_id===null).length})</Button>}</>:<><Button mode={expenseScope==='all'?'contained':'outlined'} onPress={()=>setExpenseScope('all')}>همه ({rows.length})</Button><Button mode={expenseScope==='center'?'contained':'outlined'} onPress={()=>setExpenseScope('center')}>مرکز ({rows.filter(x=>x.owner_user_id===null).length})</Button><Button mode={expenseScope==='employees'?'contained':'outlined'} onPress={()=>setExpenseScope('employees')}>کارمندان ({rows.filter(x=>!!x.owner_user_id).length})</Button></>}</View>}<View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
    <Searchbar placeholder="جستجو: نوع مصرف، مبلغ، ارز یا تاریخ" value={expenseQuery} onChangeText={setExpenseQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{['ALL','AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={expenseCurrency===c} onPress={()=>setExpenseCurrency(c)}>{c==='ALL'?'همه ارزها':c}</Chip>)}</View>
-   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text></Card.Content></Card>)}
+   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><View style={{alignItems:'flex-end'}}><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text><View style={{flexDirection:'row-reverse',gap:4,marginTop:6}}><Button compact onPress={()=>startEdit(x)}>ویرایش</Button>{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact textColor="#D9534F" onPress={()=>deleteExpense(x)}>حذف</Button>}</View></View></Card.Content></Card>)}
   </ScrollView>
   <FAB icon="plus" label="ثبت مصرف" style={styles.fab} color="#fff" onPress={()=>{resetForm();setOpen(true);}}/>
   <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editingId!==null?'ویرایش مصرف':'ثبت مصرف جدید'}</Dialog.Title><Dialog.Content>
