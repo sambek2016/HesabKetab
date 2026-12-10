@@ -766,9 +766,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let syncPayload:Record<string,any>={...row,...payloadOverrides,_sync_refs:syncRefs};
     if(profile.role==='employee'&&item.source_table==='remittances'&&row.direction==='INCOMING'&&row.status==='PAID'&&link?.remote_id){
      const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
-     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:row.paid_by_user_id,paid_by_name:row.paid_by_name};}catch{}}
+     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:row.paid_by_user_id,paid_by_name:row.paid_by_name,paid_by_email:row.paid_by_email};}catch{}}
     }
-    if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_role;}
+    if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
     if(profile.role==='employee'&&link?.remote_id){
      const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by').eq('id',link.remote_id).maybeSingle();
