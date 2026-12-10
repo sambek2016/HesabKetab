@@ -1821,7 +1821,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
 
 type CustomerBalance = { currency_code: string; balance: number };
 type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string; tracking_number: string; source: string; extra:string|null; balance_after:number };
-function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null; ownerFilterUserId?:string|null }) {
+function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null; ownerFilterUserId?:string|null; showManagerData?:boolean }) {
  const db=useSQLiteContext();
  const [customers,setCustomers]=useState<Customer[]>([]);
  const [balances,setBalances]=useState<Record<number,CustomerBalance[]>>({});
@@ -1850,7 +1850,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
    UNION ALL SELECT sender_customer_id,fee_currency_code,-fee FROM remittances r WHERE r.status<>'CANCELLED' AND direction='OUTGOING' AND sender_customer_id>0 AND fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
   ) GROUP BY customer_id,currency_code`);
   const g:Record<number,CustomerBalance[]>={}; rows.forEach(x=>{(g[x.customer_id]??=[]).push({currency_code:x.currency_code,balance:x.balance});}); setBalances(g);
- },[db,isEmployee,currentUserId,ownerFilterUserId]);
+ },[db,isEmployee,currentUserId,ownerFilterUserId,showManagerData]);
  const loadEntries=useCallback(async(id:number)=>setEntries(await db.getAllAsync<CustomerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
   SELECT id,currency_code,amount,description,date,'' tracking_number,'دستی' source,COALESCE(description,'') extra FROM customer_manual_ledger WHERE customer_id=?
   UNION ALL SELECT l.id+100000000,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' source,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • شهر مبدا: '||COALESCE(r.source_city,'')||' • شهر مقصد: '||COALESCE(r.destination_city,'')||' • مبلغ مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'')||' • کارمزد: '||COALESCE(r.fee,0)||' '||COALESCE(r.fee_currency_code,'')||' • وضعیت: '||COALESCE(r.status,'')||' • یادداشت: '||COALESCE(r.note,'') extra FROM customer_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.customer_id=?
@@ -1977,7 +1977,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null}:{onBack:(
 
 
 type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
-function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName='',onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string;onRefreshFromCloud?:()=>Promise<void>}) {
+function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<void>}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
  const [customers,setCustomers]=useState<{id:number;name:string;owner_user_id:string|null}[]>([]);
@@ -2017,10 +2017,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
-  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC'));
+  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?(showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?'):'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[])));
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers ORDER BY name'));
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
- },[db,isEmployee,currentUserId]);
+ },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  const refreshFromServer=async()=>{
   if(refreshingCloud)return;
   setRefreshingCloud(true);
@@ -2276,7 +2276,7 @@ type ExchangeRate = { currency_code: string; currency_name: string; buy_rate: nu
 type ExchangeTrade = { id: number; direction: string; currency_code: string; counter_currency_code:string; foreign_amount: number; exchange_rate: number; afn_amount: number; customer_id: number | null; date: string; note: string | null; customer_name?: string|null; broker_name?: string|null };
 type ExchangeParty = { id: number; name: string };
 
-function ExchangeScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmployee?:boolean }) {
+function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
   const [rates, setRates] = useState<ExchangeRate[]>([]);
   const [trades, setTrades] = useState<ExchangeTrade[]>([]);
@@ -2305,7 +2305,7 @@ function ExchangeScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmp
   const load = useCallback(async () => {
     setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
     if(!isEmployee)await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
-    setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t ORDER BY t.id DESC LIMIT 100`));
+    setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t WHERE (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)) ORDER BY t.id DESC LIMIT 100`,showManagerData?1:0,currentUserId||'',assignedBrokerId||0));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
   }, [db]);
@@ -2492,7 +2492,7 @@ function ExchangeScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmp
 
 
 type PaymentRow = { id: number; customer_id: number | null; broker_id: number; type: string; amount: number; currency_code: string; date: string; note: string | null; customer_name: string | null; broker_name: string | null };
-function PaymentsScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmployee?:boolean }) {
+function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
   const [rows, setRows] = useState<PaymentRow[]>([]);
   const [customers, setCustomers] = useState<ExchangeParty[]>([]);
@@ -2511,7 +2511,7 @@ function PaymentsScreen({ onBack,isEmployee=false }: { onBack: () => void; isEmp
   const [saving, setSaving] = useState(false);
   const currencies = ['AFN','USD','PKR','IRR','SAR','TRY'];
   const load = useCallback(async () => {
-    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ORDER BY p.id DESC LIMIT 150`));
+    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?) ORDER BY p.id DESC LIMIT 150`,showManagerData?1:0,currentUserId||'',assignedBrokerId||0));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
   }, [db]);
@@ -2585,7 +2585,7 @@ function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMo
 
 
 type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null};
-function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null}) {
+function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ExpenseRow[]>([]);
  const [expenseQuery,setExpenseQuery]=useState('');
