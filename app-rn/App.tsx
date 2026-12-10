@@ -2975,64 +2975,6 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  </View>;
 }
 type AuditRow = { id:number|string; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null; actor_name?:string|null };
-function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
- const db=useSQLiteContext();
- const [rows,setRows]=useState<AuditRow[]>([]);
- const [query,setQuery]=useState('');
- const [filter,setFilter]=useState('همه');
- const [loadError,setLoadError]=useState('');
- const load=useCallback(async()=>{
-   if(supabase){
-    const {data,error}=await supabase.from('activity_logs')
-     .select('id,source_table,local_id,operation,details,actor_name,created_at')
-     .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500);
-    if(!error&&data){
-     setRows(data.map((r:any)=>({id:String(r.id),table_name:r.source_table,operation:r.operation,record_id:r.local_id,details:r.details,created_at:r.created_at,actor_name:r.actor_name})));
-     setLoadError('');
-     return;
-    }
-    setLoadError('خواندن تاریخچهٔ مرکزی ناموفق بود؛ فعلاً تاریخچهٔ همین گوشی نمایش داده می‌شود. '+(error?.message||''));
-   }else{
-    setLoadError('اتصال سرور در دسترس نیست؛ تاریخچهٔ همین گوشی نمایش داده می‌شود.');
-   }
-   const local=await db.getAllAsync<AuditRow>(`SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs
-    WHERE (?=1 OR (table_name='customers' AND record_id IN (SELECT CAST(id AS TEXT) FROM customers WHERE owner_user_id=?))
-    OR (table_name='expenses' AND record_id IN (SELECT CAST(id AS TEXT) FROM expenses WHERE owner_user_id=?))
-    OR (table_name='brokers' AND record_id=CAST(? AS TEXT))
-    OR (table_name='payments' AND record_id IN (SELECT CAST(id AS TEXT) FROM payments WHERE customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR broker_id=?))
-    OR (table_name='exchange_transactions' AND record_id IN (SELECT CAST(t.id AS TEXT) FROM exchange_transactions t WHERE t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)))
-    OR (table_name='remittances' AND record_id IN (SELECT CAST(id AS TEXT) FROM remittances WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)))
-    ORDER BY id DESC LIMIT 500`,showManagerData?1:0,currentUserId||'',currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,assignedBrokerId||0);
-   setRows(local);
- },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
- const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',expenses:'مصارف',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز',customer_manual_ledger:'حساب دستی مشتری',customer_ledger:'دفتر حساب مشتری',broker_ledger:'دفتر حساب صراف',broker_exchange_ledger:'دفتر معاملات صراف',broker_payment_ledger:'دفتر دریافت و پرداخت صراف',exchange_rates:'نرخ ارز',rate_history:'تاریخچه نرخ',products:'اجناس',account_transactions:'معاملات حساب',transaction_items:'اقلام معامله'};
- const pretty=(value:string)=>value.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت').replace(/USD/g,'دالر').replace(/AFN/g,'افغانی').replace(/PKR/g,'کلدار').replace(/IRR/g,'تومان').replace(/قبل:/g,'قبل از تغییر:').replace(/بعد:/g,'بعد از تغییر:').replace(/ \\| /g,'  •  ');
- const filtered=rows.filter(r=>(filter==='همه'||r.operation===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'',r.actor_name||'').toLowerCase().includes(query.toLowerCase().trim()));
- const color=(op:string)=>op==='ثبت'?'#70DDB6':op==='حذف'?'#FF9B9B':colors.primary;
- return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
-  <View style={{paddingHorizontal:16,paddingTop:12}}>
-   <Searchbar placeholder="جستجو در فعالیت‌ها" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
-   <View style={{flexDirection:'row',gap:8,marginVertical:12,flexWrap:'wrap'}}>
-    {['همه','ثبت','ویرایش','حذف'].map(x=><Chip key={x} selected={filter===x} onPress={()=>setFilter(x)}>{x}</Chip>)}
-   </View>
-   <Text style={styles.customerMeta}>آخرین {rows.length} فعالیت قابل دسترس</Text>
-   {!!loadError&&<Text style={{color:colors.secondary,textAlign:'right',fontSize:11,lineHeight:19,marginTop:5}}>{loadError}</Text>}
-  </View>
-  <ScrollView contentContainerStyle={{padding:16,paddingTop:4,gap:10}}>
-   {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>فعالیتی برای نمایش وجود ندارد.</Text></Surface>:filtered.map(r=><Card key={String(r.id)} style={styles.entryCard}><Card.Content style={{gap:7}}>
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-     <Text style={[styles.customerName,{color:color(r.operation)}]}>{r.operation} {names[r.table_name]||r.table_name}</Text>
-     <Chip compact>{'#'+(r.record_id||'—')}</Chip>
-    </View>
-    <Text style={styles.customerMeta}>{r.created_at?dateBoth(r.created_at.slice(0,10))+' • '+r.created_at.slice(11,19):'زمان نامشخص'}</Text>
-    {!!r.actor_name&&<Text style={styles.customerMeta}>کاربر: {r.actor_name}</Text>}
-    {!!r.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>{pretty(r.details)}</Text>}
-   </Card.Content></Card>)}
-  </ScrollView>
- </View>;
-}
 
 function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
