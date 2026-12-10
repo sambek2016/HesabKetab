@@ -659,7 +659,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
    const allowed=profile.role==='admin'
     ? ['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger']
-    : ['remittances','customers','expenses'];
+    : ['remittances','customers','customer_manual_ledger','expenses'];
    const pending=[...(await db.getAllAsync<{source_table:string;local_id:string;operation:string;broker_id:number|null}>(
     'SELECT source_table,local_id,operation,broker_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
    ))];
