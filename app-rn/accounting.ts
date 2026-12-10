@@ -1,13 +1,15 @@
-export type FxTrade = { id:number; direction:string; currency_code:string; foreign_amount:number; exchange_rate:number; date:string };
-export type FxProfit = { currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
+export type FxTrade = { id:number; direction:string; currency_code:string; counter_currency_code?:string|null; foreign_amount:number; exchange_rate:number; date:string };
+export type FxProfit = { currency_code:string; counter_currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
 
 export function calculateWeightedFxProfit(trades:FxTrade[],period:string,endDate?:string):FxProfit[] {
  const stock:Record<string,{amount:number;cost:number}>={};
- const realized:Record<string,{profit:number;matchedAmount:number;unmatchedAmount:number}>={};
+ const realized:Record<string,{currency_code:string;counter_currency_code:string;profit:number;matchedAmount:number;unmatchedAmount:number}>={};
  for(const trade of trades){
   const code=trade.currency_code;
-  const holding=stock[code]||(stock[code]={amount:0,cost:0});
-  const summary=realized[code]||(realized[code]={profit:0,matchedAmount:0,unmatchedAmount:0});
+  const counter=trade.counter_currency_code||'AFN';
+  const key=code+'|'+counter;
+  const holding=stock[key]||(stock[key]={amount:0,cost:0});
+  const summary=realized[key]||(realized[key]={currency_code:code,counter_currency_code:counter,profit:0,matchedAmount:0,unmatchedAmount:0});
   const qty=Number(trade.foreign_amount)||0;
   const rate=Number(trade.exchange_rate)||0;
   if(qty<=0||rate<0)continue;
@@ -27,8 +29,7 @@ export function calculateWeightedFxProfit(trades:FxTrade[],period:string,endDate
    if(holding.amount===0)holding.cost=0;
   }
  }
- return Object.entries(realized)
-  .map(([currency_code,value])=>({currency_code,...value}))
+ return Object.values(realized)
   .filter(value=>value.matchedAmount>0||value.unmatchedAmount>0)
-  .sort((a,b)=>a.currency_code.localeCompare(b.currency_code));
+  .sort((a,b)=>(a.currency_code+'|'+a.counter_currency_code).localeCompare(b.currency_code+'|'+b.counter_currency_code));
 }
