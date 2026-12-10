@@ -2230,7 +2230,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   try {
   let actorEmail:string|null=null;
   if(isEmployee){const {data:{session},error:sessionError}=await supabase!.auth.getSession();if(sessionError||!session?.user?.email){Alert.alert('شناسایی کارمند ناموفق بود','ایمیل حساب کارمند از نشست معتبر دریافت نشد. دوباره وارد حساب شو.');return;}actorEmail=session.user.email.trim().toLowerCase();if(!actorEmail){Alert.alert('شناسایی کارمند ناموفق بود','ایمیل حساب کارمند معتبر نیست.');return;}}
-  if(isEmployee&&!((status==='PAID'&&r.direction==='INCOMING')||(status==='CANCELLED'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId&&r.status==='PENDING'))){Alert.alert('دسترسی محدود','کارمند فقط مجاز است حواله دریافتی صراف تعیین‌شده را پرداخت‌شده علامت بزند.');return;}
+  if(isEmployee&&!((status==='PAID'&&(r.direction==='INCOMING'||(r.direction==='OUTGOING'&&r.created_by_user_id!==currentUserId)))||(status==='CANCELLED'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId&&r.status==='PENDING'))){Alert.alert('دسترسی محدود','کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شده را پرداخت کند یا حوالهٔ ارسالی خودش را لغو کند.');return;}
   if(r.status===status)return;
   const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',r.id);
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
@@ -2241,7 +2241,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
     const assignedUuid=profile?.assigned_broker_uuid?String(profile.assigned_broker_uuid):null;
     const linkedBroker=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? ORDER BY updated_at DESC LIMIT 1',Number(current.broker_id));
     const sameBroker=assignedUuid&&linkedBroker?.broker_uuid?String(linkedBroker.broker_uuid)===assignedUuid:(!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId));
-    if(current.direction!=='INCOMING'||!sameBroker){Alert.alert('دسترسی محدود','این حواله به صراف تعیین‌شده در حساب شما وصل نیست. فهرست حواله‌ها را تازه‌سازی کنید و اگر ادامه داشت، اتصال صراف این حواله باید بررسی شود.');await load();return;}
+    const employeeMayPay=current.direction==='INCOMING'||(current.direction==='OUTGOING'&&current.created_by_user_id!==currentUserId);if(!employeeMayPay||!sameBroker){Alert.alert('دسترسی محدود','این حواله به صراف تعیین‌شده در حساب شما وصل نیست یا پرداخت آن برای این حساب مجاز نیست. فهرست حواله‌ها را تازه‌سازی کنید و اگر ادامه داشت، اتصال صراف بررسی شود.');await load();return;}
    }else if(!(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
   }
     await db.withTransactionAsync(async()=>{
@@ -2377,7 +2377,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
      {r.direction==='INCOMING'&&(!isEmployee||Number(r.broker_id)===Number(assignedBrokerId))&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
      <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
      {!isEmployee&&r.direction==='INCOMING'&&r.status==='PENDING'&&<Button compact icon="send" onPress={()=>{setSelectedRemittance(r);setForwardTarget(r.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}
-     {r.status==='PENDING'&&(!isEmployee||r.direction==='INCOMING')?<Button compact onPress={()=>requestPayment(r)} mode="contained">پرداخت شد</Button>:<Text style={styles.customerMeta}>{r.status==='PAID'?'این حواله پرداخت شده است.':isEmployee?'فقط حواله دریافتی قابل پرداخت است.':'این حواله قابل تغییر نیست.'}</Text>}{(!isEmployee&&r.status==='PENDING'||isEmployee&&r.status==='PENDING'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId)&&<><Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button><Button compact icon="pencil" onPress={()=>startEdit(r)}>ویرایش حواله</Button></>}
+     {r.status==='PENDING'&&(!isEmployee||r.direction==='INCOMING'||(r.direction==='OUTGOING'&&r.created_by_user_id!==currentUserId))?<Button compact onPress={()=>requestPayment(r)} mode="contained">پرداخت شد</Button>:<Text style={styles.customerMeta}>{r.status==='PAID'?'این حواله پرداخت شده است.':isEmployee?'فقط حواله‌های مربوط به صراف تعیین‌شده قابل پرداخت است.':'این حواله قابل تغییر نیست.'}</Text>}{(!isEmployee&&r.status==='PENDING'||isEmployee&&r.status==='PENDING'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId)&&<><Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button><Button compact icon="pencil" onPress={()=>startEdit(r)}>ویرایش حواله</Button></>}
     </View>
    </Card.Content></Card>)}</ScrollView>
   </View>
