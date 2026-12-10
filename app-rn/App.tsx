@@ -2309,7 +2309,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t WHERE (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)) ORDER BY t.id DESC LIMIT 100`,showManagerData?1:0,currentUserId||'',assignedBrokerId||0));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers '+(isEmployee?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee?[currentUserId||'']:[])));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name',...(isEmployee?[assignedBrokerId||0]:[])));
-  }, [db]);
+  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh); }, [load]);
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
@@ -2515,7 +2515,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?) ORDER BY p.id DESC LIMIT 150`,showManagerData?1:0,currentUserId||'',assignedBrokerId||0));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
-  }, [db]);
+  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh); }, [load]);
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
   const save = async () => {
@@ -2782,7 +2782,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
    ) x ON x.broker_id=b.id WHERE (?=0 OR b.id=?) GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`,isEmployee?1:0,assignedBrokerId||0));
   } finally {setLoading(false);}
- },[db,isEmployee,currentUserId,assignedBrokerId]);
+ },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
  const openTransfer=async(kind: 'customer'|'broker'=transferKind)=>{
   setTransferKind(kind);
