@@ -1652,12 +1652,12 @@ function AppShell() {
   const canSee=(key:ModuleKey)=>isAdmin||!['inbox','devices','employees'].includes(key);
   return <View style={styles.root}>
    {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={()=>setScreen(null)} onOpen={setScreen} />:
-    screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
-    screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
+    screen==='customers'?<CustomersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
+    screen==='exchange'?<ExchangeScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
     screen==='brokers'?<BrokersScreen onBack={()=>setScreen('parties')} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId}/>:
-    screen==='remittances'?<RemittancesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} currentUserId={currentUserId} currentUserName={currentUserName} onRefreshFromCloud={syncNow||undefined}/>:
-    screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin}/>:
-    screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId}/>:
+    screen==='remittances'?<RemittancesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} currentUserId={currentUserId} currentUserName={currentUserName} showManagerData={isAdmin||allowedModules.includes('remittances')} onRefreshFromCloud={syncNow||undefined}/>:
+    screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('payments')}/>:
+    screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
     screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId}/>:
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
@@ -2017,7 +2017,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
-  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?(showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?'):'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[])));
+  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee&&!showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee&&!showManagerData?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[])));
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers ORDER BY name'));
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
