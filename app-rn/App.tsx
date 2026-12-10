@@ -1658,7 +1658,7 @@ function AppShell() {
     screen==='remittances'?<RemittancesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} currentUserId={currentUserId} currentUserName={currentUserName} showManagerData={isAdmin||allowedModules.includes('remittances')} onRefreshFromCloud={syncNow||undefined}/>:
     screen==='payments'?<PaymentsScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('payments')}/>:
     screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
-    screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')}/>:
+    screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reports')}/>:
     screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('balance')}/>:
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
@@ -2634,7 +2634,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
 type ReportItem = { category:string; currency_code:string; amount:number; date:string; details:string|null };
 type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
 type ExchangeProfitRow = { currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
-function ReportsScreen({onBack}:{onBack:()=>void}) {
+function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
  const [period,setPeriod]=useState(today());
  const [items,setItems]=useState<ReportItem[]>([]);
@@ -2648,19 +2648,19 @@ function ReportsScreen({onBack}:{onBack:()=>void}) {
   try {
    const pattern=period.trim()?period.trim()+'%':'%';
    setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date,details FROM (
-    SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date LIKE ?
-    UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN')||' • '||COALESCE(t.note,'') FROM exchange_transactions t WHERE t.date LIKE ?
-    UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date LIKE ? AND r.status!='CANCELLED'
-    UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,'') FROM expenses WHERE date LIKE ?
-   ) ORDER BY date DESC LIMIT 300`,pattern,pattern,pattern,pattern));
+    SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date LIKE ? AND (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?)
+    UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN')||' • '||COALESCE(t.note,'') FROM exchange_transactions t WHERE t.date LIKE ? AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))
+    UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date LIKE ? AND r.status!='CANCELLED' AND (?=1 OR r.created_by_user_id=? OR r.broker_id=?)
+    UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,'') FROM expenses WHERE date LIKE ? AND (?=1 OR owner_user_id=?)
+   ) ORDER BY date DESC LIMIT 300`,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||''));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
-    SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status='PAID' AND fee>0
-    UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ?
-   ) GROUP BY currency_code ORDER BY currency_code`,pattern,pattern));
-   const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>("SELECT id,direction,currency_code,foreign_amount,exchange_rate,date FROM exchange_transactions WHERE COALESCE(counter_currency_code,'AFN')='AFN' ORDER BY date ASC,id ASC");
+    SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status='PAID' AND fee>0 AND (?=1 OR created_by_user_id=? OR broker_id=?)
+    UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ? AND (?=1 OR owner_user_id=?)
+   ) GROUP BY currency_code ORDER BY currency_code`,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||''));
+   const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>("SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.exchange_rate,t.date FROM exchange_transactions t WHERE COALESCE(t.counter_currency_code,'AFN')='AFN' AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)) ORDER BY t.date ASC,t.id ASC",showManagerData?1:0,currentUserId||'',assignedBrokerId||0);
    setExchangeProfits(calculateWeightedFxProfit(allTrades,period));
   } finally {setLoading(false);}
- },[db,period]);
+ },[db,period,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  return <View style={styles.screen}>
@@ -2836,11 +2836,11 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    {isEmployee?<View style={{gap:12}}>
-    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+    {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مرکز</Text><Appbar.Action icon={centerExpanded?'chevron-up':'chevron-down'} onPress={()=>setCenterExpanded(v=>!v)} iconColor={colors.text}/></View>
      {centerExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.</Text>
      <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
-    </Surface>
+    </Surface>}
     <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس شخصی کارمند</Text><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
      {personalExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما.</Text>
