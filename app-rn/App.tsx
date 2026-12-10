@@ -2839,7 +2839,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [exchangeProfits,setExchangeProfits]=useState<ExchangeProfitRow[]>([]);
  const [selectedReport,setSelectedReport]=useState<ReportItem|null>(null);
  const [loading,setLoading]=useState(false);
- useEffect(()=>{let active=true;if(supabase){supabase.from('user_profiles').select('user_id,display_name').eq('role','employee').then(({data})=>{if(active&&data){const map:Record<string,string>={};for(const p of data)map[String(p.user_id)]=String(p.display_name||'کارمند');setEmployeeNames(map);}}).catch(()=>{});}return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;if(supabase){(async()=>{try{const {data}=await supabase!.from('user_profiles').select('user_id,display_name').eq('role','employee');if(active&&data){const map:Record<string,string>={};for(const p of data)map[String(p.user_id)]=String(p.display_name||'کارمند');setEmployeeNames(map);}}catch{}})();}return()=>{active=false;};},[]);
  const load=useCallback(async()=>{
   setLoading(true);
   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
