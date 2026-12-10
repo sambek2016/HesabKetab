@@ -56,13 +56,31 @@ const colors = {
 };
 
 
-async function exportPdf(title: string, rows: string[][]) {
-  const esc=(v:string)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const body=rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('');
-  const html='<!doctype html><html lang="fa"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;direction:rtl;padding:24px;color:#172033}h2{text-align:center}table{width:100%;border-collapse:collapse}td{border:1px solid #9aa5b5;padding:8px;text-align:right;font-size:12px}</style></head><body><h2>'+esc(title)+'</h2><table>'+body+'</table></body></html>';
-  const file=await Print.printToFileAsync({html});
-  if(await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri,{mimeType:'application/pdf',dialogTitle:title});
-  else Alert.alert('PDF آماده شد',file.uri);
+async function exportDateStamp(){return new Date().toISOString().slice(0,10);}
+function safeExportName(value:string){return value.replace(/[\\\\/:*?"<>|]/g,'-').replace(/\\s+/g,'-').replace(/-+/g,'-').slice(0,90);}
+async function exportPdf(title:string,rows:string[][],fileBase:string){
+ const esc=(v:string)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const body=rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('');
+ const html='<!doctype html><html lang="fa"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;direction:rtl;padding:24px;color:#172033}h2{text-align:center}table{width:100%;border-collapse:collapse}td{border:1px solid #9aa5b5;padding:8px;text-align:right;font-size:12px}</style></head><body><h2>'+esc(title)+'</h2><table>'+body+'</table></body></html>';
+ const file=await Print.printToFileAsync({html});
+ const target=(FileSystem.cacheDirectory||'')+safeExportName(fileBase)+'-'+exportDateStamp()+'.pdf';
+ try{await FileSystem.deleteAsync(target,{idempotent:true});}catch{}
+ await FileSystem.moveAsync({from:file.uri,to:target});
+ if(await Sharing.isAvailableAsync())await Sharing.shareAsync(target,{mimeType:'application/pdf',dialogTitle:title});
+ else Alert.alert('PDF آماده شد',target);
+}
+async function exportExcel(title:string,rows:string[][],fileBase:string){
+ const csv='\\uFEFF'+rows.map(row=>row.map(cell=>'"'+String(cell??'').replace(/"/g,'""')+'"').join(';')).join('\\r\\n');
+ const target=(FileSystem.cacheDirectory||'')+safeExportName(fileBase)+'-'+exportDateStamp()+'.csv';
+ await FileSystem.writeAsStringAsync(target,csv,{encoding:FileSystem.EncodingType.UTF8});
+ if(await Sharing.isAvailableAsync())await Sharing.shareAsync(target,{mimeType:'text/csv',dialogTitle:title,UTI:'public.comma-separated-values-text'});
+ else Alert.alert('فایل اکسل آماده شد',target);
+}
+function ExportMenu({title,rows,fileBase}:{title:string;rows:string[][];fileBase:string}){
+ const [open,setOpen]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const run=async(kind:'pdf'|'excel')=>{if(busy)return;setBusy(true);try{if(kind==='pdf')await exportPdf(title,rows,fileBase);else await exportExcel(title,rows,fileBase);setOpen(false);}catch(e){Alert.alert('خطا در خروجی',e instanceof Error?e.message:'ساخت فایل انجام نشد.');}finally{setBusy(false);}};
+ return <><Appbar.Action icon="file-export-outline" onPress={()=>setOpen(true)} iconColor={colors.text}/><Portal><Dialog visible={open} onDismiss={()=>setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>خروجی {title}</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>نوع فایل را انتخاب کنید؛ نام فایل همراه تاریخ امروز ساخته می‌شود.</Text><View style={{gap:10,marginTop:14}}><Button mode="outlined" icon="file-pdf-box" loading={busy} disabled={busy} onPress={()=>run('pdf')}>ذخیره و اشتراک PDF</Button><Button mode="outlined" icon="file-excel" loading={busy} disabled={busy} onPress={()=>run('excel')}>خروجی اکسل (CSV قابل بازشدن در Excel)</Button></View></Dialog.Content><Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={busy}>بستن</Button></Dialog.Actions></Dialog></Portal></>;
 }
 
 const paperTheme = {
@@ -1602,10 +1620,16 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
 function AppShell() {
   const db=useSQLiteContext();
   const syncNow=useContext(CloudSyncContext);
-  const [screen,setScreen]=useState<ModuleKey|null>(null);
-  // Android dispatches both the 3-button Back key and the system edge-swipe Back
-  // gesture through hardwareBackPress. Keep system navigation enabled and
-  // return to the dashboard whenever an app section is open.
+  const [screen,setScreenState]=useState<ModuleKey|null>(null);
+  const screenHistory=useRef<ModuleKey[]>([]);
+  const setScreen=(next:ModuleKey|null)=>{
+   if(next===screen)return;
+   if(next===null){setScreenState(screenHistory.current.pop()??null);return;}
+   if(screenHistory.current[screenHistory.current.length-1]===next)screenHistory.current.pop();
+   else if(screen!==null)screenHistory.current.push(screen);
+   setScreenState(next);
+  };
+  // Back returns to the previous in-app section; the first screen returns to dashboard.
   useEffect(()=>{
    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
     if(screen!==null){setScreen(null);return true;}
@@ -2352,6 +2376,8 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [buyRate, setBuyRate] = useState('');
   const [sellRate, setSellRate] = useState('');
   const [saving, setSaving] = useState(false);
+  const [customerListOpen,setCustomerListOpen]=useState(false);
+  const [brokerListOpen,setBrokerListOpen]=useState(false);
 
   const load = useCallback(async () => {
     setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
@@ -2507,18 +2533,24 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           <TextInput mode="outlined" label={currency==='PKR'&&counterCurrency==='USD'?'نرخ: چند کلدار برای ۱ دالر':`نرخ تبدیل به ${counterCurrency}`} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
           <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ مقصد: {money(calculateCounterAmount(Number(foreignAmount.replace(/,/g,''))||0,Number(exchangeRate.replace(/,/g,''))||0,currency,counterCurrency))} {counterCurrency}</Text>
           <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
-           <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست مشتریان</Text>
-           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
-            <Chip selected={customerId===null} onPress={()=>setCustomerId(null)}>بدون مشتری</Chip>
-            {customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(null);}}>{x.name}</Chip>)}
+           <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
+            <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>مشتری: {customers.find(x=>x.id===customerId)?.name||'انتخاب نشده'}</Text>
+            <Button compact onPress={()=>setCustomerListOpen(v=>!v)}>{customerListOpen?'بستن فهرست':'انتخاب مشتری'}</Button>
            </View>
+           {customerListOpen&&<ScrollView style={{maxHeight:145,marginTop:8}} nestedScrollEnabled><View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
+            <Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setCustomerListOpen(false);}}>بدون مشتری</Chip>
+            {customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(null);setCustomerListOpen(false);}}>{x.name}</Chip>)}
+           </View></ScrollView>}
           </Surface>
           <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
-           <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست صرافان</Text>
-           <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
-            <Chip selected={brokerId===null} onPress={()=>setBrokerId(null)}>بدون صراف</Chip>
-            {brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}
+           <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
+            <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>صراف: {brokers.find(x=>x.id===brokerId)?.name||'انتخاب نشده'}</Text>
+            <Button compact onPress={()=>setBrokerListOpen(v=>!v)}>{brokerListOpen?'بستن فهرست':'انتخاب صراف'}</Button>
            </View>
+           {brokerListOpen&&<ScrollView style={{maxHeight:145,marginTop:8}} nestedScrollEnabled><View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
+            <Chip selected={brokerId===null} onPress={()=>{setBrokerId(null);setBrokerListOpen(false);}}>بدون صراف</Chip>
+            {brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);setBrokerListOpen(false);}}>{x.name}</Chip>)}
+           </View></ScrollView>}
           </Surface>
           <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
         </Dialog.Content>
