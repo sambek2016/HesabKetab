@@ -1839,7 +1839,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  const load=useCallback(async()=>{
   // اصلاح مانده حواله‌های ورودی قدیمی: مشتری گیرنده باید مبلغ و ارز پرداختی مقصد را بگیرد.
   await db.runAsync(`UPDATE customer_ledger SET currency_code=(SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id), amount=(SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id), description='مبلغ حواله دریافتی (مقصد)' WHERE description LIKE 'مبلغ حواله دریافتی%' AND remittance_id IN (SELECT id FROM remittances WHERE direction='INCOMING' AND payment_amount>0) AND customer_id IN (SELECT receiver_customer_id FROM remittances WHERE id=customer_ledger.remittance_id)`);
-  setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id FROM customers '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?'WHERE owner_user_id=? OR owner_user_id IS NULL':'')+' ORDER BY id DESC',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[])));
+  setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id FROM customers '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?(showManagerData?'WHERE owner_user_id=? OR owner_user_id IS NULL':'WHERE owner_user_id=?'):'')+' ORDER BY id DESC',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[])));
   const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>(`SELECT customer_id,currency_code,SUM(amount) balance FROM (
    SELECT customer_id,currency_code,amount FROM customer_manual_ledger
    UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger
@@ -2599,7 +2599,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const [note,setNote]=useState('');
  const [saving,setSaving]=useState(false);
  const [editingId,setEditingId]=useState<number|null>(null);
- const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?'WHERE owner_user_id=? OR owner_user_id IS NULL':'')+' ORDER BY date DESC,id DESC LIMIT 300',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[]))),[db,isEmployee,currentUserId,ownerFilterUserId]);
+ const load=useCallback(async()=>setRows(await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?(showManagerData?'WHERE owner_user_id=? OR owner_user_id IS NULL':'WHERE owner_user_id=?'):'')+' ORDER BY date DESC,id DESC LIMIT 300',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[]))),[db,isEmployee,currentUserId,ownerFilterUserId]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
  const scopedExpenses=isEmployee?rows.filter(x=>expenseScope==='mine'?x.owner_user_id===currentUserId:x.owner_user_id===null):ownerFilterUserId?rows:expenseScope==='center'?rows.filter(x=>x.owner_user_id===null):expenseScope==='employees'?rows.filter(x=>!!x.owner_user_id):rows;
  const filteredExpenses=scopedExpenses.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
