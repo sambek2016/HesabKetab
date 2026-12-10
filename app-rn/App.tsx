@@ -1661,7 +1661,7 @@ function AppShell() {
     screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
     screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reports')}/>:
     screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('balance')}/>:
-    screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')}/>:
+    screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('activity')}/>:
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
     screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
@@ -2910,14 +2910,14 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  </View>;
 }
 type AuditRow = { id:number; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null };
-function ActivityScreen({onBack}:{onBack:()=>void}) {
+function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<AuditRow[]>([]);
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState('همه');
  const load=useCallback(async()=>{
-   setRows(await db.getAllAsync<AuditRow>('SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 500'));
- },[db]);
+   setRows(await db.getAllAsync<AuditRow>(`SELECT id,table_name,operation,record_id,details,created_at FROM audit_logs WHERE (?=1 OR (table_name='customers' AND record_id IN (SELECT CAST(id AS TEXT) FROM customers WHERE owner_user_id=?)) OR (table_name='expenses' AND record_id IN (SELECT CAST(id AS TEXT) FROM expenses WHERE owner_user_id=?)) OR (table_name='brokers' AND record_id=CAST(? AS TEXT)) OR (table_name='payments' AND record_id IN (SELECT CAST(id AS TEXT) FROM payments WHERE customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR broker_id=?)) OR (table_name='exchange_transactions' AND record_id IN (SELECT CAST(t.id AS TEXT) FROM exchange_transactions t WHERE t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))) OR (table_name='remittances' AND record_id IN (SELECT CAST(id AS TEXT) FROM remittances WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?))) ORDER BY id DESC LIMIT 500`,showManagerData?1:0,currentUserId||'',currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,assignedBrokerId||0));
+ },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
  const names:Record<string,string>={customers:'مشتریان',brokers:'صراف‌ها',payments:'دریافت و پرداخت',expenses:'مصارف',remittances:'حواله‌ها',exchange_transactions:'معاملات ارز'};
  const pretty=(value:string)=>value.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت').replace(/USD/g,'دالر').replace(/AFN/g,'افغانی').replace(/PKR/g,'کلدار').replace(/IRR/g,'تومان').replace(/قبل:/g,'قبل از تغییر:').replace(/بعد:/g,'بعد از تغییر:').replace(/ \\| /g,'  •  ');
