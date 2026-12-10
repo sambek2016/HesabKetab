@@ -1530,7 +1530,7 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
    if(settings?.max_devices!=null)setLimit(String(settings.max_devices));
    const ids=[...new Set((rows||[]).map((x:any)=>x.user_id))];
    let profiles:any[]=[];
-   if(ids.length){const {data,error}=await supabase.from('user_profiles').select('user_id,display_name,role,broker_id').in('user_id',ids);if(error)throw error;profiles=data||[];}
+   if(ids.length){const {data,error}=await supabase.from('user_profiles').select('user_id,display_name,email,role,broker_id').in('user_id',ids);if(error)throw error;profiles=data||[];}
    const map=new Map(profiles.map((p:any)=>[p.user_id,p]));
    setDevices((rows||[]).map((d:any)=>({...d,profile:map.get(d.user_id)})));
   }catch(e:any){setMessage('خواندن فهرست گوشی‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
@@ -1557,17 +1557,17 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت گوشی‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading||busy}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:10}}>
-    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>محدودیت تعداد گوشی‌های مجاز</Text>
-    <TextInput mode="outlined" label="حداکثر تعداد گوشی" value={limit} onChangeText={setLimit} keyboardType="number-pad"/>
+    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>سقف گوشی‌های مدیر</Text>
+    <TextInput mode="outlined" label="حداکثر تعداد گوشی‌های مدیر" value={limit} onChangeText={setLimit} keyboardType="number-pad"/>
     <Button mode="contained" loading={busy} disabled={busy||loading} onPress={saveLimit}>ذخیره محدودیت</Button>
-    <Text style={{color:colors.muted,textAlign:'right'}}>مقدار مجاز بین ۱ تا ۱۰۰ گوشی است. کاهش محدودیت به کمتر از تعداد گوشی‌های تأییدشده پذیرفته نمی‌شود.</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>این سقف فقط برای حساب مدیر است؛ هر حساب کارمند فقط یک گوشی فعال دارد. گوشی جدید کارمند تا لغو گوشی قبلی و تأیید مدیر در انتظار می‌ماند.</Text>
    </Surface>
    <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>گزارش دستگاه‌ها</Text>
    <Text style={{color:colors.muted,textAlign:'right'}}>مجموع سوابق: {devices.length} • تأییدشده: {devices.filter(d=>d.status==='approved').length} • در انتظار: {devices.filter(d=>d.status==='pending').length} • لغوشده: {devices.filter(d=>d.status==='revoked').length}</Text>
    <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>فهرست گوشی‌ها و درخواست‌ها</Text>
    {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت اطلاعات…</Text>:devices.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>هنوز گوشی ثبت نشده است.</Text>:devices.map(d=><Surface key={d.id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:7}}>
     <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>{d.profile?.display_name||'کاربر بدون نام'} • {d.profile?.role==='admin'?'مدیر':'کارمند'}</Text>
-    <Text style={{color:colors.muted,textAlign:'right'}}>ایمیل/شناسه کاربر: {String(d.user_id).slice(0,8)}…</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>ایمیل کارمند: {d.profile?.email||'ثبت نشده'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>دستگاه: {d.device_label||'نامشخص'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>وضعیت: {d.status==='approved'?'تأییدشده':d.status==='pending'?'در انتظار تأیید':'لغوشده'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>درخواست: {d.requested_at?new Date(d.requested_at).toLocaleString():'—'}</Text>
