@@ -571,7 +571,20 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    let uploaded=0,waiting=0;
    for(const table of tables){
     const rows=await db.getAllAsync<Record<string,any>>('SELECT * FROM '+table);
-    const eligible=profile.role==='admin'?rows:rows.filter(row=>['customers','expenses'].includes(table)?row.owner_user_id===session.user.id:(Number(row.broker_id)===Number(profile.broker_id)&&Number(profile.broker_id)>0));
+    let eligible=rows;
+    if(profile.role==='employee'){
+     if(['customers','expenses'].includes(table)){
+      eligible=rows.filter(row=>row.owner_user_id===session.user.id);
+     }else if(table==='customer_manual_ledger'){
+      eligible=[];
+      for(const ledgerRow of rows){
+       const parent=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(ledgerRow.customer_id||0));
+       if(parent?.owner_user_id===session.user.id)eligible.push(ledgerRow);
+      }
+     }else{
+      eligible=rows.filter(row=>Number(row.broker_id)===Number(profile.broker_id)&&Number(profile.broker_id)>0);
+     }
+    }
     for(let i=0;i<eligible.length;i+=100){
      const batch:any[]=[];
      const linkRows:Array<{localId:string;remoteLocalId:string;originDeviceId:string}>=[];
