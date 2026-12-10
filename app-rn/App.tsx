@@ -3083,7 +3083,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    setClosingMovement(movement);setClosingSystem(opening+movement);
   }catch(e){console.warn('daily closing load',e);}
  },[db,isEmployee,assignedBrokerId,closingBrokerId,closingDate,closingCurrency]);
- useEffect(()=>{if(!isEmployee)db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name').then(setClosingBrokerOptions).catch(()=>{});},[db,isEmployee]);
+ useEffect(()=>{let active=true;if(!isEmployee){(async()=>{try{const options=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name');if(active)setClosingBrokerOptions(options);}catch{}})();}return()=>{active=false;};},[db,isEmployee]);
  useEffect(()=>{loadClosing();},[loadClosing]);
  const saveDailyClosing=async()=>{
   if(!supabase||closingBusy)return;
