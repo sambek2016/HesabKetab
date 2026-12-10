@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { zipSync } from 'fflate';
+import { strToU8, zipSync } from 'fflate';
 import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState, BackHandler, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -82,7 +82,7 @@ async function exportExcel(title:string,rows:string[][],fileBase:string){
   'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
   'xl/worksheets/sheet1.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+sheetRows+'</sheetData></worksheet>'
  };
- const bytes=zipSync(Object.fromEntries(Object.entries(files).map(([k,v])=>[k,new TextEncoder().encode(v)])),{level:6});
+ const bytes=zipSync(Object.fromEntries(Object.entries(files).map(([k,v])=>[k,strToU8(v)])),{level:6});
  const target=(FileSystem.cacheDirectory||'')+safeExportName(fileBase)+'-'+exportDateStamp()+'.xlsx';
  await FileSystem.writeAsStringAsync(target,bytesToBase64(bytes),{encoding:FileSystem.EncodingType.Base64});
  if(await Sharing.isAvailableAsync())await Sharing.shareAsync(target,{mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',dialogTitle:title,UTI:'org.openxmlformats.spreadsheetml.sheet'});
@@ -1133,14 +1133,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     for(const item of directoryRows||[]){
      const mapped=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',item.id);
      let localId=mapped?.local_broker_id;
-     if(localId){
-      await db.runAsync('UPDATE brokers SET name=? WHERE id=?',item.name,localId);
-     }else{
+     if(!localId&&item.id===profile.assigned_broker_uuid&&profile.broker_id) localId=profile.broker_id;
+     if(!localId){
       const max=await db.getFirstAsync<{next_id:number}>('SELECT COALESCE(MAX(id),0)+1 next_id FROM brokers');
       localId=Number(max?.next_id||1);
-      await db.runAsync('INSERT INTO brokers(id,name,phone,address) VALUES(?,?,NULL,NULL)',localId,item.name);
-      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'central-directory');
      }
+     await db.runAsync('INSERT OR IGNORE INTO brokers(id,name,phone,address) VALUES(?,?,NULL,NULL)',localId,item.name);
+     await db.runAsync('UPDATE brokers SET name=? WHERE id=?',item.name,localId);
+     await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,mapped?'central-directory':'central-directory');
     }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
