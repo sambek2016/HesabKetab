@@ -3262,7 +3262,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',gap:8}}><Text style={styles.customerName}>{row.title}</Text><Chip compact>{row.kind==='customer'?'بدهی مشتری':'حواله'}</Chip></View>
     <Text style={styles.customerMeta}>سررسید: {dateBoth(row.due_date.slice(0,10))}</Text>
     {!!row.detail&&<Text style={styles.customerMeta}>{row.detail}</Text>}
-    <Text style={{color:row.due_date.slice(0,10)<today()?colors.danger:colors.secondary,textAlign:'right',fontSize:12}}>{row.due_date.slice(0,10)<today()?'سررسید گذشته است':row.due_date.slice(0,10)===today()?'سررسید امروز است':'در انتظار سررسید'}</Text>
+    <Text style={{color:row.due_date.slice(0,10)<today()?colors.orange:colors.secondary,textAlign:'right',fontSize:12}}>{row.due_date.slice(0,10)<today()?'سررسید گذشته است':row.due_date.slice(0,10)===today()?'سررسید امروز است':'در انتظار سررسید'}</Text>
    </Card.Content></Card>)}
   </ScrollView>
  </View>;
