@@ -1894,6 +1894,22 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
 type Broker = { id:number; name:string; phone:string|null; address:string|null; image_path?:string|null };
 type BrokerBalance = { currency_code:string; balance:number };
 type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string; kind:string; extra:string|null; balance_after:number };
+function EmployeeBalanceCard({ownerUserId}:{ownerUserId:string}) {
+ const db=useSQLiteContext();
+ const [lines,setLines]=useState<BalanceLine[]>([]);
+ const [loading,setLoading]=useState(false);
+ const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
+ const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ useEffect(()=>{let active=true;const run=async()=>{setLoading(true);try{const result:BalanceLine[]=[];for(const code of currencies){const row=await db.getFirstAsync<BalanceLine>(`SELECT
+ COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END) FROM payments p JOIN customers c ON c.id=p.customer_id WHERE c.owner_user_id=? AND p.currency_code=?),0)
+ + COALESCE((SELECT SUM(CASE WHEN t.currency_code=? THEN CASE WHEN t.direction='BUY' THEN t.foreign_amount ELSE -t.foreign_amount END ELSE 0 END + CASE WHEN COALESCE(t.counter_currency_code,'AFN')=? THEN CASE WHEN t.direction='BUY' THEN -t.afn_amount ELSE t.afn_amount END ELSE 0 END) FROM exchange_transactions t JOIN customers c ON c.id=t.customer_id WHERE c.owner_user_id=? AND (t.currency_code=? OR COALESCE(t.counter_currency_code,'AFN')=?)),0)
+ + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND created_by_user_id=? AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
+ + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND paid_by_user_id=? AND payment_currency_code=?),0)
+ + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID' AND created_by_user_id=?),0)
+ - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND owner_user_id=?),0) amount`,ownerUserId,code,code,code,ownerUserId,code,code,ownerUserId,code,code,ownerUserId,code,code,ownerUserId,code,ownerUserId);result.push({currency_code:code,amount:row?.amount||0});}if(active)setLines(result);}catch(e){console.warn(e);}finally{if(active)setLoading(false);}};run();return()=>{active=false;};},[db,ownerUserId]);
+ return <Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:12,marginTop:12,borderWidth:1,borderColor:colors.outline}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:8}}>بیلانس شخصی کارمند این صراف</Text>{loading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال محاسبه…</Text>:<View style={styles.balanceGrid}>{lines.map(x=><View key={x.currency_code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{x.currency_code}</Text><Text style={[styles.balanceValue,{color:x.amount<0?'#FF9B9B':x.amount>0?'#70DDB6':colors.text}]}>{money(Math.abs(x.amount))}</Text><Text style={styles.balanceMeaning}>{x.amount<0?'کسری':x.amount>0?'موجودی':'تسویه'}</Text></View>)}</View>}</Surface>;
+}
+
 function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null}) {
  const db=useSQLiteContext(); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
@@ -1964,7 +1980,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null}:{onBack:(
    <Surface style={styles.detailHero}>{selected.image_path?<Avatar.Image size={88} source={{uri:selected.image_path}}/>:<Avatar.Text size={88} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}{!isEmployee&&<><Button compact icon="camera" onPress={setBrokerPhoto}>تغییر عکس پروفایل</Button><View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',justifyContent:'center'}}><Button compact icon="pencil" onPress={openBrokerEdit}>ویرایش صراف</Button><Button compact icon="delete" textColor="#FF9B9B" onPress={deleteBroker}>حذف صراف</Button></View></>}<Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={styles.detailSectionTitle}>بیلانس صراف به تفکیک ارز</Text><Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>
     {balancesExpanded&&<View style={styles.balanceGrid}>{currencies.map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'صراف طلبکار است':v>0?'صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>}
    </Surface>
-   <View style={{flexDirection:'row-reverse',gap:8,marginTop:12,flexWrap:'wrap'}}>{!isEmployee&&<><Button mode="outlined" icon="account-group" onPress={()=>setBrokerPage('customers')}>مشتریان صراف</Button><Button mode="outlined" icon="cash-minus" onPress={()=>setBrokerPage('expenses')}>مصارف صراف</Button></>}</View><View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب صراف</Text><Chip compact>{entries.length} گردش</Chip></View>
+   <View style={{flexDirection:'row-reverse',gap:8,marginTop:12,flexWrap:'wrap'}}>{!isEmployee&&<><Button mode="outlined" icon="account-group" onPress={()=>setBrokerPage('customers')}>مشتریان صراف</Button><Button mode="outlined" icon="cash-minus" onPress={()=>setBrokerPage('expenses')}>مصارف صراف</Button></>}</View>{!isEmployee&&!!brokerOwnerUserId&&<EmployeeBalanceCard ownerUserId={brokerOwnerUserId}/ >}<View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب صراف</Text><Chip compact>{entries.length} گردش</Chip></View>
    {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز گردش حسابی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.kind+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'گردش حساب'}</Text><Text style={styles.customerMeta}>{dateBoth(e.date)}{e.tracking_number?' • حواله '+e.tracking_number:''} • {e.currency_code} • مانده: {money(e.balance_after)}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
   </ScrollView>:<View style={styles.customerBody}>
    
@@ -2029,8 +2045,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   try{
    await load();
    // Show local records immediately; server sync continues in the background.
-   if(onRefreshFromCloud)void onRefreshFromCloud().then(()=>load()).catch(()=>{}).finally(()=>setRefreshingCloud(false));
-   else setRefreshingCloud(false);
+   if(onRefreshFromCloud)void onRefreshFromCloud().then(()=>load()).catch(()=>{});
+   setRefreshingCloud(false);
   }catch(e){setRefreshingCloud(false);throw e;}
  };
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
