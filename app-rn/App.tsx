@@ -2813,7 +2813,8 @@ type ProfitRow = { currency_code:string; income:number; expense:number; net:numb
 type ExchangeProfitRow = { currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
 function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
- const [period,setPeriod]=useState(today());
+ const [startDate,setStartDate]=useState(today().slice(0,7)+'-01');
+ const [endDate,setEndDate]=useState(today());
  const [items,setItems]=useState<ReportItem[]>([]);
  const [profits,setProfits]=useState<ProfitRow[]>([]);
  const [exchangeProfits,setExchangeProfits]=useState<ExchangeProfitRow[]>([]);
@@ -2823,18 +2824,18 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   setLoading(true);
   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
   try {
-   const pattern=period.trim()?period.trim()+'%':'%';
+   const from=startDate.trim()||'0000-01-01';const to=endDate.trim()||'9999-12-31';
    setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date,details FROM (
-    SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date LIKE ? AND (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?)
-    UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN')||' • '||COALESCE(t.note,'') FROM exchange_transactions t WHERE t.date LIKE ? AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))
-    UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date LIKE ? AND r.status!='CANCELLED' AND (?=1 OR r.created_by_user_id=? OR r.broker_id=?)
-    UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,'') FROM expenses WHERE date LIKE ? AND (?=1 OR owner_user_id=?)
-   ) ORDER BY date DESC LIMIT 300`,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||''));
+    SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date>=? AND date<=? AND (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?)
+    UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN')||' • '||COALESCE(t.note,'') FROM exchange_transactions t WHERE t.date>=? AND date<=? AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))
+    UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||r.status||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date>=? AND date<=? AND r.status!='CANCELLED' AND (?=1 OR r.created_by_user_id=? OR r.broker_id=?)
+    UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,'') FROM expenses WHERE date>=? AND date<=? AND (?=1 OR owner_user_id=?)
+   ) ORDER BY date DESC LIMIT 300`,from,to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,from,to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,from,to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,from,to,showManagerData?1:0,currentUserId||''));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
-    SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date LIKE ? AND status='PAID' AND fee>0 AND (?=1 OR created_by_user_id=? OR broker_id=?)
-    UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date LIKE ? AND (?=1 OR owner_user_id=?)
-   ) GROUP BY currency_code ORDER BY currency_code`,pattern,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,pattern,showManagerData?1:0,currentUserId||''));
-   const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>("SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.exchange_rate,t.date FROM exchange_transactions t WHERE COALESCE(t.counter_currency_code,'AFN')='AFN' AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)) ORDER BY t.date ASC,t.id ASC",showManagerData?1:0,currentUserId||'',assignedBrokerId||0);
+    SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date>=? AND date<=? AND status='PAID' AND fee>0 AND (?=1 OR created_by_user_id=? OR broker_id=?)
+    UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date>=? AND date<=? AND (?=1 OR owner_user_id=?)
+   ) GROUP BY currency_code ORDER BY currency_code`,from,to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,from,to,showManagerData?1:0,currentUserId||''));
+   const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>("SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.exchange_rate,t.date FROM exchange_transactions t WHERE COALESCE(t.counter_currency_code,'AFN')='AFN' AND t.date>=? AND t.date<=? AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)) ORDER BY t.date ASC,t.id ASC",from,to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0);
    setExchangeProfits(calculateWeightedFxProfit(allTrades,period));
   } finally {setLoading(false);}
  },[db,period,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
@@ -2844,12 +2845,14 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><ExportMenu title="گزارش مالی" fileBase="گزارش-مالی" rows={ [['تاریخ','بخش','ارز','مبلغ'],...items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)])] }/> <Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>انتخاب تاریخ گزارش</Text>
-    <TextInput mode="outlined" label="تاریخ روز: YYYY-MM-DD" placeholder="مثلاً 2026-12-05" value={period} onChangeText={setPeriod} keyboardType="numbers-and-punctuation" style={[styles.formInput,{marginTop:12}]}/>    <Text style={[styles.customerMeta,{marginBottom:8}]}>برای یک روز تاریخ کامل، برای یک ماه YYYY-MM و برای تمام تاریخ‌ها این خانه را خالی بگذارید.</Text>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بازهٔ گزارش مالی</Text>
+    <TextInput mode="outlined" label="از تاریخ (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} keyboardType="numbers-and-punctuation" style={[styles.formInput,{marginTop:12}]}/>
+    <TextInput mode="outlined" label="تا تاریخ (YYYY-MM-DD)" value={endDate} onChangeText={setEndDate} keyboardType="numbers-and-punctuation" style={styles.formInput}/>
+    <Text style={[styles.customerMeta,{marginBottom:8}]}>تاریخ آغاز و پایان را جداگانه تعیین کنید؛ برای همهٔ تاریخ‌ها هر دو خانه را خالی بگذارید.</Text>
     <View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',marginBottom:10}}>
-     <Button compact mode="outlined" onPress={()=>setPeriod(today())}>امروز</Button>
-     <Button compact mode="outlined" onPress={()=>setPeriod(today().slice(0,7))}>ماه جاری</Button>
-     <Button compact mode="outlined" onPress={()=>setPeriod('')}>همه تاریخ‌ها</Button>
+     <Button compact mode="outlined" onPress={()=>{setStartDate(today());setEndDate(today());}}>امروز</Button>
+     <Button compact mode="outlined" onPress={()=>{setStartDate(today().slice(0,7)+'-01');setEndDate(today());}}>ماه جاری</Button>
+     <Button compact mode="outlined" onPress={()=>{setStartDate('');setEndDate('');}}>همه تاریخ‌ها</Button>
     </View>
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
    </Surface>   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان حواله‌ها</Text></View>
