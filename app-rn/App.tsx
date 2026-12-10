@@ -1895,6 +1895,8 @@ type CustomerBalance = { currency_code: string; balance: number };
 type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string; tracking_number: string; source: string; extra:string|null; balance_after:number };
 function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null; ownerFilterUserId?:string|null; showManagerData?:boolean }) {
  const db=useSQLiteContext();
+ const syncNow=useContext(CloudSyncContext);
+ const legacyPhotoMigration=useRef(false);
  const [customers,setCustomers]=useState<Customer[]>([]);
  const [balances,setBalances]=useState<Record<number,CustomerBalance[]>>({});
  const [query,setQuery]=useState(''); const [searchOpen,setSearchOpen]=useState(false); const [balancesExpanded,setBalancesVisible]=useState(true); const [selected,setSelected]=useState<Customer|null>(null); const [customerScope,setCustomerScope]=useState<'mine'|'center'|'all'|'employees'>(isEmployee?'mine':'all');
@@ -1907,11 +1909,19 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  const [transferFrom,setTransferFrom]=useState(0); const [transferTo,setTransferTo]=useState(0); const [transferAmount,setTransferAmount]=useState(''); const [transferCurrency,setTransferCurrency]=useState('AFN'); const [transferNote,setTransferNote]=useState(''); const [transferSaving,setTransferSaving]=useState(false);
  const saveCustomerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=customers.find(x=>x.id===transferFrom),to=customers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=new Date().toISOString().slice(0,10);await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',to.id,transferCurrency,n,'انتقال از '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال مشتری به مشتری ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
  const [selectedEntry,setSelectedEntry]=useState<CustomerEntry|null>(null); const [saving,setSaving]=useState(false);
- const setCustomerPhoto=async()=>{if(isEmployee)return;if(!selected)return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';const uri=(FileSystem.documentDirectory||'')+'customer-profile-'+selected.id+'-'+Date.now()+'.'+ext;await FileSystem.copyAsync({from:asset.uri,to:uri});await db.runAsync('UPDATE customers SET image_path=? WHERE id=?',uri,selected.id);setSelected({...selected,image_path:uri});await load();}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد.');}};
+ const uploadCustomerPhoto=async(customerId:number,uri:string,ext:string)=>{if(!supabase)throw new Error('اتصال سرور برقرار نیست.');const response=await fetch(uri);if(!response.ok)throw new Error('خواندن فایل عکس ناموفق بود.');const body=await response.arrayBuffer();const cleanExt=ext.toLowerCase()==='jpeg'?'jpg':ext.toLowerCase();const mime=cleanExt==='png'?'image/png':cleanExt==='webp'?'image/webp':'image/jpeg';const path='customers/'+customerId+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+cleanExt;const {error}=await supabase.storage.from('customer-photos').upload(path,body,{contentType:mime,upsert:false});if(error)throw error;return path;};
+ const setCustomerPhoto=async()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||asset.uri.split('?')[0].split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';if(syncNow)await syncNow();const path=await uploadCustomerPhoto(selected.id,asset.uri,ext);await db.runAsync('UPDATE customers SET image_path=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[path,selected.id,currentUserId]:[path,selected.id]));await syncNow?.();const {data,error}=await supabase!.storage.from('customer-photos').createSignedUrl(path,3600);if(error)throw error;setSelected({...selected,image_path:data.signedUrl});await load();Alert.alert('ثبت شد','عکس پروفایل مشتری در سرور ذخیره شد و با دستگاه‌های مجاز همگام می‌شود.');}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}};
  const load=useCallback(async()=>{
   // اصلاح مانده حواله‌های ورودی قدیمی: مشتری گیرنده باید مبلغ و ارز پرداختی مقصد را بگیرد.
   await db.runAsync(`UPDATE customer_ledger SET currency_code=(SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id), amount=(SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id), description='مبلغ حواله دریافتی (مقصد)' WHERE description LIKE 'مبلغ حواله دریافتی%' AND remittance_id IN (SELECT id FROM remittances WHERE direction='INCOMING' AND payment_amount>0) AND customer_id IN (SELECT receiver_customer_id FROM remittances WHERE id=customer_ledger.remittance_id)`);
-  setCustomers(await db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,due_date FROM customers '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?(showManagerData?'WHERE owner_user_id=? OR owner_user_id IS NULL':'WHERE owner_user_id=?'):'')+' ORDER BY id DESC',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[])));
+  const customerRows=await db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,due_date FROM customers '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?(showManagerData?'WHERE owner_user_id=? OR owner_user_id IS NULL':'WHERE owner_user_id=?'):'')+' ORDER BY id DESC',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[]));
+  if(!isEmployee&&!legacyPhotoMigration.current){
+   legacyPhotoMigration.current=true;let migrated=false;
+   for(const row of customerRows){if(!row.image_path||row.image_path.startsWith('customers/'))continue;try{const info=await FileSystem.getInfoAsync(row.image_path);if(!info.exists)continue;const ext=row.image_path.split('?')[0].split('.').pop()||'jpg';const remotePath=await uploadCustomerPhoto(row.id,row.image_path,ext);await db.runAsync('UPDATE customers SET image_path=? WHERE id=?',remotePath,row.id);migrated=true;}catch(e){console.warn('customer photo migration',row.id,e);}}
+   if(migrated)await syncNow?.();
+  }
+  const visibleCustomers=await Promise.all(customerRows.map(async row=>{if(!row.image_path||!row.image_path.startsWith('customers/')||!supabase)return row;try{const {data,error}=await supabase.storage.from('customer-photos').createSignedUrl(row.image_path,3600);return error?{...row,image_path:null}:{...row,image_path:data.signedUrl};}catch{return {...row,image_path:null};}}));
+  setCustomers(visibleCustomers);setSelected(previous=>previous?visibleCustomers.find(x=>x.id===previous.id)||previous:previous);
   const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>(`SELECT customer_id,currency_code,SUM(amount) balance FROM (
    SELECT customer_id,currency_code,amount FROM customer_manual_ledger
    UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger
@@ -1945,7 +1955,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:isEmployee?(customerScope==='mine'?'مشتریان من':'مشتریان مرکز'):'مشتریان'} titleStyle={styles.appbarTitle}/>{selected?<><ExportMenu title="دفتر حساب مشتری" fileBase={'دفتر-حساب-مشتری-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس'],...entries.map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after)])] }/> {(!isEmployee||selected.owner_user_id===currentUserId)&&<Appbar.Action icon="cash-plus" onPress={()=>setEntryOpen(true)} iconColor={colors.text}/>}</>:<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setAddOpen(true)} iconColor={colors.text}/>{!isEmployee&&<Appbar.Action icon="account-switch" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferOpen(true);}} iconColor={colors.text}/>}</>}</Appbar.Header>
   {selected?<ScrollView contentContainerStyle={styles.customerDetail}>
-   <Surface style={styles.detailHero}>{selected.image_path?<Avatar.Image size={88} source={{uri:selected.image_path}}/>:<Avatar.Text size={88} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}{!isEmployee&&<Button compact icon="camera" onPress={setCustomerPhoto}>تغییر عکس پروفایل</Button>}{(!isEmployee||selected.owner_user_id===currentUserId)&&<View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',justifyContent:'center'}}><Button compact icon="pencil" onPress={openCustomerEdit}>ویرایش مشتری</Button>{!isEmployee&&<Button compact icon="delete" textColor="#FF9B9B" onPress={deleteCustomer}>حذف مشتری</Button>}</View>}<Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={styles.detailSectionTitle}>ماندهٔ حساب به تفکیک ارز</Text><Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>
+   <Surface style={styles.detailHero}>{selected.image_path?<Avatar.Image size={88} source={{uri:selected.image_path}}/>:<Avatar.Text size={88} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}{(!isEmployee||selected.owner_user_id===currentUserId)&&<Button compact icon="camera" onPress={setCustomerPhoto}>{selected.image_path?'تغییر عکس پروفایل':'افزودن عکس پروفایل'}</Button>}{(!isEmployee||selected.owner_user_id===currentUserId)&&<View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',justifyContent:'center'}}><Button compact icon="pencil" onPress={openCustomerEdit}>ویرایش مشتری</Button>{!isEmployee&&<Button compact icon="delete" textColor="#FF9B9B" onPress={deleteCustomer}>حذف مشتری</Button>}</View>}<Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={styles.detailSectionTitle}>ماندهٔ حساب به تفکیک ارز</Text><Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>
     {balancesExpanded&&<View style={styles.balanceGrid}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'مشتری بدهکار است':v>0?'ما بدهکار هستیم':'تسویه'}</Text></Surface>;})}</View>}
     {(!isEmployee||selected.owner_user_id===currentUserId)&&<Button mode="contained" icon="plus" style={styles.addEntryButton} onPress={()=>setEntryOpen(true)}>ثبت دریافت یا پرداخت</Button>}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب و تمام گردش‌ها</Text><Chip compact>{entries.length} مورد</Chip></View>
@@ -3182,7 +3192,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   </Dialog></Portal>
  </View>;
 }
-type AuditRow = { id:number|string; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null; actor_name?:string|null };
+type AuditRow = { id:number|string; table_name:string; operation:string; record_id:string|null; details:string|null; created_at:string|null; actor_name?:string|null; actor_user_id?:string|null; broker_uuid?:string|null; record_payload?:Record<string,unknown>|null };
 
 function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
@@ -3190,13 +3200,14 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState('همه');
  const [loadError,setLoadError]=useState('');
+ const [selectedActivity,setSelectedActivity]=useState<AuditRow|null>(null);
  const load=useCallback(async()=>{
    if(supabase){
     const {data,error}=await supabase.from('activity_logs')
-     .select('id,source_table,local_id,operation,details,actor_name,created_at')
+     .select('id,source_table,local_id,operation,details,actor_name,actor_user_id,broker_uuid,record_payload,created_at')
      .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500);
     if(!error&&data){
-     setRows(data.map((r:any)=>({id:String(r.id),table_name:r.source_table,operation:r.operation,record_id:r.local_id,details:r.details,created_at:r.created_at,actor_name:r.actor_name})));
+     setRows(data.map((r:any)=>({id:String(r.id),table_name:r.source_table,operation:r.operation,record_id:r.local_id,details:r.details,created_at:r.created_at,actor_name:r.actor_name,actor_user_id:r.actor_user_id,broker_uuid:r.broker_uuid,record_payload:r.record_payload})));
      setLoadError('');
      return;
     }
@@ -3230,7 +3241,7 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
    {!!loadError&&<Text style={{color:colors.secondary,textAlign:'right',fontSize:11,lineHeight:19,marginTop:5}}>{loadError}</Text>}
   </View>
   <ScrollView contentContainerStyle={{padding:16,paddingTop:4,gap:10}}>
-   {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>فعالیتی برای نمایش وجود ندارد.</Text></Surface>:filtered.map(r=><Card key={String(r.id)} style={styles.entryCard}><Card.Content style={{gap:7}}>
+   {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>فعالیتی برای نمایش وجود ندارد.</Text></Surface>:filtered.map(r=><Card key={String(r.id)} style={styles.entryCard} onPress={()=>setSelectedActivity(r)}><Card.Content style={{gap:7}}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
      <Text style={[styles.customerName,{color:color(r.operation)}]}>{r.operation} {names[r.table_name]||r.table_name}</Text>
      <Chip compact>{'#'+(r.record_id||'—')}</Chip>
@@ -3240,6 +3251,26 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
     {!!r.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>{pretty(r.details)}</Text>}
    </Card.Content></Card>)}
   </ScrollView>
+  <Portal><Dialog visible={selectedActivity!==null} onDismiss={()=>setSelectedActivity(null)} style={styles.dialog}>
+   <Dialog.Title style={styles.dialogTitle}>تمام جزئیات فعالیت</Dialog.Title>
+   <Dialog.ScrollArea style={{maxHeight:560}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10,gap:10}}>
+    <Text style={styles.customerName}>{selectedActivity?selectedActivity.operation+' • '+(names[selectedActivity.table_name]||selectedActivity.table_name):''}</Text>
+    <Text style={styles.customerMeta}>تاریخ و ساعت: {selectedActivity?.created_at||'—'}</Text>
+    <Text style={styles.customerMeta}>کاربر انجام‌دهنده: {selectedActivity?.actor_name||'نام ثبت نشده'}</Text>
+    <Text style={styles.customerMeta}>شناسه کاربر: {selectedActivity?.actor_user_id||'—'}</Text>
+    <Text style={styles.customerMeta}>شناسه رکورد: {selectedActivity?.record_id||'—'}</Text>
+    <Text style={styles.customerMeta}>شناسه صراف مرکزی: {selectedActivity?.broker_uuid||'مرکزی / بدون صراف'}</Text>
+    {!!selectedActivity?.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>خلاصه: {pretty(selectedActivity.details)}</Text>}
+    <Divider/>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>تمام معلومات رکورد در زمان این فعالیت</Text>
+    {selectedActivity?.record_payload&&Object.entries(selectedActivity.record_payload).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}>
+     <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{({id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'زمان ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع',tracking_number:'شماره پیگیری',sender_name:'فرستنده',receiver_name:'گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',owner_user_id:'مالک رکورد',paid_by_name:'پرداخت‌کننده',paid_by_email:'ایمیل پرداخت‌کننده',cancelled_by_name:'لغوکننده',category:'دسته‌بندی'} as Record<string,string>)[key]||key}</Text>
+     <Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{value===null||value===undefined||value===''?'—':typeof value==='object'?JSON.stringify(value):pretty(String(value))}</Text>
+    </View>)}
+    {!selectedActivity?.record_payload&&<Text style={styles.customerMeta}>برای این فعالیت قدیمی، نسخهٔ کامل رکورد در سرور ذخیره نشده است.</Text>}
+   </ScrollView></Dialog.ScrollArea>
+   <Dialog.Actions><Button onPress={()=>setSelectedActivity(null)}>بستن</Button></Dialog.Actions>
+  </Dialog></Portal>
  </View>;
 }
 
