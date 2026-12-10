@@ -2844,11 +2844,12 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [exchangeProfits,setExchangeProfits]=useState<ExchangeProfitRow[]>([]);
  const [selectedReport,setSelectedReport]=useState<ReportItem|null>(null);
  const [loading,setLoading]=useState(false);
+ const [loadError,setLoadError]=useState('');
  useEffect(()=>{let active=true;if(supabase){(async()=>{try{const {data}=await supabase!.from('user_profiles').select('user_id,display_name').eq('role','employee');if(active&&data){const map:Record<string,string>={};for(const p of data)map[String(p.user_id)]=String(p.display_name||'کارمند');setEmployeeNames(map);}}catch{}})();}return()=>{active=false;};},[]);
  const load=useCallback(async()=>{
-  setLoading(true);
-  await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
+  setLoading(true);setLoadError('');
   try {
+   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
    const from=startDate.trim()||'0000-01-01';const to=endDate.trim()||'9999-12-31';
    setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date,details FROM (
     SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date>=? AND p.date<=? AND (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?)
@@ -2867,6 +2868,10 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    ) GROUP BY actor_id,currency_code ORDER BY actor_id,currency_code`,from,to,showManagerData?1:0,currentUserId||'',from,to,showManagerData?1:0,currentUserId||''));
    const allTrades=await db.getAllAsync<{id:number;direction:string;currency_code:string;counter_currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>("SELECT t.id,t.direction,t.currency_code,t.counter_currency_code,t.foreign_amount,t.exchange_rate,t.date FROM exchange_transactions t WHERE t.date<=? AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)) ORDER BY t.date ASC,t.id ASC",to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0);
    setExchangeProfits(calculateWeightedFxProfit(allTrades,from,to));
+  } catch(e) {
+   const message=e instanceof Error?e.message:'خطای ناشناخته در خواندن گزارش';
+   console.warn('ReportsScreen load failed:',message);
+   setLoadError('گزارش بارگذاری نشد: '+message);
   } finally {setLoading(false);}
  },[db,startDate,endDate,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
@@ -2885,7 +2890,9 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <Button compact mode="outlined" onPress={()=>{setStartDate('');setEndDate('');}}>همه تاریخ‌ها</Button>
     </View>
     <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
-   </Surface>   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان حواله‌ها</Text></View>
+   </Surface>
+   {!!loadError&&<Surface style={{backgroundColor:colors.surface,borderRadius:12,padding:12,marginTop:10,borderWidth:1,borderColor:'#B85C5C'}}><Text style={{color:'#FF9B9B',textAlign:'right',lineHeight:23}}>{loadError}</Text><Button compact onPress={load} loading={loading}>تلاش دوباره</Button></Surface>}
+   <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان حواله‌ها</Text></View>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:12}}><Text style={styles.customerMeta}>درآمد کارمزد حواله‌ها جداگانه نشان داده می‌شود. مصارف عمومی در بخش بعدی جداست و تا وقتی به هر حواله وصل نشده، از سود یک حوالهٔ مشخص کم نمی‌شود.</Text></Surface>
    {profits.filter(x=>x.income>0).length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این بازه کارمزد حواله‌ای ثبت نشده است.</Text></Surface>:profits.filter(x=>x.income>0).map(x=><Card key={"rem-"+x.currency_code} style={styles.entryCard}><Card.Content><Text style={[styles.customerName,{fontWeight:"700",fontSize:18}]}>حواله‌ها • {x.currency_code}</Text><Text style={{textAlign:"right",marginTop:10,fontWeight:"700",fontSize:18,color:"#70DDB6"}}>درآمد کارمزد: {money(x.income)} {x.currency_code}</Text><Text style={styles.customerMeta}>این مبلغ قبل از کسر مصارف عمومی است.</Text></Card.Content></Card>)}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان خرید و فروش ارز</Text></View>
