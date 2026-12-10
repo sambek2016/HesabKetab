@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { zipSync } from 'fflate';
 import { ScrollView, StyleSheet, View, Image, I18nManager, KeyboardAvoidingView, Platform, Alert, Share, AppState, BackHandler, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -69,18 +70,29 @@ async function exportPdf(title:string,rows:string[][],fileBase:string){
  if(await Sharing.isAvailableAsync())await Sharing.shareAsync(target,{mimeType:'application/pdf',dialogTitle:title});
  else Alert.alert('PDF آماده شد',target);
 }
+function xmlEscape(value:string){return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
+function excelColumn(index:number){let n=index+1,out='';while(n>0){const r=(n-1)%26;out=String.fromCharCode(65+r)+out;n=Math.floor((n-1)/26);}return out;}
+function bytesToBase64(bytes:Uint8Array){const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0;out+=chars[a>>2]+chars[((a&3)<<4)|(b>>4)]+(i+1<bytes.length?chars[((b&15)<<2)|(c>>6)]:'=')+(i+2<bytes.length?chars[c&63]:'=');}return out;}
 async function exportExcel(title:string,rows:string[][],fileBase:string){
- const csv='\uFEFF'+rows.map(row=>row.map(cell=>'"'+String(cell??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
- const target=(FileSystem.cacheDirectory||'')+safeExportName(fileBase)+'-'+exportDateStamp()+'.csv';
- await FileSystem.writeAsStringAsync(target,csv,{encoding:FileSystem.EncodingType.UTF8});
- if(await Sharing.isAvailableAsync())await Sharing.shareAsync(target,{mimeType:'text/csv',dialogTitle:title,UTI:'public.comma-separated-values-text'});
- else Alert.alert('فایل اکسل آماده شد',target);
+ const sheetRows=rows.map((row,ri)=>'<row r="'+(ri+1)+'">'+row.map((cell,ci)=>{const ref=excelColumn(ci)+(ri+1);const value=String(cell??'');if(/^-?\\d+(?:\\.\\d+)?$/.test(value.trim()))return '<c r="'+ref+'"><v>'+value.trim()+'</v></c>';return '<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xmlEscape(value)+'</t></is></c>';}).join('')+'</row>').join('');
+ const files:Record<string,string>={
+  '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+  '_rels/.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+  'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xmlEscape(title.slice(0,31)||'گزارش')+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
+  'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+  'xl/worksheets/sheet1.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+sheetRows+'</sheetData></worksheet>'
+ };
+ const bytes=zipSync(Object.fromEntries(Object.entries(files).map(([k,v])=>[k,new TextEncoder().encode(v)])),{level:6});
+ const target=(FileSystem.cacheDirectory||'')+safeExportName(fileBase)+'-'+exportDateStamp()+'.xlsx';
+ await FileSystem.writeAsStringAsync(target,bytesToBase64(bytes),{encoding:FileSystem.EncodingType.Base64});
+ if(await Sharing.isAvailableAsync())await Sharing.shareAsync(target,{mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',dialogTitle:title,UTI:'org.openxmlformats.spreadsheetml.sheet'});
+ else Alert.alert('فایل XLSX آماده شد',target);
 }
 function ExportMenu({title,rows,fileBase}:{title:string;rows:string[][];fileBase:string}){
  const [open,setOpen]=useState(false);
  const [busy,setBusy]=useState(false);
  const run=async(kind:'pdf'|'excel')=>{if(busy)return;setBusy(true);try{if(kind==='pdf')await exportPdf(title,rows,fileBase);else await exportExcel(title,rows,fileBase);setOpen(false);}catch(e){Alert.alert('خطا در خروجی',e instanceof Error?e.message:'ساخت فایل انجام نشد.');}finally{setBusy(false);}};
- return <><Appbar.Action icon="file-export-outline" onPress={()=>setOpen(true)} iconColor={colors.text}/><Portal><Dialog visible={open} onDismiss={()=>setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>خروجی {title}</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>نوع فایل را انتخاب کنید؛ نام فایل همراه تاریخ امروز ساخته می‌شود.</Text><View style={{gap:10,marginTop:14}}><Button mode="outlined" icon="file-pdf-box" loading={busy} disabled={busy} onPress={()=>run('pdf')}>ذخیره و اشتراک PDF</Button><Button mode="outlined" icon="file-excel" loading={busy} disabled={busy} onPress={()=>run('excel')}>خروجی اکسل (CSV قابل بازشدن در Excel)</Button></View></Dialog.Content><Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={busy}>بستن</Button></Dialog.Actions></Dialog></Portal></>;
+ return <><Appbar.Action icon="file-export-outline" onPress={()=>setOpen(true)} iconColor={colors.text}/><Portal><Dialog visible={open} onDismiss={()=>setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>خروجی {title}</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>نوع فایل را انتخاب کنید؛ نام فایل همراه تاریخ امروز ساخته می‌شود.</Text><View style={{gap:10,marginTop:14}}><Button mode="outlined" icon="file-pdf-box" loading={busy} disabled={busy} onPress={()=>run('pdf')}>ذخیره و اشتراک PDF</Button><Button mode="outlined" icon="file-excel" loading={busy} disabled={busy} onPress={()=>run('excel')}>خروجی Excel واقعی (XLSX)</Button></View></Dialog.Content><Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={busy}>بستن</Button></Dialog.Actions></Dialog></Portal></>;
 }
 
 const paperTheme = {
@@ -399,7 +411,7 @@ function normalizeEmployeeModules(values:ModuleKey[]) {
 
 
 
-type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null; assigned_broker_uuid: string | null };
+type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null; assigned_broker_uuid: string | null; allowed_modules?: ModuleKey[] | null };
 
 function AuthGate({ children }: { children: React.ReactNode }) {
  const db=useSQLiteContext();
@@ -432,7 +444,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(!supabase||!session?.user?.id){setProfile(null);return;}
   let alive=true;
   setLoading(true);
-  supabase.from('user_profiles').select('display_name, role, active, broker_id, assigned_broker_uuid').eq('user_id',session.user.id).maybeSingle()
+  supabase.from('user_profiles').select('display_name, role, active, broker_id, assigned_broker_uuid, allowed_modules').eq('user_id',session.user.id).maybeSingle()
    .then(({data,error})=>{
     if(!alive)return;
     if(error)setError('خواندن حساب کاربری ناموفق بود: '+error.message);
@@ -472,7 +484,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
   })();
   return()=>{alive=false;};
- },[session?.user?.id,profile?.role,profile?.broker_id]);
+ },[session?.user?.id,profile?.role,profile?.broker_id,profile?.allowed_modules?.join(',')]);
  // Re-check the server account and this device while the app is open or returns to foreground.
  // Deleted/inactive profiles and revoked devices are signed out locally, even if an old JWT remains cached.
  useEffect(()=>{
@@ -1114,6 +1126,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     if(rows.length<pageSize)break;
     offset+=pageSize;
+   }
+   if(profile.role==='employee'&&(profile.allowed_modules||[]).includes('brokers')){
+    const {data:directoryRows,error:directoryError}=await supabase.from('broker_accounts').select('id,name,source_device_id').eq('active',true).order('name');
+    if(directoryError)throw new Error('دریافت فهرست صراف‌های مدیر ناموفق بود: '+directoryError.message);
+    for(const item of directoryRows||[]){
+     const mapped=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',item.id);
+     let localId=mapped?.local_broker_id;
+     if(localId){
+      await db.runAsync('UPDATE brokers SET name=? WHERE id=?',item.name,localId);
+     }else{
+      const max=await db.getFirstAsync<{next_id:number}>('SELECT COALESCE(MAX(id),0)+1 next_id FROM brokers');
+      localId=Number(max?.next_id||1);
+      await db.runAsync('INSERT INTO brokers(id,name,phone,address) VALUES(?,?,NULL,NULL)',localId,item.name);
+      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'central-directory');
+     }
+    }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
    setSyncMessage('دریافت '+received+' تغییر جدید از سرور موفق بود.');
