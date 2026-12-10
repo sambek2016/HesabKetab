@@ -292,6 +292,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!remittanceColumns.some(c => c.name === 'paid_by_user_id')) await db.execAsync('ALTER TABLE remittances ADD COLUMN paid_by_user_id TEXT');
   if (!remittanceColumns.some(c => c.name === 'paid_by_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN paid_by_name TEXT');
   if (!remittanceColumns.some(c => c.name === 'paid_by_email')) await db.execAsync('ALTER TABLE remittances ADD COLUMN paid_by_email TEXT');
+  if (!remittanceColumns.some(c => c.name === 'receiver_id_image_path')) await db.execAsync('ALTER TABLE remittances ADD COLUMN receiver_id_image_path TEXT');
   if (!remittanceColumns.some(c => c.name === 'cancelled_by_email')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_email TEXT');
   if (!remittanceColumns.some(c => c.name === 'cancelled_by_user_id')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_user_id TEXT');
   if (!remittanceColumns.some(c => c.name === 'cancelled_by_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_name TEXT');
@@ -1977,7 +1978,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null}:{onBack:(
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
+type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
 function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<void>}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -2025,8 +2026,12 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const refreshFromServer=async()=>{
   if(refreshingCloud)return;
   setRefreshingCloud(true);
-  try{await onRefreshFromCloud?.();await load();}
-  finally{setRefreshingCloud(false);}
+  try{
+   await load();
+   // Show local records immediately; server sync continues in the background.
+   if(onRefreshFromCloud)void onRefreshFromCloud().then(()=>load()).catch(()=>{}).finally(()=>setRefreshingCloud(false));
+   else setRefreshingCloud(false);
+  }catch(e){setRefreshingCloud(false);throw e;}
  };
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh);},[load]);
  useEffect(()=>{let active=true;const resolveOwner=async()=>{setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);if(isEmployee){setCustomerOwnerUserId(currentUserId);setCustomerOwnerResolved(true);return;}if(!brokerId){setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);return;}try{const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);if(!alias?.broker_uuid||!supabase){if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}return;}let data:{user_id:string}|null=null;const assigned=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();if(assigned.error)throw assigned.error;data=assigned.data;if(!data){const legacy=await supabase.from('user_profiles').select('user_id').eq('broker_id',brokerId).eq('role','employee').eq('active',true).maybeSingle();if(legacy.error)throw legacy.error;data=legacy.data;}if(active){setCustomerOwnerUserId(data?.user_id||null);setCustomerOwnerResolved(true);}}catch{if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}}};resolveOwner();return()=>{active=false;};},[db,brokerId,isEmployee,currentUserId]);
@@ -2137,6 +2142,17 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    await load();
   }catch(e){Alert.alert('خطا در ضمیمه‌کردن عکس',e instanceof Error?e.message:'دسترسی به کمره یا گالری ممکن نشد.');}
  };
+ const attachReceiverIdPhoto=async(r:Remittance,source:'camera'|'gallery')=>{
+  try{
+   const result=source==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});
+   if(result.canceled||!result.assets?.[0])return;
+   const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
+   const savedUri=(FileSystem.documentDirectory||'')+'remittance-receiver-id-'+r.id+'-'+Date.now()+'.'+ext;
+   await FileSystem.copyAsync({from:asset.uri,to:savedUri});
+   await db.runAsync('UPDATE remittances SET receiver_id_image_path=? WHERE id=?',savedUri,r.id);
+   await load();const updated=await db.getFirstAsync<Remittance>('SELECT * FROM remittances WHERE id=?',r.id);if(updated)setSelectedRemittance(updated);
+  }catch(e){Alert.alert('خطا در ثبت عکس تذکره',e instanceof Error?e.message:'عکس ذخیره نشد.');}
+ };
  const shareRemittance=async(r:Remittance)=>{
   const shareAmount=r.payment_amount>0?r.payment_amount:r.amount;
   const shareCurrency=r.payment_currency_code||r.currency_code;
@@ -2200,6 +2216,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
      <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?dateBoth(selectedRemittance.date):''}</Text>
      <Text style={styles.customerMeta}>یادداشت: {selectedRemittance?.note||'ندارد'}</Text>
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
+     <Text style={styles.customerMeta}>عکس تذکره گیرنده: {selectedRemittance?.receiver_id_image_path?'ضمیمه شده':'ندارد'}</Text>
+     {!!selectedRemittance?.receiver_id_image_path&&<Image source={{uri:selectedRemittance.receiver_id_image_path}} style={{width:'100%',height:220,marginTop:8,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
+     {selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&<View style={{flexDirection:'row-reverse',gap:6,flexWrap:'wrap',marginTop:8}}><Button compact icon="camera" onPress={()=>attachReceiverIdPhoto(selectedRemittance,'camera')}>عکس تذکره با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceiverIdPhoto(selectedRemittance,'gallery')}>انتخاب عکس تذکره</Button></View>}
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
     <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&!!assignedBrokerId&&Number(selectedRemittance.broker_id)===Number(assignedBrokerId)&&<Button mode="contained" onPress={()=>Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+selectedRemittance.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>changeStatus(selectedRemittance,'PAID')}])}>پرداخت حواله</Button>}{!isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}{!isEmployee&&selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
@@ -2285,6 +2304,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [selectedTrade, setSelectedTrade] = useState<ExchangeTrade|null>(null);
   const [tradeQuery,setTradeQuery]=useState('');
   const [tradeFilter,setTradeFilter]=useState<'ALL'|'BUY'|'SELL'>('ALL');
+  const [employeeScope,setEmployeeScope]=useState<'mine'|'center'>('mine');
   const [customers, setCustomers] = useState<ExchangeParty[]>([]);
   const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
   const [tradeOpen, setTradeOpen] = useState(false);
@@ -2307,10 +2327,11 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const load = useCallback(async () => {
     setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
     if(!isEmployee)await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
-    setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t WHERE (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)) ORDER BY t.id DESC LIMIT 100`,showManagerData?1:0,currentUserId||'',assignedBrokerId||0));
+    const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))':'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL) OR (t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id)))';
+    setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t ${scopeWhere} ORDER BY t.id DESC LIMIT 100`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0]:[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee?[currentUserId||'']:[])));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name',...(isEmployee?[assignedBrokerId||0]:[])));
-  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
+  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh); }, [load]);
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
@@ -2417,6 +2438,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         </View>)}
         {!isEmployee&&<Button mode="outlined" icon="plus" onPress={()=>{setRateCode('');setRateName('');setBuyRate('');setSellRate('');setRateOpen(true);}} style={{marginTop:12}}>ثبت نرخ جدید</Button>}
       </Surface>
+      {isEmployee&&showManagerData&&<View style={[styles.currencyChoices,{marginTop:12}]}><Chip selected={employeeScope==='mine'} onPress={()=>setEmployeeScope('mine')}>معاملات خودم</Chip><Chip selected={employeeScope==='center'} onPress={()=>setEmployeeScope('center')}>معاملات مرکز</Chip></View>}
       <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:22,marginBottom:12}}>        <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
         <Chip compact>{filteredTrades.length} از {trades.length} معامله</Chip>
       </View>
@@ -2503,6 +2525,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [selectedPayment,setSelectedPayment]=useState<PaymentRow|null>(null);
   const [paymentQuery,setPaymentQuery]=useState('');
   const [paymentTypeFilter,setPaymentTypeFilter]=useState<'ALL'|'RECEIVE'|'PAY'>('ALL');
+  const [employeeScope,setEmployeeScope]=useState<'mine'|'center'>('mine');
   const [kind, setKind] = useState<'RECEIVE' | 'PAY'>('RECEIVE');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('AFN');
@@ -2513,10 +2536,11 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [saving, setSaving] = useState(false);
   const currencies = ['AFN','USD','PKR','IRR','SAR','TRY'];
   const load = useCallback(async () => {
-    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?) ORDER BY p.id DESC LIMIT 150`,showManagerData?1:0,currentUserId||'',assignedBrokerId||0));
+    const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?)':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
+    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC LIMIT 150`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0]:[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
-  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
+  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},15000);return()=>clearInterval(refresh); }, [load]);
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
   const save = async () => {
@@ -2538,6 +2562,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/></Appbar.Header>
     <ScrollView contentContainerStyle={{padding:16,paddingBottom:110}}>
       <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سوابق دریافت و پرداخت</Text><Chip compact>{filteredPayments.length} از {rows.length} مورد</Chip></View>
+      {isEmployee&&showManagerData&&<View style={[styles.currencyChoices,{marginBottom:8}]}><Chip selected={employeeScope==='mine'} onPress={()=>setEmployeeScope('mine')}>معاملات خودم</Chip><Chip selected={employeeScope==='center'} onPress={()=>setEmployeeScope('center')}>معاملات مرکز</Chip></View>}
       <Searchbar placeholder="جستجو: نام، مبلغ، ارز، تاریخ یا یادداشت" value={paymentQuery} onChangeText={setPaymentQuery} style={styles.search} inputStyle={styles.searchInput}/>
       <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>
         {([{value:'ALL',label:'همه'},{value:'RECEIVE',label:'دریافت'},{value:'PAY',label:'پرداخت'}] as const).map(x=><Chip key={x.value} selected={paymentTypeFilter===x.value} onPress={()=>setPaymentTypeFilter(x.value)}>{x.label}</Chip>)}
