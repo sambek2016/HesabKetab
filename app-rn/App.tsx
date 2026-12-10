@@ -505,7 +505,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(!supabase){setError('تنظیمات اتصال سرور پیدا نشد. فایل app-rn/.env را بررسی کنید و Expo را دوباره اجرا کنید.');return;}
   if(!email.trim()||!password){setError('ایمیل و رمز عبور را وارد کنید.');return;}
   setBusy(true);setError('');
-  const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+  const {error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
   if(error)setError('ورود ناموفق بود: '+error.message);
   setBusy(false);
  };
@@ -1524,7 +1524,7 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
   try{
    const [{data:settings,error:settingsError},{data:rows,error:rowsError}]=await Promise.all([
     supabase.from('device_access_settings').select('max_devices').eq('singleton',true).maybeSingle(),
-    supabase.from('user_devices').select('id,user_id,device_label,status,requested_at,approved_at,last_seen_at').order('requested_at',{ascending:false})
+    supabase.from('user_devices').select('id,user_id,device_fingerprint,device_label,status,requested_at,approved_at,last_seen_at').order('requested_at',{ascending:false})
    ]);
    if(settingsError)throw settingsError;if(rowsError)throw rowsError;
    if(settings?.max_devices!=null)setLimit(String(settings.max_devices));
@@ -1568,7 +1568,7 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
    {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت اطلاعات…</Text>:devices.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>هنوز گوشی ثبت نشده است.</Text>:devices.map(d=><Surface key={d.id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:7}}>
     <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>{d.profile?.display_name||'کاربر بدون نام'} • {d.profile?.role==='admin'?'مدیر':'کارمند'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>ایمیل کارمند: {d.profile?.email||'ثبت نشده'}</Text>
-    <Text style={{color:colors.muted,textAlign:'right'}}>دستگاه: {d.device_label||'نامشخص'}</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>دستگاه: {d.device_label||'نامشخص'} • شناسه: {String(d.device_fingerprint||'').slice(-8)||'—'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>وضعیت: {d.status==='approved'?'تأییدشده':d.status==='pending'?'در انتظار تأیید':'لغوشده'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>درخواست: {d.requested_at?new Date(d.requested_at).toLocaleString():'—'}</Text>
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
