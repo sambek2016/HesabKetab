@@ -1272,7 +1272,7 @@ function Root() {
   const [mode,setModeState]=useState<'dark'|'light'>('dark');
   const [language,setLanguageState]=useState<'fa'|'en'>('fa');
   const [settingsReady,setSettingsReady]=useState(false);
-  useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){setModeState(m==='light'?'light':'dark');setLanguageState(l==='en'?'en':'fa');I18nManager.allowRTL(true);I18nManager.forceRTL(l!=='en');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
+  useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){const initialMode=m==='light'?'light':'dark';Object.assign(colors,initialMode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles() as any);setModeState(initialMode);setLanguageState(l==='en'?'en':'fa');activeLanguage=l==='en'?'en':'fa';I18nManager.allowRTL(true);I18nManager.forceRTL(l!=='en');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
   const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles() as any);await SecureStore.setItemAsync('appearance_mode',v);},[]);
   const setLanguage=useCallback(async(v:'fa'|'en')=>{setLanguageState(v);activeLanguage=v;await SecureStore.setItemAsync('app_language',v);},[]);
   useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles());},[mode]);
