@@ -856,7 +856,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      uploaded+=batch.length;
     }
    }
-   setSyncMessage('ارسال '+uploaded+' رکورد موفق بود.'+(waiting?'؛ '+waiting+' رکورد به‌دلیل نبود ارتباط اصلی هنوز ارسال نشد.':''));
+   setSyncMessage(activeLanguage==='en'?'Uploaded '+uploaded+' records successfully.'+(waiting?' '+waiting+' records are still pending because their parent link is missing.':''):'ارسال '+uploaded+' رکورد موفق بود.'+(waiting?'؛ '+waiting+' رکورد به‌دلیل نبود ارتباط اصلی هنوز ارسال نشد.':''));
   }catch(e:any){setSyncMessage('همگام‌سازی ناموفق: '+(e?.message||'خطای نامشخص'));}
   finally{setSyncBusy(false);}
  };
@@ -1264,7 +1264,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       );
      }
     }
-    setSyncMessage('ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
+    setSyncMessage(activeLanguage==='en'?'Merge complete: '+merged+' new records, '+updated+' updates. '+skipped+' records remain in the inbox because of missing links, local changes, or active dependencies.':'ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
     return true;
    }catch(e:any){setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
    finally{setSyncBusy(false);}
@@ -1320,7 +1320,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
-   setSyncMessage('دریافت '+received+' تغییر جدید از سرور موفق بود.');
+   setSyncMessage(activeLanguage==='en'?'Successfully received '+received+' new changes from the server.':'دریافت '+received+' تغییر جدید از سرور موفق بود.');
    return true;
   }catch(e:any){
    setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
@@ -3506,7 +3506,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
     await Notifications.scheduleNotificationAsync({content:{title:tr(row.kind==='customer'?'سررسید بدهی مشتری':'سررسید حواله') as string,body:row.title+' • '+dateBoth(row.due_date.slice(0,10)),sound:true,data:{tag:'hesabketab_due',kind:row.kind,id:row.id}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:trigger,channelId:'due-reminders'}});
     count++;
    }
-   setMessage(count+' یادآوری روی همین گوشی تنظیم شد. برای یادآوری‌های جدید، این بخش را دوباره بروزرسانی کنید.');
+   setMessage(activeLanguage==='en'?count+' reminders have been scheduled on this phone. Refresh this section to schedule new reminders.':count+' یادآوری روی همین گوشی تنظیم شد. برای یادآوری‌های جدید، این بخش را دوباره بروزرسانی کنید.');
   }catch(e){setMessage('تنظیم یادآوری ناموفق بود: '+(e instanceof Error?e.message:'خطای نامشخص'));}
   finally{setBusy(false);}
  };
@@ -3751,7 +3751,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    await FileSystem.writeAsStringAsync(uri,json,{encoding:FileSystem.EncodingType.UTF8});
    if(!(await Sharing.isAvailableAsync()))throw new Error('اشتراک‌گذاری فایل در این دستگاه پشتیبانی نمی‌شود.');
    await Sharing.shareAsync(uri,{mimeType:'application/json',dialogTitle:'ذخیرهٔ پشتیبان کامل حساب کتاب'});
-   setMessage('پشتیبان کامل آماده شد: '+tableNames.length+' جدول و '+files.length+' فایل عکس. فایل را در جای امن نگه‌داری کن.');
+   setMessage(activeLanguage==='en'?'Full backup ready: '+tableNames.length+' tables and '+files.length+' photos. Store the file in a secure location.':'پشتیبان کامل آماده شد: '+tableNames.length+' جدول و '+files.length+' فایل عکس. فایل را در جای امن نگه‌داری کن.');
   }catch(e){setMessage('ساخت پشتیبان ناموفق بود: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
   finally{setBusy(false);}
  },[db,busy]);
@@ -3806,7 +3806,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      }
     }
    });
-   setMessage('بازیابی موفق شد: '+importTables.length+' جدول و '+restoredFiles+' عکس بازیابی شد. برنامه را یک‌بار ببند و باز کن.');
+   setMessage(activeLanguage==='en'?'Restore complete: '+importTables.length+' tables and '+restoredFiles+' photos restored. Close and reopen the app.':'بازیابی موفق شد: '+importTables.length+' جدول و '+restoredFiles+' عکس بازیابی شد. برنامه را یک‌بار ببند و باز کن.');
   }catch(e){setMessage('بازیابی انجام نشد: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));}
   finally{setBusy(false);setConfirmRestore(false);}
  },[db,busy]);
