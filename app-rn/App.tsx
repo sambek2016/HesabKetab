@@ -1641,13 +1641,15 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const stateKey='last_pull_'+session.user.id;
    const savedCursor=await db.getFirstAsync<{state_value:string}>('SELECT state_value FROM cloud_sync_state WHERE state_key=?',stateKey);
    const cursor=savedCursor?.state_value||null;
+   // Re-read a rolling window so records uploaded late or missed by an older cursor are not lost forever.
+   const pullFrom=cursor&&Number.isFinite(Date.parse(cursor))?new Date(Date.parse(cursor)-30*24*60*60*1000).toISOString():null;
    while(true){
     let request=supabase.from('financial_records')
      .select('id,source_table,local_id,origin_device_id,payload,broker_id,broker_uuid,updated_at,updated_by,deleted_at')
      .order('updated_at',{ascending:true})
      .order('id',{ascending:true})
      .range(offset,offset+pageSize-1);
-    if(cursor)request=request.gte('updated_at',cursor);
+    if(pullFrom)request=request.gte('updated_at',pullFrom);
     const {data,error}=await request;
     if(error)throw error;
     const rows=data||[];
@@ -2357,7 +2359,7 @@ function AppShell() {
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
     screen==='brokers'?<BrokersScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('brokers')} onlineBrokerUuids={onlineBrokerUuids}/>:
     screen==='remittances'?<RemittancesScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} currentUserName={currentUserName} currentUserEmail={currentUserEmail} showManagerData={isAdmin||allowedModules.includes('remittances')} onRefreshFromCloud={syncNow||undefined}/>:
-    screen==='payments'?<PaymentsScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('payments')}/>:
+    screen==='payments'?<PaymentsScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('payments')}/>:
     screen==='expenses'?<ExpensesScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
     screen==='reports'?<ReportsScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reports')}/>:
     screen==='balance'?<BalanceScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('balance')}/>:
@@ -3246,7 +3248,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t ${scopeWhere} ORDER BY t.id DESC LIMIT 100`,...(isEmployee?(employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0]:[assignedBrokerId||0]):[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee?[currentUserId||'']:[])));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name',...(isEmployee?[assignedBrokerId||0]:[])));
-  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
+  }, [db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData,employeeScope]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh); }, [load]);
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
@@ -3423,8 +3425,9 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
 
 
 type PaymentRow = { id: number; customer_id: number | null; broker_id: number; type: string; amount: number; currency_code: string; date: string; note: string | null; customer_name: string | null; broker_name: string | null };
-function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean }) {
+function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,assignedBrokerUuid=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
+  const syncNow=useContext(CloudSyncContext);
   const [rows, setRows] = useState<PaymentRow[]>([]);
   const [customers, setCustomers] = useState<ExchangeParty[]>([]);
   const [brokers, setBrokers] = useState<ExchangeParty[]>([]);
@@ -3443,8 +3446,8 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [saving, setSaving] = useState(false);
   const currencies = ['AFN','USD','PKR','IRR','SAR','TRY'];
   const load = useCallback(async () => {
-    const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?)':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
-    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC LIMIT 150`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0]:[])));
+    const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
+    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC LIMIT 150`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']:[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
   }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
@@ -3475,7 +3478,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const deletePayment=(p:PaymentRow)=>Alert.alert('حذف گردش','آیا از حذف این دریافت/پرداخت مطمئن هستید؟ این عمل قابل برگشت نیست.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.withTransactionAsync(async()=>{await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',p.id);await db.runAsync('DELETE FROM payments WHERE id=?',p.id);});setSelectedPayment(null);await load();}}]);
   const filteredPayments=rows.filter(p=>(paymentTypeFilter==='ALL'||p.type===paymentTypeFilter)&&[p.customer_name||'',p.broker_name||'',p.note||'',p.currency_code,p.date,p.type==='RECEIVE'?'دریافت':'پرداخت',String(p.amount)].join(' ').toLowerCase().includes(paymentQuery.trim().toLowerCase()));
   return <View style={styles.screen}>
-    <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/></Appbar.Header>
+    <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/>{isEmployee&&<Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/>}</Appbar.Header>
     <ScrollView contentContainerStyle={{padding:16,paddingBottom:110}}>
       <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سوابق دریافت و پرداخت</Text><Chip compact>{filteredPayments.length} از {rows.length} مورد</Chip></View>
       {isEmployee&&showManagerData&&<View style={[styles.currencyChoices,{marginBottom:8}]}><Chip selected={employeeScope==='mine'} onPress={()=>setEmployeeScope('mine')}>معاملات خودم</Chip><Chip selected={employeeScope==='center'} onPress={()=>setEmployeeScope('center')}>معاملات مرکز</Chip></View>}
