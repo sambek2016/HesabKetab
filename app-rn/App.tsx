@@ -2937,7 +2937,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><ExportMenu title="گزارش مالی" fileBase="گزارش-مالی" rows={ [['تاریخ','بخش','ارز','مبلغ'],...items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)])] }/> <Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><ExportMenu title="گزارش مالی" fileBase="گزارش-مالی" rows={ [['تاریخ','بخش','ارز','مبلغ'],...items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)])] }/> <Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بازهٔ گزارش مالی</Text>
@@ -3177,7 +3177,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:14}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بستن حساب روزانه</Text>
@@ -3316,7 +3316,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
  const overdue=rows.filter(x=>x.due_date.slice(0,10)<today());
  const upcoming=rows.filter(x=>x.due_date.slice(0,10)>=today());
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="یادآوری سررسید" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="یادآوری سررسید" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:9}}>
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری بدهی و حواله</Text>
@@ -3378,7 +3378,7 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
  const renderSnapshot=(heading:string,payload:Record<string,unknown>|null|undefined)=>payload?<View style={{gap:3,marginTop:8}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',marginTop:5}}>{heading}</Text>{Object.entries(payload).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{auditLabels[key]||key}</Text><Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{value===null||value===undefined||value===''?'—':typeof value==='object'?JSON.stringify(value):pretty(String(value))}</Text></View>)}</View>:null;
  const color=(op:string)=>op==='ثبت'?'#70DDB6':op==='حذف'?'#FF9B9B':colors.primary;
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <View style={{paddingHorizontal:16,paddingTop:12}}>
    <Searchbar placeholder="جستجو در فعالیت‌ها" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={{flexDirection:'row',gap:8,marginVertical:12,flexWrap:'wrap'}}>
