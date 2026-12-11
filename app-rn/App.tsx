@@ -1607,7 +1607,11 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
    setMessage('حساب کارمند ساخته و به صراف مرکزی وصل شد: '+email+' — رمز را امن به کارمند بده.');
    setNewName('');setNewEmail('');setNewPassword('');setNewBrokerId('');setNewAllowedModules(defaultEmployeeModules);
    await load();
-  }catch(e:any){setMessage('ساخت حساب ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  }catch(e:any){
+   let detail=e?.message||'خطای نامشخص';
+   try{const response=e?.context;if(response&&typeof response.clone==='function'){const payload=await response.clone().json();detail=payload?.error||payload?.message||detail;}}catch{}
+   setMessage('ساخت حساب ناموفق بود: '+detail);
+  }
   finally{setCreating(false);}
  };
  const load=async()=>{
