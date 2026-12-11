@@ -683,7 +683,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const subscription=supabase?.auth.onAuthStateChange((_event,nextSession)=>{
    if(!alive)return;
    if(nextSession){setSession(nextSession);setProfile(null);setError('');setOfflineMode(false);void SecureStore.setItemAsync(CACHED_SESSION_KEY,JSON.stringify({user:{id:nextSession.user.id,email:nextSession.user.email||''}}));}
-   else{setSession(null);setProfile(null);}
+   else if(_event==='SIGNED_OUT'){setSession(null);setProfile(null);}
   }).data.subscription;
   return()=>{alive=false;subscription?.unsubscribe();};
  },[]);
