@@ -1685,6 +1685,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const [canonicalBrokers,setCanonicalBrokers]=useState<{id:string;name:string}[]>([]);
  const [sourceDeviceId,setSourceDeviceId]=useState('');
  const [linkingBrokerId,setLinkingBrokerId]=useState<number|null>(null);
+ const [selectedBrokerId,setSelectedBrokerId]=useState<number|null>(null);
  const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>>({});
  const profilesRef=useRef(profiles);profilesRef.current=profiles;
  const draftsRef=useRef(drafts);draftsRef.current=drafts;
@@ -1783,6 +1784,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   finally{setLoading(false);}
  };
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState!=='active')return;const hasUnsaved=profilesRef.current.some(p=>{const base={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:normalizeEmployeeModules(Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules)};const draft=draftsRef.current[p.user_id];return !!draft&&(draft.display_name!==base.display_name||draft.broker_id!==base.broker_id||draft.active!==base.active||JSON.stringify(normalizeEmployeeModules(draft.allowed_modules))!==JSON.stringify(base.allowed_modules));});if(!hasUnsaved)void load();},60000);return()=>clearInterval(refresh);},[]);
+ useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(selectedBrokerId!==null){setSelectedBrokerId(null);setNewBrokerId('');return true;}return false;});return()=>sub.remove();},[selectedBrokerId]);
  const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
  const toggleModule=(values:ModuleKey[],key:ModuleKey)=>{
   const current=normalizeEmployeeModules(values);
@@ -1884,68 +1886,59 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   finally{setBusy(null);}
  };
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت کارمندان" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} disabled={loading||!!busy}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selectedBrokerId!==null?(setSelectedBrokerId(null),setNewBrokerId('')):onBack()} iconColor={colors.text}/><Appbar.Content title={selectedBrokerId!==null?(brokers.find(b=>b.id===selectedBrokerId)?.name||'تنظیمات صراف'):'مدیریت کارمندان'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} disabled={loading||!!busy}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:8}}>
-    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>ساخت حساب کارمند از داخل برنامه</Text>
-    <TextInput mode="outlined" label="نام کارمند" value={newName} onChangeText={setNewName}/>
-    <TextInput mode="outlined" label="ایمیل ورود" value={newEmail} onChangeText={setNewEmail} autoCapitalize="none" keyboardType="email-address"/>
-    <TextInput mode="outlined" label="رمز عبور (حداقل ۸ حرف یا عدد)" value={newPassword} onChangeText={setNewPassword} secureTextEntry/>
-    <Text style={{color:colors.text,textAlign:'right'}}>صراف مربوط به کارمند را انتخاب کن:</Text>
-    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
-     {brokers.map(b=><Button key={b.id} compact mode={newBrokerId===String(b.id)?'contained':'outlined'} disabled={creating} onPress={()=>setNewBrokerId(String(b.id))}>{b.name}</Button>)}
-    </View>
-    <Text style={{color:colors.text,textAlign:'right',fontSize:15,marginTop:8}}>بخش‌هایی که معاملات مدیر در آن‌ها نمایش داده شود:</Text>
-    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
-     {employeePermissionOptions.map(item=><Button key={item.key} compact mode={newAllowedModules.includes(item.key)?'contained':'outlined'} disabled={creating} onPress={()=>setNewAllowedModules(old=>toggleModule(old,item.key))}>{item.title}</Button>)}
-    </View>
-    <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>همه بخش‌های مالی برای کارمند باز می‌ماند؛ انتخاب هر مورد فقط تعیین می‌کند معاملات مدیر در آن بخش دیده شود یا کارمند فقط اطلاعات و معاملات مربوط به خودش و صراف تعیین‌شده را ببیند.</Text>
-    <Button mode="contained" loading={creating} disabled={creating||loading||brokers.length===0} onPress={createEmployee}>ایجاد حساب کارمند</Button>
-    {brokers.length===0&&<Text style={{color:colors.secondary,textAlign:'right'}}>برای ساخت حساب، ابتدا فهرست صراف‌ها را در همین گوشی بارگذاری کن.</Text>}
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:23,fontSize:12}}>حساب با نقش کارمند ساخته می‌شود. رمز را فقط به صاحب حساب بده. کلید محرمانهٔ سرور در گوشی ذخیره نمی‌شود.</Text>
-   </Surface>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:9}}>
-    <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>اتصال صراف‌های این گوشی به صراف مرکزی</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:22,fontSize:12}}>اگر همین صراف در گوشی دیگری هم ثبت شده، از فهرست زیر حساب مرکزیِ درست را انتخاب کن. این کار را فقط پس از اطمینان از یکسان‌بودن صراف انجام بده.</Text>
-    {brokers.map(local=><View key={local.id} style={{gap:6,borderTopWidth:1,borderTopColor:colors.outline,paddingTop:8}}>
-     <Text style={{color:colors.text,textAlign:'right'}}>صراف این گوشی: {local.name}</Text>
-     <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>شناسه مرکزی فعلی: {local.broker_uuid||'ندارد'}</Text>
-     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
-      {canonicalBrokers.map(c=><Button key={c.id} compact mode={local.broker_uuid===c.id?'contained':'outlined'} disabled={linkingBrokerId!==null||loading} loading={linkingBrokerId===local.id&&local.broker_uuid===c.id} onPress={()=>linkLocalBroker(local.id,c.id)}>{c.name}</Button>)}
+   {selectedBrokerId===null?<>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:23}}>برای مدیریت کارمندان هر صراف، نام صراف را انتخاب کنید.</Text>
+    {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت فهرست صراف‌ها…</Text>:brokers.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>صرافی ثبت نشده است.</Text>:brokers.map(b=>{
+     const count=profiles.filter(p=>p.role==='employee'&&(p.assigned_broker_uuid===b.broker_uuid||Number(p.broker_id)===b.id)).length;
+     return <Surface key={b.id} style={{backgroundColor:colors.surface,borderRadius:14,borderWidth:1,borderColor:colors.outline}}>
+      <Button mode="text" contentStyle={{height:64,flexDirection:'row-reverse',justifyContent:'space-between'}} icon="chevron-left" onPress={()=>{setSelectedBrokerId(b.id);setNewBrokerId(String(b.id));setMessage('');}}>
+       <Text style={{color:colors.text,fontSize:16,fontWeight:'700'}}>{b.name}</Text>
+       <Text style={{color:colors.muted,fontSize:12}}>{count} کارمند</Text>
+      </Button>
+     </Surface>;
+    })}
+   </>:<>
+    <Button compact mode="text" icon="arrow-right" onPress={()=>{setSelectedBrokerId(null);setNewBrokerId('');}}>بازگشت به فهرست صراف‌ها</Button>
+    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,gap:8}}>
+     <Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'700'}}>کارمندان صراف {brokers.find(b=>b.id===selectedBrokerId)?.name||''}</Text>
+     <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>نام، ایمیل، رمز ورود، وضعیت حساب و بخش‌های قابل نمایش را از اینجا تنظیم کنید.</Text>
+     {profiles.filter(p=>p.role==='employee'&&(p.assigned_broker_uuid===brokers.find(b=>b.id===selectedBrokerId)?.broker_uuid||Number(p.broker_id)===selectedBrokerId)).length===0?<Text style={{color:colors.muted,textAlign:'center'}}>برای این صراف هنوز کارمندی ثبت نشده است.</Text>:profiles.filter(p=>p.role==='employee'&&(p.assigned_broker_uuid===brokers.find(b=>b.id===selectedBrokerId)?.broker_uuid||Number(p.broker_id)===selectedBrokerId)).map(p=>{
+      const d=drafts[p.user_id]||{display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:defaultEmployeeModules};
+      return <View key={p.user_id} style={{gap:9,borderTopWidth:1,borderTopColor:colors.outline,paddingTop:12}}>
+       <Text style={{color:colors.text,textAlign:'right',fontSize:15,fontWeight:'700'}}>{p.display_name||'کارمند بدون نام'}</Text>
+       <Text style={{color:p.active?colors.secondary:colors.orange,textAlign:'right',fontSize:12}}>{p.active?'حساب فعال':'حساب غیرفعال / بایگانی‌شده'}</Text>
+       <TextInput mode="outlined" label="نام کارمند" value={d.display_name} onChangeText={v=>patch(p.user_id,{display_name:v})}/>
+       <Text style={{color:colors.secondary,textAlign:'right',fontSize:14}}>تنظیمات حساب کاربر</Text>
+       <TextInput mode="outlined" label="ایمیل ورود" value={accountDrafts[p.user_id]?.email||''} onChangeText={v=>setAccountDrafts(old=>({...old,[p.user_id]:{email:v,password:old[p.user_id]?.password||''}}))} autoCapitalize="none" keyboardType="email-address"/>
+       <TextInput mode="outlined" label="رمز جدید (اختیاری؛ حداقل ۸ حرف)" value={accountDrafts[p.user_id]?.password||''} onChangeText={v=>setAccountDrafts(old=>({...old,[p.user_id]:{email:old[p.user_id]?.email||'',password:v}}))} secureTextEntry/>
+       <Button compact mode="outlined" disabled={!!busy} onPress={async()=>{const a=accountDrafts[p.user_id]||{email:'',password:''};if(!a.email.trim()){setMessage('ایمیل کارمند را وارد کن.');return;}if(a.password&&a.password.length<8){setMessage('رمز جدید باید حداقل ۸ حرف باشد.');return;}setBusy(p.user_id);setMessage('');try{const {data,error}=await supabase!.functions.invoke('update-employee-account',{body:{user_id:p.user_id,email:a.email.trim().toLowerCase(),password:a.password||undefined,display_name:d.display_name.trim()}});if(error)throw error;if(data?.error)throw new Error(data.error);setAccountDrafts(old=>({...old,[p.user_id]:{email:a.email.trim().toLowerCase(),password:''}}));setMessage('تنظیمات حساب کارمند ذخیره شد.');await load();}catch(e:any){setMessage('تغییر ایمیل یا رمز ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{setBusy(null);}}}>ذخیره ایمیل و رمز حساب</Button>
+       <Text style={{color:colors.text,textAlign:'right'}}>صراف تعیین‌شده: {brokers.find(b=>b.id===selectedBrokerId)?.name||''}</Text>
+       <Button compact mode="outlined" onPress={()=>patch(p.user_id,{active:!d.active})} textColor={d.active?'#FF9B9B':colors.secondary}>{d.active?'غیرفعال‌کردن حساب':'فعال‌کردن حساب'}</Button>
+       <Text style={{color:colors.text,textAlign:'right',fontSize:15}}>بخش‌های قابل نمایش برای کارمند:</Text>
+       <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
+        {employeePermissionOptions.map(item=><Button key={item.key} compact mode={(d.allowed_modules||defaultEmployeeModules).includes(item.key)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{allowed_modules:toggleModule(d.allowed_modules||defaultEmployeeModules,item.key)})}>{item.title}</Button>)}
+       </View>
+       <Text style={{color:colors.muted,textAlign:'right',fontSize:12,lineHeight:21}}>با خاموش‌کردن هر گزینه، آن بخش برای کارمند پنهان می‌شود؛ دسترسی داده‌ها و سوابق مالی سرور همچنان رعایت می‌شود.</Text>
+       <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
+       <Button compact mode="outlined" icon="delete-outline" textColor="#FF9B9B" loading={busy===p.user_id} disabled={!!busy} onPress={()=>deleteEmployee(p)}>غیرفعال‌سازی کارمند</Button>
+      </View>;
+     })}
+    </Surface>
+    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,gap:8}}>
+     <Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'700'}}>ایجاد حساب کارمند برای این صراف</Text>
+     <TextInput mode="outlined" label="نام کارمند" value={newName} onChangeText={setNewName}/>
+     <TextInput mode="outlined" label="ایمیل ورود" value={newEmail} onChangeText={setNewEmail} autoCapitalize="none" keyboardType="email-address"/>
+     <TextInput mode="outlined" label="رمز عبور (حداقل ۸ حرف یا عدد)" value={newPassword} onChangeText={setNewPassword} secureTextEntry/>
+     <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>صراف انتخاب‌شده: {brokers.find(b=>b.id===selectedBrokerId)?.name||''}</Text>
+     <Text style={{color:colors.text,textAlign:'right'}}>بخش‌هایی که معاملات مدیر در آن‌ها نمایش داده شود:</Text>
+     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
+      {employeePermissionOptions.map(item=><Button key={item.key} compact mode={newAllowedModules.includes(item.key)?'contained':'outlined'} disabled={creating} onPress={()=>setNewAllowedModules(old=>toggleModule(old,item.key))}>{item.title}</Button>)}
      </View>
-    </View>)}
-    {canonicalBrokers.length===0&&<Text style={{color:colors.secondary,textAlign:'right'}}>هنوز صراف مرکزی ثبت نشده است.</Text>}
-   </Surface>
-   <Text style={{color:colors.text,textAlign:'right',fontSize:18}}>حساب‌ها ({profiles.length})</Text>
-   {loading?<Text style={{color:colors.muted,textAlign:'center'}}>در حال دریافت حساب‌ها…</Text>:profiles.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>حسابی پیدا نشد.</Text>:profiles.map(p=>{
-    const d=drafts[p.user_id]||{display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active};
-    const chosen=brokers.find(b=>String(b.id)===d.broker_id);
-    return <Surface key={p.user_id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:9}}>
-     <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>{p.role==='admin'?'مدیر اصلی':'کارمند'}</Text>
-     {p.role==='employee'&&<Text style={{color:p.active?colors.secondary:colors.orange,textAlign:'right',fontSize:12}}>{p.active?'حساب فعال':'حساب غیرفعال / بایگانی‌شده'}</Text>}
-     <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>شناسه حساب: {p.user_id}</Text>
-     {p.role==='admin'?<Text style={{color:colors.secondary,textAlign:'right'}}>حساب مدیر برای جلوگیری از قفل‌شدن دسترسی از اینجا تغییر نمی‌کند.</Text>:<>
-      <TextInput mode="outlined" label="نام کارمند" value={d.display_name} onChangeText={v=>patch(p.user_id,{display_name:v})}/>
-      <Text style={{color:colors.secondary,textAlign:'right',fontSize:14}}>تنظیمات حساب کاربر</Text>
-      <TextInput mode="outlined" label="ایمیل ورود" value={accountDrafts[p.user_id]?.email||''} onChangeText={v=>setAccountDrafts(old=>({...old,[p.user_id]:{email:v,password:old[p.user_id]?.password||''}}))} autoCapitalize="none" keyboardType="email-address"/>
-      <TextInput mode="outlined" label="رمز جدید (اختیاری؛ حداقل ۸ حرف)" value={accountDrafts[p.user_id]?.password||''} onChangeText={v=>setAccountDrafts(old=>({...old,[p.user_id]:{email:old[p.user_id]?.email||'',password:v}}))} secureTextEntry/>
-      <Button compact mode="outlined" disabled={!!busy} onPress={async()=>{const a=accountDrafts[p.user_id]||{email:'',password:''};if(!a.email.trim()){setMessage('ایمیل کارمند را وارد کن.');return;}if(a.password&&a.password.length<8){setMessage('رمز جدید باید حداقل ۸ حرف باشد.');return;}setBusy(p.user_id);setMessage('');try{const {data,error}=await supabase!.functions.invoke('update-employee-account',{body:{user_id:p.user_id,email:a.email.trim().toLowerCase(),password:a.password||undefined,display_name:d.display_name.trim()}});if(error)throw error;if(data?.error)throw new Error(data.error);setAccountDrafts(old=>({...old,[p.user_id]:{email:a.email.trim().toLowerCase(),password:''}}));setMessage('تنظیمات حساب کارمند ذخیره شد.');await load();}catch(e:any){setMessage('تغییر ایمیل یا رمز ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{setBusy(null);}}}>ذخیره ایمیل و رمز حساب</Button>
-      <Text style={{color:colors.text,textAlign:'right'}}>صراف تعیین‌شده: {chosen?chosen.name:(d.broker_id?'شماره '+d.broker_id:'تعیین نشده')}</Text>
-      <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
-       {brokers.map(b=><Button key={b.id} compact mode={d.broker_id===String(b.id)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{broker_id:String(b.id)})}>{b.name}</Button>)}
-       <Button compact mode={!d.broker_id?'contained-tonal':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{broker_id:''})}>بدون صراف</Button>
-      </View>
-      <Button compact mode="outlined" onPress={()=>patch(p.user_id,{active:!d.active})} textColor={d.active?'#FF9B9B':colors.secondary}>{d.active?'غیرفعال‌کردن حساب':'فعال‌کردن حساب'}</Button>
-      <Text style={{color:colors.text,textAlign:'right',fontSize:15,marginTop:6}}>نمایش معاملات مدیر در بخش‌ها:</Text>
-      <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
-       {employeePermissionOptions.map(item=><Button key={item.key} compact mode={(d.allowed_modules||defaultEmployeeModules).includes(item.key)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{allowed_modules:toggleModule(d.allowed_modules||defaultEmployeeModules,item.key)})}>{item.title}</Button>)}
-      </View>
-      <Text style={{color:colors.muted,textAlign:'right',fontSize:12,lineHeight:21}}>خاموش‌کردن هر گزینه، خودِ بخش را از کارمند پنهان نمی‌کند؛ فقط معاملات مدیر در همان بخش مخفی می‌شود. معاملات و اطلاعات مربوط به خود کارمند و صراف تعیین‌شده باقی می‌ماند.</Text>
-      <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
-      <Button compact mode="outlined" icon="delete-outline" textColor="#FF9B9B" loading={busy===p.user_id} disabled={!!busy} onPress={()=>deleteEmployee(p)}>غیرفعال‌سازی کارمند</Button>
-     </>}
-    </Surface>;
-   })}
+     <Button mode="contained" loading={creating} disabled={creating||loading||!brokers.some(b=>b.id===selectedBrokerId)} onPress={createEmployee}>ایجاد حساب کارمند</Button>
+    </Surface>
+   </>}
    {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{message}</Text>}
    <Text style={{color:colors.muted,textAlign:'right',lineHeight:23,fontSize:12}}>توجه: شماره صراف‌ها از بانک اطلاعاتی همین گوشی خوانده می‌شود. پیش از فعال‌کردن کارمند روی چند گوشی، باید شناسه ثابت صراف‌ها در همگام‌سازی مرکزی یکسان‌سازی شود.</Text>
   </ScrollView> </View>;
