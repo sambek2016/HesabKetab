@@ -26,6 +26,12 @@ Notifications.setNotificationHandler({handleNotification:async()=>({shouldPlaySo
 
 const AuthActionsContext = createContext<(() => Promise<void>) | null>(null);
 const CloudSyncContext = createContext<(() => Promise<boolean>) | null>(null);
+type AppearanceApi={mode:'dark'|'light';language:'fa'|'en';setMode:(v:'dark'|'light')=>Promise<void>;setLanguage:(v:'fa'|'en')=>Promise<void>};
+const AppearanceContext=createContext<AppearanceApi|null>(null);
+const lightPalette={background:'#F2F5F9',surface:'#FFFFFF',surface2:'#E8EEF5',primary:'#1769AA',secondary:'#087E8B',text:'#172435',muted:'#536579',outline:'#C6D1DD'};
+const darkPalette={background:'#071426',surface:'#102541',surface2:'#142F50',primary:'#35A7FF',secondary:'#63D6E8',text:'#F4F8FF',muted:'#A9BDD5',outline:'#294B70'};
+function useAppearance(){const v=useContext(AppearanceContext);if(!v)throw new Error('تنظیمات ظاهر در دسترس نیست');return v;}
+
 
 async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<boolean>)|null){
  if(!syncNow){Alert.alert('همگام‌سازی ناممکن است','اتصال حساب به سرور در دسترس نیست.');return;}
@@ -104,7 +110,7 @@ function ExportMenu({title,rows,fileBase}:{title:string;rows:string[][];fileBase
  return <><Appbar.Action icon="file-export-outline" onPress={()=>setOpen(true)} iconColor={colors.text}/><Portal><Dialog visible={open} onDismiss={()=>setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>خروجی {title}</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>نوع فایل را انتخاب کنید؛ نام فایل همراه تاریخ امروز ساخته می‌شود.</Text><View style={{gap:10,marginTop:14}}><Button mode="outlined" icon="file-pdf-box" loading={busy} disabled={busy} onPress={()=>run('pdf')}>ذخیره و اشتراک PDF</Button><Button mode="outlined" icon="file-excel" loading={busy} disabled={busy} onPress={()=>run('excel')}>خروجی Excel واقعی (XLSX)</Button></View></Dialog.Content><Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={busy}>بستن</Button></Dialog.Actions></Dialog></Portal></>;
 }
 
-const paperTheme = {
+function makePaperTheme() {\n return {
   ...MD3DarkTheme,
   roundness: 4,
   colors: {
@@ -132,7 +138,8 @@ const paperTheme = {
     labelMedium: { fontFamily: 'Vazirmatn_500Medium' },
     labelSmall: { fontFamily: 'Vazirmatn_500Medium' }
   } })
-};
+ };
+}
 
 async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync(`
@@ -1232,14 +1239,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
 function Root() {
   const [fontsLoaded] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold });
-  if (!fontsLoaded) return <View style={styles.loading}><Text>در حال آماده‌سازی حساب کتاب…</Text></View>;
+  const [mode,setModeState]=useState<'dark'|'light'>('dark');
+  const [language,setLanguageState]=useState<'fa'|'en'>('fa');
+  const [settingsReady,setSettingsReady]=useState(false);
+  useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){setModeState(m==='light'?'light':'dark');setLanguageState(l==='en'?'en':'fa');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
+  const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);await SecureStore.setItemAsync('appearance_mode',v);},[]);
+  const setLanguage=useCallback(async(v:'fa'|'en')=>{setLanguageState(v);await SecureStore.setItemAsync('app_language',v);},[]);
+  useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);},[mode]);
+  const theme=useMemo(()=>makePaperTheme(),[mode]);
+  if (!fontsLoaded||!settingsReady) return <View style={styles.loading}><Text>در حال آماده‌سازی حساب کتاب…</Text></View>;
   return (
-    <PaperProvider theme={paperTheme}>
+    <AppearanceContext.Provider value={{mode,language,setMode,setLanguage}}>
+     <PaperProvider theme={theme}>
       <SQLiteProvider databaseName="hesab-ketab-rn.db" onInit={initializeDatabase}>
-        <StatusBar style="light" backgroundColor={colors.background} />
-        <SecurityGate><AuthGate><AppShell /></AuthGate></SecurityGate>
+       <StatusBar style={mode==='dark'?'light':'dark'} backgroundColor={colors.background} />
+       <SecurityGate><AuthGate><AppShell /></AuthGate></SecurityGate>
       </SQLiteProvider>
-    </PaperProvider>
+     </PaperProvider>
+    </AppearanceContext.Provider>
   );
 }
 
@@ -1770,13 +1787,10 @@ function AppShell() {
 }
 
 function AppearanceSettingsScreen({onBack}:{onBack:()=>void}) {
- const [mode,setMode]=useState<'dark'|'light'>('dark');
- const [language,setLanguage]=useState<'fa'|'en'>('fa');
- const [loading,setLoading]=useState(true);
+ const {mode,language,setMode,setLanguage}=useAppearance();
  const [notice,setNotice]=useState('');
- useEffect(()=>{let alive=true;(async()=>{try{const savedMode=await SecureStore.getItemAsync('appearance_mode');const savedLanguage=await SecureStore.getItemAsync('app_language');if(alive){if(savedMode==='light'||savedMode==='dark')setMode(savedMode);if(savedLanguage==='fa'||savedLanguage==='en')setLanguage(savedLanguage);}}catch{}finally{if(alive)setLoading(false);}})();return()=>{alive=false;};},[]);
- const saveMode=async(value:'dark'|'light')=>{setMode(value);try{await SecureStore.setItemAsync('appearance_mode',value);setNotice('حالت نمایش ذخیره شد. برای اعمال کامل ظاهر جدید، برنامه را یک‌بار ببندید و باز کنید.');}catch{setNotice('ذخیره حالت نمایش ناموفق بود.');}};
- const saveLanguage=async(value:'fa'|'en')=>{setLanguage(value);try{await SecureStore.setItemAsync('app_language',value);setNotice(value==='en'?'زبان انگلیسی انتخاب شد؛ ترجمه همه صفحه‌ها در نسخه بعدی تکمیل می‌شود.':'زبان فارسی انتخاب شد.');}catch{setNotice('ذخیره زبان ناموفق بود.');}};
+ const saveMode=async(value:'dark'|'light')=>{try{await setMode(value);setNotice(value==='light'?'Light appearance enabled.':'حالت تاریک فعال شد.');}catch{setNotice('ذخیره حالت نمایش ناموفق بود.');}};
+ const saveLanguage=async(value:'fa'|'en')=>{try{await setLanguage(value);setNotice(value==='en'?'English selected. Some app sections are still being translated.':'زبان فارسی انتخاب شد.');}catch{setNotice('ذخیره زبان ناموفق بود.');}};
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="ظاهر و زبان" titleStyle={styles.appbarTitle}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:14}}>
@@ -1784,15 +1798,15 @@ function AppearanceSettingsScreen({onBack}:{onBack:()=>void}) {
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',fontSize:17}}>حالت نمایش</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>حالت تاریک یا روشن را انتخاب کنید.</Text>
     <View style={{flexDirection:'row-reverse',gap:8}}>
-     <Button mode={mode==='dark'?'contained':'outlined'} icon="weather-night" disabled={loading} onPress={()=>saveMode('dark')}>حالت تاریک</Button>
-     <Button mode={mode==='light'?'contained':'outlined'} icon="white-balance-sunny" disabled={loading} onPress={()=>saveMode('light')}>حالت روشن</Button>
+     <Button mode={mode==='dark'?'contained':'outlined'} icon="weather-night" onPress={()=>saveMode('dark')}>حالت تاریک</Button>
+     <Button mode={mode==='light'?'contained':'outlined'} icon="white-balance-sunny" onPress={()=>saveMode('light')}>حالت روشن</Button>
     </View>
    </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:12}}>
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',fontSize:17}}>زبان برنامه</Text>
     <View style={{flexDirection:'row-reverse',gap:8}}>
-     <Button mode={language==='fa'?'contained':'outlined'} disabled={loading} onPress={()=>saveLanguage('fa')}>فارسی</Button>
-     <Button mode={language==='en'?'contained':'outlined'} disabled={loading} onPress={()=>saveLanguage('en')}>English</Button>
+     <Button mode={language==='fa'?'contained':'outlined'} onPress={()=>saveLanguage('fa')}>فارسی</Button>
+     <Button mode={language==='en'?'contained':'outlined'} onPress={()=>saveLanguage('en')}>English</Button>
     </View>
    </Surface>
    {!!notice&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{notice}</Text>}
