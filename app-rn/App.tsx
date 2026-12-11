@@ -792,12 +792,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(!alive)return;
      if(deviceError)throw deviceError;
      if(!device||device.status!=='approved'){
-      setProfile(null);
-      setDeviceState('error');
+      setProfile(null);setDeviceState('error');
       setDeviceMessage('دسترسی این گوشی لغو شده است. ورود دوباره لازم است.');
+      await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);
       await client.auth.signOut({scope:'local'});
+      return;
      }
     }
+    setOfflineMode(false);
    }catch(e:any){
     if(!alive)return;
     if(isNetworkUnavailable(e)){
@@ -1389,7 +1391,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     setSyncMessage(activeLanguage==='en'?'Merge complete: '+merged+' new records, '+updated+' updates. '+skipped+' records remain in the inbox because of missing links, local changes, or active dependencies.':'ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
     return true;
-   }catch(e:any){setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
+   }catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
    finally{setSyncBusy(false);}
   };
   const syncFromCloud=async()=>{
@@ -1446,6 +1448,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    setSyncMessage(activeLanguage==='en'?'Successfully received '+received+' new changes from the server.':'دریافت '+received+' تغییر جدید از سرور موفق بود.');
    return true;
   }catch(e:any){
+   if(isNetworkUnavailable(e))setOfflineMode(true);
    setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
    return false;
   }finally{setSyncBusy(false);}
@@ -1458,7 +1461,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const pullUpdates=async()=>{
    if(!active||running||AppState.currentState!=='active')return;
    running=true;
-   try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(receivedOk)await mergeCloudInbox();}catch(e){/* background sync retries on the next cycle */}finally{running=false;}
+   try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(receivedOk){const mergedOk=await mergeCloudInbox();if(mergedOk)setOfflineMode(false);}}catch(e){if(isNetworkUnavailable(e))setOfflineMode(true);}finally{running=false;}
   };
   pullUpdates();
   const timer=setInterval(pullUpdates,30000);
@@ -1475,7 +1478,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const syncNow=async():Promise<boolean>=>{
   if(!supabase||!session?.user?.id||!profile||syncBusy){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
   setSyncBusy(true);setSyncMessage('همگام‌سازی با سرور در حال انجام است…');
-  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk){setOfflineMode(true);return false;}const mergedOk=await mergeCloudInbox();if(!mergedOk)return false;setOfflineMode(false);setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
+  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk)return false;const mergedOk=await mergeCloudInbox();if(!mergedOk)return false;setOfflineMode(false);setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
   catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{setSyncBusy(false);}
  };
