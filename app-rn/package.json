@@ -32,7 +32,7 @@
     "@supabase/supabase-js": "^2.57.0",
     "fflate": "0.8.2",
     "expo-notifications": "~0.32.17",
-    "@react-native-community/datetimepicker": "~8.4.4",
+    "@react-native-community/datetimepicker": "8.4.4",
     "base64-arraybuffer": "^1.0.2"
   },
   "devDependencies": {
