@@ -154,24 +154,19 @@ function localizedStyle(style:any,language:'fa'|'en'){const flat=StyleSheet.flat
 function View(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <RNView {...props} style={localizedStyle(props.style,language)}/>;}
 function ScrollView(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <RNScrollView {...props} style={localizedStyle(props.style,language)} contentContainerStyle={localizedStyle(props.contentContainerStyle,language)}/>;}
 function Text(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperText {...props} style={localizedStyle(props.style,language)}>{translateNode(props.children,language)}</PaperText>;}
-function Button(props:any){const appearance=useContext(AppearanceContext);return <PaperButton {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperButton>;}
-const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperAppbar.Content {...props} title={tr(props.title,appearance?.language||'fa')}/>;}};
+function Button(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperButton {...props} style={localizedStyle(props.style,language)} contentStyle={localizedStyle(props.contentStyle,language)} accessibilityLabel={tr(props.accessibilityLabel,language) as any}>{translateNode(props.children,language)}</PaperButton>;}
+const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperAppbar.Content {...props} title={tr(props.title,language)} titleStyle={localizedStyle(props.titleStyle,language)}/>;}};
 const Chip=(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperChip {...props} text={tr(props.text,language) as any}>{translateNode(props.children,language)}</PaperChip>;};
 const Dialog=Object.assign((props:React.ComponentProps<typeof PaperDialog>)=><PaperDialog {...props}/>,{
- Title:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperDialog.Title {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperDialog.Title>;},
+ Title:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperDialog.Title {...props} style={localizedStyle(props.style,language)}>{translateNode(props.children,language)}</PaperDialog.Title>;},
  Content:PaperDialog.Content,Actions:PaperDialog.Actions,ScrollArea:PaperDialog.ScrollArea
 });
 
 const FAB=(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperFAB {...props} label={tr(props.label,appearance?.language||'fa') as any} accessibilityLabel={tr(props.accessibilityLabel,appearance?.language||'fa') as any}/>;};
-const Dialog=Object.assign((props:React.ComponentProps<typeof PaperDialog>)=><PaperDialog {...props}/>,{
- Title:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperDialog.Title {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperDialog.Title>;},
- Content:PaperDialog.Content,Actions:PaperDialog.Actions,ScrollArea:PaperDialog.ScrollArea
-});
 
 
-
-const TextInput=Object.assign((props:React.ComponentProps<typeof PaperTextInput>)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperTextInput {...props} label={tr(props.label,language) as any} placeholder={tr(props.placeholder,language) as any}/>;},{Icon:PaperTextInput.Icon,Affix:PaperTextInput.Affix});
-const Searchbar=(props:React.ComponentProps<typeof PaperSearchbar>)=>{const appearance=useContext(AppearanceContext);return <PaperSearchbar {...props} placeholder={tr(props.placeholder,appearance?.language||'fa') as any}/>;};
+const TextInput=Object.assign((props:React.ComponentProps<typeof PaperTextInput>)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperTextInput {...props} label={tr(props.label,language) as any} placeholder={tr(props.placeholder,language) as any} style={localizedStyle(props.style,language)} contentStyle={localizedStyle(props.contentStyle,language)} textAlign={language==='en'?'left':props.textAlign}/>;},{Icon:PaperTextInput.Icon,Affix:PaperTextInput.Affix});
+const Searchbar=(props:React.ComponentProps<typeof PaperSearchbar>)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperSearchbar {...props} placeholder={tr(props.placeholder,language) as any} style={localizedStyle(props.style,language)}/>;};
 
 
 
