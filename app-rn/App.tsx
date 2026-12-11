@@ -16,7 +16,7 @@ import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import {
-  MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar as PaperAppbar, Avatar, Button as PaperButton, Card, Chip as PaperChip, Dialog as PaperDialog,
+  MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar as PaperAppbar, Avatar, Button as PaperButton, Card, Chip as PaperChip, Dialog,
   Divider, FAB, Icon, Portal, Searchbar as PaperSearchbar, Surface, Text as PaperText, TextInput as PaperTextInput, configureFonts
 } from 'react-native-paper';
 
@@ -45,9 +45,9 @@ function Text(props:any){const appearance=useContext(AppearanceContext);return <
 function Button(props:any){const appearance=useContext(AppearanceContext);return <PaperButton {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperButton>;}
 const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperAppbar.Content {...props} title={tr(props.title,appearance?.language||'fa')}/>;}};
 const Chip=(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperChip {...props} text={tr(props.text,appearance?.language||'fa') as any}/>;};
-const Dialog={...PaperDialog,Title:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperDialog.Title {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperDialog.Title>;}};
 
-const TextInput=Object.assign((props:React.ComponentProps<typeof PaperTextInput>)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperTextInput {...props} label={tr(props.label,language) as any} placeholder={tr(props.placeholder,language) as any} helperText={tr(props.helperText,language) as any}/>;},{Icon:PaperTextInput.Icon,Affix:PaperTextInput.Affix});
+
+const TextInput=Object.assign((props:React.ComponentProps<typeof PaperTextInput>)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperTextInput {...props} label={tr(props.label,language) as any} placeholder={tr(props.placeholder,language) as any}/>;},{Icon:PaperTextInput.Icon,Affix:PaperTextInput.Affix});
 const Searchbar=(props:React.ComponentProps<typeof PaperSearchbar>)=>{const appearance=useContext(AppearanceContext);return <PaperSearchbar {...props} placeholder={tr(props.placeholder,appearance?.language||'fa') as any}/>;};
 
 
@@ -1265,7 +1265,7 @@ function Root() {
   const [language,setLanguageState]=useState<'fa'|'en'>('fa');
   const [settingsReady,setSettingsReady]=useState(false);
   useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){setModeState(m==='light'?'light':'dark');setLanguageState(l==='en'?'en':'fa');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
-  const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles());await SecureStore.setItemAsync('appearance_mode',v);},[]);
+  const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles() as any);await SecureStore.setItemAsync('appearance_mode',v);},[]);
   const setLanguage=useCallback(async(v:'fa'|'en')=>{setLanguageState(v);await SecureStore.setItemAsync('app_language',v);},[]);
   useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles());},[mode]);
   const theme=useMemo(()=>makePaperTheme(mode),[mode]);
