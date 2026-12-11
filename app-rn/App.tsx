@@ -2224,7 +2224,7 @@ function AppShell() {
    const previous=screenHistory.current.pop()??null;
    setScreenState(previous);
   };
-  const selectBottomTab=(key:'home'|'payments'|'expenses'|'activity')=>{screenHistory.current=[];setScreenState(key==='home'?null:key);};
+  const selectBottomTab=(key:'home'|'remittances'|'exchange'|'parties'|'balance')=>{screenHistory.current=[];setScreenState(key==='home'?null:key);};
   // Hardware and header back actions use the same last-visited screen history.
   useEffect(()=>{
    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -2358,7 +2358,7 @@ function AppShell() {
     screen==='employees'?<EmployeeManagementScreen onBack={goBack}/>:
     screen==='support'?<SupportScreen onBack={goBack} isAdmin={isAdmin} currentUserName={currentUserName}/>:
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
-    <BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/>
+    {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
   </View>;
 }
 
@@ -2495,13 +2495,14 @@ function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>voi
  </View>;
 }
 
-function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:ModuleKey|'home';isAdmin:boolean;allowedModules:ModuleKey[];onSelect:(key:'home'|'payments'|'expenses'|'activity')=>void}) {
+function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:ModuleKey|'home';isAdmin:boolean;allowedModules:ModuleKey[];onSelect:(key:'home'|'remittances'|'exchange'|'parties'|'balance')=>void}) {
  const tabs=[
-  {key:'home' as const,label:activeLanguage==='en'?'Home':'خانه',icon:'home-variant-outline'},
-  {key:'payments' as const,label:activeLanguage==='en'?'Income':'درآمدها',icon:'cash-plus'},
-  {key:'expenses' as const,label:activeLanguage==='en'?'Expenses':'هزینه‌ها',icon:'cash-minus'},
-  {key:'activity' as const,label:activeLanguage==='en'?'Daily Journal':'روزنامچه',icon:'notebook-outline'}
- ].filter(tab=>tab.key==='home'||isAdmin||allowedModules.includes(tab.key));
+  {key:'home' as const,label:activeLanguage==='en'?'Home':'صفحه اصلی',icon:'home-variant-outline'},
+  {key:'remittances' as const,label:activeLanguage==='en'?'Remittances':'حواله',icon:'send'},
+  {key:'exchange' as const,label:activeLanguage==='en'?'Exchange':'خرید',icon:'swap-horizontal'},
+  {key:'parties' as const,label:activeLanguage==='en'?'Customers':'مشتری',icon:'account-group-outline'},
+  {key:'balance' as const,label:activeLanguage==='en'?'Balance':'بیلانس',icon:'scale-balance'}
+ ].filter(tab=>tab.key==='home'||isAdmin||(tab.key==='parties'?allowedModules.some(k=>['parties','customers','brokers'].includes(k)):allowedModules.includes(tab.key)));
  return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:colors.surface,borderTopWidth:1,borderTopColor:colors.outline,paddingHorizontal:8,paddingTop:8,paddingBottom:Platform.OS==='ios'?20:9,minHeight:72,elevation:12}}>
   {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" accessibilityLabel={tab.label} onPress={()=>onSelect(tab.key)} style={{flex:1,borderRadius:22,marginHorizontal:5,backgroundColor:active?colors.secondary+'25':'transparent'}} contentStyle={{height:54,justifyContent:'center',alignItems:'center'}} icon={({size,color})=><Icon source={tab.icon} size={27} color={active?colors.secondary:colors.muted}/>}/>;})}
  </View>;
@@ -2514,8 +2515,8 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
   return (
     <ScrollView ref={scrollRef} onScroll={(event:{nativeEvent:{contentOffset:{y:number}}})=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
       <Surface style={styles.hero} elevation={2}>
-        <View style={styles.heroTop}>
-          <Avatar.Icon size={40} icon="wallet-outline" style={styles.logo} color="#FFFFFF" />
+        <View style={[styles.heroTop,{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}]}>
+          <View style={{flexDirection:'row',alignItems:'center',gap:6}}><IconButton icon="cog-outline" size={25} iconColor="#FFFFFF" onPress={()=>onOpen('settings')} accessibilityLabel={activeLanguage==='en'?'Settings':'تنظیمات'}/><Avatar.Icon size={40} icon="wallet-outline" style={styles.logo} color="#FFFFFF" /></View>
           <View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><Chip compact textStyle={styles.chipText} style={styles.chip}>پنل مدیریت مالی</Chip><Chip compact icon={serverOnline?'cloud-check':'cloud-off-outline'} style={{backgroundColor:serverOnline?'#145B49':'#654B20'}} textStyle={{color:'#FFFFFF'}}>{serverOnline?'آنلاین':'آفلاین'}</Chip></View>
         </View>
         <Text variant="titleLarge" style={styles.heroTitle}>حساب کتاب</Text>
@@ -2534,7 +2535,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
       </View>
       <View style={styles.grid}>
         {(isAdmin?menuItems:[...menuItems.filter(item=>{
-          if(['inbox','devices','employees'].includes(item.key))return false;
+          if(['inbox','devices','employees','settings'].includes(item.key))return false;
           if(item.key==='parties')return allowedModules.some(key=>['parties','customers','brokers'].includes(key));
           if(item.key==='reportCenter')return allowedModules.some(key=>['reportCenter','reports','activity','reminders'].includes(key));
           if(item.key==='settings')return allowedModules.some(key=>['settings','backup','pinSettings','support','appearance'].includes(key));
