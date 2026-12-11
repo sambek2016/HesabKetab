@@ -657,65 +657,105 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const [error,setError]=useState('');
  const [deviceState,setDeviceState]=useState<'checking'|'approved'|'pending'|'error'>('checking');
  const [deviceMessage,setDeviceMessage]=useState('');
+ const [offlineMode,setOfflineMode]=useState(false);
+ const [pendingCount,setPendingCount]=useState(0);
  useEffect(()=>{
-  if(!supabase){setLoading(false);return;}
   let alive=true;
-  supabase.auth.getSession().then(({data,error})=>{
+  const restore=async()=>{
+   try{
+    const raw=await SecureStore.getItemAsync(CACHED_SESSION_KEY),cached=raw?JSON.parse(raw):null;
+    if(supabase){
+     try{
+      const {data,error}=await supabase.auth.getSession();
+      if(!alive)return;
+      if(data?.session){setSession(data.session);await SecureStore.setItemAsync(CACHED_SESSION_KEY,JSON.stringify({user:{id:data.session.user.id,email:data.session.user.email||''}}));}
+      else if(cached?.user?.id){setSession({user:cached.user,offline:true});setOfflineMode(true);}
+      else if(error)setError('بررسی نشست ناموفق بود: '+error.message);
+     }catch(e){
+      if(cached?.user?.id){setSession({user:cached.user,offline:true});setOfflineMode(true);}
+      else setError('برای ورود اولیه اتصال اینترنت لازم است.');
+     }
+    }else if(cached?.user?.id){setSession({user:cached.user,offline:true});setOfflineMode(true);}
+   }catch{setError('خواندن نشست ذخیره‌شده ممکن نشد.');}
+   finally{if(alive)setLoading(false);}
+  };
+  void restore();
+  const subscription=supabase?.auth.onAuthStateChange((_event,nextSession)=>{
    if(!alive)return;
-   if(error)setError('بررسی نشست ناموفق بود: '+error.message);
-   setSession(data.session);
-   setLoading(false);
-  });
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>{
-   if(alive){setSession(nextSession);setProfile(null);setError('');}
-  });
-  return()=>{alive=false;subscription.unsubscribe();};
+   if(nextSession){setSession(nextSession);setProfile(null);setError('');setOfflineMode(false);void SecureStore.setItemAsync(CACHED_SESSION_KEY,JSON.stringify({user:{id:nextSession.user.id,email:nextSession.user.email||''}}));}
+   else{setSession(null);setProfile(null);}
+  }).data.subscription;
+  return()=>{alive=false;subscription?.unsubscribe();};
  },[]);
  useEffect(()=>{
-  if(!supabase||!session?.user?.id){setProfile(null);return;}
-  let alive=true;
-  setLoading(true);
-  supabase.from('user_profiles').select('display_name, role, active, broker_id, assigned_broker_uuid, allowed_modules').eq('user_id',session.user.id).maybeSingle()
-   .then(({data,error})=>{
+  if(!session?.user?.id){setProfile(null);return;}
+  let alive=true;setLoading(true);
+  const loadProfile=async()=>{
+   try{
+    if(supabase&&!session.offline){
+     const {data,error}=await supabase.from('user_profiles').select('display_name, role, active, broker_id, assigned_broker_uuid, allowed_modules').eq('user_id',session.user.id).maybeSingle();
+     if(error)throw error;
+     if(!data)throw new Error('پروفایل این کاربر در سرور پیدا نشد.');
+     if(!data.active){await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);setProfile(null);setError('این حساب توسط مدیر غیرفعال شده است.');return;}
+     setProfile(data as AccountProfile);setError('');setOfflineMode(false);
+     await SecureStore.setItemAsync(CACHED_PROFILE_KEY,JSON.stringify({user_id:session.user.id,profile:data}));
+    }else{
+     const raw=await SecureStore.getItemAsync(CACHED_PROFILE_KEY),cached=raw?JSON.parse(raw):null;
+     if(cached?.user_id===session.user.id&&cached?.profile?.active){setProfile(cached.profile as AccountProfile);setOfflineMode(true);setError('');}
+     else setError('برای استفاده آفلاین، این حساب باید قبلاً روی همین گوشی وارد و تأیید شده باشد.');
+    }
+   }catch(e:any){
     if(!alive)return;
-    if(error)setError('خواندن حساب کاربری ناموفق بود: '+error.message);
-    else if(!data)setError('پروفایل این کاربر در سرور پیدا نشد.');
-    else if(!data.active)setError('این حساب توسط مدیر غیرفعال شده است.');
-    else {setProfile(data as AccountProfile);setError('');}
-    setLoading(false);
-   });
-  return()=>{alive=false;};
+    if(isNetworkUnavailable(e)){
+     const raw=await SecureStore.getItemAsync(CACHED_PROFILE_KEY),cached=raw?JSON.parse(raw):null;
+     if(cached?.user_id===session.user.id&&cached?.profile?.active){setProfile(cached.profile as AccountProfile);setOfflineMode(true);setError('');}
+     else setError('پروفایل ذخیره‌شده‌ای برای استفاده آفلاین پیدا نشد؛ یک‌بار با اینترنت وارد شوید.');
+    }else setError('خواندن حساب کاربری ناموفق بود: '+(e?.message||'خطای نامشخص'));
+   }finally{if(alive)setLoading(false);}
+  };
+  void loadProfile();return()=>{alive=false;};
  },[session]);
  useEffect(()=>{
-  if(!supabase||!session?.user?.id||!profile){setDeviceState('checking');return;}
-  let alive=true;
-  setDeviceState('checking');setDeviceMessage('');
+  if(!session?.user?.id||!profile){setDeviceState('checking');return;}
+  let alive=true;setDeviceState('checking');setDeviceMessage('');
   (async()=>{
    try{
     const deviceKey='hesab-ketab-sync-device-v1';
     let deviceId=await SecureStore.getItemAsync(deviceKey);
     if(!deviceId){
+     if(session.offline)throw new Error('شناسه گوشی ذخیره‌شده پیدا نشد.');
      deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
      await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     }
-    const label=Platform.OS==='android'?'Android device':Platform.OS==='ios'?'iPhone/iPad':'Mobile device';
-    const {data,error}=await supabase.rpc('request_my_device',{p_device_fingerprint:deviceId,p_device_label:label});
-    if(error)throw error;
-    const row=Array.isArray(data)?data[0]:data;
-    if(!row?.device_status)throw new Error('پاسخ ثبت دستگاه از سرور معتبر نیست.');
-    if(!alive)return;
-    setDeviceState(row.device_status==='approved'?'approved':'pending');
-    setDeviceMessage(row.device_status==='approved'
-      ?'این گوشی تأیید شده است.'
-      :'این گوشی در انتظار تأیید مدیر است. دستگاه‌های تأییدشده: '+row.approved_count+' از '+row.device_limit);
+    if(supabase&&!session.offline){
+     const label=Platform.OS==='android'?'Android device':Platform.OS==='ios'?'iPhone/iPad':'Mobile device';
+     const {data,error}=await supabase.rpc('request_my_device',{p_device_fingerprint:deviceId,p_device_label:label});
+     if(error)throw error;
+     const row=Array.isArray(data)?data[0]:data;
+     if(!row?.device_status)throw new Error('پاسخ ثبت دستگاه از سرور معتبر نیست.');
+     if(!alive)return;
+     if(row.device_status==='approved'){
+      await SecureStore.setItemAsync(CACHED_DEVICE_APPROVAL_KEY,JSON.stringify({user_id:session.user.id,device_id:deviceId,approved:true}));
+      setDeviceState('approved');setDeviceMessage('این گوشی تأیید شده است.');setOfflineMode(false);
+     }else{
+      await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);
+      setDeviceState('pending');setDeviceMessage('این گوشی در انتظار تأیید مدیر است. دستگاه‌های تأییدشده: '+row.approved_count+' از '+row.device_limit);
+     }
+     return;
+    }
+    throw new Error('offline');
    }catch(e:any){
     if(!alive)return;
-    setDeviceState('error');
-    setDeviceMessage('بررسی مجوز گوشی ناموفق بود: '+(e?.message||'خطای نامشخص'));
+    if(!session.offline&&!isNetworkUnavailable(e)){setDeviceState('error');setDeviceMessage('بررسی مجوز گوشی ناموفق بود: '+(e?.message||'خطای نامشخص'));return;}
+    const deviceId=await SecureStore.getItemAsync('hesab-ketab-sync-device-v1');
+    const raw=await SecureStore.getItemAsync(CACHED_DEVICE_APPROVAL_KEY),cached=raw?JSON.parse(raw):null;
+    if(cached?.approved&&cached.user_id===session.user.id&&cached.device_id===deviceId){
+     setDeviceState('approved');setDeviceMessage('حالت آفلاین؛ مجوز آخرین‌بار تأییدشدهٔ این گوشی استفاده شد.');setOfflineMode(true);
+    }else{setDeviceState('error');setDeviceMessage('تأیید این گوشی قبلاً ذخیره نشده است؛ برای استفاده، یک‌بار با اینترنت و تأیید مدیر وارد شوید.');}
    }
   })();
   return()=>{alive=false;};
- },[session?.user?.id,profile?.role,profile?.broker_id,profile?.allowed_modules?.join(',')]);
+ },[session?.user?.id,session?.offline,profile?.role,profile?.broker_id,profile?.allowed_modules?.join(',')]);
  // Re-check the server account and this device while the app is open or returns to foreground.
  // Deleted/inactive profiles and revoked devices are signed out locally, even if an old JWT remains cached.
  useEffect(()=>{
@@ -727,6 +767,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    if(!client||!alive||checking||AppState.currentState!=='active')return;
    checking=true;
    try{
+    if(session.offline){
+     const {data}=await client.auth.getSession();
+     if(data?.session){setSession(data.session);setOfflineMode(false);return;}
+     setOfflineMode(true);return;
+    }
     const userId=session.user.id;
     const [{data:account,error:accountError},deviceId]=await Promise.all([
      client.from('user_profiles').select('active').eq('user_id',userId).maybeSingle(),
@@ -755,9 +800,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }catch(e:any){
     if(!alive)return;
-    // Fail closed: if the server cannot confirm the account/device, do not leave financial screens accessible.
-    setProfile(null);
-    setError('تأیید امنیتی حساب از سرور ممکن نشد؛ برای جلوگیری از دسترسی غیرمجاز، برنامه قفل شد. اتصال اینترنت را بررسی و دوباره وارد شو.');
+    if(isNetworkUnavailable(e)){
+     setOfflineMode(true);
+     setDeviceMessage('اینترنت قطع است؛ اطلاعات ذخیره‌شده روی همین گوشی در دسترس است. پس از اتصال، مجوز حساب دوباره بررسی می‌شود.');
+    }else{setProfile(null);setDeviceState('error');setError('تأیید امنیتی حساب از سرور ممکن نشد: '+(e?.message||'خطای نامشخص'));}
    }finally{checking=false;}
   };
   verifyAccess();
@@ -769,9 +815,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(!supabase){setError('تنظیمات اتصال سرور پیدا نشد. فایل app-rn/.env را بررسی کنید و Expo را دوباره اجرا کنید.');return;}
   if(!email.trim()||!password){setError('ایمیل و رمز عبور را وارد کنید.');return;}
   setBusy(true);setError('');
-  const {error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
-  if(error)setError('ورود ناموفق بود: '+error.message);
-  setBusy(false);
+  try{const {error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});if(error)setError('ورود ناموفق بود: '+error.message);}
+  catch(e:any){setError('ورود به حساب نیاز به اینترنت دارد: '+(e?.message||'اتصال برقرار نیست.'));}
+  finally{setBusy(false);}
  };
  const syncToCloud=async()=>{
   if(!supabase||!session?.user?.id||!profile)return;
@@ -1406,11 +1452,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const syncNow=async():Promise<boolean>=>{
   if(!supabase||!session?.user?.id||!profile||syncBusy){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
   setSyncBusy(true);setSyncMessage('همگام‌سازی با سرور در حال انجام است…');
-  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk)return false;const mergedOk=await mergeCloudInbox();if(!mergedOk)return false;setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
-  catch(e:any){setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
+  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk){setOfflineMode(true);return false;}const mergedOk=await mergeCloudInbox();if(!mergedOk)return false;setOfflineMode(false);setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
+  catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{setSyncBusy(false);}
  };
- const signOut=async()=>{if(!supabase)return;await supabase.auth.signOut();setPassword('');setProfile(null);};
+ useEffect(()=>{
+  if(!profile)return;
+  let active=true;
+  const refreshPending=async()=>{try{const row=await db.getFirstAsync<{n:number}>('SELECT COUNT(*) AS n FROM cloud_sync_outbox');if(active)setPendingCount(Number(row?.n||0));}catch{}};
+  void refreshPending();const timer=setInterval(refreshPending,5000);
+  return()=>{active=false;clearInterval(timer);};
+ },[db,profile?.role,profile?.broker_id]);
+ const signOut=async()=>{if(supabase)await supabase.auth.signOut();await SecureStore.deleteItemAsync(CACHED_SESSION_KEY);await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);setPassword('');setProfile(null);setSession(null);setOfflineMode(false);};
  if(loading)return <View style={styles.loading}><Text style={{color:colors.text}}>در حال بررسی حساب کاربری…</Text></View>;
  if(!session){
   return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:colors.background,justifyContent:'center',padding:22}}>
@@ -1437,6 +1490,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
  return <CloudSyncContext.Provider value={syncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
+  {offlineMode&&<View style={{backgroundColor:'#7A4B13',paddingHorizontal:14,paddingVertical:8,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:'#FFFFFF',fontSize:12,flex:1}}>حالت آفلاین؛ اطلاعات محلی فعال است. {pendingCount>0?'تغییرات در صف ارسال: '+pendingCount:''}</Text><Button compact textColor="#FFFFFF" onPress={()=>{void syncNow();}}>تلاش برای اتصال</Button></View>}
   <View style={{flex:1,minWidth:0}}>{children}</View>
  </View></AuthActionsContext.Provider></CloudSyncContext.Provider>;
 }
