@@ -912,7 +912,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',parentTable,String(parentLocalId)
        );
        if(!parentLink){
-        if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
+        if(profile.role==='employee'&&item.source_table==='transaction_items'&&parentTable==='account_transactions'){missingParent=true;break;}
+      if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
          payloadOverrides[field]=parentTable==='account_transactions'?null:0;
          continue;
         }
@@ -979,7 +980,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }
    const allowed=profile.role==='admin'
     ? ['customers','customer_ledger','exchange_rates','rate_history','exchange_transactions','products','account_transactions','transaction_items','payments','expenses','customer_manual_ledger','remittances','brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger']
-    : ['remittances','customers','customer_manual_ledger','expenses'];
+    : ['remittances','customers','customer_ledger','customer_manual_ledger','exchange_transactions','account_transactions','transaction_items','payments','expenses','broker_ledger','broker_exchange_ledger','broker_payment_ledger'];
    const pending=[...(await db.getAllAsync<{source_table:string;local_id:string;operation:string;broker_id:number|null}>(
     'SELECT source_table,local_id,operation,broker_id FROM cloud_sync_outbox ORDER BY changed_at ASC LIMIT 200'
    ))];
@@ -1017,6 +1018,34 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     broker_exchange_ledger:{broker_id:'brokers',exchange_transaction_id:'exchange_transactions'},
     broker_payment_ledger:{broker_id:'brokers',payment_id:'payments'}
    };
+   const employeeOwnsCustomer=async(customerId:number)=>{
+    if(!customerId)return false;
+    const customer=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',customerId);
+    return customer?.owner_user_id===session.user.id;
+   };
+   const employeeCanSyncRow=async(table:string,row:Record<string,any>):Promise<boolean>=>{
+    const assigned=Number(profile.broker_id);
+    if(!assigned)return false;
+    if(table==='customers'||table==='expenses')return row.owner_user_id===session.user.id;
+    if(table==='customer_manual_ledger'||table==='customer_ledger')return employeeOwnsCustomer(Number(row.customer_id||0));
+    if(table==='exchange_transactions'||table==='account_transactions'){
+     return !Number(row.customer_id||0)||employeeOwnsCustomer(Number(row.customer_id));
+    }
+    if(table==='transaction_items'){
+     const parent=await db.getFirstAsync<{customer_id:number|null}>('SELECT customer_id FROM account_transactions WHERE id=?',Number(row.transaction_id||0));
+     return !!parent&&(!Number(parent.customer_id||0)||employeeOwnsCustomer(Number(parent.customer_id)));
+    }
+    if(table==='payments'){
+     if(Number(row.customer_id||0)>0)return employeeOwnsCustomer(Number(row.customer_id));
+     return Number(row.broker_id)===assigned;
+    }
+    if(table==='remittances'){
+     if(row.direction==='OUTGOING'&&row.status==='PENDING'&&row.created_by_user_id===session.user.id)return true;
+     return Number(row.broker_id)===assigned;
+    }
+    if(['broker_ledger','broker_exchange_ledger','broker_payment_ledger'].includes(table))return Number(row.broker_id)===assigned;
+    return false;
+   };
    for(const item of eligible){
     const key=item.source_table==='exchange_rates'?'currency_code':'id';
     const link=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string;remote_id:string|null}>(
@@ -1047,13 +1076,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
      continue;
     }
-    if(profile.role==='employee'){
-     if(['customers','expenses'].includes(item.source_table)&&row.owner_user_id!==session.user.id)continue;
-     if(item.source_table==='customer_manual_ledger'){
-      const parentCustomer=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(row.customer_id||0));
-      if(parentCustomer?.owner_user_id!==session.user.id)continue;
-     }else if(!['customers','expenses'].includes(item.source_table)&&(Number(row.broker_id)!==Number(profile.broker_id)||Number(profile.broker_id)<=0))continue;
-    }
+    if(profile.role==='employee'&&!await employeeCanSyncRow(item.source_table,row))continue;
     const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
     const payloadOverrides:Record<string,any>={};
     let missingParent=false;
