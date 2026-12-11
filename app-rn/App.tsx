@@ -880,8 +880,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
    }
   };
-  const mergeCloudInbox=async()=>{
-   if(!profile||!supabase){return;}
+  const mergeCloudInbox=async():Promise<boolean>=>{
+   if(!profile||!supabase){return false;}
    setSyncBusy(true);setSyncMessage('');
    try{
     const deviceKey='hesab-ketab-sync-device-v1';
@@ -1108,7 +1108,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      }
     }
     setSyncMessage('ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
-   }catch(e:any){setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));}
+    return true;
+   }catch(e:any){setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
    finally{setSyncBusy(false);}
   };
   const syncFromCloud=async()=>{
@@ -1194,7 +1195,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const syncNow=async():Promise<boolean>=>{
   if(!supabase||!session?.user?.id||!profile||syncBusy){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
   setSyncBusy(true);setSyncMessage('همگام‌سازی با سرور در حال انجام است…');
-  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk)return false;await mergeCloudInbox();setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
+  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk)return false;const mergedOk=await mergeCloudInbox();if(!mergedOk)return false;setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
   catch(e:any){setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{setSyncBusy(false);}
  };
@@ -2981,9 +2982,9 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <Button compact mode="outlined" onPress={()=>{setStartDate(today().slice(0,7)+'-01');setEndDate(today());}}>ماه جاری</Button>
      <Button compact mode="outlined" onPress={()=>{setStartDate('');setEndDate('');}}>همه تاریخ‌ها</Button>
     </View>
-    <Button mode="contained" onPress={load} loading={loading}>نمایش گزارش</Button>
+    <Button mode="contained" onPress={()=>refreshWithCloud(load,syncNow)} loading={loading}>نمایش گزارش و به‌روزرسانی سرور</Button>
    </Surface>
-   {!!loadError&&<Surface style={{backgroundColor:colors.surface,borderRadius:12,padding:12,marginTop:10,borderWidth:1,borderColor:'#B85C5C'}}><Text style={{color:'#FF9B9B',textAlign:'right',lineHeight:23}}>{loadError}</Text><Button compact onPress={load} loading={loading}>تلاش دوباره</Button></Surface>}
+   {!!loadError&&<Surface style={{backgroundColor:colors.surface,borderRadius:12,padding:12,marginTop:10,borderWidth:1,borderColor:'#B85C5C'}}><Text style={{color:'#FF9B9B',textAlign:'right',lineHeight:23}}>{loadError}</Text><Button compact onPress={()=>refreshWithCloud(load,syncNow)} loading={loading}>تلاش دوباره</Button></Surface>}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>سود و زیان حواله‌ها</Text></View>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:12}}><Text style={styles.customerMeta}>درآمد کارمزد حواله‌ها جداگانه نشان داده می‌شود. مصارف عمومی در بخش بعدی جداست و تا وقتی به هر حواله وصل نشده، از سود یک حوالهٔ مشخص کم نمی‌شود.</Text></Surface>
    {profits.filter(x=>x.income>0).length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>در این بازه کارمزد حواله‌ای ثبت نشده است.</Text></Surface>:profits.filter(x=>x.income>0).map(x=><Card key={"rem-"+x.currency_code} style={styles.entryCard}><Card.Content><Text style={[styles.customerName,{fontWeight:"700",fontSize:18}]}>حواله‌ها • {x.currency_code}</Text><Text style={{textAlign:"right",marginTop:10,fontWeight:"700",fontSize:18,color:"#70DDB6"}}>درآمد کارمزد: {money(x.income)} {x.currency_code}</Text><Text style={styles.customerMeta}>این مبلغ قبل از کسر مصارف عمومی است.</Text></Card.Content></Card>)}
@@ -3253,7 +3254,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance>0?'صراف به ما بدهکار است':'ما به صراف بدهکار هستیم'}</Text></View>
     <Text style={{fontWeight:'700',color:x.balance>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
    </Card.Content></Card>))}
-   <Button mode="outlined" icon="refresh" onPress={load} loading={loading} style={{marginTop:18}}>به‌روزرسانی بیلانس</Button>
+   <Button mode="outlined" icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} loading={loading} style={{marginTop:18}}>به‌روزرسانی بیلانس از سرور</Button>
   </ScrollView>
   <Portal><Dialog visible={selectedBalance!==null} onDismiss={()=>setSelectedBalance(null)} style={styles.dialog}>
    <Dialog.Title style={styles.dialogTitle}>گردش حساب {selectedBalance?.name}</Dialog.Title>
@@ -3450,6 +3451,7 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
 }
 
 function CloudInboxScreen({ onBack }: { onBack: () => void }) {
+ const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [rows,setRows]=useState<{source_table:string;total:number;latest:string|null}[]>([]);
  const [total,setTotal]=useState(0);
@@ -3492,7 +3494,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  let parsed:Record<string,unknown>={};
  if(selectedRecord){try{const value=JSON.parse(selectedRecord.payload_json);if(value&&typeof value==='object'&&!Array.isArray(value))parsed=value;}catch{}}
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={selectedTable?()=>{setSelectedTable(null);setRecords([]);}:onBack} iconColor={colors.text}/><Appbar.Content title={selectedTable?(names[selectedTable]||selectedTable):'صندوق بررسی اطلاعات دریافتی'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={selectedTable?()=>openTable(selectedTable):load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={selectedTable?()=>{setSelectedTable(null);setRecords([]);}:onBack} iconColor={colors.text}/><Appbar.Content title={selectedTable?(names[selectedTable]||selectedTable):'صندوق بررسی اطلاعات دریافتی'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(async()=>{await load();if(selectedTable)await openTable(selectedTable);},syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
    <TextInput mode="outlined" dense value={search} onChangeText={setSearch} placeholder={selectedTable?'جستجو در رکوردها و مشخصات…':'جستجو در جدول‌های صندوق…'} left={<TextInput.Icon icon="magnify"/>} style={{backgroundColor:colors.surface}}/>
    {!selectedTable&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
