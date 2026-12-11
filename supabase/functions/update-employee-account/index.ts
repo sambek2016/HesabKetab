@@ -36,6 +36,7 @@ Deno.serve(async (req: Request) => {
     const email = String(body.email || "").trim().toLowerCase();
     const displayName = String(body.display_name || "").trim();
     const password = body.password == null ? "" : String(body.password);
+    const activate = body.active === true;
 
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId))
       return json({ error: "شناسه حساب معتبر نیست." }, 400);
@@ -62,6 +63,7 @@ Deno.serve(async (req: Request) => {
       email,
       email_confirm: true,
       user_metadata: { ...(currentAuth.user.user_metadata || {}), display_name: displayName },
+      ...(activate ? { ban_duration: "none" } : {}),
     };
     if (password) attrs.password = password;
 
@@ -72,14 +74,14 @@ Deno.serve(async (req: Request) => {
     }
 
     const { error: profileUpdateError } = await admin.from("user_profiles")
-      .update({ display_name: displayName, email, updated_at: new Date().toISOString() })
+      .update({ display_name: displayName, email, ...(activate ? { active: true } : {}), updated_at: new Date().toISOString() })
       .eq("user_id", userId);
     if (profileUpdateError) {
       console.error("PROFILE_UPDATE_ERROR", profileUpdateError);
       return json({ error: "حساب ورود تغییر کرد، اما ذخیره پروفایل ناموفق بود؛ دوباره تلاش کن." }, 500);
     }
 
-    return json({ user_id: userId, email, display_name: displayName, password_changed: !!password });
+    return json({ user_id: userId, email, display_name: displayName, password_changed: !!password, reactivated: activate });
   } catch (error) {
     console.error("UPDATE_EMPLOYEE_ACCOUNT_ERROR", error);
     return json({ error: "خطای غیرمنتظره هنگام تغییر تنظیمات کارمند." }, 500);
