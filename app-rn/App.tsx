@@ -16,7 +16,7 @@ import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import {
-  MD3DarkTheme, PaperProvider, Appbar, Avatar, Button, Card, Chip, Dialog,
+  MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar, Avatar, Button, Card, Chip, Dialog,
   Divider, FAB, Icon, Portal, Searchbar, Surface, Text, TextInput, configureFonts
 } from 'react-native-paper';
 
@@ -114,12 +114,12 @@ function makePaperTheme() {\n return {
   ...MD3DarkTheme,
   roundness: 4,
   colors: {
-    ...MD3DarkTheme.colors,
+    ...base.colors,
     primary: colors.primary, secondary: colors.secondary,
     background: colors.background, surface: colors.surface,
     surfaceVariant: colors.surface2, onSurface: colors.text,
     onSurfaceVariant: colors.muted, outline: colors.outline,
-    elevation: { ...MD3DarkTheme.colors.elevation, level1: colors.surface, level2: colors.surface2 }
+    elevation: { ...base.colors.elevation, level1: colors.surface, level2: colors.surface2 }
   },
   fonts: configureFonts({ config: {
     displayLarge: { fontFamily: 'Vazirmatn_700Bold' },
@@ -1246,7 +1246,7 @@ function Root() {
   const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);await SecureStore.setItemAsync('appearance_mode',v);},[]);
   const setLanguage=useCallback(async(v:'fa'|'en')=>{setLanguageState(v);await SecureStore.setItemAsync('app_language',v);},[]);
   useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);},[mode]);
-  const theme=useMemo(()=>makePaperTheme(),[mode]);
+  const theme=useMemo(()=>makePaperTheme(mode),[mode]);
   if (!fontsLoaded||!settingsReady) return <View style={styles.loading}><Text>در حال آماده‌سازی حساب کتاب…</Text></View>;
   return (
     <AppearanceContext.Provider value={{mode,language,setMode,setLanguage}}>
@@ -1790,7 +1790,7 @@ function AppearanceSettingsScreen({onBack}:{onBack:()=>void}) {
  const {mode,language,setMode,setLanguage}=useAppearance();
  const [notice,setNotice]=useState('');
  const saveMode=async(value:'dark'|'light')=>{try{await setMode(value);setNotice(value==='light'?'Light appearance enabled.':'حالت تاریک فعال شد.');}catch{setNotice('ذخیره حالت نمایش ناموفق بود.');}};
- const saveLanguage=async(value:'fa'|'en')=>{try{await setLanguage(value);setNotice(value==='en'?'English selected. Some app sections are still being translated.':'زبان فارسی انتخاب شد.');}catch{setNotice('ذخیره زبان ناموفق بود.');}};
+ const saveLanguage=async(value:'fa'|'en')=>{try{await setLanguage(value);I18nManager.allowRTL(true);I18nManager.forceRTL(value==='fa');setNotice(value==='en'?'English selected. Restart the app to apply the left-to-right layout.':'زبان فارسی انتخاب شد؛ برای اعمال جهت راست‌به‌چپ برنامه را دوباره باز کنید.');}catch{setNotice('ذخیره زبان ناموفق بود.');}};
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="ظاهر و زبان" titleStyle={styles.appbarTitle}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:14}}>
