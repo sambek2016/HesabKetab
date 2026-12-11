@@ -3866,6 +3866,15 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    if(check?.quick_check!=='ok')throw new Error('فایل SQLite خراب یا ناقص است.');
    const sourceNames=(await legacyDb.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")).map(x=>x.name);
    if(!sourceNames.includes('customers')||!sourceNames.includes('remittances'))throw new Error('این فایل، پشتیبان شناخته‌شده برنامه حساب‌کتاب نسخه Java نیست.');
+   const sourceCounts:Record<string,number>={};
+   for(const table of sourceNames){if(/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table)){const count=await legacyDb.getFirstAsync<{n:number}>('SELECT COUNT(*) n FROM "'+table+'"');sourceCounts[table]=Number(count?.n||0);}}
+   const fingerprintSeed=(asset.name||'legacy-db')+'|'+String(asset.size||0)+'|'+JSON.stringify(sourceCounts);
+   let fingerprintHash=2166136261;for(let i=0;i<fingerprintSeed.length;i++){fingerprintHash^=fingerprintSeed.charCodeAt(i);fingerprintHash=Math.imul(fingerprintHash,16777619);}
+   const fingerprint='legacy-v1-'+(fingerprintHash>>>0).toString(16);
+   await db.execAsync('CREATE TABLE IF NOT EXISTS legacy_import_runs (fingerprint TEXT PRIMARY KEY,file_name TEXT NOT NULL,imported_at TEXT NOT NULL,counts_json TEXT NOT NULL)');
+   const priorImport=await db.getFirstAsync<{fingerprint:string}>('SELECT fingerprint FROM legacy_import_runs WHERE fingerprint=?',fingerprint);
+   if(priorImport)throw new Error('این فایل پشتیبان قبلاً وارد شده است؛ برای جلوگیری از ثبت دوباره اطلاعات، انتقال تکراری انجام نشد.');
+   const baselineViolations=await db.getAllAsync<Record<string,unknown>>('PRAGMA foreign_key_check');
    const targetNames=new Set((await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")).map(x=>x.name));
    const order=['brokers','customers','products','exchange_rates','account_transactions','remittances','exchange_transactions','payments','transaction_items','customer_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','rate_history','audit_logs'];
    const foreignKeys:Record<string,Record<string,string>>={
@@ -3927,7 +3936,8 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      }
     }
     const violations=await db.getAllAsync<Record<string,unknown>>('PRAGMA foreign_key_check');
-    if(violations.length)throw new Error('برخی ارتباط‌های مالی در فایل قدیمی ناقص است؛ برای جلوگیری از ورود ناقص، عملیات لغو شد.');
+    if(violations.length>baselineViolations.length)throw new Error('برخی ارتباط‌های مالی در فایل قدیمی ناقص است؛ برای جلوگیری از ورود ناقص، عملیات لغو شد.');
+    await db.runAsync('INSERT INTO legacy_import_runs(fingerprint,file_name,imported_at,counts_json) VALUES(?,?,?,?)',fingerprint,asset.name||'legacy.db',new Date().toISOString(),JSON.stringify(counts));
    });
    const imported=Object.entries(counts).filter(([,n])=>n>0).map(([name,n])=>name+': '+n).join('، ');
    let syncMessage='';
