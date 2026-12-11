@@ -2466,7 +2466,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  };
  const uploadRemittanceMedia=async(r:Remittance,uri:string,ext:string,folder:'receipts'|'receiver-ids')=>{
   if(!supabase)throw new Error('اتصال سرور برقرار نیست.');
-  if(onRefreshFromCloud){const synced=await onRefreshFromCloud();if(!synced)throw new Error('همگام‌سازی حواله با سرور کامل نشد.');}
+  if(!onRefreshFromCloud)throw new Error('اتصال همگام‌سازی سرور در دسترس نیست.');
+  const preSync=await onRefreshFromCloud();if(!preSync)throw new Error('همگام‌سازی حواله با سرور کامل نشد.');
   const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
   if(!link?.remote_id)throw new Error('شناسه مرکزی حواله پیدا نشد؛ ابتدا همگام‌سازی را اجرا کنید.');
   const base64=await FileSystem.readAsStringAsync(uri,{encoding:FileSystem.EncodingType.Base64});
@@ -2590,6 +2591,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
+   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس آپلود شد، اما همگام‌سازی عکس با سرور کامل نشد؛ پرداخت انجام نشد.');
    await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
  };
@@ -2626,7 +2628,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
-   await onRefreshFromCloud?.();
+   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس ذخیره شد، اما ثبت مسیر عکس در سرور کامل نشد؛ دوباره تازه‌سازی کن.');
    await load();
   }catch(e){Alert.alert('خطا در ضمیمه‌کردن عکس',e instanceof Error?e.message:'دسترسی به کمره یا گالری ممکن نشد.');}
  };
