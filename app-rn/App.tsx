@@ -16,7 +16,7 @@ import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import {
-  MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar as PaperAppbar, Avatar, Button as PaperButton, Card, Chip as PaperChip, Dialog,
+  MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar as PaperAppbar, Avatar, Button as PaperButton, Card, Chip as PaperChip, Dialog as PaperDialog,
   Divider, FAB, Icon, Portal, Searchbar as PaperSearchbar, Surface, Text as PaperText, TextInput as PaperTextInput, configureFonts
 } from 'react-native-paper';
 
@@ -45,6 +45,11 @@ function Text(props:any){const appearance=useContext(AppearanceContext);return <
 function Button(props:any){const appearance=useContext(AppearanceContext);return <PaperButton {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperButton>;}
 const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperAppbar.Content {...props} title={tr(props.title,appearance?.language||'fa')}/>;}};
 const Chip=(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperChip {...props} text={tr(props.text,appearance?.language||'fa') as any}/>;};
+const Dialog=Object.assign((props:React.ComponentProps<typeof PaperDialog>)=><PaperDialog {...props}/>,{
+ Title:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperDialog.Title {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperDialog.Title>;},
+ Content:PaperDialog.Content,Actions:PaperDialog.Actions,ScrollArea:PaperDialog.ScrollArea
+});
+
 
 
 const TextInput=Object.assign((props:React.ComponentProps<typeof PaperTextInput>)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperTextInput {...props} label={tr(props.label,language) as any} placeholder={tr(props.placeholder,language) as any}/>;},{Icon:PaperTextInput.Icon,Affix:PaperTextInput.Affix});
