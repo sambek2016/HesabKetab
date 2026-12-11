@@ -8,6 +8,7 @@ import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
+import { decode as decodeBase64 } from 'base64-arraybuffer';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -2452,10 +2453,33 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
-  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee&&!showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee&&!showManagerData?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[])));
+  const rawRows=await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee&&!showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee&&!showManagerData?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[]));
+  const signedRows=await Promise.all(rawRows.map(async row=>{
+   const signPath=async(path:string|null|undefined)=>{
+    if(!path||! /^(receipts|receiver-ids)\//.test(path)||!supabase)return path||null;
+    try{const {data,error}=await supabase.storage.from('remittance-receipts').createSignedUrl(path,3600);return error?null:data.signedUrl;}catch{return null;}
+   };
+   return {...row,image_path:await signPath(row.image_path),receiver_id_image_path:await signPath(row.receiver_id_image_path)};
+  }));
+  setRows(signedRows);
+  setSelectedRemittance(previous=>previous?signedRows.find(x=>x.id===previous.id)||previous:previous);
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
+ const uploadRemittanceMedia=async(r:Remittance,uri:string,ext:string,folder:'receipts'|'receiver-ids')=>{
+  if(!supabase)throw new Error('اتصال سرور برقرار نیست.');
+  if(onRefreshFromCloud){const synced=await onRefreshFromCloud();if(!synced)throw new Error('همگام‌سازی حواله با سرور کامل نشد.');}
+  const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+  if(!link?.remote_id)throw new Error('شناسه مرکزی حواله پیدا نشد؛ ابتدا همگام‌سازی را اجرا کنید.');
+  const base64=await FileSystem.readAsStringAsync(uri,{encoding:FileSystem.EncodingType.Base64});
+  const body=decodeBase64(base64);
+  const cleanExt=ext.toLowerCase()==='jpeg'?'jpg':ext.toLowerCase();
+  const mime=cleanExt==='png'?'image/png':cleanExt==='webp'?'image/webp':'image/jpeg';
+  const path=folder+'/'+link.remote_id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+cleanExt;
+  const {error}=await supabase.storage.from('remittance-receipts').upload(path,body,{contentType:mime,upsert:false});
+  if(error)throw error;
+  return path;
+ };
  const refreshFromServer=async()=>{
   if(refreshingCloud)return;
   setRefreshingCloud(true);
@@ -2566,10 +2590,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    const result=source==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});
    if(result.canceled||!result.assets?.[0])return;
    const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
-   const savedUri=(FileSystem.documentDirectory||'')+'remittance-payment-'+r.id+'-'+Date.now()+'.'+ext;
-   await FileSystem.copyAsync({from:asset.uri,to:savedUri});
-   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',savedUri,r.id);
-   await changeStatus({...r,image_path:savedUri},'PAID');
+   const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
+   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
+   await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
  };
  const startEdit=async(r:Remittance)=>{if(isEmployee&&(r.direction!=='OUTGOING'||r.created_by_user_id!==currentUserId)){Alert.alert('دسترسی محدود','فقط حواله ارسالی ثبت‌شده توسط خودتان قابل ویرایش است.');return;}if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}const bf=await db.getFirstAsync<{amount:number;currency_code:string}>("SELECT amount,currency_code FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد صراف حواله%' LIMIT 1",r.id);setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setBrokerFee(String(bf?.amount?Math.abs(bf.amount):0));setBrokerFeeCurrency(bf?.currency_code||r.currency_code||'AFN');setDate(r.date);setDueDate(r.due_date||'');setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
@@ -2603,9 +2626,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    if(result.canceled||!result.assets?.[0])return;
    const asset=result.assets[0];
    const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
-   const savedUri=(FileSystem.documentDirectory||'')+'remittance-receipt-'+r.id+'-'+Date.now()+'.'+ext;
-   await FileSystem.copyAsync({from:asset.uri,to:savedUri});
-   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',savedUri,r.id);
+   const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
+   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
+   await onRefreshFromCloud?.();
    await load();
   }catch(e){Alert.alert('خطا در ضمیمه‌کردن عکس',e instanceof Error?e.message:'دسترسی به کمره یا گالری ممکن نشد.');}
  };
@@ -2614,10 +2637,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    const result=source==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});
    if(result.canceled||!result.assets?.[0])return;
    const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
-   const savedUri=(FileSystem.documentDirectory||'')+'remittance-receiver-id-'+r.id+'-'+Date.now()+'.'+ext;
-   await FileSystem.copyAsync({from:asset.uri,to:savedUri});
-   await db.runAsync('UPDATE remittances SET receiver_id_image_path=? WHERE id=?',savedUri,r.id);
-   await load();const updated=await db.getFirstAsync<Remittance>('SELECT * FROM remittances WHERE id=?',r.id);if(updated)setSelectedRemittance(updated);
+   const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receiver-ids');
+   await db.runAsync('UPDATE remittances SET receiver_id_image_path=? WHERE id=?',remotePath,r.id);
+   await onRefreshFromCloud?.();
+   await load();const updated=rows.find(x=>x.id===r.id);if(updated)setSelectedRemittance(updated);
   }catch(e){Alert.alert('خطا در ثبت عکس تذکره',e instanceof Error?e.message:'عکس ذخیره نشد.');}
  };
  const shareRemittance=async(r:Remittance)=>{
