@@ -2566,7 +2566,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
 
 
 type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
-function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<boolean>}) {
+function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBrokerUuid=null,currentUserId=null,currentUserName='',currentUserEmail='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;currentUserId?:string|null;currentUserName?:string;currentUserEmail?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<boolean>}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
  const [customers,setCustomers]=useState<{id:number;name:string;owner_user_id:string|null}[]>([]);
@@ -2689,16 +2689,18 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   try {
   let actorEmail:string|null=null;
-  if(isEmployee){const {data:{session},error:sessionError}=await supabase!.auth.getSession();if(sessionError||!session?.user?.email){Alert.alert('شناسایی کارمند ناموفق بود','ایمیل حساب کارمند از نشست معتبر دریافت نشد. دوباره وارد حساب شو.');return;}actorEmail=session.user.email.trim().toLowerCase();if(!actorEmail){Alert.alert('شناسایی کارمند ناموفق بود','ایمیل حساب کارمند معتبر نیست.');return;}}
+  if(isEmployee){
+   actorEmail=currentUserEmail.trim().toLowerCase()||null;
+   if(!actorEmail&&supabase){try{const {data:{session}}=await supabase.auth.getSession();actorEmail=session?.user?.email?.trim().toLowerCase()||null;}catch{}}
+   if(!actorEmail){Alert.alert('شناسایی کارمند ناموفق بود','ایمیل ذخیره‌شدهٔ حساب کارمند پیدا نشد؛ برای پرداخت دوباره با اینترنت وارد شوید.');return;}
+  }
   if(isEmployee&&!((status==='PAID'&&(r.direction==='INCOMING'||(r.direction==='OUTGOING'&&r.created_by_user_id!==currentUserId)))||(status==='CANCELLED'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId&&r.status==='PENDING'))){Alert.alert('دسترسی محدود','کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شده را پرداخت کند یا حوالهٔ ارسالی خودش را لغو کند.');return;}
   if(r.status===status)return;
   const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',r.id);
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
   if(isEmployee){
    if(status==='PAID'){
-    const {data:profile,error:profileError}=await supabase!.from('user_profiles').select('assigned_broker_uuid').eq('user_id',currentUserId).maybeSingle();
-    if(profileError)throw profileError;
-    const assignedUuid=profile?.assigned_broker_uuid?String(profile.assigned_broker_uuid):null;
+    const assignedUuid=assignedBrokerUuid?String(assignedBrokerUuid):null;
     const linkedBroker=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? ORDER BY updated_at DESC LIMIT 1',Number(current.broker_id));
     const sameBroker=assignedUuid&&linkedBroker?.broker_uuid?String(linkedBroker.broker_uuid)===assignedUuid:(!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId));
     const employeeMayPay=current.direction==='INCOMING'||(current.direction==='OUTGOING'&&current.created_by_user_id!==currentUserId);if(!employeeMayPay||!sameBroker){Alert.alert('دسترسی محدود','این حواله به صراف تعیین‌شده در حساب شما وصل نیست یا پرداخت آن برای این حساب مجاز نیست. فهرست حواله‌ها را تازه‌سازی کنید و اگر ادامه داشت، اتصال صراف بررسی شود.');await load();return;}
