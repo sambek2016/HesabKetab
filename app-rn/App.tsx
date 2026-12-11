@@ -2147,7 +2147,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
   const signOut=useContext(AuthActionsContext);
   useEffect(()=>{const frame=requestAnimationFrame(()=>scrollRef.current?.scrollTo({y:scrollY,animated:false}));return()=>cancelAnimationFrame(frame);},[]);
   return (
-    <ScrollView ref={scrollRef} onScroll={event=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
+    <ScrollView ref={scrollRef} onScroll={(event:{nativeEvent:{contentOffset:{y:number}}})=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
       <Surface style={styles.hero} elevation={2}>
         <View style={styles.heroTop}>
           <Avatar.Icon size={40} icon="wallet-outline" style={styles.logo} color="#FFFFFF" />
@@ -3137,6 +3137,7 @@ function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMo
 type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null;broker_uuid?:string|null};
 function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,brokerUuid=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;brokerUuid?:string|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
+ const syncNow=useContext(CloudSyncContext);
  const [rows,setRows]=useState<ExpenseRow[]>([]);
  const [managerUserIds,setManagerUserIds]=useState<string[]>([]);
  const [expenseQuery,setExpenseQuery]=useState('');
