@@ -28,7 +28,7 @@ const AuthActionsContext = createContext<(() => Promise<void>) | null>(null);
 const CloudSyncContext = createContext<(() => Promise<void>) | null>(null);
 
 type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders';
-type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; due_date?: string | null };
+type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
 
 
 const jalaliMonths=['حمل','ثور','جوزا','سرطان','اسد','سنبله','میزان','عقرب','قوس','جدی','دلو','حوت'];
@@ -320,9 +320,11 @@ async function initializeDatabase(db: SQLiteDatabase) {
     if (!columns.some(c => c.name === 'image_path')) await db.execAsync(`ALTER TABLE ${table} ADD COLUMN image_path TEXT`);
     if (table === 'customers' && !columns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE customers ADD COLUMN owner_user_id TEXT');
     if (table === 'customers' && !columns.some(c => c.name === 'due_date')) await db.execAsync('ALTER TABLE customers ADD COLUMN due_date TEXT');
+    if (table === 'customers' && !columns.some(c => c.name === 'broker_uuid')) await db.execAsync('ALTER TABLE customers ADD COLUMN broker_uuid TEXT');
   }
   const expenseColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(expenses)');
   if (!expenseColumns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE expenses ADD COLUMN owner_user_id TEXT');
+  if (!expenseColumns.some(c => c.name === 'broker_uuid')) await db.execAsync('ALTER TABLE expenses ADD COLUMN broker_uuid TEXT');
   const exchangeColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(exchange_transactions)');
   if (!exchangeColumns.some(c => c.name === 'counter_currency_code')) await db.execAsync("ALTER TABLE exchange_transactions ADD COLUMN counter_currency_code TEXT NOT NULL DEFAULT 'AFN'");
   const remittanceColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(remittances)');
@@ -665,10 +667,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
       const ownerBrokerUuid=['customers','expenses'].includes(table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
       if(profile.role==='admin'&&['customers','expenses'].includes(table)&&row.owner_user_id&&!ownerBrokerUuid){waiting++;continue;}
-      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(ownerBrokerUuid||canonicalBroker?.broker_uuid||null);
+      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_uuid||ownerBrokerUuid||canonicalBroker?.broker_uuid||null);
       const remoteLocalId=existingLink?.remote_local_id||localId;
       const originDeviceId=existingLink?.origin_device_id||deviceId;
-      const uploadPayload:Record<string,any>={...row,...payloadOverrides,...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs};
+      const uploadPayload:Record<string,any>={...row,...payloadOverrides,...(['customers','expenses'].includes(table)&&recordBrokerUuid?{broker_uuid:recordBrokerUuid}:{}),...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs};
       if(profile.role==='employee'&&table==='remittances'&&!existingLink){delete uploadPayload.cancelled_by_user_id;delete uploadPayload.cancelled_by_name;delete uploadPayload.cancelled_by_role;}
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
@@ -928,6 +930,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        if(pending){skipped++;continue;}
       }
       const mapped={...payload};
+      if(['customers','expenses'].includes(table)&&remote.broker_uuid)mapped.broker_uuid=remote.broker_uuid;
       const employeeForwardedToMe=profile.role==='employee'&&table==='remittances'&&payload.forwarded_broker_uuid===profile.assigned_broker_uuid;
       if(employeeForwardedToMe){
        mapped.broker_id=Number(profile.broker_id);
@@ -1898,7 +1901,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
 
 type CustomerBalance = { currency_code: string; balance: number };
 type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string; tracking_number: string; source: string; extra:string|null; balance_after:number };
-function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null; ownerFilterUserId?:string|null; showManagerData?:boolean }) {
+function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,brokerUuid=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null; ownerFilterUserId?:string|null; brokerUuid?:string|null; showManagerData?:boolean }) {
  const db=useSQLiteContext();
  const syncNow=useContext(CloudSyncContext);
  const legacyPhotoMigration=useRef(false);
@@ -1919,7 +1922,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  const load=useCallback(async()=>{
   // اصلاح مانده حواله‌های ورودی قدیمی: مشتری گیرنده باید مبلغ و ارز پرداختی مقصد را بگیرد.
   await db.runAsync(`UPDATE customer_ledger SET currency_code=(SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id), amount=(SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id), description='مبلغ حواله دریافتی (مقصد)' WHERE description LIKE 'مبلغ حواله دریافتی%' AND remittance_id IN (SELECT id FROM remittances WHERE direction='INCOMING' AND payment_amount>0) AND customer_id IN (SELECT receiver_customer_id FROM remittances WHERE id=customer_ledger.remittance_id)`);
-  const customerRows=await db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,due_date FROM customers '+(ownerFilterUserId?'WHERE owner_user_id=?':isEmployee?(showManagerData?'WHERE owner_user_id=? OR owner_user_id IS NULL':'WHERE owner_user_id=?'):'')+' ORDER BY id DESC',...(ownerFilterUserId?[ownerFilterUserId]:isEmployee?[currentUserId||'']:[]));
+  let customerSql='SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid,due_date FROM customers';let customerParams:(string|number)[]=[];if(brokerUuid){customerSql+=' WHERE broker_uuid=?'+(ownerFilterUserId?' OR owner_user_id=?':'');customerParams=[brokerUuid,...(ownerFilterUserId?[ownerFilterUserId]:[])];}else if(ownerFilterUserId){customerSql+=' WHERE owner_user_id=?';customerParams=[ownerFilterUserId];}else if(isEmployee){customerSql+=showManagerData?' WHERE owner_user_id=? OR owner_user_id IS NULL':' WHERE owner_user_id=?';customerParams=[currentUserId||''];}const customerRows=await db.getAllAsync<Customer>(customerSql+' ORDER BY id DESC',...customerParams);
   if(!isEmployee&&!legacyPhotoMigration.current){
    legacyPhotoMigration.current=true;await syncNow?.();let migrated=false;
    for(const row of customerRows){if(!row.image_path||row.image_path.startsWith('customers/'))continue;try{const info=await FileSystem.getInfoAsync(row.image_path);if(!info.exists)continue;const ext=row.image_path.split('?')[0].split('.').pop()||'jpg';const remotePath=await uploadCustomerPhoto(row.id,row.image_path,ext);await db.runAsync('UPDATE customers SET image_path=? WHERE id=?',remotePath,row.id);migrated=true;}catch(e){console.warn('customer photo migration',row.id,e);}}
@@ -1949,7 +1952,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id,due_date) VALUES(?,?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),dueDate.trim()||null);setName('');setPhone('');setAddress('');setDueDate('');setAddOpen(false);await load();}finally{setSaving(false);}};
+ const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id,due_date,broker_uuid) VALUES(?,?,?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),dueDate.trim()||null,brokerUuid);setName('');setPhone('');setAddress('');setDueDate('');setAddOpen(false);await load();}finally{setSaving(false);}};
  const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditDueDate(selected.due_date||'');setEditOpen(true);};
  const saveCustomerEdit=async()=>{if(!selected||!editName.trim()||saving||(isEmployee&&selected.owner_user_id!==currentUserId))return;setSaving(true);try{if(editName.trim().toLocaleLowerCase()!==selected.name.trim().toLocaleLowerCase()){const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE name=? COLLATE NOCASE AND id<>?',editName.trim(),selected.id);if(duplicate){Alert.alert('نام تکراری','مشتری دیگری با این نام وجود دارد.');return;}}await db.runAsync('UPDATE customers SET name=?,phone=?,address=?,due_date=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,editDueDate.trim()||null,selected.id,currentUserId]:[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,editDueDate.trim()||null,selected.id]));setSelected({...selected,name:editName.trim(),phone:editPhone.trim()||null,address:editAddress.trim()||null,due_date:editDueDate.trim()||null});setEditOpen(false);await load();}finally{setSaving(false);}};
  const deleteCustomer=()=>{if(isEmployee)return;if(!selected)return;Alert.alert('حذف مشتری','آیا این مشتری حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{const used=await db.getFirstAsync<{n:number}>(`SELECT (SELECT COUNT(*) FROM customer_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM customer_manual_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM payments WHERE customer_id=?)+(SELECT COUNT(*) FROM exchange_transactions WHERE customer_id=?)+(SELECT COUNT(*) FROM remittances WHERE sender_customer_id=? OR receiver_customer_id=?) n`,selected.id,selected.id,selected.id,selected.id,selected.id,selected.id);if((used?.n||0)>0){Alert.alert('حذف ممکن نیست','این مشتری سابقه مالی یا حواله دارد. برای حفظ تاریخچه، نام او را ویرایش کنید.');return;}await db.runAsync('DELETE FROM customers WHERE id=?',selected.id);setSelected(null);await load();}}]);};
@@ -2002,6 +2005,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
  const [selected,setSelected]=useState<Broker|null>(null);
  const [brokerPage,setBrokerPage]=useState<'customers'|'expenses'|null>(null);
  const [brokerOwnerUserId,setBrokerOwnerUserId]=useState<string|null>(null);
+ const [selectedBrokerUuid,setSelectedBrokerUuid]=useState<string|null>(null);
  const [brokerCustomers,setBrokerCustomers]=useState<Customer[]>([]);
  const [brokerExpenses,setBrokerExpenses]=useState<ExpenseRow[]>([]);
  const [brokerDataDialog,setBrokerDataDialog]=useState(false);
@@ -2016,7 +2020,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
  const [dialog,setDialog]=useState(false);
  const [editOpen,setEditOpen]=useState(false); const [editName,setEditName]=useState(''); const [editPhone,setEditPhone]=useState(''); const [editAddress,setEditAddress]=useState('');
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState(''); const [saving,setSaving]=useState(false); const setBrokerPhoto=async()=>{if(isEmployee)return;if(!selected)return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';const uri=(FileSystem.documentDirectory||'')+'broker-profile-'+selected.id+'-'+Date.now()+'.'+ext;await FileSystem.copyAsync({from:asset.uri,to:uri});await db.runAsync('UPDATE brokers SET image_path=? WHERE id=?',uri,selected.id);setSelected({...selected,image_path:uri});await load();}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد.');}}; const currencies=['USD','AFN','PKR','IRR','SAR','TRY']; const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);if(alias?.broker_uuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);if(ownerId){const [cs,es]=await Promise.all([db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id FROM customers WHERE owner_user_id=? ORDER BY name',ownerId),db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId)]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}}catch(e){console.warn(e);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
+ useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setSelectedBrokerUuid(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;let brokerUuid:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);brokerUuid=alias?.broker_uuid||null;if(!brokerUuid){const cached=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?',selected.id);brokerUuid=cached?.broker_uuid||null;}if(brokerUuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',brokerUuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);setSelectedBrokerUuid(brokerUuid);const [cs,es]=await Promise.all([brokerUuid?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY name',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE owner_user_id=? ORDER BY name',ownerId):Promise.resolve([]),brokerUuid?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY date DESC,id DESC',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId):Promise.resolve([])]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}catch(e){console.warn(e);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
  const load=useCallback(async()=>{
   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
   if(isEmployee&&showManagerData){
@@ -2047,8 +2051,8 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
  },[db,isEmployee]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  useEffect(()=>{if(selected&&(!isEmployee||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId]);
- if(selected&&brokerPage==='customers'&&brokerOwnerUserId)return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId}/>;
- if(selected&&brokerPage==='expenses'&&brokerOwnerUserId)return <ExpensesScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId}/>;
+ if(selected&&brokerPage==='customers'&&(selectedBrokerUuid||brokerOwnerUserId))return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
+ if(selected&&brokerPage==='expenses'&&(selectedBrokerUuid||brokerOwnerUserId))return <ExpensesScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
  const save=async()=>{
   if(isEmployee)return;
   if(!name.trim()||saving)return;
@@ -2803,8 +2807,8 @@ function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMo
 
 
 
-type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null};
-function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;showManagerData?:boolean}) {
+type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null;broker_uuid?:string|null};
+function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,brokerUuid=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;brokerUuid?:string|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ExpenseRow[]>([]);
  const [managerUserIds,setManagerUserIds]=useState<string[]>([]);
@@ -2826,14 +2830,15 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
    if(!error&&data){admins=data.map(x=>String(x.user_id));setManagerUserIds(previous=>previous.length===admins.length&&previous.every((id,index)=>id===admins[index])?previous:admins);}
   }
   let sql='SELECT * FROM expenses',params:(string|number)[]=[];
-  if(ownerFilterUserId){sql+=' WHERE owner_user_id=?';params=[ownerFilterUserId];}
+  if(brokerUuid){sql+=' WHERE broker_uuid=?'+(ownerFilterUserId?' OR owner_user_id=?':'');params=[brokerUuid,...(ownerFilterUserId?[ownerFilterUserId]:[])];}
+  else if(ownerFilterUserId){sql+=' WHERE owner_user_id=?';params=[ownerFilterUserId];}
   else if(isEmployee){
    if(showManagerData&&admins.length){sql+=' WHERE owner_user_id=? OR owner_user_id IS NULL OR owner_user_id IN ('+admins.map(()=>'?').join(',')+')';params=[currentUserId||'',...admins];}
    else sql+=showManagerData?' WHERE owner_user_id=? OR owner_user_id IS NULL':' WHERE owner_user_id=?',params=[currentUserId||''];
   }
   sql+=' ORDER BY date DESC,id DESC LIMIT 500';
   setRows(await db.getAllAsync<ExpenseRow>(sql,...params));
- },[db,isEmployee,currentUserId,ownerFilterUserId,showManagerData,managerUserIds]);
+ },[db,isEmployee,currentUserId,ownerFilterUserId,brokerUuid,showManagerData,managerUserIds]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  const scopedExpenses=isEmployee?rows.filter(x=>expenseScope==='mine'?x.owner_user_id===currentUserId:(x.owner_user_id===null||managerUserIds.includes(String(x.owner_user_id)))):ownerFilterUserId?rows:expenseScope==='center'?rows.filter(x=>x.owner_user_id===null):expenseScope==='employees'?rows.filter(x=>!!x.owner_user_id):rows;
  const filteredExpenses=scopedExpenses.filter(x=>(expenseCurrency==='ALL'||x.currency_code===expenseCurrency)&&[x.category,x.note||'',x.currency_code,x.date,String(x.amount)].join(' ').toLowerCase().includes(expenseQuery.trim().toLowerCase()));
@@ -2841,7 +2846,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const startEdit=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');setOpen(true);};
  const resetForm=()=>{setEditingId(null);setCategory('');setAmount('');setNote('');setDate(today());setCurrency('AFN');};
  const deleteExpense=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;Alert.alert('حذف مصرف','آیا از حذف این مصرف مطمئن هستید؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM expenses WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[x.id,currentUserId||'']:[x.id]));await load();}}]);};
- const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id) VALUES(?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null));}resetForm();setOpen(false);await load();}finally{setSaving(false);}};
+ const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id,broker_uuid) VALUES(?,?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),brokerUuid);resetForm();setOpen(false);await load();}finally{setSaving(false);}};
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isEmployee?(expenseScope==='mine'?'مصارف من':'مصارف مرکز'):'مصارف'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
