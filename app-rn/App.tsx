@@ -1500,7 +1500,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   void refreshPending();const timer=setInterval(refreshPending,5000);
   return()=>{active=false;clearInterval(timer);};
  },[db,profile?.role,profile?.broker_id]);
- const signOut=async()=>{if(supabase)await supabase.auth.signOut();await SecureStore.deleteItemAsync(CACHED_SESSION_KEY);await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);setPassword('');setProfile(null);setSession(null);setOfflineMode(false);};
+ const signOut=async()=>{try{if(supabase)await supabase.auth.signOut({scope:'local'});}catch{}await SecureStore.deleteItemAsync(CACHED_SESSION_KEY);await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);setPassword('');setProfile(null);setSession(null);setOfflineMode(false);};
  if(loading)return <View style={styles.loading}><Text style={{color:colors.text}}>در حال بررسی حساب کاربری…</Text></View>;
  if(!session){
   return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:colors.background,justifyContent:'center',padding:22}}>
