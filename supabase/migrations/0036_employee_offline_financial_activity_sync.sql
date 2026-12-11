@@ -200,3 +200,25 @@ begin
   end if;
 end;
 $$;
+
+-- A broker employee paying a manager-created outgoing remittance may update
+-- the status and payment actor metadata, including the timestamp and email.
+do $$
+declare
+  v_definition text;
+  v_old text := $old$(NEW.payload - ARRAY['status', 'paid_by_user_id', 'paid_by_name', '_sync_refs'])
+          IS DISTINCT FROM
+          (OLD.payload - ARRAY['status', 'paid_by_user_id', 'paid_by_name', '_sync_refs'])$old$;
+  v_new text := $new$(NEW.payload - ARRAY['status', 'paid_by_user_id', 'paid_by_name', 'paid_by_email', 'paid_at', '_sync_refs'])
+          IS DISTINCT FROM
+          (OLD.payload - ARRAY['status', 'paid_by_user_id', 'paid_by_name', 'paid_by_email', 'paid_at', '_sync_refs'])$new$;
+begin
+  v_definition := pg_get_functiondef('public.guard_employee_financial_record_identity()'::regprocedure);
+  if position(v_old in v_definition) > 0 then
+    v_definition := replace(v_definition, v_old, v_new);
+    execute v_definition;
+  elsif position(v_new in v_definition) = 0 then
+    raise exception 'Expected employee remittance payment comparison was not found; migration stopped.';
+  end if;
+end;
+$$;
