@@ -1594,7 +1594,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   setLoading(true);setMessage('');
   try{
    const [{data,error},localBrokers]=await Promise.all([
-    supabase.from('user_profiles').select('user_id,display_name,role,active,broker_id,assigned_broker_uuid,allowed_modules').order('created_at',{ascending:true}),
+    supabase.from('user_profiles').select('user_id,display_name,email,role,active,broker_id,assigned_broker_uuid,allowed_modules').order('created_at',{ascending:true}),
     db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name COLLATE NOCASE')
    ]);
    if(error)throw error;
@@ -1637,7 +1637,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     mappedBrokers.push({...broker,broker_uuid:brokerUuid});
    }
    const rows=(data||[]) as ManagedProfile[];
-   setProfiles(rows.filter(p=>p.role==='admin'||p.active));setBrokers(mappedBrokers);setCanonicalBrokers(centralBrokers as {id:string;name:string}[]);
+   setProfiles(rows.filter(p=>p.role==='admin'||p.role==='employee'));setBrokers(mappedBrokers);setCanonicalBrokers(centralBrokers as {id:string;name:string}[]);
    const next:Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>={};
    rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:normalizeEmployeeModules((Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules) as ModuleKey[])};});
    setDrafts(next);
@@ -1714,21 +1714,36 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   const raw=d.broker_id.trim();const brokerId=raw===''?null:Number(raw);
   if(brokerId!==null&&(!Number.isInteger(brokerId)||!brokers.some(b=>b.id===brokerId))){setMessage('شماره صراف معتبر نیست؛ یکی از صراف‌های همین گوشی را انتخاب کن.');return;}
   if(d.active&&brokerId===null){setMessage('برای فعال‌کردن کارمند، ابتدا یک صراف تعیین کن.');return;}
+  const selectedBroker=brokerId===null?null:brokers.find(b=>b.id===brokerId);
+  if(d.active&&(!selectedBroker?.broker_uuid)){setMessage('صراف انتخاب‌شده شناسه مرکزی ندارد؛ فهرست را تازه‌سازی کن.');return;}
   setBusy(p.user_id);setMessage('');
   try{
-   const {error}=await supabase!.from('user_profiles').update({display_name:d.display_name.trim(),broker_id:brokerId,active:d.active,allowed_modules:normalizeEmployeeModules(d.allowed_modules),updated_at:new Date().toISOString()}).eq('user_id',p.user_id);
-   if(error)throw error;
-   const selectedBroker=brokerId===null?null:brokers.find(b=>b.id===brokerId);
-   if(brokerId!==null&&!selectedBroker?.broker_uuid)throw new Error('صراف انتخاب‌شده شناسه مرکزی ندارد؛ فهرست را تازه‌سازی کن.');
-   if(selectedBroker){
-    const {error:assignError}=await supabase!.rpc('admin_assign_employee_broker',{p_employee_user_id:p.user_id,p_broker_uuid:selectedBroker.broker_uuid});
+   const metadata={display_name:d.display_name.trim(),allowed_modules:normalizeEmployeeModules(d.allowed_modules),updated_at:new Date().toISOString()};
+   if(p.active&&!d.active){
+    const {error:metaError}=await supabase!.from('user_profiles').update(metadata).eq('user_id',p.user_id);
+    if(metaError)throw metaError;
+    const {data,error}=await supabase!.functions.invoke('delete-employee',{body:{user_id:p.user_id}});
+    if(error)throw error;if(data?.error)throw new Error(data.error);
+    setMessage('کارمند بایگانی شد؛ ورود و گوشی‌های قبلی مسدود شدند و سوابق مالی باقی ماند.');
+   }else if(!p.active&&d.active){
+    const {error:metaError}=await supabase!.from('user_profiles').update({...metadata,broker_id:brokerId}).eq('user_id',p.user_id);
+    if(metaError)throw metaError;
+    const {error:assignError}=await supabase!.rpc('admin_assign_employee_broker',{p_employee_user_id:p.user_id,p_broker_uuid:selectedBroker!.broker_uuid});
     if(assignError)throw assignError;
+    const {data,error}=await supabase!.functions.invoke('update-employee-account',{body:{user_id:p.user_id,email:accountDrafts[p.user_id]?.email||'',display_name:d.display_name.trim(),active:true}});
+    if(error)throw error;if(data?.error)throw new Error(data.error);
+    setMessage('حساب کارمند دوباره فعال شد. گوشی قبلی همچنان لغوشده است؛ گوشی جدید باید درخواست بدهد و مدیر آن را تأیید کند.');
    }else{
-    const {error:clearError}=await supabase!.from('user_profiles').update({assigned_broker_uuid:null}).eq('user_id',p.user_id);
-    if(clearError)throw clearError;
+    const {error}=await supabase!.from('user_profiles').update({...metadata,broker_id:p.active?brokerId:null,active:!!p.active}).eq('user_id',p.user_id);
+    if(error)throw error;
+    if(p.active&&selectedBroker){
+     const {error:assignError}=await supabase!.rpc('admin_assign_employee_broker',{p_employee_user_id:p.user_id,p_broker_uuid:selectedBroker.broker_uuid});
+     if(assignError)throw assignError;
+    }
+    setMessage('تنظیمات کارمند ذخیره شد.');
    }
-   setMessage('تنظیمات و شناسه مرکزی صراف ذخیره شد.');await load();
-  }catch(e:any){setMessage('ذخیره انجام نشد: '+(e?.message||'خطای نامشخص'));}
+   await load();
+  }catch(e:any){let detail=e?.message||'خطای نامشخص';try{const response=e?.context;if(response&&typeof response.clone==='function'){const payload=await response.clone().json();detail=payload?.error||payload?.message||detail;}}catch{}setMessage('ذخیره تغییرات ناموفق بود: '+detail);}
   finally{setBusy(null);}
  };
  return <View style={styles.screen}>
@@ -1770,6 +1785,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     const chosen=brokers.find(b=>String(b.id)===d.broker_id);
     return <Surface key={p.user_id} style={{backgroundColor:colors.surface,borderRadius:14,padding:14,borderWidth:1,borderColor:colors.outline,gap:9}}>
      <Text style={{color:colors.text,textAlign:'right',fontSize:16}}>{p.role==='admin'?'مدیر اصلی':'کارمند'}</Text>
+     {p.role==='employee'&&<Text style={{color:p.active?colors.secondary:colors.orange,textAlign:'right',fontSize:12}}>{p.active?'حساب فعال':'حساب غیرفعال / بایگانی‌شده'}</Text>}
      <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>شناسه حساب: {p.user_id}</Text>
      {p.role==='admin'?<Text style={{color:colors.secondary,textAlign:'right'}}>حساب مدیر برای جلوگیری از قفل‌شدن دسترسی از اینجا تغییر نمی‌کند.</Text>:<>
       <TextInput mode="outlined" label="نام کارمند" value={d.display_name} onChangeText={v=>patch(p.user_id,{display_name:v})}/>
