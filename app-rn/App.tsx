@@ -25,7 +25,13 @@ I18nManager.allowRTL(true);
 Notifications.setNotificationHandler({handleNotification:async()=>({shouldPlaySound:true,shouldSetBadge:false,shouldShowBanner:true,shouldShowList:true})});
 
 const AuthActionsContext = createContext<(() => Promise<void>) | null>(null);
-const CloudSyncContext = createContext<(() => Promise<void>) | null>(null);
+const CloudSyncContext = createContext<(() => Promise<boolean>) | null>(null);
+
+async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<boolean>)|null){
+ if(!syncNow){Alert.alert('همگام‌سازی ناممکن است','اتصال حساب به سرور در دسترس نیست.');return;}
+ try{const synced=await syncNow();if(!synced){Alert.alert('به‌روزرسانی ناموفق','همگام‌سازی با سرور کامل نشد. اتصال اینترنت و پیام خطای همگام‌سازی را بررسی کنید.');return;}await load();}
+ catch(e:any){Alert.alert('به‌روزرسانی ناموفق',e?.message||'دریافت اطلاعات از سرور انجام نشد.');}
+}
 
 type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
@@ -1185,11 +1191,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   };
  },[session?.user?.id,profile?.role,profile?.broker_id]);
 
- const syncNow=async()=>{
-  if(!supabase||!session?.user?.id||!profile||syncBusy)return;
+ const syncNow=async():Promise<boolean>=>{
+  if(!supabase||!session?.user?.id||!profile||syncBusy){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
   setSyncBusy(true);setSyncMessage('همگام‌سازی با سرور در حال انجام است…');
-  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(receivedOk)await mergeCloudInbox();}
-  catch(e:any){setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk)return false;await mergeCloudInbox();setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
+  catch(e:any){setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{setSyncBusy(false);}
  };
  const signOut=async()=>{if(!supabase)return;await supabase.auth.signOut();setPassword('');setProfile(null);};
@@ -1344,6 +1350,7 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
 }
 type ManagedProfile = {user_id:string;display_name:string;role:'admin'|'employee';active:boolean;broker_id:number|null;assigned_broker_uuid:string|null;allowed_modules:ModuleKey[]};
 function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
+ const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [profiles,setProfiles]=useState<ManagedProfile[]>([]);
  const [brokers,setBrokers]=useState<{id:number;name:string;broker_uuid:string|null}[]>([]);
@@ -1528,7 +1535,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   finally{setBusy(null);}
  };
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت کارمندان" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading||!!busy}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت کارمندان" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} disabled={loading||!!busy}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:8}}>
     <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>ساخت حساب کارمند از داخل برنامه</Text>
@@ -1595,6 +1602,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
 }
 
 function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
+ const syncNow=useContext(CloudSyncContext);
  const [devices,setDevices]=useState<any[]>([]); const [limit,setLimit]=useState('5');
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
@@ -1635,7 +1643,7 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
   finally{setBusy(false);}
  };
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت گوشی‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading||busy}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="مدیریت گوشی‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} disabled={loading||busy}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:10}}>
     <Text style={{color:colors.text,textAlign:'right',fontSize:17}}>سقف گوشی‌های مدیر</Text>
@@ -1790,6 +1798,7 @@ function PinSettingsScreen({onBack}:{onBack:()=>void}) {
 }
 type SupportTicket = {id:string;created_by:string;created_by_name:string;subject:string;category:string;message:string;status:'open'|'answered'|'closed';admin_reply:string|null;created_at:string;replied_at:string|null};
 function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>void;isAdmin?:boolean;currentUserName?:string}) {
+ const syncNow=useContext(CloudSyncContext);
  const [tickets,setTickets]=useState<SupportTicket[]>([]);
  const [subject,setSubject]=useState('');
  const [message,setMessage]=useState('');
@@ -1836,7 +1845,7 @@ function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>voi
  const categoryName=(v:string)=>({general:'پرسش عمومی',bug:'گزارش خطا',accounting:'مشکل حسابداری',sync:'مشکل همگام‌سازی',other:'سایر'} as Record<string,string>)[v]||v;
  const statusName=(v:string)=>v==='answered'?'پاسخ داده‌شده':v==='closed'?'بسته‌شده':'در انتظار پاسخ';
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isAdmin?'صندوق پشتیبانی':'پشتیبانی'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} disabled={loading}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isAdmin?'صندوق پشتیبانی':'پشتیبانی'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} disabled={loading}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
    {!isAdmin&&<Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:10}}>
     <Avatar.Icon size={48} icon="lifebuoy" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
@@ -2139,7 +2148,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
 
 
 type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
-function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<void>}) {
+function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,currentUserId=null,currentUserName='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;currentUserId?:string|null;currentUserName?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<boolean>}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
  const [customers,setCustomers]=useState<{id:number;name:string;owner_user_id:string|null}[]>([]);
@@ -2187,11 +2196,12 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   if(refreshingCloud)return;
   setRefreshingCloud(true);
   try{
+   if(!onRefreshFromCloud)throw new Error('اتصال همگام‌سازی سرور در دسترس نیست.');
+   const synced=await onRefreshFromCloud();
+   if(!synced)throw new Error('همگام‌سازی با سرور کامل نشد. پیام خطای همگام‌سازی را بررسی کنید.');
    await load();
-   // Show local records immediately; server sync continues in the background.
-   if(onRefreshFromCloud)void onRefreshFromCloud().then(()=>load()).catch(()=>{});
-   setRefreshingCloud(false);
-  }catch(e){setRefreshingCloud(false);Alert.alert('به‌روزرسانی ناموفق','اطلاعات محلی بارگذاری نشد. دوباره تلاش کنید.');}
+  }catch(e:any){Alert.alert('به‌روزرسانی ناموفق',e?.message||'دریافت اطلاعات از سرور انجام نشد.');}
+  finally{setRefreshingCloud(false);}
  };
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  useEffect(()=>{let active=true;const resolveOwner=async()=>{setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);if(isEmployee){setCustomerOwnerUserId(currentUserId);setCustomerOwnerResolved(true);return;}if(!brokerId){setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);return;}try{const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);if(!alias?.broker_uuid||!supabase){if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}return;}let data:{user_id:string}|null=null;const assigned=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();if(assigned.error)throw assigned.error;data=assigned.data;if(!data){const legacy=await supabase.from('user_profiles').select('user_id').eq('broker_id',brokerId).eq('role','employee').eq('active',true).maybeSingle();if(legacy.error)throw legacy.error;data=legacy.data;}if(active){setCustomerOwnerUserId(data?.user_id||null);setCustomerOwnerResolved(true);}}catch{if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}}};resolveOwner();return()=>{active=false;};},[db,brokerId,isEmployee,currentUserId]);
@@ -2815,6 +2825,7 @@ function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMo
 
 type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null;broker_uuid?:string|null};
 function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,brokerUuid=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;brokerUuid?:string|null;showManagerData?:boolean}) {
+ const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ExpenseRow[]>([]);
  const [managerUserIds,setManagerUserIds]=useState<string[]>([]);
@@ -2854,7 +2865,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const deleteExpense=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;Alert.alert('حذف مصرف','آیا از حذف این مصرف مطمئن هستید؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM expenses WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[x.id,currentUserId||'']:[x.id]));await load();}}]);};
  const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id,broker_uuid) VALUES(?,?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),brokerUuid);resetForm();setOpen(false);await load();}}finally{setSaving(false);}};
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isEmployee?(expenseScope==='mine'?'مصارف من':'مصارف مرکز'):'مصارف'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isEmployee?(expenseScope==='mine'?'مصارف من':'مصارف مرکز'):'مصارف'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت مصارف دفتر و هزینه‌های جاری</Text>
@@ -2881,6 +2892,7 @@ type ReportItem = { category:string; currency_code:string; amount:number; date:s
 type ProfitRow = { currency_code:string; income:number; expense:number; net:number };
 type ExchangeProfitRow = { currency_code:string; counter_currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
 function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
+ const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [startDate,setStartDate]=useState(today().slice(0,7)+'-01');
  const [endDate,setEndDate]=useState(today());
@@ -2974,6 +2986,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
 type BalanceLine = { currency_code:string; amount:number };
 type PartyBalance = { id:number; name:string; currency_code:string; balance:number };
 function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
+ const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [cash,setCash]=useState<BalanceLine[]>([]);
  const [centerCash,setCenterCash]=useState<BalanceLine[]>([]);
@@ -3257,6 +3270,7 @@ type AuditRow = { id:number|string; table_name:string; operation:string; record_
 
 type DueReminderRow={id:string;kind:'customer'|'remittance';title:string;due_date:string;detail:string};
 function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}){
+ const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [rows,setRows]=useState<DueReminderRow[]>([]);
  const [busy,setBusy]=useState(false);
@@ -3325,6 +3339,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
 
 
 function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
+ const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [rows,setRows]=useState<AuditRow[]>([]);
  const [query,setQuery]=useState('');
