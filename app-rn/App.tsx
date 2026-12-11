@@ -2555,7 +2555,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
 🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number} |
 🧑‍💼 ${activeLanguage==='en'?'Sender':'فرستنده'}: ${r.sender_name} |
 👨‍💼 ${activeLanguage==='en'?'Receiver':'گیرنده'}: ${r.receiver_name} |
-🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'} |${r.direction==='INCOMING'?'\n📞 ${activeLanguage==='en'?'Contact':'تماس'}: 0731066648 |':''}
+🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'} |${r.direction==='INCOMING'?(activeLanguage==='en'?'\n📞 Contact: 0731066648 |':'\n📞 تماس: 0731066648 |'):''}
 
 💸 ${activeLanguage==='en'?'Amount':'مبلغ'}: *${money(shareAmount)} ${currencyInWords(shareCurrency)}* |
 📜 ${activeLanguage==='en'?'In words':'به حروف'}: *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}* |`;
