@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
   const allowedModuleKeys = [
     "exchange", "remittances", "parties", "customers", "brokers", "payments",
     "expenses", "reportCenter", "reports", "balance", "activity", "settings",
-    "backup", "pinSettings", "support",
+    "backup", "pinSettings", "support", "reminders", "appearance",
   ];
   let allowedModules: string[] = allowedModuleKeys;
   if (body.allowed_modules !== undefined) {
