@@ -3258,7 +3258,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const openTrade = () => {
     setEditTradeId(null);
     setDirection('BUY'); setCurrency(rates[0]?.currency_code || 'USD'); setCounterCurrency('AFN');
-    setForeignAmount(''); setNote(''); setCustomerId(null); setBrokerId(null);
+    setForeignAmount(''); setNote(''); setCustomerId(null); setBrokerId(isEmployee ? assignedBrokerId : null);
     const r = rates[0]; setExchangeRate(r ? String(r.buy_rate) : '');
     setTradeOpen(true);
   };
@@ -3282,7 +3282,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setEditTradeId(t.id); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setCounterCurrency(t.counter_currency_code||'AFN'); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(linkedBroker ? null : t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
   };
   const saveTrade = async () => {
-    if(isEmployee)return;
+    if(isEmployee && (!assignedBrokerId || brokerId!==assignedBrokerId)) { Alert.alert('صراف مشخص نیست','برای ثبت معامله، صراف مربوط به حساب کارمند باید تعیین شده باشد.'); return; }
     const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
     if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving) return;
     const counterAmount = calculateCounterAmount(amount, rate, currency, counterCurrency);
@@ -3335,7 +3335,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <View style={{alignItems:'flex-start'}}><Text style={{color:t.direction==='BUY'?'#70DDB6':'#FFB0A0',fontWeight:'700'}}>{money(t.foreign_amount)} {t.currency_code}</Text><Text style={{color:colors.muted,fontSize:11}}>{money(t.afn_amount)} {t.counter_currency_code||'AFN'}</Text></View>
       </Card.Content></Card>)}
     </ScrollView>
-    {!isEmployee&&<FAB icon="plus" label="ثبت معامله" style={styles.fab} color="#fff" onPress={openTrade}/>}
+    <FAB icon="plus" label="ثبت معامله" style={styles.fab} color="#fff" onPress={openTrade}/>
     <Portal>
       <Dialog visible={selectedTrade!==null} onDismiss={()=>setSelectedTrade(null)} style={styles.dialog}>
         <Dialog.Title style={styles.dialogTitle}>جزئیات معامله ارز</Dialog.Title>
@@ -3360,7 +3360,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         </Dialog.Content>
         <Dialog.Actions><Button onPress={()=>setRateOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveRate} loading={saving} disabled={!rateCode.trim()||!rateName.trim()||!buyRate||!sellRate||saving}>ذخیره نرخ</Button></Dialog.Actions>
       </Dialog>
-      <Dialog visible={tradeOpen&&!isEmployee} onDismiss={()=>setTradeOpen(false)} style={styles.dialog}>
+      <Dialog visible={tradeOpen} onDismiss={()=>setTradeOpen(false)} style={styles.dialog}>
         <Dialog.Title style={styles.dialogTitle}>{editTradeId!==null?'ویرایش معامله ارز':'ثبت معامله ارز'}</Dialog.Title>
         <Dialog.Content>
           <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}>
