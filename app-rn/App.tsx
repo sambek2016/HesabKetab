@@ -1123,9 +1123,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
     const canonicalBroker=canonicalBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',canonicalBrokerId):null;
     let syncPayload:Record<string,any>={...row,...payloadOverrides,_sync_refs:syncRefs};
-    if(profile.role==='employee'&&item.source_table==='remittances'&&row.direction==='INCOMING'&&row.status==='PAID'&&link?.remote_id){
+    if(profile.role==='employee'&&item.source_table==='remittances'&&row.status==='PAID'&&link?.remote_id){
+     // Preserve the authoritative server payload for any manager-created remittance.
+     // Only payment status and verified payer fields may differ; local FK/id mappings
+     // must not accidentally rewrite the manager's original remittance data.
      const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
-     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:row.paid_by_user_id,paid_by_name:row.paid_by_name,paid_by_email:row.paid_by_email};}catch{}}
+     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:row.paid_by_user_id,paid_by_name:row.paid_by_name,paid_by_email:row.paid_by_email,paid_at:row.paid_at||new Date().toISOString()};}catch{}}
     }
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
@@ -1228,7 +1231,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(link&&link.remote_updated_at===remote.remote_updated_at)continue;
       if(link){
        const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
-       if(pending){skipped++;continue;}
+       // A manager-confirmed PAID state is authoritative over stale local queued edits.
+       // Do not let an old outbox item hide a completed payment from the employee.
+       const remotePaidRemittance=table==='remittances'&&payload.status==='PAID'&&remote.updated_by!==session.user.id;
+       if(pending&&!remotePaidRemittance){skipped++;continue;}
+       if(pending&&remotePaidRemittance)await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
       }
       const mapped={...payload};
       if(['customers','expenses'].includes(table)&&remote.broker_uuid)mapped.broker_uuid=remote.broker_uuid;
