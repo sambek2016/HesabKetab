@@ -3450,7 +3450,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC LIMIT 150`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']:[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
-  }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
+  }, [db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData,employeeScope]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh); }, [load]);
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
   const [editingPaymentId,setEditingPaymentId]=useState<number|null>(null);
