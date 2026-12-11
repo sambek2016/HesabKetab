@@ -2503,7 +2503,7 @@ function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:Mod
   {key:'activity' as const,label:activeLanguage==='en'?'Daily Journal':'روزنامچه',icon:'notebook-outline'}
  ].filter(tab=>tab.key==='home'||isAdmin||allowedModules.includes(tab.key));
  return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:colors.surface,borderTopWidth:1,borderTopColor:colors.outline,paddingHorizontal:8,paddingTop:8,paddingBottom:Platform.OS==='ios'?20:9,minHeight:72,elevation:12}}>
-  {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" onPress={()=>onSelect(tab.key)} style={{flex:1,borderRadius:22,marginHorizontal:3,backgroundColor:active?colors.secondary+'25':'transparent'}} contentStyle={{height:54,flexDirection:'column',gap:1}} labelStyle={{fontSize:11,lineHeight:16,fontWeight:active?'700':'500',color:active?colors.secondary:colors.muted,marginHorizontal:0,marginVertical:0}} icon={({size,color})=><Icon source={tab.icon} size={23} color={active?colors.secondary:colors.muted}/>}>{tab.label}</PaperButton>;})}
+  {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" accessibilityLabel={tab.label} onPress={()=>onSelect(tab.key)} style={{flex:1,borderRadius:22,marginHorizontal:5,backgroundColor:active?colors.secondary+'25':'transparent'}} contentStyle={{height:54,justifyContent:'center',alignItems:'center'}} icon={({size,color})=><Icon source={tab.icon} size={27} color={active?colors.secondary:colors.muted}/>}/>;})}
  </View>;
 }
 
