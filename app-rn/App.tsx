@@ -16,7 +16,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
 import { calculateWeightedFxProfit } from './accounting';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
-import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import {
   MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar as PaperAppbar, Avatar, Button as PaperButton, Card, Chip as PaperChip, Dialog as PaperDialog,
   Divider, FAB as PaperFAB, Icon, Portal, Searchbar as PaperSearchbar, Surface, Text as PaperText, TextInput as PaperTextInput, configureFonts
@@ -3807,6 +3807,7 @@ function safeMediaExtension(path:string){const ext=path.split('?')[0].split('.')
 
 function BackupScreen({ onBack }: { onBack: () => void }) {
  const db=useSQLiteContext();
+ const syncNow=useContext(CloudSyncContext);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const [confirmRestore,setConfirmRestore]=useState(false);
@@ -3845,6 +3846,96 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
   }catch(e){setMessage('ساخت پشتیبان ناموفق بود: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
   finally{setBusy(false);}
  },[db,busy]);
+ const importLegacyDatabase=useCallback(async()=>{
+  if(busy)return;
+  setBusy(true);setMessage('');
+  let legacyDb:SQLiteDatabase|null=null;
+  let copiedUri:string|null=null;
+  try{
+   const picked=await DocumentPicker.getDocumentAsync({type:'*/*',copyToCacheDirectory:true,multiple:false});
+   if(picked.canceled)return;
+   const asset=picked.assets[0];
+   if(!/\\.(db|sqlite|sqlite3)$/i.test(asset.name||''))throw new Error('فایل پشتیبان نسخه قدیمی باید با پسوند DB یا SQLite باشد.');
+   copiedUri=(FileSystem.documentDirectory||FileSystem.cacheDirectory||'')+'legacy-import-'+Date.now()+'.db';
+   if(!copiedUri)throw new Error('فضای موقت در دسترس نیست.');
+   await FileSystem.copyAsync({from:asset.uri,to:copiedUri});
+   const directory=copiedUri.slice(0,copiedUri.lastIndexOf('/')+1);
+   const databaseName=copiedUri.slice(copiedUri.lastIndexOf('/')+1);
+   legacyDb=await openDatabaseAsync(databaseName,{},directory);
+   const check=await legacyDb.getFirstAsync<{quick_check:string}>('PRAGMA quick_check');
+   if(check?.quick_check!=='ok')throw new Error('فایل SQLite خراب یا ناقص است.');
+   const sourceNames=(await legacyDb.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")).map(x=>x.name);
+   if(!sourceNames.includes('customers')||!sourceNames.includes('remittances'))throw new Error('این فایل، پشتیبان شناخته‌شده برنامه حساب‌کتاب نسخه Java نیست.');
+   const targetNames=new Set((await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")).map(x=>x.name));
+   const order=['brokers','customers','products','exchange_rates','account_transactions','remittances','exchange_transactions','payments','transaction_items','customer_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','rate_history','audit_logs'];
+   const foreignKeys:Record<string,Record<string,string>>={
+    account_transactions:{customer_id:'customers'},
+    transaction_items:{transaction_id:'account_transactions',product_id:'products'},
+    payments:{customer_id:'customers',transaction_id:'account_transactions',broker_id:'brokers'},
+    exchange_transactions:{customer_id:'customers'},
+    remittances:{sender_customer_id:'customers',receiver_customer_id:'customers',broker_id:'brokers'},
+    customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
+    broker_ledger:{broker_id:'brokers',remittance_id:'remittances'},
+    broker_exchange_ledger:{broker_id:'brokers',exchange_transaction_id:'exchange_transactions'},
+    broker_payment_ledger:{broker_id:'brokers',payment_id:'payments'}
+   };
+   const idMaps:Record<string,Map<number,number>>={};
+   for(const table of order)idMaps[table]=new Map<number,number>();
+   const counts:Record<string,number>={};let skipped=0;let total=0;
+   const targetColumns:Record<string,Set<string>>={};
+   for(const table of order){if(!targetNames.has(table)||!sourceNames.includes(table))continue;const cols=await db.getAllAsync<{name:string}>('PRAGMA table_info("'+table+'")');targetColumns[table]=new Set(cols.map(x=>x.name));}
+   await db.withTransactionAsync(async()=>{
+    for(const table of order){
+     if(!sourceNames.includes(table)||!targetNames.has(table))continue;
+     const rows=await legacyDb!.getAllAsync<Record<string,unknown>>('SELECT * FROM "'+table+'" ORDER BY id ASC');
+     counts[table]=0;
+     for(const sourceRow of rows){
+      total++;
+      const oldId=Number(sourceRow.id);
+      if(Number.isSafeInteger(oldId)&&oldId>0){
+       let match:any=null;
+       if(table==='brokers'&&typeof sourceRow.name==='string')match=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE lower(name)=lower(?) LIMIT 1',sourceRow.name);
+       else if(table==='remittances'&&typeof sourceRow.tracking_number==='string')match=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE tracking_number=? LIMIT 1',sourceRow.tracking_number);
+       else if(table==='exchange_rates'&&typeof sourceRow.currency_code==='string')match=await db.getFirstAsync<{currency_code:string}>('SELECT currency_code FROM exchange_rates WHERE currency_code=?',sourceRow.currency_code);
+       if(match){if(table!=='exchange_rates'&&match.id!=null)idMaps[table].set(oldId,Number(match.id));skipped++;continue;}
+      }
+      const row:Record<string,unknown>={};
+      for(const [key,value] of Object.entries(sourceRow)){
+       if(!targetColumns[table]?.has(key))continue;
+       if((key==='image_path'||key==='receiver_id_image_path')&&typeof value==='string'&&value) {row[key]=null;continue;}
+       row[key]=value;
+      }
+      let invalidParent=false;
+      for(const [column,parent] of Object.entries(foreignKeys[table]||{})){
+       const value=Number(row[column]||0);
+       if(!value)continue;
+       let mapped=idMaps[parent]?.get(value);
+       if(mapped==null){const exists=await db.getFirstAsync<{id:number}>('SELECT id FROM "'+parent+'" WHERE id=?',value);if(exists)mapped=Number(exists.id);}
+       if(mapped==null){if(['transaction_items','customer_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger'].includes(table)){invalidParent=true;break;}row[column]=null;}
+       else row[column]=mapped;
+      }
+      if(invalidParent){skipped++;continue;}
+      if(row.id!=null){
+       const collision=await db.getFirstAsync<{id:number}>('SELECT id FROM "'+table+'" WHERE id=?',Number(row.id));
+       if(collision)delete row.id;
+      }
+      const columns=Object.keys(row);
+      if(columns.length===0){skipped++;continue;}
+      const result=await db.runAsync('INSERT INTO "'+table+'" ('+columns.map(k=>'"'+k+'"').join(',')+') VALUES ('+columns.map(()=>'?').join(',')+')',...columns.map(k=>row[k] as string|number|null|Uint8Array));
+      if(Number.isSafeInteger(oldId)&&oldId>0&&table!=='exchange_rates')idMaps[table].set(oldId,Number(result.lastInsertRowId||oldId));
+      counts[table]=(counts[table]||0)+1;
+     }
+    }
+    const violations=await db.getAllAsync<Record<string,unknown>>('PRAGMA foreign_key_check');
+    if(violations.length)throw new Error('برخی ارتباط‌های مالی در فایل قدیمی ناقص است؛ برای جلوگیری از ورود ناقص، عملیات لغو شد.');
+   });
+   const imported=Object.entries(counts).filter(([,n])=>n>0).map(([name,n])=>name+': '+n).join('، ');
+   let syncMessage='';
+   if(syncNow){try{const ok=await syncNow();syncMessage=ok?' همگام‌سازی سرور نیز اجرا شد.':' اطلاعات وارد گوشی شد؛ همگام‌سازی سرور کامل نشد و باید دوباره اجرا شود.';}catch{syncMessage=' اطلاعات وارد گوشی شد؛ همگام‌سازی سرور انجام نشد.';}}
+   setMessage('انتقال نسخه Java کامل شد. '+imported+' • مجموع رکوردهای بررسی‌شده: '+total+' • موارد تکراری/ناسازگار: '+skipped+'.'+syncMessage+' عکس‌های داخل حافظه خصوصی برنامه قدیمی در فایل DB نیستند و جداگانه منتقل نمی‌شوند.');
+  }catch(e){setMessage('انتقال نسخه قدیمی ناموفق بود: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));}
+  finally{try{await legacyDb?.closeAsync();}catch{}if(copiedUri){try{await FileSystem.deleteAsync(copiedUri,{idempotent:true});}catch{}}setBusy(false);}
+ },[db,busy,syncNow]);
  const restoreBackup=useCallback(async()=>{
   if(busy)return;
   setBusy(true);setMessage('');
@@ -3903,6 +3994,13 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="پشتیبان‌گیری و بازیابی" titleStyle={styles.appbarTitle}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:14}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
+    <Avatar.Icon size={58} icon="database-import-outline" style={{backgroundColor:colors.teal,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>انتقال اطلاعات نسخه قدیمی Java</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25,marginTop:8}}>فایل پشتیبان DB که از برنامه Java گرفته‌ای انتخاب کن. اطلاعات موجود حذف نمی‌شود؛ مشتریان، صرافان، حواله‌ها، دریافت‌وپرداخت‌ها، خریدوفروش ارز و دفترکل‌ها به اطلاعات فعلی اضافه می‌شوند. موارد تکراری صراف و شماره حواله دوباره وارد نمی‌شوند.</Text>
+    <Text style={{color:colors.orange,textAlign:'right',lineHeight:22,marginTop:6}}>قبل از انتقال، از برنامه جدید نیز پشتیبان بگیر. عکس‌هایی که فقط در حافظه خصوصی برنامه قدیمی بوده‌اند، داخل فایل DB نیستند.</Text>
+    <Button mode="contained" icon="database-import" loading={busy} disabled={busy} onPress={importLegacyDatabase} style={{marginTop:16}}>انتخاب فایل پشتیبان Java و انتقال</Button>
+   </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
     <Avatar.Icon size={58} icon="cloud-upload-outline" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
     <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>پشتیبان کامل اطلاعات و عکس‌ها</Text>
