@@ -227,9 +227,14 @@ const Searchbar=(props:React.ComponentProps<typeof PaperSearchbar>)=>{const appe
 
 
 async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<boolean>)|null){
- if(!syncNow){Alert.alert('همگام‌سازی ناممکن است','اتصال حساب به سرور در دسترس نیست.');return;}
- try{const synced=await syncNow();if(!synced){Alert.alert('به‌روزرسانی ناموفق','همگام‌سازی با سرور کامل نشد. اتصال اینترنت و پیام خطای همگام‌سازی را بررسی کنید.');return;}await load();}
- catch(e:any){Alert.alert('به‌روزرسانی ناموفق',e?.message||'دریافت اطلاعات از سرور انجام نشد.');}
+ try{
+  const synced=syncNow?await syncNow():false;
+  await load();
+  if(!synced)Alert.alert('اطلاعات محلی نمایش داده شد','همگام‌سازی با سرور انجام نشد. تغییرات محلی محفوظ می‌ماند و پس از اتصال دوباره ارسال می‌شود.');
+ }catch(e:any){
+  try{await load();}catch{}
+  Alert.alert('به‌روزرسانی سرور ناموفق بود','اطلاعات ذخیره‌شده روی گوشی نمایش داده شد. '+(e?.message||'پس از اتصال اینترنت دوباره تلاش کنید.'));
+ }
 }
 
 type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance';
