@@ -3750,7 +3750,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
  const load=useCallback(async()=>{
   setBusy(true);setMessage('');
   try{
-   const customerSql=`SELECT CAST(id AS TEXT) id,'customer' kind,name title,due_date,COALESCE(phone,'') detail FROM customers WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' ${isEmployee?(showManagerData?'AND (owner_user_id=? OR owner_user_id IS NULL)':'AND owner_user_id=?'):''}`;
+   const customerSql=`SELECT CAST(id AS TEXT) id,'customer' kind,name title,due_date,COALESCE(phone,'') detail FROM customers WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' ${isEmployee?'AND owner_user_id=?':''}`;
    const customerRows=await db.getAllAsync<DueReminderRow>(customerSql,...(isEmployee?[currentUserId||'']:[]));
    const remittanceSql=`SELECT CAST(id AS TEXT) id,'remittance' kind,('حواله شماره '||tracking_number) title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING' ${isEmployee?'AND created_by_user_id=?':''}`;
    const remittanceRows=await db.getAllAsync<DueReminderRow>(remittanceSql,...(isEmployee?[currentUserId||'']:[]));
@@ -3790,15 +3790,11 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.Content title="یادآوری سررسید" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:9}}>
-    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری بدهی و حواله</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:24}}>برای تاریخ سررسید مشتری و حوالهٔ پرداخت‌نشده، اعلان روی همین گوشی تنظیم می‌شود. اعلان‌ها محلی‌اند و برای هر گوشی باید جداگانه فعال شوند.</Text>
-    <View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap'}}>
-     <Chip compact>{'کل موارد: '+rows.length}</Chip><Chip compact>{'عقب‌افتاده: '+overdue.length}</Chip><Chip compact>{'پیش‌رو: '+upcoming.length}</Chip>
-    </View>
-    <Button mode="contained" icon="bell-ring" loading={busy} disabled={busy||rows.length===0} onPress={enableReminders}>فعال‌سازی / بروزرسانی یادآوری‌ها</Button>
-    {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:22}}>{message}</Text>}
-   </Surface>
+   <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:8}}>
+    <Text style={{color:colors.muted,fontSize:12}}>{'سررسیدهای خودم • '+rows.length+' مورد'}</Text>
+    <Button compact mode="outlined" icon="bell-ring" loading={busy} disabled={busy||rows.length===0} onPress={enableReminders}>تنظیم اعلان</Button>
+   </View>
+   {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:22}}>{message}</Text>
    {rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>سررسید ثبت‌شده‌ای پیدا نشد. برای مشتری تاریخ سررسید و برای حواله تاریخ سررسید تعیین کنید.</Text></Surface>:rows.map(row=><Card key={row.kind+'-'+row.id} style={styles.entryCard}><Card.Content style={{gap:5}}>
     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',gap:8}}><Text style={styles.customerName}>{row.title}</Text><Chip compact>{row.kind==='customer'?'بدهی مشتری':'حواله'}</Chip></View>
     <Text style={styles.customerMeta}>سررسید: {dateBoth(row.due_date.slice(0,10))}</Text>
