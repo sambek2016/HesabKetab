@@ -639,6 +639,10 @@ function normalizeEmployeeModules(values:ModuleKey[]) {
 
 
 type AccountProfile = { display_name: string | null; role: 'admin' | 'employee'; active: boolean; broker_id: number | null; assigned_broker_uuid: string | null; allowed_modules?: ModuleKey[] | null };
+const CACHED_PROFILE_KEY='hesab-ketab-offline-profile-v1';
+const CACHED_SESSION_KEY='hesab-ketab-offline-session-v1';
+const CACHED_DEVICE_APPROVAL_KEY='hesab-ketab-offline-device-approved-v1';
+const isNetworkUnavailable=(e:any)=>/network request failed|failed to fetch|networkerror|network error|fetch failed|timed? ?out|internet|offline|connection refused|unable to resolve host|no address associated/i.test(String(e?.message||e?.error_description||e||''));
 
 function AuthGate({ children }: { children: React.ReactNode }) {
  const db=useSQLiteContext();
