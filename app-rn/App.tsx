@@ -110,8 +110,10 @@ function ExportMenu({title,rows,fileBase}:{title:string;rows:string[][];fileBase
  return <><Appbar.Action icon="file-export-outline" onPress={()=>setOpen(true)} iconColor={colors.text}/><Portal><Dialog visible={open} onDismiss={()=>setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>خروجی {title}</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>نوع فایل را انتخاب کنید؛ نام فایل همراه تاریخ امروز ساخته می‌شود.</Text><View style={{gap:10,marginTop:14}}><Button mode="outlined" icon="file-pdf-box" loading={busy} disabled={busy} onPress={()=>run('pdf')}>ذخیره و اشتراک PDF</Button><Button mode="outlined" icon="file-excel" loading={busy} disabled={busy} onPress={()=>run('excel')}>خروجی Excel واقعی (XLSX)</Button></View></Dialog.Content><Dialog.Actions><Button onPress={()=>setOpen(false)} disabled={busy}>بستن</Button></Dialog.Actions></Dialog></Portal></>;
 }
 
-function makePaperTheme() {\n return {
-  ...MD3DarkTheme,
+function makePaperTheme(mode:'dark'|'light'='dark') {
+ const base=mode==='light'?MD3LightTheme:MD3DarkTheme;
+ return {
+  ...base,
   roundness: 4,
   colors: {
     ...base.colors,
