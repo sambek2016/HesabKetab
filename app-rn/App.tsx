@@ -925,7 +925,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         'SELECT remote_local_id,origin_device_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',parentTable,String(parentLocalId)
        );
        if(!parentLink){
-        if(profile.role==='employee'&&(parentTable==='customers'||item.source_table==='transaction_items'&&parentTable==='account_transactions'||item.source_table==='broker_exchange_ledger'&&parentTable==='exchange_transactions'||item.source_table==='payments'&&parentTable==='account_transactions')){missingParent=true;break;}
+        if(profile.role==='employee'&&(parentTable==='customers'||table==='transaction_items'&&parentTable==='account_transactions'||table==='broker_exchange_ledger'&&parentTable==='exchange_transactions'||table==='payments'&&parentTable==='account_transactions')){missingParent=true;break;}
       if(profile.role==='employee'&&(parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
          payloadOverrides[field]=parentTable==='account_transactions'?null:0;
          continue;
@@ -1105,7 +1105,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(profile.role==='employee'&&item.source_table==='customer_manual_ledger'&&parentTable==='customers'){
        missingParent=true;break;
       }
-      if(profile.role==='employee'&&(parentTable==='customers'||parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
+      if(profile.role==='employee'&&(parentTable==='customers'||item.source_table==='transaction_items'&&parentTable==='account_transactions'||item.source_table==='broker_exchange_ledger'&&parentTable==='exchange_transactions'||item.source_table==='payments'&&parentTable==='account_transactions')){missingParent=true;break;}
+      if(profile.role==='employee'&&(parentTable==='account_transactions'||parentTable==='brokers'||parentTable==='exchange_transactions')){
        payloadOverrides[field]=parentTable==='account_transactions'?null:0;
        continue;
       }
