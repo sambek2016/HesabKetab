@@ -3723,6 +3723,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingCounted,setClosingCounted]=useState('');
  const [closingSystem,setClosingSystem]=useState(0);
  const [closingMovement,setClosingMovement]=useState(0);
+ const [closingExpanded,setClosingExpanded]=useState(true);
  const [closingNote,setClosingNote]=useState('');
  const [closingBusy,setClosingBusy]=useState(false);
  const [closingSaved,setClosingSaved]=useState(false);
@@ -3884,17 +3885,22 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:14}}>
-    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بستن حساب روزانه</Text>
-    <Text style={[styles.customerMeta,{marginTop:4}]}>بیلانس افتتاحیه، اختتامیهٔ سیستم و موجودی واقعی را ثبت کنید؛ اختلاف خودکار محاسبه و در سرور ذخیره می‌شود.</Text>
-    {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginTop:10}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
-    {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
-    <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
-    <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
-    <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} onChangeText={v=>{setClosingOpening(v);setClosingSystem((Number(v.replace(/,/g,''))||0)+closingMovement);}} keyboardType="decimal-pad" style={styles.formInput}/>
-    <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف شمارش: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
-    <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
-    <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
-    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
+    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
+     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بستن حساب روزانه</Text>
+     <Appbar.Action icon={closingExpanded?'chevron-up':'chevron-down'} onPress={()=>setClosingExpanded(v=>!v)} iconColor={colors.text} accessibilityLabel={closingExpanded?'کوچک‌کردن بستن حساب روزانه':'بازکردن بستن حساب روزانه'}/>
+    </View>
+    {closingExpanded&&<>
+     <Text style={[styles.customerMeta,{marginTop:4}]}>بیلانس افتتاحیه، اختتامیهٔ سیستم و موجودی واقعی را ثبت کنید؛ اختلاف خودکار محاسبه و در سرور ذخیره می‌شود.</Text>
+     {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginTop:10}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
+     {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
+     <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
+     <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
+     <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} onChangeText={v=>{setClosingOpening(v);setClosingSystem((Number(v.replace(/,/g,''))||0)+closingMovement);}} keyboardType="decimal-pad" style={styles.formInput}/>
+     <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف شمارش: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
+     <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
+     <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
+     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
+    </>}
    </Surface>
    {isEmployee?<View style={{gap:12}}>
     {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
