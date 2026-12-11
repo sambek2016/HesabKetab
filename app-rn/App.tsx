@@ -33,7 +33,7 @@ async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<bool
  catch(e:any){Alert.alert('به‌روزرسانی ناموفق',e?.message||'دریافت اطلاعات از سرور انجام نشد.');}
 }
 
-type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders';
+type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
 
 
@@ -398,7 +398,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
 const menuItems: { key: ModuleKey; title: string; icon: string; color: string; description: string }[] = [
   { key: 'exchange', title: 'خرید و فروش ارز', icon: 'swap-horizontal', color: colors.cyan, description: 'ثبت معاملات خرید و فروش ارز' },
   { key: 'remittances', title: 'حواله‌ها', icon: 'send', color: colors.violet, description: 'ثبت و پیگیری حواله‌های ورودی و خروجی' },
-  { key: 'reminders', title: 'یادآوری سررسید', icon: 'bell-alert-outline', color: colors.orange, description: 'یادآوری بدهی مشتری و حواله‌های سررسیدشده' },
+  { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.teal, description: 'مشاهده نقدینه، طلب‌ها و بدهی‌ها' },
   { key: 'parties', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و صراف‌ها' },
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
   { key: 'expenses', title: 'مصارف', icon: 'cash-minus', color: colors.orange, description: 'ثبت کرایه، برق، معاش و سایر هزینه‌ها' },
@@ -413,13 +413,13 @@ const employeePermissionOptions: {key:ModuleKey;title:string}[] = [
  {key:'reports',title:'گزارش‌ها'},{key:'balance',title:'بیلانس'},
  {key:'activity',title:'تاریخچه فعالیت‌ها'},{key:'settings',title:'تنظیمات'},
  {key:'backup',title:'پشتیبان‌گیری'},{key:'pinSettings',title:'قفل و رمز PIN'},
- {key:'support',title:'پشتیبانی'},{key:'reminders',title:'یادآوری سررسید'}
+ {key:'support',title:'پشتیبانی'},{key:'reminders',title:'یادآوری سررسید'},{key:'appearance',title:'ظاهر و زبان'}
 ];
 const defaultEmployeeModules = employeePermissionOptions.map(x=>x.key);
 const employeeModuleGroups: Partial<Record<ModuleKey,ModuleKey[]>> = {
  parties:['customers','brokers'],
- reportCenter:['reports','balance','activity'],
- settings:['backup','pinSettings','support']
+ reportCenter:['reports','activity','reminders'],
+ settings:['backup','pinSettings','support','appearance']
 };
 function normalizeEmployeeModules(values:ModuleKey[]) {
  const selected=new Set(values);
@@ -1738,8 +1738,8 @@ function AppShell() {
   },[]);
   const [dashboardScrollY,setDashboardScrollY]=useState(0);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
-  const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'balance' as ModuleKey,title:'بیلانس',icon:'scale-balance',description:'نقدینه، طلب‌ها و بدهی‌ها'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'},...(isAdmin?[{key:'inbox' as ModuleKey,title:'صندوق بررسی اطلاعات دریافتی',icon:'tray-arrow-down',description:'بازبینی رکوردهای دریافت‌شده از سرور'}]:[])];
-  const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'},...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',description:'ساخت حساب، تعیین صراف و سطح دسترسی'}]:[])];
+  const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'reminders' as ModuleKey,title:'یادآوری سررسید',icon:'bell-alert-outline',description:'یادآوری بدهی مشتری و حواله‌های سررسیدشده'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'},...(isAdmin?[{key:'inbox' as ModuleKey,title:'صندوق بررسی اطلاعات دریافتی',icon:'tray-arrow-down',description:'بازبینی رکوردهای دریافت‌شده از سرور'}]:[])];
+  const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'},{key:'appearance' as ModuleKey,title:'ظاهر و زبان',icon:'theme-light-dark',description:'انتخاب حالت تاریک یا روشن و زبان برنامه'},...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',description:'ساخت حساب، تعیین صراف و سطح دسترسی'}]:[])];
   const visibleReports=reports.filter(x=>isAdmin||x.key!=='inbox');
   const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}];
   const canSee=(key:ModuleKey)=>isAdmin||!['inbox','devices','employees'].includes(key);
@@ -1753,18 +1753,50 @@ function AppShell() {
     screen==='expenses'?<ExpensesScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
     screen==='reports'?<ReportsScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reports')}/>:
     screen==='balance'?<BalanceScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('balance')}/>:
-    screen==='reminders'?<DueRemindersScreen onBack={()=>setScreen(null)} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reminders')}/>:
+    screen==='reminders'?<DueRemindersScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reminders')}/>:
     screen==='activity'?<ActivityScreen onBack={()=>setScreen('reportCenter')} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('activity')}/>:
     screen==='backup'?<BackupScreen onBack={()=>setScreen('settings')}/>:
     screen==='inbox'?<CloudInboxScreen onBack={()=>setScreen('reportCenter')}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
-    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>['pinSettings','support'].includes(x.key))} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>['pinSettings','support','appearance'].includes(x.key))} onBack={()=>setScreen(null)} onOpen={setScreen}/>:
+    screen==='appearance'?<AppearanceSettingsScreen onBack={()=>setScreen('settings')}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={()=>setScreen('settings')}/>:
     screen==='devices'?<DeviceManagementScreen onBack={()=>setScreen('settings')}/>:
     screen==='employees'?<EmployeeManagementScreen onBack={()=>setScreen('settings')}/>:
     screen==='support'?<SupportScreen onBack={()=>setScreen('settings')} isAdmin={isAdmin} currentUserName={currentUserName}/>:
     screen&&selected?<PlaceholderScreen item={selected} onBack={()=>setScreen(null)}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName}/>}
   </View>;
+}
+
+function AppearanceSettingsScreen({onBack}:{onBack:()=>void}) {
+ const [mode,setMode]=useState<'dark'|'light'>('dark');
+ const [language,setLanguage]=useState<'fa'|'en'>('fa');
+ const [loading,setLoading]=useState(true);
+ const [notice,setNotice]=useState('');
+ useEffect(()=>{let alive=true;(async()=>{try{const savedMode=await SecureStore.getItemAsync('appearance_mode');const savedLanguage=await SecureStore.getItemAsync('app_language');if(alive){if(savedMode==='light'||savedMode==='dark')setMode(savedMode);if(savedLanguage==='fa'||savedLanguage==='en')setLanguage(savedLanguage);}}catch{}finally{if(alive)setLoading(false);}})();return()=>{alive=false;};},[]);
+ const saveMode=async(value:'dark'|'light')=>{setMode(value);try{await SecureStore.setItemAsync('appearance_mode',value);setNotice('حالت نمایش ذخیره شد. برای اعمال کامل ظاهر جدید، برنامه را یک‌بار ببندید و باز کنید.');}catch{setNotice('ذخیره حالت نمایش ناموفق بود.');}};
+ const saveLanguage=async(value:'fa'|'en')=>{setLanguage(value);try{await SecureStore.setItemAsync('app_language',value);setNotice(value==='en'?'زبان انگلیسی انتخاب شد؛ ترجمه همه صفحه‌ها در نسخه بعدی تکمیل می‌شود.':'زبان فارسی انتخاب شد.');}catch{setNotice('ذخیره زبان ناموفق بود.');}};
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="ظاهر و زبان" titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,gap:14}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:12}}>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',fontSize:17}}>حالت نمایش</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>حالت تاریک یا روشن را انتخاب کنید.</Text>
+    <View style={{flexDirection:'row-reverse',gap:8}}>
+     <Button mode={mode==='dark'?'contained':'outlined'} icon="weather-night" disabled={loading} onPress={()=>saveMode('dark')}>حالت تاریک</Button>
+     <Button mode={mode==='light'?'contained':'outlined'} icon="white-balance-sunny" disabled={loading} onPress={()=>saveMode('light')}>حالت روشن</Button>
+    </View>
+   </Surface>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:12}}>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',fontSize:17}}>زبان برنامه</Text>
+    <View style={{flexDirection:'row-reverse',gap:8}}>
+     <Button mode={language==='fa'?'contained':'outlined'} disabled={loading} onPress={()=>saveLanguage('fa')}>فارسی</Button>
+     <Button mode={language==='en'?'contained':'outlined'} disabled={loading} onPress={()=>saveLanguage('en')}>English</Button>
+    </View>
+   </Surface>
+   {!!notice&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{notice}</Text>}
+  </ScrollView>
+ </View>;
 }
 
 function PinSettingsScreen({onBack}:{onBack:()=>void}) {
