@@ -108,9 +108,41 @@ const englishText:Record<string,string>={
 "ایمیل حساب کارمند از نشست معتبر دریافت نشد. دوباره وارد حساب شو.":"Could not get the employee email from a valid session. Sign in again.",
 "ایمیل حساب کارمند معتبر نیست.":"The employee account email is invalid.",
 "حواله پرداخت شده":"Remittance paid",
-"وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.":"A paid remittance cannot be changed or cancelled."
+"وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.":"A paid remittance cannot be changed or cancelled.",
+"بررسی نشست ناموفق بود: ":"Session check failed: ",
+"خواندن حساب کاربری ناموفق بود: ":"Could not load account: ",
+"بررسی مجوز گوشی ناموفق بود: ":"Device permission check failed: ",
+"خواندن هویت صراف‌های مرکزی ناموفق بود: ":"Could not load central broker identities: ",
+"خواندن ارتباط کارمند و صراف برای همگام‌سازی مشتریان ناموفق بود: ":"Could not load employee-to-broker links for customer sync: ",
+"ارسال ":"Sent ",
+"همگام‌سازی ناموفق: ":"Sync failed: ",
+"ادغام انجام شد: ":"Merge completed: ",
+"ادغام ناموفق: ":"Merge failed: ",
+"دریافت از سرور ناموفق: ":"Server download failed: ",
+"همگام‌سازی با سرور ناموفق بود: ":"Server sync failed: ",
+"ساخت حساب ناموفق بود: ":"Account creation failed: ",
+"تغییر ایمیل یا رمز ناموفق بود: ":"Email or password update failed: ",
+"ذخیره انجام نشد: ":"Save failed: ",
+"ذخیره محدودیت ناموفق بود: ":"Saving the limit failed: ",
+"ارسال درخواست ناموفق بود: ":"Request submission failed: ",
+"ثبت پاسخ ناموفق بود: ":"Reply submission failed: ",
+"تنظیم یادآوری ناموفق بود: ":"Setting reminders failed: ",
+"خواندن سررسیدها ناموفق بود: ":"Could not load due dates: ",
+"ساخت پشتیبان ناموفق بود: ":"Backup creation failed: ",
+"بازیابی انجام نشد: ":"Restore failed: ",
+"فایل عکس پیدا نشد: ":"Photo file not found: ",
+"حذف گوشی ناموفق بود: ":"Removing device failed: ",
+"تغییر وضعیت انجام نشد: ":"Status update failed: ",
+"خواندن فهرست گوشی‌ها ناموفق بود: ":"Could not load device list: ",
+"حساب ساخته شد، اما اختصاص شناسه مرکزی صراف انجام نشد: ":"Account was created, but assigning its central broker ID failed: ",
+"حساب ساخته شد، اما فعال‌سازی پس از تعیین مجوزها انجام نشد: ":"Account was created, but activation after setting permissions failed: ",
+"خواندن فهرست صراف‌های مرکزی ناموفق بود: ":"Could not load central broker list: ",
+"اتصال صراف ناموفق بود: ":"Broker linking failed: ",
+"ثبت شناسه مرکزی صراف «":"Registering central identity for broker “",
+"اتصال صراف «":"Linking broker “",
+"خواندن اتصال قبلی صراف «":"Could not read previous link for broker “"
 };
-function tr(value:unknown,language:'fa'|'en'=activeLanguage):unknown{return language==='en'&&typeof value==='string'?(englishText[value]||value):value;}
+function tr(value:unknown,language:'fa'|'en'=activeLanguage):unknown{if(language!=='en'||typeof value!=='string')return value;const exact=englishText[value];if(exact)return exact;const trimmed=value.trim();const translated=englishText[trimmed];if(translated){const at=value.indexOf(trimmed);return value.slice(0,at)+translated+value.slice(at+trimmed.length);}const prefix=Object.keys(englishText).filter(key=>key.length>3&&key.endsWith(' ')&&value.startsWith(key)).sort((x,y)=>y.length-x.length)[0];return prefix?englishText[prefix]+value.slice(prefix.length):value;}
 const Alert={alert:(title?:string,message?:string,buttons?:any[],options?:any)=>NativeAlert.alert(String(tr(title)||''),tr(message) as string|undefined,buttons?.map(b=>({...b,text:tr(b.text) as string})) as any,options)};
 function translateNode(node:React.ReactNode,language:'fa'|'en'):React.ReactNode{
  if(typeof node==='string')return tr(node,language) as string;
@@ -2524,15 +2556,15 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const shareRemittance=async(r:Remittance)=>{
   const shareAmount=r.payment_amount>0?r.payment_amount:r.amount;
   const shareCurrency=r.payment_currency_code||r.currency_code;
-  const text=`📅 تاریخ: ${dateBoth(r.date)} |
-🔐 نمبر حواله: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number} |
-🧑‍💼 فرستنده: ${r.sender_name} |
-👨‍💼 گیرنده: ${r.receiver_name} |
-🧭 هدف: ${r.destination_city||'—'} |${r.direction==='INCOMING'?'\n📞 تماس: 0731066648 |':''}
+  const text=`📅 ${activeLanguage==='en'?'Date':'تاریخ'}: ${dateBoth(r.date)} |
+🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number} |
+🧑‍💼 ${activeLanguage==='en'?'Sender':'فرستنده'}: ${r.sender_name} |
+👨‍💼 ${activeLanguage==='en'?'Receiver':'گیرنده'}: ${r.receiver_name} |
+🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'} |${r.direction==='INCOMING'?'\n📞 ${activeLanguage==='en'?'Contact':'تماس'}: 0731066648 |':''}
 
-💸 مبلغ: *${money(shareAmount)} ${currencyInWords(shareCurrency)}* |
-📜 به حروف: *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}* |`;
-  await Share.share({message:text,title:'مشخصات حواله'});
+💸 ${activeLanguage==='en'?'Amount':'مبلغ'}: *${money(shareAmount)} ${currencyInWords(shareCurrency)}* |
+📜 ${activeLanguage==='en'?'In words':'به حروف'}: *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}* |`;
+  await Share.share({message:text,title:activeLanguage==='en'?'Remittance details':'مشخصات حواله'});
  };
  const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim())).sort((a,b)=>(b.created_at||b.date||'').localeCompare(a.created_at||a.date||'')||b.id-a.id);
  const detailBrokerName=(id:number|null|undefined)=>id?brokers.find(b=>Number(b.id)===Number(id))?.name||'صراف ثبت‌شده':'مرکز';
