@@ -2453,19 +2453,17 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
  const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
-  const rawRows=await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee&&!showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee&&!showManagerData?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[]));
-  const signedRows=await Promise.all(rawRows.map(async row=>{
-   const signPath=async(path:string|null|undefined)=>{
-    if(!path||! /^(receipts|receiver-ids)\//.test(path)||!supabase)return path||null;
-    try{const {data,error}=await supabase.storage.from('remittance-receipts').createSignedUrl(path,3600);return error?null:data.signedUrl;}catch{return null;}
-   };
-   return {...row,image_path:await signPath(row.image_path),receiver_id_image_path:await signPath(row.receiver_id_image_path)};
-  }));
-  setRows(signedRows);
-  setSelectedRemittance(previous=>previous?signedRows.find(x=>x.id===previous.id)||previous:previous);
+  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee&&!showManagerData?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee&&!showManagerData?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[])));
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
   setBrokers(await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name'));
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
+ const openRemittanceDetails=async(r:Remittance)=>{
+  const signPath=async(path:string|null|undefined)=>{
+   if(!path||! /^(receipts|receiver-ids)\//.test(path)||!supabase)return path||null;
+   try{const {data,error}=await supabase.storage.from('remittance-receipts').createSignedUrl(path,3600);return error?null:data.signedUrl;}catch{return null;}
+  };
+  setSelectedRemittance({...r,image_path:await signPath(r.image_path),receiver_id_image_path:await signPath(r.receiver_id_image_path)});
+ };
  const uploadRemittanceMedia=async(r:Remittance,uri:string,ext:string,folder:'receipts'|'receiver-ids')=>{
   if(!supabase)throw new Error('اتصال سرور برقرار نیست.');
   if(onRefreshFromCloud){const synced=await onRefreshFromCloud();if(!synced)throw new Error('همگام‌سازی حواله با سرور کامل نشد.');}
@@ -2640,7 +2638,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receiver-ids');
    await db.runAsync('UPDATE remittances SET receiver_id_image_path=? WHERE id=?',remotePath,r.id);
    await onRefreshFromCloud?.();
-   await load();const updated=rows.find(x=>x.id===r.id);if(updated)setSelectedRemittance(updated);
+   await load();const updated=await db.getFirstAsync<Remittance>('SELECT * FROM remittances WHERE id=?',r.id);if(updated)await openRemittanceDetails(updated);
   }catch(e){Alert.alert('خطا در ثبت عکس تذکره',e instanceof Error?e.message:'عکس ذخیره نشد.');}
  };
  const shareRemittance=async(r:Remittance)=>{
@@ -2674,7 +2672,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
    {(()=>{const limit=new Date(Date.now()+7*86400000).toISOString().slice(0,10);const due=rows.filter(x=>x.status==='PENDING'&&x.due_date&&x.due_date<=limit).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||''));return <Surface style={{backgroundColor:colors.surface2,borderRadius:15,padding:12,marginBottom:12,borderWidth:1,borderColor:colors.outline}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری حواله‌های سررسید گذشته و نزدیک ({due.length})</Text>{due.length===0?<Text style={styles.customerMeta}>حوالهٔ سررسیدگذشته‌ای وجود ندارد.</Text>:due.slice(0,8).map(x=><View key={x.id} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline}}><Text style={{color:'#FF9B9B',textAlign:'right',fontWeight:'700'}}>{x.tracking_number} • {x.sender_name} ← {x.receiver_name}</Text><Text style={styles.customerMeta}>سررسید: {dateBoth(x.due_date||'')} • {money(x.payment_amount||x.amount)} {x.payment_currency_code||x.currency_code}</Text></View>)}</Surface>;})()}
-   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>setSelectedRemittance(r)}><Card.Content style={{gap:8}}>
+   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>openRemittanceDetails(r)}><Card.Content style={{gap:8}}>
     <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):statusLabel(r.status)}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
