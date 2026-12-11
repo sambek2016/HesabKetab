@@ -3801,7 +3801,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
     <Text style={{color:colors.muted,fontSize:12}}>{'سررسیدهای خودم • '+rows.length+' مورد'}</Text>
     <Button compact mode="outlined" icon="bell-ring" loading={busy} disabled={busy||rows.length===0} onPress={enableReminders}>تنظیم اعلان</Button>
    </View>
-   {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:22}}>{message}</Text>
+   {!!message&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:22}}>{message}</Text>}
    {rows.length===0&&!busy?<Surface style={styles.empty}><Text style={styles.emptyText}>سررسید ثبت‌شده‌ای پیدا نشد. برای مشتری تاریخ سررسید و برای حواله تاریخ سررسید تعیین کنید.</Text></Surface>:rows.map(row=><Card key={row.kind+'-'+row.id} style={styles.entryCard}><Card.Content style={{gap:5}}>
     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',gap:8}}><Text style={styles.customerName}>{row.title}</Text><Chip compact>{row.kind==='customer'?'بدهی مشتری':'حواله'}</Chip></View>
     <Text style={styles.customerMeta}>سررسید: {dateBoth(row.due_date.slice(0,10))}</Text>
