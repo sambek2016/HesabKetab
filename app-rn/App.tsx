@@ -2418,6 +2418,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
 type Broker = { id:number; name:string; phone:string|null; address:string|null; image_path?:string|null };
 type BrokerBalance = { currency_code:string; balance:number };
 type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string; kind:string; extra:string|null; balance_after:number };
+// Manager broker page: employee personal balance starts minimized to keep the broker summary compact.
 function EmployeeBalanceCard({ownerUserId}:{ownerUserId:string}) {
  const db=useSQLiteContext();
  const [lines,setLines]=useState<BalanceLine[]>([]);
