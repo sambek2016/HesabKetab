@@ -1680,6 +1680,8 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const [sourceDeviceId,setSourceDeviceId]=useState('');
  const [linkingBrokerId,setLinkingBrokerId]=useState<number|null>(null);
  const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>>({});
+ const profilesRef=useRef(profiles);profilesRef.current=profiles;
+ const draftsRef=useRef(drafts);draftsRef.current=drafts;
  const [accountDrafts,setAccountDrafts]=useState<Record<string,{email:string;password:string}>>({});
  const [newAllowedModules,setNewAllowedModules]=useState<ModuleKey[]>(defaultEmployeeModules);
  const [loading,setLoading]=useState(true);
@@ -1774,7 +1776,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
   }catch(e:any){setMessage('خواندن حساب‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
   finally{setLoading(false);}
  };
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState!=='active')return;const hasUnsaved=profilesRef.current.some(p=>{const base={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:normalizeEmployeeModules(Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules)};const draft=draftsRef.current[p.user_id];return !!draft&&(draft.display_name!==base.display_name||draft.broker_id!==base.broker_id||draft.active!==base.active||JSON.stringify(normalizeEmployeeModules(draft.allowed_modules))!==JSON.stringify(base.allowed_modules));});if(!hasUnsaved)void load();},60000);return()=>clearInterval(refresh);},[]);
  const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
  const toggleModule=(values:ModuleKey[],key:ModuleKey)=>{
   const current=normalizeEmployeeModules(values);
@@ -2513,7 +2515,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
   ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id));
  },[db,isEmployee]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
- useEffect(()=>{if(selected&&(!isEmployee||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId]);
+ useEffect(()=>{if(selected&&(!isEmployee||showManagerData||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId]);
  if(selected&&brokerPage==='customers'&&(selectedBrokerUuid||brokerOwnerUserId))return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
  if(selected&&brokerPage==='expenses'&&(selectedBrokerUuid||brokerOwnerUserId))return <ExpensesScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
  const save=async()=>{
@@ -2533,7 +2535,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
  const filtered=brokers.filter(b=>(b.name+' '+(b.phone||'')+' '+(b.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
  const all=currencies.map(c=>({code:c,owed:brokers.reduce((sum,b)=>sum+Math.max(0,-((balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0)),0),due:brokers.reduce((sum,b)=>sum+Math.max(0,(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0),0)}));
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>{if(brokerPage){setBrokerPage(null);}else if(selected){setSelected(null);}else onBack();}} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?((!isEmployee||selected.id===assignedBrokerId)?<ExportMenu title="دفتر حساب صراف" fileBase={'دفتر-حساب-صراف-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس','توضیحات'],...entries.map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||''])] }/>:null):<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{!isEmployee&&<><Appbar.Action icon="handshake-outline" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);}} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/></>}</>}</Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>{if(brokerPage){setBrokerPage(null);}else if(selected){setSelected(null);}else onBack();}} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?((!isEmployee||showManagerData||selected.id===assignedBrokerId)?<ExportMenu title="دفتر حساب صراف" fileBase={'دفتر-حساب-صراف-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس','توضیحات'],...entries.map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||''])] }/>:null):<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{!isEmployee&&<><Appbar.Action icon="handshake-outline" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);}} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/></>}</>}</Appbar.Header>
   {selected ? (
    <ScrollView contentContainerStyle={styles.customerDetail}>
     <Surface style={styles.detailHero}>
@@ -2549,7 +2551,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
      <Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>
      {!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}
      {!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}
-     {(!isEmployee||selected.id===assignedBrokerId)&&<>
+     {(!isEmployee||showManagerData||selected.id===assignedBrokerId)&&<>
       <Divider style={styles.detailDivider}/>
       <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
        <Text style={styles.detailSectionTitle}>بیلانس صراف به تفکیک ارز</Text>
@@ -2563,7 +2565,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
      <Button mode="outlined" icon="cash-minus" onPress={()=>setBrokerPage('expenses')}>مصارف صراف</Button>
     </View>}
     {!isEmployee&&!!brokerOwnerUserId&&<EmployeeBalanceCard ownerUserId={brokerOwnerUserId}/>}
-    {(!isEmployee||selected.id===assignedBrokerId)?<>
+    {(!isEmployee||showManagerData||selected.id===assignedBrokerId)?<>
      <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب صراف</Text><Chip compact>{entries.length} گردش</Chip></View>
      {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز گردش حسابی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.kind+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'گردش حساب'}</Text><Text style={styles.customerMeta}>{dateBoth(e.date)}{e.tracking_number?' • حواله '+e.tracking_number:''} • {e.currency_code} • مانده: {money(e.balance_after)}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
     </>:<Surface style={styles.empty}><Text style={styles.emptyText}>نام و مشخصات این صراف در فهرست مدیر قابل مشاهده است؛ بیلانس و گردش مالی فقط برای صراف تعیین‌شده به کارمند نمایش داده می‌شود.</Text></Surface>}
@@ -2583,7 +2585,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
        <View style={styles.customerInfo}>
         <Text style={styles.customerName}>{b.name}</Text>
         {!!b.phone&&<Text style={styles.customerMeta}>{b.phone}</Text>}
-        {(!isEmployee||b.id===assignedBrokerId)&&<Text style={styles.customerMeta}>{currencies.map(c=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0;return Math.abs(v)>0.000001?c+': '+money(Math.abs(v))+' '+(v<0?'طلبکار':'بدهکار'):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text>}
+        {(!isEmployee||showManagerData||b.id===assignedBrokerId)&&<Text style={styles.customerMeta}>{currencies.map(c=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0;return Math.abs(v)>0.000001?c+': '+money(Math.abs(v))+' '+(v<0?'طلبکار':'بدهکار'):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text>}
        </View>
        <Icon source="chevron-left" size={22} color={colors.muted}/>
       </Card.Content>
