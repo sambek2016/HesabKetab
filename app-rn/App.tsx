@@ -40,7 +40,7 @@ const Alert={alert:(title?:string,message?:string,buttons?:any[],options?:any)=>
 function translateNode(node:React.ReactNode,language:'fa'|'en'):React.ReactNode{
  if(typeof node==='string')return tr(node,language) as string;
  if(Array.isArray(node))return node.map((child,index)=><React.Fragment key={index}>{translateNode(child,language)}</React.Fragment>);
- if(React.isValidElement(node)&&(node as React.ReactElement<any>).props?.children!==undefined)return React.cloneElement(node as any,undefined,translateNode(node.props.children,language));
+ if(React.isValidElement(node)&&(node as React.ReactElement<any>).props?.children!==undefined)return React.cloneElement(node as any,undefined,translateNode((node as React.ReactElement<any>).props.children,language));
  return node;
 }
 function Text(props:any){const appearance=useContext(AppearanceContext);return <PaperText {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperText>;}
@@ -1275,7 +1275,7 @@ function Root() {
   useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){const initialMode=m==='light'?'light':'dark';Object.assign(colors,initialMode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles() as any);setModeState(initialMode);setLanguageState(l==='en'?'en':'fa');activeLanguage=l==='en'?'en':'fa';I18nManager.allowRTL(true);I18nManager.forceRTL(l!=='en');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
   const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles() as any);await SecureStore.setItemAsync('appearance_mode',v);},[]);
   const setLanguage=useCallback(async(v:'fa'|'en')=>{setLanguageState(v);activeLanguage=v;await SecureStore.setItemAsync('app_language',v);},[]);
-  useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles());},[mode]);
+  useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles() as any);},[mode]);
   const theme=useMemo(()=>makePaperTheme(mode),[mode]);
   if (!fontsLoaded||!settingsReady) return <View style={styles.loading}><Text>در حال آماده‌سازی حساب کتاب…</Text></View>;
   return (
