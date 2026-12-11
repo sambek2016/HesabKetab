@@ -3110,7 +3110,6 @@ function today() { const d=new Date(); return d.getFullYear()+'-'+String(d.getMo
 
 type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null;broker_uuid?:string|null};
 function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,brokerUuid=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;brokerUuid?:string|null;showManagerData?:boolean}) {
- const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ExpenseRow[]>([]);
  const [managerUserIds,setManagerUserIds]=useState<string[]>([]);
