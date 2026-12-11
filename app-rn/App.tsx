@@ -1262,9 +1262,9 @@ function Root() {
   const [language,setLanguageState]=useState<'fa'|'en'>('fa');
   const [settingsReady,setSettingsReady]=useState(false);
   useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){setModeState(m==='light'?'light':'dark');setLanguageState(l==='en'?'en':'fa');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
-  const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);await SecureStore.setItemAsync('appearance_mode',v);},[]);
+  const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles());await SecureStore.setItemAsync('appearance_mode',v);},[]);
   const setLanguage=useCallback(async(v:'fa'|'en')=>{setLanguageState(v);await SecureStore.setItemAsync('app_language',v);},[]);
-  useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);},[mode]);
+  useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles());},[mode]);
   const theme=useMemo(()=>makePaperTheme(mode),[mode]);
   if (!fontsLoaded||!settingsReady) return <View style={styles.loading}><Text>در حال آماده‌سازی حساب کتاب…</Text></View>;
   return (
@@ -3717,7 +3717,7 @@ function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; o
   );
 }
 
-const styles = StyleSheet.create({
+const buildStyles=()=>({
   root: { flex: 1, backgroundColor: colors.background },
   loading: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   dashboard: { padding: 14, paddingBottom: 28 },
@@ -3784,5 +3784,6 @@ const styles = StyleSheet.create({
   placeholderTitle: { color: colors.text, marginTop: 18 },
   placeholderText: { color: colors.muted, textAlign: 'center', lineHeight: 27, marginTop: 10 }
 });
+let styles=StyleSheet.create(buildStyles());
 
 export default Root;
