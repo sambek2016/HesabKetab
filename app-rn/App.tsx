@@ -47,6 +47,11 @@ function Text(props:any){const appearance=useContext(AppearanceContext);return <
 function Button(props:any){const appearance=useContext(AppearanceContext);return <PaperButton {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperButton>;}
 const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperAppbar.Content {...props} title={tr(props.title,appearance?.language||'fa')}/>;}};
 const Chip=(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperChip {...props} text={tr(props.text,language) as any}>{translateNode(props.children,language)}</PaperChip>;};
+const Dialog=Object.assign((props:React.ComponentProps<typeof PaperDialog>)=><PaperDialog {...props}/>,{
+ Title:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperDialog.Title {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperDialog.Title>;},
+ Content:PaperDialog.Content,Actions:PaperDialog.Actions,ScrollArea:PaperDialog.ScrollArea
+});
+
 const FAB=(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperFAB {...props} label={tr(props.label,appearance?.language||'fa') as any} accessibilityLabel={tr(props.accessibilityLabel,appearance?.language||'fa') as any}/>;};
 const Dialog=Object.assign((props:React.ComponentProps<typeof PaperDialog>)=><PaperDialog {...props}/>,{
  Title:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperDialog.Title {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperDialog.Title>;},
