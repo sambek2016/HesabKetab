@@ -2224,6 +2224,7 @@ function AppShell() {
    const previous=screenHistory.current.pop()??null;
    setScreenState(previous);
   };
+  const selectBottomTab=(key:'home'|'payments'|'expenses'|'activity')=>{screenHistory.current=[];setScreenState(key==='home'?null:key);};
   // Hardware and header back actions use the same last-visited screen history.
   useEffect(()=>{
    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -2357,6 +2358,7 @@ function AppShell() {
     screen==='employees'?<EmployeeManagementScreen onBack={goBack}/>:
     screen==='support'?<SupportScreen onBack={goBack} isAdmin={isAdmin} currentUserName={currentUserName}/>:
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
+    <BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/>
   </View>;
 }
 
@@ -2490,6 +2492,18 @@ function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>voi
    </Surface>)}
    {!!notice&&<Text style={{color:colors.secondary,textAlign:'right',lineHeight:24}}>{notice}</Text>}
   </ScrollView>
+ </View>;
+}
+
+function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:ModuleKey|'home';isAdmin:boolean;allowedModules:ModuleKey[];onSelect:(key:'home'|'payments'|'expenses'|'activity')=>void}) {
+ const tabs=[
+  {key:'home' as const,label:activeLanguage==='en'?'Home':'خانه',icon:'home-variant-outline'},
+  {key:'payments' as const,label:activeLanguage==='en'?'Income':'درآمدها',icon:'cash-plus'},
+  {key:'expenses' as const,label:activeLanguage==='en'?'Expenses':'هزینه‌ها',icon:'cash-minus'},
+  {key:'activity' as const,label:activeLanguage==='en'?'Daily Journal':'روزنامچه',icon:'notebook-outline'}
+ ].filter(tab=>tab.key==='home'||isAdmin||allowedModules.includes(tab.key));
+ return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:colors.surface,borderTopWidth:1,borderTopColor:colors.outline,paddingHorizontal:8,paddingTop:8,paddingBottom:Platform.OS==='ios'?20:9,minHeight:72,elevation:12}}>
+  {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" onPress={()=>onSelect(tab.key)} style={{flex:1,borderRadius:22,marginHorizontal:3,backgroundColor:active?colors.secondary+'25':'transparent'}} contentStyle={{height:54,flexDirection:'column',gap:1}} labelStyle={{fontSize:11,lineHeight:16,fontWeight:active?'700':'500',color:active?colors.secondary:colors.muted,marginHorizontal:0,marginVertical:0}} icon={({size,color})=><Icon source={tab.icon} size={23} color={active?colors.secondary:colors.muted}/>}>{tab.label}</PaperButton>;})}
  </View>;
 }
 
