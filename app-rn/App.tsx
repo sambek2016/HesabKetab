@@ -3947,6 +3947,10 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
        if((key==='image_path'||key==='receiver_id_image_path')&&typeof value==='string'&&value) {row[key]=null;continue;}
        row[key]=value;
       }
+      if(table==='audit_logs'&&typeof sourceRow.table_name==='string'&&sourceRow.record_id!=null){
+       const mappedAuditId=idMaps[sourceRow.table_name]?.get(Number(sourceRow.record_id));
+       if(mappedAuditId!=null)row.record_id=String(mappedAuditId);
+      }
       let invalidParent=false;
       for(const [column,parent] of Object.entries(foreignKeys[table]||{})){
        const value=Number(row[column]||0);
