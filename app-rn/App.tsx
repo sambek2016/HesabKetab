@@ -2155,7 +2155,7 @@ function AppShell() {
     screen==='backup'?<BackupScreen onBack={goBack}/>:
     screen==='inbox'?<CloudInboxScreen onBack={goBack}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={goBack} onOpen={setScreen}/>:
-    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>['pinSettings','support','appearance'].includes(x.key))} onBack={goBack} onOpen={setScreen}/>:
+    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>['pinSettings','support','appearance','backup'].includes(x.key)&&allowedModules.includes(x.key))} onBack={goBack} onOpen={setScreen}/>:
     screen==='appearance'?<AppearanceSettingsScreen onBack={goBack}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={goBack}/>:
     screen==='devices'?<DeviceManagementScreen onBack={goBack}/>:
@@ -2324,7 +2324,13 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
         <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
       </View>
       <View style={styles.grid}>
-        {(isAdmin?menuItems:[...menuItems.filter(item=>!['inbox','devices','employees'].includes(item.key)),{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنما و دریافت کمک'}]).map(item => (
+        {(isAdmin?menuItems:[...menuItems.filter(item=>{
+          if(['inbox','devices','employees'].includes(item.key))return false;
+          if(item.key==='parties')return allowedModules.some(key=>['parties','customers','brokers'].includes(key));
+          if(item.key==='reportCenter')return allowedModules.some(key=>['reportCenter','reports','activity','reminders'].includes(key));
+          if(item.key==='settings')return allowedModules.some(key=>['settings','backup','pinSettings','support','appearance'].includes(key));
+          return allowedModules.includes(item.key);
+        }),...(allowedModules.includes('pinSettings')?[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'}]:[]),...(allowedModules.includes('support')?[{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنما و دریافت کمک'}]:[])]).map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
