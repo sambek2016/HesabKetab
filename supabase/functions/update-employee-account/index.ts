@@ -39,7 +39,7 @@ Deno.serve(async (req: Request) => {
 
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId))
       return json({ error: "شناسه حساب معتبر نیست." }, 400);
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       return json({ error: "ایمیل معتبر وارد کن." }, 400);
     if (!displayName) return json({ error: "نام کارمند را وارد کن." }, 400);
     if (password && password.length < 8) return json({ error: "رمز جدید باید حداقل ۸ حرف باشد." }, 400);
