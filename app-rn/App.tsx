@@ -2534,7 +2534,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
         <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
       </View>
       <View style={styles.grid}>
-        {(isAdmin?menuItems:[...menuItems.filter(item=>{
+        {(isAdmin?menuItems.filter(item=>item.key!=='settings'):[...menuItems.filter(item=>{
           if(['inbox','devices','employees','settings'].includes(item.key))return false;
           if(item.key==='parties')return allowedModules.some(key=>['parties','customers','brokers'].includes(key));
           if(item.key==='reportCenter')return allowedModules.some(key=>['reportCenter','reports','activity','reminders'].includes(key));
