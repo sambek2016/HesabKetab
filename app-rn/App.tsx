@@ -1258,8 +1258,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
          'SELECT broker_uuid FROM cloud_sync_inbox WHERE source_table=? AND origin_device_id=? AND local_id=? ORDER BY received_at DESC LIMIT 1',
          brokerRefMeta.source_table,brokerRefMeta.origin_device_id,String(brokerRefMeta.local_id)
         );
-        mapped[field]=brokerRecord?.broker_uuid===profile.assigned_broker_uuid?Number(profile.broker_id):0;
-        continue;
+        if(!brokerRecord?.broker_uuid){blocked=true;break;}
+        const localBroker=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',brokerRecord.broker_uuid);
+        if(localBroker){mapped[field]=Number(localBroker.local_broker_id);continue;}
+        if(brokerRecord.broker_uuid===profile.assigned_broker_uuid){mapped[field]=Number(profile.broker_id);continue;}
+        blocked=true;break;
        }
        if(field==='broker_id'){
         if(remote.broker_uuid){
@@ -1302,8 +1305,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       let localId:string|number=link?.local_id||'';
       let registerBrokerAlias=false;
       if(table==='brokers'&&profile.role==='employee'){
-       if(remote.broker_uuid!==profile.assigned_broker_uuid){skipped++;continue;}
-       localId=Number(profile.broker_id);
+       if(!remote.broker_uuid||(remote.broker_uuid!==profile.assigned_broker_uuid&&!(profile.allowed_modules||[]).includes('brokers'))){skipped++;continue;}
+       const brokerLink=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid);
+       if(remote.broker_uuid===profile.assigned_broker_uuid)localId=Number(profile.broker_id);
+       else if(brokerLink)localId=Number(brokerLink.local_broker_id);
+       else{let hash=0;for(let i=0;i<remote.broker_uuid.length;i++)hash=(Math.imul(hash,31)+remote.broker_uuid.charCodeAt(i))|0;localId=-(Math.abs(hash)%1000000000+1);await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,remote.broker_uuid,'manager-directory');}
        values[key]=localId;
        const existingBroker=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE id=?',localId);
        const brokerCols=Object.keys(values).filter(k=>k!==key);
@@ -1457,11 +1463,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     await db.runAsync('DELETE FROM broker_directory_cache');
     for(const item of directoryRows||[]){
      const mapped=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',item.id);
-     const localId=mapped?.local_broker_id??(item.id===profile.assigned_broker_uuid?profile.broker_id:null);
+     let localId:number;
+     if(item.id===profile.assigned_broker_uuid)localId=Number(profile.broker_id);
+     else if(mapped)localId=Number(mapped.local_broker_id);
+     else{let hash=0;for(let i=0;i<item.id.length;i++)hash=(Math.imul(hash,31)+item.id.charCodeAt(i))|0;localId=-(Math.abs(hash)%1000000000+1);await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'manager-directory');}
      await db.runAsync('INSERT OR REPLACE INTO broker_directory_cache(broker_uuid,name,local_broker_id) VALUES(?,?,?)',item.id,item.name,localId);
-     if(localId&&item.id===profile.assigned_broker_uuid){
-      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'central-directory');
-     }
     }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
