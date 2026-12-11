@@ -88,10 +88,11 @@ function gregorianToJalali(gy:number,gm:number,gd:number){
 function dateBoth(value:string){
  if(!value)return '';const m=value.slice(0,10).match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return value;
  const gy=Number(m[1]),gm=Number(m[2]),gd=Number(m[3]),j=gregorianToJalali(gy,gm,gd);
+ if(activeLanguage==='en')return new Date(gy,gm-1,gd).toLocaleDateString('en-US',{day:'numeric',month:'short',year:'numeric'});
  const months=['جنوری','فبروری','مارچ','اپریل','می','جون','جولای','اگست','سپتمبر','اکتوبر','نومبر','دسمبر'];
  return `${j.jd} ${jalaliMonths[j.jm-1]} ${j.jy}  |  ${gd} ${months[gm-1]} ${gy}`;
 }
-function timeOnly(value?:string|null){if(!value)return '—';const normalized=value.includes('T')?value:value.replace(' ','T');const hasZone=/([zZ]|[+-]\d{2}:?\d{2})$/.test(normalized);const parsed=new Date(hasZone?normalized:normalized+'Z');return Number.isNaN(parsed.getTime())?value.slice(11,16)||'—':parsed.toLocaleTimeString('fa-AF',{hour:'2-digit',minute:'2-digit',hour12:false});}
+function timeOnly(value?:string|null){if(!value)return '—';const normalized=value.includes('T')?value:value.replace(' ','T');const hasZone=/([zZ]|[+-]\d{2}:?\d{2})$/.test(normalized);const parsed=new Date(hasZone?normalized:normalized+'Z');return Number.isNaN(parsed.getTime())?value.slice(11,16)||'—':parsed.toLocaleTimeString(activeLanguage==='en'?'en-US':'fa-AF',{hour:'2-digit',minute:'2-digit',hour12:false});}
 const wordOnes=['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه'],wordTeens=['ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'],wordTens=['','','بیست','سی','چهل','پنجاه','شصت','هفتاد','هشتاد','نود'],wordHundreds=['','یکصد','دویست','سهصد','چهارصد','پانصد','ششصد','هفتصد','هشتصد','نهصد'];
 function underThousandWords(n:number){const a:string[]=[];const h=Math.floor(n/100),r=n%100;if(h)a.push(wordHundreds[h]);if(r>=10&&r<20)a.push(wordTeens[r-10]);else{const t=Math.floor(r/10),o=r%10;if(t)a.push(wordTens[t]);if(o)a.push(wordOnes[o]);}return a.join(' و ');}
 function amountWords(value:number){let n=Math.floor(Math.abs(value));if(!n)return 'صفر';const units=[{v:1000000000,n:'میلیارد'},{v:1000000,n:'میلیون'},{v:1000,n:'هزار'},{v:1,n:''}];const parts:string[]=[];for(const u of units){const q=Math.floor(n/u.v);if(q){parts.push(underThousandWords(q)+(u.n?' '+u.n:''));n%=u.v;}}return (value<0?'منفی ':'')+parts.join(' و ');}
@@ -3388,7 +3389,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
      if(row.due_date.slice(0,10)!==today())continue;
      trigger.setTime(now.getTime()+60000);
     }
-    await Notifications.scheduleNotificationAsync({content:{title:row.kind==='customer'?'سررسید بدهی مشتری':'سررسید حواله',body:row.title+' • '+dateBoth(row.due_date.slice(0,10)),sound:true,data:{tag:'hesabketab_due',kind:row.kind,id:row.id}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:trigger,channelId:'due-reminders'}});
+    await Notifications.scheduleNotificationAsync({content:{title:tr(row.kind==='customer'?'سررسید بدهی مشتری':'سررسید حواله') as string,body:row.title+' • '+dateBoth(row.due_date.slice(0,10)),sound:true,data:{tag:'hesabketab_due',kind:row.kind,id:row.id}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:trigger,channelId:'due-reminders'}});
     count++;
    }
    setMessage(count+' یادآوری روی همین گوشی تنظیم شد. برای یادآوری‌های جدید، این بخش را دوباره بروزرسانی کنید.');
