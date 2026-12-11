@@ -3893,6 +3893,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    const counts:Record<string,number>={};let skipped=0;let total=0;
    const targetColumns:Record<string,Set<string>>={};
    for(const table of order){if(!targetNames.has(table)||!sourceNames.includes(table))continue;const cols=await db.getAllAsync<{name:string}>('PRAGMA table_info("'+table+'")');targetColumns[table]=new Set(cols.map(x=>x.name));}
+   if(targetNames.has('expenses')){const cols=await db.getAllAsync<{name:string}>('PRAGMA table_info("expenses")');targetColumns.expenses=new Set(cols.map(x=>x.name));}
    await db.withTransactionAsync(async()=>{
     for(const table of order){
      if(!sourceNames.includes(table)||!targetNames.has(table))continue;
@@ -3901,6 +3902,15 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      for(const sourceRow of rows){
       total++;
       const oldId=Number(sourceRow.id);
+      // The Java app stored general cash expenses as PAY rows with no customer or broker.
+      // Convert those into the dedicated Expenses table instead of double-counting them as payments.
+      if(table==='payments'&&String(sourceRow.type||'').toUpperCase()==='PAY'&&!Number(sourceRow.customer_id||0)&&!Number(sourceRow.broker_id||0)&&targetNames.has('expenses')){
+       const expenseRow:Record<string,unknown>={category:'مصرف انتقال‌یافته از نسخه Java',amount:Number(sourceRow.amount||0),currency_code:String(sourceRow.currency_code||'AFN'),date:String(sourceRow.date||new Date().toISOString().slice(0,10)),note:sourceRow.note==null?null:String(sourceRow.note)};
+       const expenseColumns=Object.keys(expenseRow).filter(k=>targetColumns.expenses?.has(k));
+       await db.runAsync('INSERT INTO expenses ('+expenseColumns.map(k=>'"'+k+'"').join(',')+') VALUES ('+expenseColumns.map(()=>'?').join(',')+')',...expenseColumns.map(k=>expenseRow[k] as string|number|null|Uint8Array));
+       counts.expenses=(counts.expenses||0)+1;
+       continue;
+      }
       if(Number.isSafeInteger(oldId)&&oldId>0){
        let match:any=null;
        if(table==='brokers'&&typeof sourceRow.name==='string')match=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE lower(name)=lower(?) LIMIT 1',sourceRow.name);
