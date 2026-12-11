@@ -1246,6 +1246,38 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      }
     }
    }
+   if(profile.role==='admin'){
+    // Repair legacy customer-ledger rows whose parent customer already has a broker identity.
+    const customerLedgerRows=await db.getAllAsync<{source_table:string;local_id:string;remote_id:string|null;expected_broker_uuid:string}>(`
+     SELECT 'customer_manual_ledger' source_table,CAST(l.id AS TEXT) local_id,cl.remote_id,c.broker_uuid expected_broker_uuid
+     FROM customer_manual_ledger l JOIN customers c ON c.id=l.customer_id
+     LEFT JOIN cloud_sync_links cl ON cl.source_table='customer_manual_ledger' AND cl.local_id=CAST(l.id AS TEXT)
+     WHERE c.broker_uuid IS NOT NULL
+     UNION ALL
+     SELECT 'customer_ledger',CAST(l.id AS TEXT),cl.remote_id,c.broker_uuid
+     FROM customer_ledger l JOIN customers c ON c.id=l.customer_id
+     LEFT JOIN cloud_sync_links cl ON cl.source_table='customer_ledger' AND cl.local_id=CAST(l.id AS TEXT)
+     WHERE c.broker_uuid IS NOT NULL
+     UNION ALL
+     SELECT 'payments',CAST(p.id AS TEXT),cl.remote_id,c.broker_uuid
+     FROM payments p JOIN customers c ON c.id=p.customer_id
+     LEFT JOIN cloud_sync_links cl ON cl.source_table='payments' AND cl.local_id=CAST(p.id AS TEXT)
+     WHERE c.broker_uuid IS NOT NULL
+    `);
+    const childRemoteIds=[...new Set(customerLedgerRows.map(x=>x.remote_id).filter((x):x is string=>!!x))];
+    const childRemoteBrokerUuids=new Map<string,string|null>();
+    for(let i=0;i<childRemoteIds.length;i+=100){
+     const {data,error}=await supabase.from('financial_records').select('id,broker_uuid').in('id',childRemoteIds.slice(i,i+100));
+     if(error)throw error;
+     for(const remote of data||[])childRemoteBrokerUuids.set(String(remote.id),remote.broker_uuid?String(remote.broker_uuid):null);
+    }
+    const queuedChildren=new Set(pending.map(x=>x.source_table+'|'+x.local_id));
+    for(const row of customerLedgerRows){
+     if(!row.remote_id||childRemoteBrokerUuids.get(row.remote_id)===row.expected_broker_uuid||queuedChildren.has(row.source_table+'|'+row.local_id))continue;
+     pending.push({source_table:row.source_table,local_id:row.local_id,operation:'upsert',broker_id:null});
+     queuedChildren.add(row.source_table+'|'+row.local_id);
+    }
+   }
    const eligible=pending.filter(item=>allowed.includes(item.source_table));
    const relationMap:Record<string,Record<string,string>>={
     customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
