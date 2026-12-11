@@ -1735,7 +1735,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
     if(error)throw error;if(data?.error)throw new Error(data.error);
     setMessage('حساب کارمند دوباره فعال شد. گوشی قبلی همچنان لغوشده است؛ گوشی جدید باید درخواست بدهد و مدیر آن را تأیید کند.');
    }else{
-    const {error}=await supabase!.from('user_profiles').update({...metadata,broker_id:p.active?brokerId:null,active:!!p.active}).eq('user_id',p.user_id);
+    const {error}=await supabase!.from('user_profiles').update({...metadata,broker_id:p.active?brokerId:null,assigned_broker_uuid:p.active?undefined:null,active:!!p.active}).eq('user_id',p.user_id);
     if(error)throw error;
     if(p.active&&selectedBroker){
      const {error:assignError}=await supabase!.rpc('admin_assign_employee_broker',{p_employee_user_id:p.user_id,p_broker_uuid:selectedBroker.broker_uuid});
