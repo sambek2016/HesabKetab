@@ -779,18 +779,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     const userId=session.user.id;
     const [{data:account,error:accountError},deviceId]=await Promise.all([
-     client.from('user_profiles').select('active').eq('user_id',userId).maybeSingle(),
+     client.from('user_profiles').select('display_name,role,active,broker_id,assigned_broker_uuid,allowed_modules').eq('user_id',userId).maybeSingle(),
      SecureStore.getItemAsync('hesab-ketab-sync-device-v1')
     ]);
     if(!alive)return;
     if(accountError)throw accountError;
     if(!account?.active){
-     setProfile(null);
-     setDeviceState('error');
+     setProfile(null);setDeviceState('error');
      setDeviceMessage('این حساب حذف یا غیرفعال شده است. دسترسی برنامه بسته شد.');
+     await SecureStore.deleteItemAsync(CACHED_SESSION_KEY);
+     await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);
+     await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);
      await client.auth.signOut({scope:'local'});
      return;
     }
+    setProfile(account as AccountProfile);
+    await SecureStore.setItemAsync(CACHED_PROFILE_KEY,JSON.stringify({user_id:userId,profile:account}));
     if(deviceId){
      const {data:device,error:deviceError}=await client.from('user_devices')
       .select('status').eq('user_id',userId).eq('device_fingerprint',deviceId).maybeSingle();
@@ -799,6 +803,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(!device||device.status!=='approved'){
       setProfile(null);setDeviceState('error');
       setDeviceMessage('دسترسی این گوشی لغو شده است. ورود دوباره لازم است.');
+      await SecureStore.deleteItemAsync(CACHED_SESSION_KEY);
+      await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);
       await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);
       await client.auth.signOut({scope:'local'});
       return;
