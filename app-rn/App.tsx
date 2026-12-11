@@ -17,7 +17,7 @@ import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazir
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import {
   MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar as PaperAppbar, Avatar, Button as PaperButton, Card, Chip, Dialog,
-  Divider, FAB, Icon, Portal, Searchbar, Surface, Text as PaperText, TextInput, configureFonts
+  Divider, FAB, Icon, Portal, Searchbar as PaperSearchbar, Surface, Text as PaperText, TextInput as PaperTextInput, configureFonts
 } from 'react-native-paper';
 
 I18nManager.allowRTL(true);
@@ -44,6 +44,9 @@ function translateNode(node:React.ReactNode,language:'fa'|'en'):React.ReactNode{
 function Text(props:any){const appearance=useContext(AppearanceContext);return <PaperText {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperText>;}
 function Button(props:any){const appearance=useContext(AppearanceContext);return <PaperButton {...props}>{translateNode(props.children,appearance?.language||'fa')}</PaperButton>;}
 const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperAppbar.Content {...props} title={tr(props.title,appearance?.language||'fa')}/>;}};
+const TextInput=Object.assign((props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperTextInput {...props} label={tr(props.label,language)} placeholder={tr(props.placeholder,language)} helperText={tr(props.helperText,language)}/>;},{Icon:PaperTextInput.Icon,Affix:PaperTextInput.Affix});
+const Searchbar=(props:any)=>{const appearance=useContext(AppearanceContext);return <PaperSearchbar {...props} placeholder={tr(props.placeholder,appearance?.language||'fa')}/>;};
+
 
 
 
