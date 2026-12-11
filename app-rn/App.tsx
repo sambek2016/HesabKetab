@@ -2029,42 +2029,76 @@ function AppShell() {
   },[screen]);
   const [isAdmin,setIsAdmin]=useState(false);
   const [employeeBrokerId,setEmployeeBrokerId]=useState<number|null>(null);
+  const [employeeBrokerUuid,setEmployeeBrokerUuid]=useState<string|null>(null);
   const [currentUserId,setCurrentUserId]=useState<string|null>(null);
   const [currentUserName,setCurrentUserName]=useState('');
+  const [currentUserEmail,setCurrentUserEmail]=useState('');
   const [allowedModules,setAllowedModules]=useState<ModuleKey[]>([]);
   useEffect(()=>{
    let alive=true;
    let running=false;
    const refreshPermissions=async()=>{
-    if(!supabase||!alive||running)return;
+    if(!alive||running)return;
     running=true;
     try{
-     const {data:{session}}=await supabase.auth.getSession();
-     if(!session?.user?.id){
-      if(alive){setCurrentUserId(null);setCurrentUserName('');setIsAdmin(false);setEmployeeBrokerId(null);setAllowedModules([]);}
+     let userId:string|null=null;
+     let userEmail='';
+     let offline=false;
+     if(supabase){
+      try{
+       const {data:{session}}=await supabase.auth.getSession();
+       userId=session?.user?.id||null;
+       userEmail=session?.user?.email||'';
+      }catch{offline=true;}
+     }else offline=true;
+     if(!userId){
+      const raw=await SecureStore.getItemAsync(CACHED_SESSION_KEY);
+      const cached=raw?JSON.parse(raw):null;
+      if(cached?.user?.id){userId=cached.user.id;userEmail=cached.user.email||'';offline=true;}
+     }
+     if(!userId){
+      if(alive){setCurrentUserId(null);setCurrentUserEmail('');setCurrentUserName('');setIsAdmin(false);setEmployeeBrokerId(null);setEmployeeBrokerUuid(null);setAllowedModules([]);}
       return;
      }
-     const {data,error}=await supabase.from('user_profiles')
-      .select('role,active,broker_id,assigned_broker_uuid,display_name,allowed_modules')
-      .eq('user_id',session.user.id).maybeSingle();
-     if(error)throw error;
-     if(!alive)return;
-     const active=!!data?.active;
-     setCurrentUserId(session.user.id);
-     setCurrentUserName(data?.display_name||session.user.email||'');
-     setIsAdmin(active&&data?.role==='admin');
+     let data:AccountProfile|null=null;
+     if(supabase&&!offline){
+      try{
+       const result=await supabase.from('user_profiles')
+        .select('role,active,broker_id,assigned_broker_uuid,display_name,allowed_modules')
+        .eq('user_id',userId).maybeSingle();
+       if(result.error)throw result.error;
+       if(!result.data?.active)throw new Error('حساب کاربری غیرفعال یا نامعتبر است.');
+       data=result.data as AccountProfile;
+       await SecureStore.setItemAsync(CACHED_PROFILE_KEY,JSON.stringify({user_id:userId,profile:data}));
+      }catch(e:any){
+       if(!isNetworkUnavailable(e))throw e;
+       offline=true;
+      }
+     }
+     if(!data){
+      const raw=await SecureStore.getItemAsync(CACHED_PROFILE_KEY);
+      const cached=raw?JSON.parse(raw):null;
+      if(cached?.user_id===userId&&cached?.profile?.active)data=cached.profile as AccountProfile;
+     }
+     if(!data?.active)throw new Error('پروفایل تأییدشدهٔ ذخیره‌شده برای این حساب پیدا نشد.');
      let localAssignedBrokerId:number|null=null;
-     if(active&&data?.role==='employee'&&data?.assigned_broker_uuid){
+     if(data.role==='employee'&&data.assigned_broker_uuid){
       const linked=await db.getFirstAsync<{local_broker_id:number}>(
        'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=? ORDER BY updated_at DESC LIMIT 1',
        data.assigned_broker_uuid
       );
-      localAssignedBrokerId=linked?.local_broker_id??null;
+      localAssignedBrokerId=linked?.local_broker_id??(data.broker_id?Number(data.broker_id):null);
      }
-     setEmployeeBrokerId(localAssignedBrokerId);
-     setAllowedModules(active&&data?.role==='employee'&&Array.isArray(data?.allowed_modules)?normalizeEmployeeModules(data.allowed_modules as ModuleKey[]):[]);
-    }catch{
-     if(alive){setIsAdmin(false);setEmployeeBrokerId(null);setAllowedModules([]);}
+     if(alive){
+      setCurrentUserId(userId);setCurrentUserEmail(userEmail);
+      setCurrentUserName(data.display_name||userEmail||'');
+      setIsAdmin(data.role==='admin');
+      setEmployeeBrokerId(localAssignedBrokerId);
+      setEmployeeBrokerUuid(data.assigned_broker_uuid||null);
+      setAllowedModules(data.role==='employee'&&Array.isArray(data.allowed_modules)?normalizeEmployeeModules(data.allowed_modules as ModuleKey[]):[]);
+     }
+    }catch(e){
+     if(alive){setIsAdmin(false);setEmployeeBrokerId(null);setEmployeeBrokerUuid(null);setAllowedModules([]);setCurrentUserId(null);setCurrentUserEmail('');setCurrentUserName('');}
     }finally{running=false;}
    };
    refreshPermissions();
@@ -2084,7 +2118,7 @@ function AppShell() {
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
     screen==='brokers'?<BrokersScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('brokers')}/>:
-    screen==='remittances'?<RemittancesScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} currentUserId={currentUserId} currentUserName={currentUserName} showManagerData={isAdmin||allowedModules.includes('remittances')} onRefreshFromCloud={syncNow||undefined}/>:
+    screen==='remittances'?<RemittancesScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} currentUserName={currentUserName} currentUserEmail={currentUserEmail} showManagerData={isAdmin||allowedModules.includes('remittances')} onRefreshFromCloud={syncNow||undefined}/>:
     screen==='payments'?<PaymentsScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('payments')}/>:
     screen==='expenses'?<ExpensesScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
     screen==='reports'?<ReportsScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('reports')}/>:
