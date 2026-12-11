@@ -19,7 +19,7 @@ import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazir
 import { SQLiteProvider, useSQLiteContext, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import {
   MD3DarkTheme, MD3LightTheme, PaperProvider, Appbar as PaperAppbar, Avatar, Button as PaperButton, Card, Chip as PaperChip, Dialog as PaperDialog,
-  Divider, FAB as PaperFAB, Icon, Portal, Searchbar as PaperSearchbar, Surface, Text as PaperText, TextInput as PaperTextInput, configureFonts
+  Divider, FAB as PaperFAB, Icon, IconButton, Portal, Searchbar as PaperSearchbar, Surface, Text as PaperText, TextInput as PaperTextInput, configureFonts
 } from 'react-native-paper';
 
 I18nManager.allowRTL(true);
@@ -2839,7 +2839,6 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="حواله‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={refreshFromServer} disabled={refreshingCloud} color={refreshingCloud?colors.muted:colors.secondary}/>{(!isEmployee||!!assignedBrokerId)&&<Appbar.Action icon="plus" onPress={()=>{reset();setDialog(true);}} iconColor={colors.text}/>}</Appbar.Header>
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
-   {(()=>{const limit=new Date(Date.now()+7*86400000).toISOString().slice(0,10);const due=rows.filter(x=>x.status==='PENDING'&&x.due_date&&x.due_date<=limit).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||''));return <Surface style={{backgroundColor:colors.surface2,borderRadius:15,padding:12,marginBottom:12,borderWidth:1,borderColor:colors.outline}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری حواله‌های سررسید گذشته و نزدیک ({due.length})</Text>{due.length===0?<Text style={styles.customerMeta}>حوالهٔ سررسیدگذشته‌ای وجود ندارد.</Text>:due.slice(0,8).map(x=><View key={x.id} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline}}><Text style={{color:'#FF9B9B',textAlign:'right',fontWeight:'700'}}>{x.tracking_number} • {x.sender_name} ← {x.receiver_name}</Text><Text style={styles.customerMeta}>سررسید: {dateBoth(x.due_date||'')} • {money(x.payment_amount||x.amount)} {x.payment_currency_code||x.currency_code}</Text></View>)}</Surface>;})()}
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>openRemittanceDetails(r)}><Card.Content style={{gap:8}}>
     <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact style={{backgroundColor:r.status==='PAID'?'#145B49':r.status==='CANCELLED'?'#63343A':'#654B20'}} textStyle={{color:'#fff'}}>{r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):statusLabel(r.status)}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
@@ -3733,8 +3732,8 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
   try{
    const customerSql=`SELECT CAST(id AS TEXT) id,'customer' kind,name title,due_date,COALESCE(phone,'') detail FROM customers WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' ${isEmployee?(showManagerData?'AND (owner_user_id=? OR owner_user_id IS NULL)':'AND owner_user_id=?'):''}`;
    const customerRows=await db.getAllAsync<DueReminderRow>(customerSql,...(isEmployee?[currentUserId||'']:[]));
-   const remittanceSql=`SELECT CAST(id AS TEXT) id,'remittance' kind,('حواله شماره '||tracking_number) title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING' ${isEmployee?'AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)':''}`;
-   const remittanceRows=await db.getAllAsync<DueReminderRow>(remittanceSql,...(isEmployee?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[]));
+   const remittanceSql=`SELECT CAST(id AS TEXT) id,'remittance' kind,('حواله شماره '||tracking_number) title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING' ${isEmployee?'AND created_by_user_id=?':''}`;
+   const remittanceRows=await db.getAllAsync<DueReminderRow>(remittanceSql,...(isEmployee?[currentUserId||'']:[]));
    const merged=[...customerRows,...remittanceRows].sort((a,b)=>a.due_date.localeCompare(b.due_date));
    setRows(merged);
   }catch(e){setMessage('خواندن سررسیدها ناموفق بود: '+(e instanceof Error?e.message:'خطای نامشخص'));}
@@ -3769,7 +3768,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
  const overdue=rows.filter(x=>x.due_date.slice(0,10)<today());
  const upcoming=rows.filter(x=>x.due_date.slice(0,10)>=today());
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="یادآوری سررسید" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.Content title="یادآوری سررسید" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:12}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:16,borderWidth:1,borderColor:colors.outline,gap:9}}>
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری بدهی و حواله</Text>
