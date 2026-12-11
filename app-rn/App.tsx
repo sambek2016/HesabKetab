@@ -1067,7 +1067,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
-   const employeeTables=['remittances','customers','customer_manual_ledger','expenses'];
+   const employeeTables=['remittances','customers','customer_manual_ledger','expenses','exchange_transactions','broker_exchange_ledger'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
    const ownerBrokerUuids=new Map<string,string>();
    if(profile.role==='admin'){
@@ -1096,6 +1096,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       for(const ledgerRow of rows){
        const parent=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(ledgerRow.customer_id||0));
        if(parent?.owner_user_id===session.user.id)eligible.push(ledgerRow);
+      }
+     }else if(table==='exchange_transactions'){
+      eligible=[];
+      for(const trade of rows){
+       const linked=await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? AND broker_id=? LIMIT 1',Number(trade.id),Number(profile.broker_id));
+       const customerOwned=trade.customer_id?await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(trade.customer_id)):null;
+       if(linked||customerOwned?.owner_user_id===session.user.id)eligible.push(trade);
       }
      }else{
       eligible=rows.filter(row=>Number(row.broker_id)===Number(profile.broker_id)&&Number(profile.broker_id)>0);
@@ -1135,7 +1142,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        const forwardedCanonical=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.forwarded_broker_id));
        if(forwardedCanonical?.broker_uuid)payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
       }
-      const brokerLocalId=table==='brokers'?Number(row.id):Number(row.broker_id)||0;
+      let brokerLocalId=table==='brokers'?Number(row.id):Number(row.broker_id)||0;
+      if(table==='exchange_transactions'&&profile.role==='admin'){
+       const linked=await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',Number(row.id));
+       brokerLocalId=Number(linked?.broker_id||0);
+      }
       const canonicalBroker=brokerLocalId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerLocalId):null;
       if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
       const ownerBrokerUuid=['customers','expenses'].includes(table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
@@ -1315,7 +1326,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(forwardedCanonical?.broker_uuid)payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
     }
     if(missingParent)continue;
-    const canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
+    let canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
+    if(item.source_table==='exchange_transactions'&&profile.role==='admin'){
+     const linked=await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',Number(row.id));
+     canonicalBrokerId=Number(linked?.broker_id||0);
+    }
     const canonicalBroker=canonicalBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',canonicalBrokerId):null;
     let syncPayload:Record<string,any>={...row,...payloadOverrides,_sync_refs:syncRefs};
     if(profile.role==='employee'&&item.source_table==='remittances'&&row.status==='PAID'&&link?.remote_id){
@@ -3227,8 +3242,8 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const load = useCallback(async () => {
     setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
     if(!isEmployee)await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
-    const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))':'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL) OR (t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id)))';
-    setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t ${scopeWhere} ORDER BY t.id DESC LIMIT 100`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0]:[])));
+    const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))':'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL) OR (t.customer_id IS NULL AND (NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))))';
+    setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t ${scopeWhere} ORDER BY t.id DESC LIMIT 100`,...(isEmployee?(employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0]:[assignedBrokerId||0]):[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee?[currentUserId||'']:[])));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name',...(isEmployee?[assignedBrokerId||0]:[])));
   }, [db,isEmployee,currentUserId,assignedBrokerId,showManagerData,employeeScope]);
