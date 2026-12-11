@@ -170,7 +170,10 @@ const englishText:Record<string,string>={
 "سپتمبر":"September",
 "اکتوبر":"October",
 "نومبر":"November",
-"دسمبر":"December"
+"دسمبر":"December",
+"پرداخت حواله دریافتی به گیرنده":"Payment of incoming remittance to recipient",
+"کارمزد صراف حواله ارسالی":"Broker commission for outgoing remittance",
+"حواله پاس‌شده به صراف ":"Remittance forwarded to broker "
 };
 function tr(value:unknown,language:'fa'|'en'=activeLanguage):unknown{if(language!=='en'||typeof value!=='string')return value;const exact=englishText[value];if(exact)return exact;const trimmed=value.trim();const translated=englishText[trimmed];if(translated){const at=value.indexOf(trimmed);return value.slice(0,at)+translated+value.slice(at+trimmed.length);}const prefix=Object.keys(englishText).filter(key=>key.length>3&&key.endsWith(' ')&&value.startsWith(key)).sort((x,y)=>y.length-x.length)[0];return prefix?englishText[prefix]+value.slice(prefix.length):value;}
 const Alert={alert:(title?:string,message?:string,buttons?:any[],options?:any)=>NativeAlert.alert(String(tr(title)||''),tr(message) as string|undefined,buttons?.map(b=>({...b,text:tr(b.text) as string})) as any,options)};
