@@ -1238,7 +1238,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     <Text style={{color:colors.muted,textAlign:'center',lineHeight:24}}>برای ورود، ایمیل و رمز عبور حسابی را وارد کنید که مدیر در سرور ساخته است.</Text>
     <TextInput mode="outlined" label="ایمیل" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" textAlign="left"/>
     <TextInput mode="outlined" label="رمز عبور" value={password} onChangeText={setPassword} secureTextEntry textAlign="left"/>
-    {!!error&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{error}</Text>}
+    {!!error&&<Text style={{color:'#FF9B9B',textAlign:I18nManager.isRTL?'right':'left'}}>{error}</Text>}
     {!isSupabaseConfigured&&<Text style={{color:'#FFBE91',textAlign:'right'}}>کلید اتصال در فایل .env تنظیم نشده یا Expo هنوز دوباره راه‌اندازی نشده است.</Text>}
     <Button mode="contained" loading={busy} disabled={busy} onPress={signIn}>ورود</Button>
    </Surface>
@@ -1264,7 +1264,7 @@ function Root() {
   const [mode,setModeState]=useState<'dark'|'light'>('dark');
   const [language,setLanguageState]=useState<'fa'|'en'>('fa');
   const [settingsReady,setSettingsReady]=useState(false);
-  useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){setModeState(m==='light'?'light':'dark');setLanguageState(l==='en'?'en':'fa');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
+  useEffect(()=>{let alive=true;(async()=>{try{const m=await SecureStore.getItemAsync('appearance_mode');const l=await SecureStore.getItemAsync('app_language');if(alive){setModeState(m==='light'?'light':'dark');setLanguageState(l==='en'?'en':'fa');I18nManager.allowRTL(true);I18nManager.forceRTL(l!=='en');}}catch{}finally{if(alive)setSettingsReady(true);}})();return()=>{alive=false;};},[]);
   const setMode=useCallback(async(v:'dark'|'light')=>{setModeState(v);Object.assign(colors,v==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles() as any);await SecureStore.setItemAsync('appearance_mode',v);},[]);
   const setLanguage=useCallback(async(v:'fa'|'en')=>{setLanguageState(v);await SecureStore.setItemAsync('app_language',v);},[]);
   useEffect(()=>{Object.assign(colors,mode==='light'?lightPalette:darkPalette);styles=StyleSheet.create(buildStyles());},[mode]);
@@ -1380,7 +1380,7 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={title} titleStyle={styles.appbarTitle}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
-   {items.map(item=><Card key={item.key} style={[styles.entryCard,{borderWidth:1,borderColor:colors.outline}]} onPress={()=>onOpen(item.key)}><Card.Content style={{flexDirection:'row-reverse',alignItems:'center',gap:12}}>
+   {items.map(item=><Card key={item.key} style={[styles.entryCard,{borderWidth:1,borderColor:colors.outline}]} onPress={()=>onOpen(item.key)}><Card.Content style={{flexDirection:I18nManager.isRTL?'row-reverse':'row',alignItems:'center',gap:12}}>
     <Avatar.Icon size={44} icon={item.icon} style={{backgroundColor:colors.blue}} color="#FFFFFF"/>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{item.title}</Text><Text style={styles.customerMeta}>{item.description}</Text></View>
     <Icon source="chevron-left" size={22} color={colors.muted}/>
@@ -3725,11 +3725,11 @@ const buildStyles=()=>({
   loading: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   dashboard: { padding: 14, paddingBottom: 28 },
   hero: { backgroundColor: colors.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.outline },
-  heroTop: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
+  heroTop: { flexDirection: I18nManager.isRTL?'row-reverse':'row', justifyContent: 'space-between', alignItems: 'center' },
   logo: { backgroundColor: colors.primary },
   chip: { backgroundColor: '#1B4168' },
   chipText: { color: '#A8DFFF' },
-  heroTitle: { color: colors.text, textAlign: 'right', marginTop: 10 },
+  heroTitle: { color: colors.text, textAlign: I18nManager.isRTL?'right':'left', marginTop: 10 },
   heroSubtitle: { color: colors.muted, textAlign: 'right', marginTop: 5 },
   heroLine: { height: 1, backgroundColor: colors.outline, marginVertical: 9 },
   heroFoot: { color: colors.secondary, textAlign: 'right' },
