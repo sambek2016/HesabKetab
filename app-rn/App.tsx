@@ -1069,7 +1069,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
-   const employeeTables=['remittances','customers','customer_manual_ledger','expenses','exchange_transactions','broker_exchange_ledger'];
+   const employeeTables=['remittances','customers','customer_manual_ledger','customer_ledger','payments','account_transactions','transaction_items','expenses','exchange_transactions','broker_exchange_ledger'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
    const ownerBrokerUuids=new Map<string,string>();
    if(profile.role==='admin'){
@@ -1093,11 +1093,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(profile.role==='employee'){
      if(['customers','expenses'].includes(table)){
       eligible=rows.filter(row=>row.owner_user_id===session.user.id);
-     }else if(table==='customer_manual_ledger'){
+     }else if(['customer_manual_ledger','customer_ledger','payments'].includes(table)){
       eligible=[];
       for(const ledgerRow of rows){
        const parent=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(ledgerRow.customer_id||0));
-       if(parent?.owner_user_id===session.user.id)eligible.push(ledgerRow);
+       if(parent?.owner_user_id===session.user.id||(table==='payments'&&!Number(ledgerRow.customer_id||0)&&Number(ledgerRow.broker_id)===Number(profile.broker_id)))eligible.push(ledgerRow);
+      }
+     }else if(table==='account_transactions'){
+      eligible=[];
+      for(const transaction of rows){
+       const parent=transaction.customer_id?await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(transaction.customer_id)):null;
+       if(!transaction.customer_id||parent?.owner_user_id===session.user.id)eligible.push(transaction);
+      }
+     }else if(table==='transaction_items'){
+      eligible=[];
+      for(const transactionItem of rows){
+       const parent=await db.getFirstAsync<{customer_id:number|null}>('SELECT customer_id FROM account_transactions WHERE id=?',Number(transactionItem.transaction_id||0));
+       const customer=parent?.customer_id?await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',Number(parent.customer_id)):null;
+       if(parent&&(!parent.customer_id||customer?.owner_user_id===session.user.id))eligible.push(transactionItem);
       }
      }else if(table==='exchange_transactions'){
       eligible=[];
@@ -1153,7 +1166,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
       const ownerBrokerUuid=['customers','expenses'].includes(table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
       if(profile.role==='admin'&&['customers','expenses'].includes(table)&&row.owner_user_id&&!ownerBrokerUuid){waiting++;continue;}
-      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_uuid||ownerBrokerUuid||canonicalBroker?.broker_uuid||null);
+      let relatedCustomerBrokerUuid:string|null=null;
+      if(profile.role==='admin'&&['customer_manual_ledger','customer_ledger','payments','account_transactions'].includes(table)&&Number(row.customer_id||0)>0){
+       const parentCustomer=await db.getFirstAsync<{broker_uuid:string|null;owner_user_id:string|null}>('SELECT broker_uuid,owner_user_id FROM customers WHERE id=?',Number(row.customer_id));
+       relatedCustomerBrokerUuid=parentCustomer?.broker_uuid||(parentCustomer?.owner_user_id?ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null:null);
+      }
+      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_uuid||ownerBrokerUuid||relatedCustomerBrokerUuid||canonicalBroker?.broker_uuid||null);
       const remoteLocalId=existingLink?.remote_local_id||localId;
       const originDeviceId=existingLink?.origin_device_id||deviceId;
       const uploadPayload:Record<string,any>={...row,...payloadOverrides,...(['customers','expenses'].includes(table)&&recordBrokerUuid?{broker_uuid:recordBrokerUuid}:{}),...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs};
@@ -1356,8 +1374,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(profile.role==='admin'&&!recordBrokerUuid){
      const relatedCustomerId=Number(row.customer_id||row.sender_customer_id||row.receiver_customer_id||0);
      if(relatedCustomerId>0){
-      const parentCustomer=await db.getFirstAsync<{owner_user_id:string|null}>('SELECT owner_user_id FROM customers WHERE id=?',relatedCustomerId);
-      if(parentCustomer?.owner_user_id)recordBrokerUuid=ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null;
+      const parentCustomer=await db.getFirstAsync<{broker_uuid:string|null;owner_user_id:string|null}>('SELECT broker_uuid,owner_user_id FROM customers WHERE id=?',relatedCustomerId);
+      if(parentCustomer?.broker_uuid)recordBrokerUuid=parentCustomer.broker_uuid;
+      else if(parentCustomer?.owner_user_id)recordBrokerUuid=ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null;
      }
     }
     const record={
