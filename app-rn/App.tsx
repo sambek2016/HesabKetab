@@ -2639,7 +2639,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,curren
    const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receiver-ids');
    await db.runAsync('UPDATE remittances SET receiver_id_image_path=? WHERE id=?',remotePath,r.id);
-   await onRefreshFromCloud?.();
+   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس تذکره آپلود شد، اما همگام‌سازی آن با سرور کامل نشد.');
    await load();const updated=await db.getFirstAsync<Remittance>('SELECT * FROM remittances WHERE id=?',r.id);if(updated)await openRemittanceDetails(updated);
   }catch(e){Alert.alert('خطا در ثبت عکس تذکره',e instanceof Error?e.message:'عکس ذخیره نشد.');}
  };
