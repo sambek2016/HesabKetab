@@ -1351,6 +1351,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  const [sourceDeviceId,setSourceDeviceId]=useState('');
  const [linkingBrokerId,setLinkingBrokerId]=useState<number|null>(null);
  const [drafts,setDrafts]=useState<Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>>({});
+ const [accountDrafts,setAccountDrafts]=useState<Record<string,{email:string;password:string}>>({});
  const [newAllowedModules,setNewAllowedModules]=useState<ModuleKey[]>(defaultEmployeeModules);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState<string|null>(null);
@@ -1436,6 +1437,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
    const next:Record<string,{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>={};
    rows.forEach(p=>{next[p.user_id]={display_name:p.display_name||'',broker_id:p.broker_id==null?'':String(p.broker_id),active:!!p.active,allowed_modules:normalizeEmployeeModules((Array.isArray(p.allowed_modules)?p.allowed_modules:defaultEmployeeModules) as ModuleKey[])};});
    setDrafts(next);
+   setAccountDrafts(Object.fromEntries(rows.filter(p=>p.role==='employee').map(p=>[p.user_id,{email:(p as any).email||'',password:''}])));
   }catch(e:any){setMessage('خواندن حساب‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));}
   finally{setLoading(false);}
  };
@@ -1567,6 +1569,10 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
      <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>شناسه حساب: {p.user_id}</Text>
      {p.role==='admin'?<Text style={{color:colors.secondary,textAlign:'right'}}>حساب مدیر برای جلوگیری از قفل‌شدن دسترسی از اینجا تغییر نمی‌کند.</Text>:<>
       <TextInput mode="outlined" label="نام کارمند" value={d.display_name} onChangeText={v=>patch(p.user_id,{display_name:v})}/>
+      <Text style={{color:colors.secondary,textAlign:'right',fontSize:14}}>تنظیمات حساب کاربر</Text>
+      <TextInput mode="outlined" label="ایمیل ورود" value={accountDrafts[p.user_id]?.email||''} onChangeText={v=>setAccountDrafts(old=>({...old,[p.user_id]:{email:v,password:old[p.user_id]?.password||''}}))} autoCapitalize="none" keyboardType="email-address"/>
+      <TextInput mode="outlined" label="رمز جدید (اختیاری؛ حداقل ۸ حرف)" value={accountDrafts[p.user_id]?.password||''} onChangeText={v=>setAccountDrafts(old=>({...old,[p.user_id]:{email:old[p.user_id]?.email||'',password:v}}))} secureTextEntry/>
+      <Button compact mode="outlined" disabled={!!busy} onPress={async()=>{const a=accountDrafts[p.user_id]||{email:'',password:''};if(!a.email.trim()){setMessage('ایمیل کارمند را وارد کن.');return;}if(a.password&&a.password.length<8){setMessage('رمز جدید باید حداقل ۸ حرف باشد.');return;}setBusy(p.user_id);setMessage('');try{const {data,error}=await supabase!.functions.invoke('update-employee-account',{body:{user_id:p.user_id,email:a.email.trim().toLowerCase(),password:a.password||undefined,display_name:d.display_name.trim()}});if(error)throw error;if(data?.error)throw new Error(data.error);setAccountDrafts(old=>({...old,[p.user_id]:{email:a.email.trim().toLowerCase(),password:''}}));setMessage('تنظیمات حساب کارمند ذخیره شد.');await load();}catch(e:any){setMessage('تغییر ایمیل یا رمز ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{setBusy(null);}}}>ذخیره ایمیل و رمز حساب</Button>
       <Text style={{color:colors.text,textAlign:'right'}}>صراف تعیین‌شده: {chosen?chosen.name:(d.broker_id?'شماره '+d.broker_id:'تعیین نشده')}</Text>
       <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
        {brokers.map(b=><Button key={b.id} compact mode={d.broker_id===String(b.id)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{broker_id:String(b.id)})}>{b.name}</Button>)}
