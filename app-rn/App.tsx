@@ -2044,6 +2044,23 @@ function AppShell() {
   const [currentUserEmail,setCurrentUserEmail]=useState('');
   const [allowedModules,setAllowedModules]=useState<ModuleKey[]>([]);
   useEffect(()=>{
+   if(!supabase||!currentUserId){setServerOnline(false);setOnlineBrokerUuids([]);return;}
+   let alive=true;
+   const checkServer=async()=>{try{const {error}=await supabase!.from('user_profiles').select('user_id').eq('user_id',currentUserId).maybeSingle();if(alive)setServerOnline(!error);}catch{if(alive)setServerOnline(false);}};
+   void checkServer();const timer=setInterval(checkServer,20000);
+   return()=>{alive=false;clearInterval(timer);};
+  },[currentUserId]);
+  useEffect(()=>{
+   if(!supabase||!currentUserId){setOnlineBrokerUuids([]);return;}
+   let alive=true;
+   const channel=supabase.channel('hesabketab-broker-presence',{config:{presence:{key:currentUserId}}});
+   channel.on('presence',{event:'sync'},()=>{if(!alive)return;const state=channel.presenceState() as Record<string,Array<{broker_uuid?:string|null}>>;const ids=[...new Set(Object.values(state).flat().map(x=>x.broker_uuid).filter((x):x is string=>!!x))];setOnlineBrokerUuids(ids);});
+   channel.subscribe(async status=>{if(status==='SUBSCRIBED'){try{await channel.track({user_id:currentUserId,broker_uuid:employeeBrokerUuid||null,online_at:new Date().toISOString()});}catch{}}});
+   return()=>{alive=false;void supabase!.removeChannel(channel);};
+  },[currentUserId,employeeBrokerUuid]);
+  const [serverOnline,setServerOnline]=useState(false);
+  const [onlineBrokerUuids,setOnlineBrokerUuids]=useState<string[]>([]);
+  useEffect(()=>{
    let alive=true;
    let running=false;
    const refreshPermissions=async()=>{
@@ -2126,7 +2143,7 @@ function AppShell() {
    {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
-    screen==='brokers'?<BrokersScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('brokers')}/>:
+    screen==='brokers'?<BrokersScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('brokers')} onlineBrokerUuids={onlineBrokerUuids}/>:
     screen==='remittances'?<RemittancesScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} currentUserName={currentUserName} currentUserEmail={currentUserEmail} showManagerData={isAdmin||allowedModules.includes('remittances')} onRefreshFromCloud={syncNow||undefined}/>:
     screen==='payments'?<PaymentsScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('payments')}/>:
     screen==='expenses'?<ExpensesScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
@@ -2143,7 +2160,7 @@ function AppShell() {
     screen==='devices'?<DeviceManagementScreen onBack={goBack}/>:
     screen==='employees'?<EmployeeManagementScreen onBack={goBack}/>:
     screen==='support'?<SupportScreen onBack={goBack} isAdmin={isAdmin} currentUserName={currentUserName}/>:
-    screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName}/>}
+    screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
   </View>;
 }
 
@@ -2280,7 +2297,7 @@ function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>voi
  </View>;
 }
 
-function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, userName }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean; allowedModules: ModuleKey[]; userName:string }) {
+function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, userName, serverOnline }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean; allowedModules: ModuleKey[]; userName:string; serverOnline:boolean }) {
   const scrollRef=useRef<React.ElementRef<typeof RNScrollView>|null>(null);
   const signOut=useContext(AuthActionsContext);
   useEffect(()=>{const frame=requestAnimationFrame(()=>scrollRef.current?.scrollTo({y:scrollY,animated:false}));return()=>cancelAnimationFrame(frame);},[]);
@@ -2289,7 +2306,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
       <Surface style={styles.hero} elevation={2}>
         <View style={styles.heroTop}>
           <Avatar.Icon size={40} icon="wallet-outline" style={styles.logo} color="#FFFFFF" />
-          <Chip compact textStyle={styles.chipText} style={styles.chip}>پنل مدیریت مالی</Chip>
+          <View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><Chip compact textStyle={styles.chipText} style={styles.chip}>پنل مدیریت مالی</Chip><Chip compact icon={serverOnline?'cloud-check':'cloud-off-outline'} style={{backgroundColor:serverOnline?'#145B49':'#654B20'}} textStyle={{color:'#FFFFFF'}}>{serverOnline?'آنلاین':'آفلاین'}</Chip></View>
         </View>
         <Text variant="titleLarge" style={styles.heroTitle}>حساب کتاب</Text>
         <Text variant="bodyMedium" style={styles.heroSubtitle}>مدیریت هوشمند صرافی و حواله‌جات</Text>
@@ -2443,7 +2460,7 @@ function EmployeeBalanceCard({ownerUserId}:{ownerUserId:string}) {
  return <Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:12,marginTop:12,borderWidth:1,borderColor:colors.outline}}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700',flex:1}}>بیلانس شخصی کارمند این صراف</Text><IconButton icon={expanded?'chevron-up':'chevron-down'} size={20} iconColor={colors.text} onPress={()=>setExpanded(v=>!v)} accessibilityLabel={expanded?'جمع‌کردن بیلانس کارمند':'نمایش بیلانس کارمند'}/></View>{expanded&&(loading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال محاسبه…</Text>:<View style={styles.balanceGrid}>{lines.map(x=><View key={x.currency_code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{x.currency_code}</Text><Text style={[styles.balanceValue,{color:x.amount<0?'#FF9B9B':x.amount>0?'#70DDB6':colors.text}]}>{money(Math.abs(x.amount))}</Text><Text style={styles.balanceMeaning}>{x.amount<0?'کسری':x.amount>0?'موجودی':'تسویه'}</Text></View>)}</View>)}</Surface>;
 }
 
-function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;showManagerData?:boolean}) {
+function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManagerData=true,onlineBrokerUuids=[]}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;showManagerData?:boolean;onlineBrokerUuids?:string[]}) {
  const db=useSQLiteContext(); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
  const [selected,setSelected]=useState<Broker|null>(null);
@@ -2519,6 +2536,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
    <ScrollView contentContainerStyle={styles.customerDetail}>
     <Surface style={styles.detailHero}>
      {selected.image_path?<Avatar.Image size={88} source={{uri:selected.image_path}}/>:<Avatar.Text size={88} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}
+     <View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><View style={{width:9,height:9,borderRadius:5,backgroundColor:selectedBrokerUuid&&onlineBrokerUuids.includes(selectedBrokerUuid)?'#22C55E':'#64748B'}}/><Text style={styles.customerMeta}>{selectedBrokerUuid&&onlineBrokerUuids.includes(selectedBrokerUuid)?'صراف آنلاین':'صراف آفلاین'}</Text></View>
      {!isEmployee&&<>
       <Button compact icon="camera" onPress={setBrokerPhoto}>تغییر عکس پروفایل</Button>
       <View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',justifyContent:'center'}}>
