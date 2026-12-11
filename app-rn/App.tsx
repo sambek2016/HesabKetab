@@ -185,7 +185,7 @@ function translateNode(node:React.ReactNode,language:'fa'|'en'):React.ReactNode{
 }
 function localizedStyle(style:any,language:'fa'|'en'){const flat=StyleSheet.flatten(style)||{};if(language!=='en')return style;const next={...flat};if(next.flexDirection==='row-reverse')next.flexDirection='row';if(next.alignItems==='flex-end')next.alignItems='flex-start';if(next.textAlign==='right')next.textAlign='left';return next;}
 function View(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <RNView {...props} style={localizedStyle(props.style,language)}/>;}
-function ScrollView(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <RNScrollView {...props} style={localizedStyle(props.style,language)} contentContainerStyle={localizedStyle(props.contentContainerStyle,language)}/>;}
+const ScrollView=React.forwardRef<any,any>((props,ref)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <RNScrollView ref={ref} {...props} style={localizedStyle(props.style,language)} contentContainerStyle={localizedStyle(props.contentContainerStyle,language)}/>;});
 function Text(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperText {...props} style={localizedStyle(props.style,language)}>{translateNode(props.children,language)}</PaperText>;}
 function Button(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperButton {...props} style={localizedStyle(props.style,language)} contentStyle={localizedStyle(props.contentStyle,language)} accessibilityLabel={tr(props.accessibilityLabel,language) as any}>{translateNode(props.children,language)}</PaperButton>;}
 const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperAppbar.Content {...props} title={tr(props.title,language)} titleStyle={localizedStyle(props.titleStyle,language)}/>;}};
@@ -2098,7 +2098,7 @@ function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>voi
 }
 
 function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, userName }: { onOpen: (key: ModuleKey) => void; scrollY: number; onScrollYChange: (y: number) => void; isAdmin: boolean; allowedModules: ModuleKey[]; userName:string }) {
-  const scrollRef=useRef<ScrollView|null>(null);
+  const scrollRef=useRef<React.ElementRef<typeof RNScrollView>|null>(null);
   const signOut=useContext(AuthActionsContext);
   useEffect(()=>{const frame=requestAnimationFrame(()=>scrollRef.current?.scrollTo({y:scrollY,animated:false}));return()=>cancelAnimationFrame(frame);},[]);
   return (
