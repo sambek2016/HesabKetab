@@ -86,6 +86,9 @@ begin
 end;
 $$;
 
+drop policy if exists "employees create assigned broker financial activity" on public.financial_records;
+drop policy if exists "employees update assigned broker financial activity" on public.financial_records;
+
 create policy "employees create assigned broker financial activity"
 on public.financial_records
 for insert
@@ -189,10 +192,11 @@ declare
 $branch$;
 begin
   v_definition := pg_get_functiondef('public.guard_employee_financial_record_identity()'::regprocedure);
-  if position(v_marker in v_definition) = 0 then
+  if position(v_marker in v_definition) > 0 then
+    v_definition := replace(v_definition, v_marker, v_branch || v_marker);
+    execute v_definition;
+  elsif position('private.employee_can_write_financial_record' in v_definition) = 0 then
     raise exception 'Expected employee identity guard marker was not found; migration stopped.';
   end if;
-  v_definition := replace(v_definition, v_marker, v_branch || v_marker);
-  execute v_definition;
 end;
 $$;
