@@ -3795,6 +3795,6 @@ const buildStyles=()=>({
   placeholderTitle: { color: colors.text, marginTop: 18 },
   placeholderText: { color: colors.muted, textAlign: 'center', lineHeight: 27, marginTop: 10 }
 });
-let styles=StyleSheet.create(buildStyles());
+let styles=StyleSheet.create(buildStyles() as any);
 
 export default Root;
