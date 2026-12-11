@@ -1273,7 +1273,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     const queuedChildren=new Set(pending.map(x=>x.source_table+'|'+x.local_id));
     for(const row of customerLedgerRows){
-     if(!row.remote_id||childRemoteBrokerUuids.get(row.remote_id)===row.expected_broker_uuid||queuedChildren.has(row.source_table+'|'+row.local_id))continue;
+     if((row.remote_id&&childRemoteBrokerUuids.get(row.remote_id)===row.expected_broker_uuid)||queuedChildren.has(row.source_table+'|'+row.local_id))continue;
      pending.push({source_table:row.source_table,local_id:row.local_id,operation:'upsert',broker_id:null});
      queuedChildren.add(row.source_table+'|'+row.local_id);
     }
