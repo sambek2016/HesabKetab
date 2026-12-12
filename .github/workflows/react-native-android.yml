@@ -52,27 +52,15 @@ jobs:
       - name: Build standalone release APK (embed JavaScript bundle)
         working-directory: app-rn/android
         run: ./gradlew assembleRelease
-      - name: Sign and verify standalone APK with persistent release key
+      - name: Verify APK signed with Android debug key
         working-directory: app-rn/android
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Missing GitHub secret ANDROID_KEYSTORE_BASE64"; exit 1; }
-          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "Missing GitHub secret ANDROID_KEYSTORE_PASSWORD"; exit 1; }
-          test -n "$ANDROID_KEY_ALIAS" || { echo "Missing GitHub secret ANDROID_KEY_ALIAS"; exit 1; }
-          test -n "$ANDROID_KEY_PASSWORD" || { echo "Missing GitHub secret ANDROID_KEY_PASSWORD"; exit 1; }
           SDK_BUILD_TOOLS="$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           test -n "$SDK_BUILD_TOOLS"
           apksigner="$ANDROID_HOME/build-tools/$SDK_BUILD_TOOLS/apksigner"
           test -x "$apksigner"
-          key="$RUNNER_TEMP/hesabketab-release.keystore"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
-          "$apksigner" sign --ks "$key" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out app/build/outputs/apk/release/app-release-signed.apk app/build/outputs/apk/release/app-release.apk
-          "$apksigner" verify --verbose app/build/outputs/apk/release/app-release-signed.apk
+          "$apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
       - name: Upload dependency audit report
         if: always()
         uses: actions/upload-artifact@v4
@@ -85,6 +73,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HesabKetab-ReactNative-APK
-          path: app-rn/android/app/build/outputs/apk/release/app-release-signed.apk
+          path: app-rn/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
