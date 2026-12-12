@@ -1448,8 +1448,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      // Keep this item queued, but continue uploading the remaining independent items.
     }
    }
-   if(failedItems)setSyncMessage('ارسال '+(eligible.length-failedItems)+' مورد موفق؛ '+failedItems+' مورد ناموفق و در صف باقی ماند. علت: '+firstFailure);
-   else if(eligible.length)setSyncMessage('ارسال '+eligible.length+' مورد موفق بود.');
+   if(failedItems){
+    const message='ارسال '+(eligible.length-failedItems)+' مورد موفق؛ '+failedItems+' مورد ناموفق و در صف باقی ماند. علت: '+firstFailure;
+    setSyncMessage(message);
+    throw new Error(message);
+   }else if(eligible.length)setSyncMessage('ارسال '+eligible.length+' مورد موفق بود.');
   };
   const mergeCloudInbox=async():Promise<boolean>=>{
    if(!profile||!supabase){return false;}
