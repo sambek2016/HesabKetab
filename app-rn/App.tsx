@@ -1319,7 +1319,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     return false;
    };
    let failedItems=0;
+   let deferredItems=0;
+   let uploadedItems=0;
    let firstFailure='';
+   let firstDeferred='';
    for(const item of eligible){
     try{
     const key=item.source_table==='exchange_rates'?'currency_code':'id';
@@ -1328,7 +1331,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      item.source_table,item.local_id
     );
     if(item.operation==='delete'){
-     if(profile.role==='employee')continue;
+     if(profile.role==='employee'){deferredItems++;if(!firstDeferred)firstDeferred='حذف این نوع رکورد از حساب کارمند در همگام‌سازی مجاز نیست.';continue;}
      if(!link){await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);continue;}
      const deletedBrokerId=item.source_table==='brokers'?Number(item.local_id):Number(item.broker_id)||0;
      const deletedBrokerLink=deletedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',deletedBrokerId):null;
@@ -1448,11 +1451,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      // Keep this item queued, but continue uploading the remaining independent items.
     }
    }
-   if(failedItems){
-    const message='ارسال '+(eligible.length-failedItems)+' مورد موفق؛ '+failedItems+' مورد ناموفق و در صف باقی ماند. علت: '+firstFailure;
+   if(failedItems||deferredItems){
+    const details=[uploadedItems+' مورد ارسال شد.'];
+    if(deferredItems)details.push(deferredItems+' مورد منتظر ارتباط اصلی یا مجوز است: '+firstDeferred);
+    if(failedItems)details.push(failedItems+' مورد با خطای سرور در صف ماند: '+firstFailure);
+    const message=details.join(' ');
     setSyncMessage(message);
     throw new Error(message);
-   }else if(eligible.length)setSyncMessage('ارسال '+eligible.length+' مورد موفق بود.');
+   }else if(uploadedItems)setSyncMessage('ارسال '+uploadedItems+' مورد موفق بود.');
   };
   const mergeCloudInbox=async():Promise<boolean>=>{
    if(!profile||!supabase){return false;}
