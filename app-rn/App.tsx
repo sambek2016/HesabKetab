@@ -886,7 +886,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   void restore();
   const subscription=supabase?.auth.onAuthStateChange((_event,nextSession)=>{
    if(!alive)return;
-   if(nextSession){setSession(nextSession);setProfile(null);setError('');setOfflineMode(false);void SecureStore.setItemAsync(CACHED_SESSION_KEY,JSON.stringify({user:{id:nextSession.user.id,email:nextSession.user.email||''}}));}
+   if(nextSession){setSession(nextSession);if(_event==='SIGNED_IN'||_event==='USER_UPDATED')setProfile(null);setError('');setOfflineMode(false);void SecureStore.setItemAsync(CACHED_SESSION_KEY,JSON.stringify({user:{id:nextSession.user.id,email:nextSession.user.email||''}}));}
    else if(_event==='SIGNED_OUT'){setSession(null);setProfile(null);}
   }).data.subscription;
   return()=>{alive=false;subscription?.unsubscribe();};
@@ -1322,6 +1322,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    let failedItems=0;
    let deferredItems=0;
    let uploadedItems=0;
+   let refreshedPaymentActor:{userId:string;email:string}|null=null;
    let firstFailure='';
    let firstDeferred='';
    for(const item of eligible){
@@ -1394,11 +1395,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const canonicalBroker=canonicalBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',canonicalBrokerId):null;
     let syncPayload:Record<string,any>={...row,...payloadOverrides,_sync_refs:syncRefs};
     if(profile.role==='employee'&&item.source_table==='remittances'&&row.status==='PAID'&&link?.remote_id){
-     // Preserve the authoritative server payload for any manager-created remittance.
-     // Only payment status and verified payer fields may differ; local FK/id mappings
-     // must not accidentally rewrite the manager's original remittance data.
+     // Refresh the JWT before a guarded payment update so its email claim matches
+     // the current auth.users/user_profiles email checked by the database trigger.
+     if(!refreshedPaymentActor){
+      const {data:refreshedAuth,error:refreshError}=await supabase.auth.refreshSession();
+      if(refreshError)throw new Error('تازه‌سازی نشست کارمند برای ثبت پرداخت ناموفق بود: '+refreshError.message);
+      const refreshedUser=refreshedAuth.user||refreshedAuth.session?.user;
+      if(!refreshedUser||refreshedUser.id!==session.user.id||!refreshedUser.email)throw new Error('هویت تازه‌شده کارمند با حساب واردشده مطابقت ندارد.');
+      refreshedPaymentActor={userId:refreshedUser.id,email:refreshedUser.email};
+     }
+     // Preserve the server's original remittance fields; only verified payment identity changes.
      const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
-     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:session.user.id,paid_by_name:row.paid_by_name,paid_by_email:session.user.email||row.paid_by_email,paid_at:row.paid_at};}catch{}}
+     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:profile.display_name||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};}catch{}}
     }
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
