@@ -13,6 +13,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { runBidirectionalSync } from './sync-orchestrator';
 import { calculateWeightedFxProfit } from './accounting';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
@@ -1772,7 +1773,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const pullUpdates=async()=>{
    if(!active||running||AppState.currentState!=='active')return;
    running=true;
-   try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(receivedOk){const mergedOk=await mergeCloudInbox();if(mergedOk)setOfflineMode(false);}}catch(e){if(isNetworkUnavailable(e))setOfflineMode(true);}finally{running=false;}
+   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;}
   };
   pullUpdates();
   const timer=setInterval(pullUpdates,30000);
@@ -1789,7 +1790,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const syncNow=async():Promise<boolean>=>{
   if(!supabase||!session?.user?.id||!profile||syncBusy){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
   setSyncBusy(true);setSyncMessage('همگام‌سازی با سرور در حال انجام است…');
-  try{await syncPendingToCloud();const receivedOk=await syncFromCloud();if(!receivedOk)return false;const mergedOk=await mergeCloudInbox();if(!mergedOk)return false;setOfflineMode(false);setSyncMessage('همگام‌سازی با سرور با موفقیت انجام شد.');return true;}
+  try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(!result.pullSucceeded||!result.mergeSucceeded)return false;setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('اطلاعات سرور دریافت و در گوشی به‌روزرسانی شد؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);return true;}setSyncMessage('دریافت و ارسال اطلاعات با سرور با موفقیت انجام شد.');return true;}
   catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{setSyncBusy(false);}
  };

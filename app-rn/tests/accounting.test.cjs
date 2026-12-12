@@ -38,3 +38,44 @@ test('currency pairs keep separate inventory and report profit in counter curren
   {currency_code:'USD',counter_currency_code:'PKR',profit:40,matchedAmount:4,unmatchedAmount:0}
  ]);
 });
+
+const {runBidirectionalSync}=require('../.test-build/sync-orchestrator.js');
+
+test('failed local upload does not block server pull and local merge',async()=>{
+ const calls=[];
+ const result=await runBidirectionalSync(
+  async()=>{calls.push('upload');throw new Error('blocked outbox item');},
+  async()=>{calls.push('pull');return true;},
+  async()=>{calls.push('merge');return true;}
+ );
+ assert.deepEqual(calls,['upload','pull','merge']);
+ assert.equal(result.pullSucceeded,true);
+ assert.equal(result.mergeSucceeded,true);
+ assert.match(result.uploadError.message,/blocked outbox item/);
+});
+
+test('failed server pull does not attempt merge',async()=>{
+ const calls=[];
+ const result=await runBidirectionalSync(
+  async()=>{calls.push('upload');},
+  async()=>{calls.push('pull');return false;},
+  async()=>{calls.push('merge');return true;}
+ );
+ assert.deepEqual(calls,['upload','pull']);
+ assert.equal(result.pullSucceeded,false);
+ assert.equal(result.mergeSucceeded,false);
+ assert.equal(result.uploadError,null);
+});
+
+test('successful upload, pull and merge complete normally',async()=>{
+ const calls=[];
+ const result=await runBidirectionalSync(
+  async()=>{calls.push('upload');},
+  async()=>{calls.push('pull');return true;},
+  async()=>{calls.push('merge');return true;}
+ );
+ assert.deepEqual(calls,['upload','pull','merge']);
+ assert.equal(result.pullSucceeded,true);
+ assert.equal(result.mergeSucceeded,true);
+ assert.equal(result.uploadError,null);
+});
