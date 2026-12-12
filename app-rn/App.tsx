@@ -1318,7 +1318,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(['broker_ledger','broker_exchange_ledger','broker_payment_ledger'].includes(table))return Number(row.broker_id)===assigned;
     return false;
    };
+   let failedItems=0;
+   let firstFailure='';
    for(const item of eligible){
+    try{
     const key=item.source_table==='exchange_rates'?'currency_code':'id';
     const link=await db.getFirstAsync<{remote_local_id:string;origin_device_id:string;remote_id:string|null}>(
      'SELECT remote_local_id,origin_device_id,remote_id FROM cloud_sync_links WHERE source_table=? AND local_id=?',
@@ -1439,7 +1442,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      item.source_table,item.local_id,record.local_id,record.origin_device_id,saved.id,saved.updated_at
     );
     await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
+    }catch(error:any){
+     failedItems++;
+     if(!firstFailure)firstFailure=String(error?.message||error||'خطای نامشخص');
+     // Keep this item queued, but continue uploading the remaining independent items.
+    }
    }
+   if(failedItems)setSyncMessage('ارسال '+(eligible.length-failedItems)+' مورد موفق؛ '+failedItems+' مورد ناموفق و در صف باقی ماند. علت: '+firstFailure);
+   else if(eligible.length)setSyncMessage('ارسال '+eligible.length+' مورد موفق بود.');
   };
   const mergeCloudInbox=async():Promise<boolean>=>{
    if(!profile||!supabase){return false;}
