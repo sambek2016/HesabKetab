@@ -12,12 +12,12 @@ on:
 
 jobs:
   build:
-    # APK builds run on manual dispatch or when the commit message contains [build-apk].
+    # Release APK builds use the persistent signing key configured in repository Actions secrets.
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]')
     runs-on: ubuntu-latest
     env:
       EXPO_PUBLIC_SUPABASE_URL: https://ffciifhgodnhhnuokzdt.supabase.co
-      EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_lt9TMyxxl0hVf-BNrNrtHg_dZq4EVor
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_lt9TMyxxl0hVf-BNrNrtHg_dZ4EVor
     defaults:
       run:
         working-directory: app-rn
