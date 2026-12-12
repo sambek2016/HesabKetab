@@ -1344,17 +1344,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(error)throw error;
      await db.runAsync('UPDATE cloud_sync_links SET remote_id=?,remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',saved.id,saved.updated_at,item.source_table,link.origin_device_id,link.remote_local_id);
      await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
+     uploadedItems++;
      continue;
     }
     const row=await db.getFirstAsync<Record<string,any>>(
      'SELECT * FROM '+item.source_table+' WHERE '+key+'=?',item.local_id
     );
-    if(!row)continue;
+    if(!row){await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);continue;}
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link&&!(row.direction==='OUTGOING'&&row.status==='PENDING'&&row.created_by_user_id===session.user.id)){
      await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
      continue;
     }
-    if(profile.role==='employee'&&!await employeeCanSyncRow(item.source_table,row))continue;
+    if(profile.role==='employee'&&!await employeeCanSyncRow(item.source_table,row)){deferredItems++;if(!firstDeferred)firstDeferred='این رکورد به حساب یا صراف تخصیص‌یافته تعلق ندارد.';continue;}
     const syncRefs:Record<string,{source_table:string;origin_device_id:string;local_id:string}>={};
     const payloadOverrides:Record<string,any>={};
     let missingParent=false;
@@ -1383,7 +1384,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      const forwardedCanonical=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.forwarded_broker_id));
      if(forwardedCanonical?.broker_uuid)payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
     }
-    if(missingParent)continue;
+    if(missingParent){deferredItems++;if(!firstDeferred)firstDeferred='رکورد وابسته هنوز در سرور ثبت نشده است؛ ابتدا باید رکورد اصلی ارسال شود.';continue;}
     let canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
     if(item.source_table==='exchange_transactions'&&profile.role==='admin'){
      const linked=await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',Number(row.id));
@@ -1407,7 +1408,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     if(profile.role==='employee'&&['customers','expenses'].includes(item.source_table))syncPayload.owner_user_id=session.user.id;
     const ownerBrokerUuid=['customers','expenses'].includes(item.source_table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
-    if(profile.role==='admin'&&['customers','expenses'].includes(item.source_table)&&row.owner_user_id&&!ownerBrokerUuid)continue;
+    if(profile.role==='admin'&&['customers','expenses'].includes(item.source_table)&&row.owner_user_id&&!ownerBrokerUuid){deferredItems++;if(!firstDeferred)firstDeferred='برای این مشتری یا مصرف‌کننده ارتباط صراف مشخص نیست.';continue;}
     let recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(ownerBrokerUuid||canonicalBroker?.broker_uuid||null);
     if(profile.role==='admin'&&!recordBrokerUuid){
      const relatedCustomerId=Number(row.customer_id||row.sender_customer_id||row.receiver_customer_id||0);
