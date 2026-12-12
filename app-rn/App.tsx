@@ -1773,7 +1773,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const pullUpdates=async()=>{
    if(!active||running||AppState.currentState!=='active')return;
    running=true;
-   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;}
+   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;}
   };
   pullUpdates();
   const timer=setInterval(pullUpdates,30000);
@@ -1829,6 +1829,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  </View>;
  return <CloudSyncContext.Provider value={syncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   {offlineMode&&<View style={{backgroundColor:'#7A4B13',paddingHorizontal:14,paddingVertical:8,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:'#FFFFFF',fontSize:12,flex:1}}>حالت آفلاین؛ اطلاعات محلی فعال است. {pendingCount>0?'تغییرات در صف ارسال: '+pendingCount:''}</Text><Button compact textColor="#FFFFFF" onPress={()=>{void syncNow();}}>تلاش برای اتصال</Button></View>}
+  {(syncBusy||!!syncMessage)&&<View style={{backgroundColor:'#26384B',paddingHorizontal:14,paddingVertical:8}}><Text style={{color:'#FFFFFF',fontSize:12,textAlign:'right',lineHeight:20}}>{syncBusy?'همگام‌سازی با سرور در حال انجام است…':syncMessage}</Text>{!syncBusy&&<Button compact textColor="#FFFFFF" onPress={()=>setSyncMessage('')}>بستن</Button>}</View>}
   <View style={{flex:1,minWidth:0}}>{children}</View>
  </View></AuthActionsContext.Provider></CloudSyncContext.Provider>;
 }
