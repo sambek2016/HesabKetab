@@ -1322,7 +1322,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    let failedItems=0;
    let deferredItems=0;
    let uploadedItems=0;
-   let refreshedPaymentActor:{userId:string;email:string}|null=null;
+   let refreshedPaymentActor:{userId:string;email:string;displayName:string}|null=null;
    let firstFailure='';
    let firstDeferred='';
    for(const item of eligible){
@@ -1402,11 +1402,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(refreshError)throw new Error('تازه‌سازی نشست کارمند برای ثبت پرداخت ناموفق بود: '+refreshError.message);
       const refreshedUser=refreshedAuth.user||refreshedAuth.session?.user;
       if(!refreshedUser||refreshedUser.id!==session.user.id||!refreshedUser.email)throw new Error('هویت تازه‌شده کارمند با حساب واردشده مطابقت ندارد.');
-      refreshedPaymentActor={userId:refreshedUser.id,email:refreshedUser.email};
+      const {data:actorProfile,error:actorProfileError}=await supabase.from('user_profiles').select('display_name,email,role,active').eq('user_id',refreshedUser.id).maybeSingle();
+      if(actorProfileError)throw new Error('خواندن هویت کارمند از سرور ناموفق بود: '+actorProfileError.message);
+      if(!actorProfile||!actorProfile.active||actorProfile.role!=='employee'||String(actorProfile.email||'').trim().toLowerCase()!==refreshedUser.email.trim().toLowerCase())throw new Error('ایمیل نشست و پروفایل کارمند در سرور یکسان نیست؛ پرداخت ارسال نشد.');
+      refreshedPaymentActor={userId:refreshedUser.id,email:refreshedUser.email,displayName:actorProfile.display_name||''};
      }
      // Preserve the server's original remittance fields; only verified payment identity changes.
      const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
-     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:profile.display_name||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};}catch{}}
+     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:refreshedPaymentActor.displayName||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};}catch{}}
     }
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
