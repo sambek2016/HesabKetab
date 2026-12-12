@@ -1407,9 +1407,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(!actorProfile||!actorProfile.active||actorProfile.role!=='employee'||String(actorProfile.email||'').trim().toLowerCase()!==refreshedUser.email.trim().toLowerCase())throw new Error('ایمیل نشست و پروفایل کارمند در سرور یکسان نیست؛ پرداخت ارسال نشد.');
       refreshedPaymentActor={userId:refreshedUser.id,email:refreshedUser.email,displayName:actorProfile.display_name||''};
      }
-     // Preserve the server's original remittance fields; only verified payment identity changes.
+     // Preserve the authoritative server payload. If the local inbox lacks it,
+     // fetch it directly instead of falling back to a potentially stale local row.
      const cached=await db.getFirstAsync<{payload_json:string}>('SELECT payload_json FROM cloud_sync_inbox WHERE remote_id=?',link.remote_id);
-     if(cached){try{const original=JSON.parse(cached.payload_json);syncPayload={...original,status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:refreshedPaymentActor.displayName||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};}catch{}}
+     let originalPayload:Record<string,any>|null=null;
+     if(cached){try{const parsed=JSON.parse(cached.payload_json);if(parsed&&typeof parsed==='object')originalPayload=parsed;}catch{}}
+     if(!originalPayload){
+      const {data:remoteRecord,error:remoteRecordError}=await supabase.from('financial_records').select('payload').eq('id',link.remote_id).maybeSingle();
+      if(remoteRecordError)throw new Error('دریافت اصل حواله از سرور برای ثبت پرداخت ناموفق بود: '+remoteRecordError.message);
+      if(!remoteRecord?.payload||typeof remoteRecord.payload!=='object')throw new Error('اصل حواله از سرور پیدا نشد؛ پرداخت تا دریافت اطلاعات اصلی ارسال نمی‌شود.');
+      originalPayload=remoteRecord.payload;
+     }
+     syncPayload={...originalPayload,status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:refreshedPaymentActor.displayName||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};
     }
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
