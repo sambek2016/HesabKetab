@@ -3770,7 +3770,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const load=useCallback(async()=>{
   setLoading(true);setLoadError('');
   try {
-   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
+   // Reports must remain read-only; ledger backfills belong in sync/migration flows, not screen rendering.
    const from=startDate.trim()||'0000-01-01';const to=endDate.trim()||'9999-12-31';
    setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date,details FROM (
     SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date>=? AND p.date<=? AND (?=1 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?)
