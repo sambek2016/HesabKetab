@@ -3411,20 +3411,20 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     setCurrency(code);setCounterCurrency(nextCounter);
     const rateCodeForTrade=nextCounter==='USD'&&code==='AFN'?'USD':code;
     const found = rates.find(x => x.currency_code === rateCodeForTrade);
-    if ((nextCounter==='AFN'||(nextCounter==='USD'&&code==='AFN'))&&found) setExchangeRate(String(direction === 'BUY' ? found.buy_rate : found.sell_rate));
+    if ((nextCounter==='AFN'||nextCounter==='USD')&&found) setExchangeRate(String(direction === 'BUY' ? found.buy_rate : found.sell_rate));
   };
   const chooseCounterCurrency = (code:string) => {
     setCounterCurrency(code);
     const rateCodeForTrade=currency==='AFN'&&code==='USD'?'USD':currency;
     const found=rates.find(x=>x.currency_code===rateCodeForTrade);
-    if((code==='AFN'||(currency==='AFN'&&code==='USD'))&&found)setExchangeRate(String(direction==='BUY'?found.buy_rate:found.sell_rate));
+    if((code==='AFN'||code==='USD')&&found)setExchangeRate(String(direction==='BUY'?found.buy_rate:found.sell_rate));
     else if(code!=='AFN')setExchangeRate('');
   };
   const chooseDirection = (next: 'BUY' | 'SELL') => {
     setDirection(next);
     const rateCodeForTrade=currency==='AFN'&&counterCurrency==='USD'?'USD':currency;
     const found = rates.find(x => x.currency_code === rateCodeForTrade);
-    if ((counterCurrency==='AFN'||(currency==='AFN'&&counterCurrency==='USD'))&&found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
+    if ((counterCurrency==='AFN'||counterCurrency==='USD')&&found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
   };
   const openTrade = () => {
     setEditTradeId(null);
