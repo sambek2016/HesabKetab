@@ -3289,7 +3289,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      <Text style={styles.customerMeta}>صراف فرستنده: {brokers.find(b=>b.id===selectedRemittance?.broker_id)?.name||'—'}</Text>
      <Text style={styles.customerMeta}>صراف اجراکننده را انتخاب کنید:</Text>
      <View style={styles.currencyChoices}>{brokers.filter(b=>b.id!==selectedRemittance?.broker_id).map(b=><Chip key={b.id} selected={forwardTarget===b.id} onPress={()=>setForwardTarget(b.id)}>{b.name}</Chip>)}</View>
-     <TextInput mode="outlined" label="کارمزد صراف (اختیاری)" value={forwardFee} onChangeText={setForwardFee} keyboardType="decimal-pad" style={styles.formInput}/>
+     <TextInput mode="outlined" label="کارمزد صراف (به ارز حواله)" value={forwardFee} onChangeText={setForwardFee} keyboardType="decimal-pad" style={styles.formInput}/>
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={forwardNote} onChangeText={setForwardNote} style={styles.formInput}/>
      <Text style={styles.customerMeta}>مبلغ حواله و کارمزد جداگانه در حساب همین صراف ثبت می‌شود. این کار به‌تنهایی وضعیت حواله را پرداخت‌شده نمی‌کند؛ اطلاعات پرداخت‌کنندهٔ برنامه کارمند تغییر نمی‌کند.</Text>
     </Dialog.Content>
