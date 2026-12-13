@@ -3142,7 +3142,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    const ext=mimeExt||namedExt||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
-   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس آپلود شد، اما همگام‌سازی عکس با سرور کامل نشد؛ پرداخت انجام نشد.');
+   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس آپلود شد، اما دریافت اطلاعات سرور کامل نشد؛ پرداخت انجام نشد.');
+   const pendingMediaSync=await db.getFirstAsync<{local_id:string}>("SELECT local_id FROM cloud_sync_outbox WHERE source_table='remittances' AND local_id=? LIMIT 1",String(r.id));
+   if(pendingMediaSync)throw new Error('عکس آپلود شد، اما مسیر عکس هنوز در صف ارسال به سرور است؛ پرداخت ثبت نشد. چند لحظه بعد دوباره همگام‌سازی کنید.');
    await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
  };
