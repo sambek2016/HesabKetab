@@ -3877,7 +3877,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      personalRows.push({currency_code:code,amount:row?.amount||0});
     }
     setPersonalCash(personalRows);
-    setCenterCash(showManagerData?cashRows.map(x=>({currency_code:x.currency_code,amount:x.amount-(personalRows.find(p=>p.currency_code===x.currency_code)?.amount||0)})):[]);
+    setCenterCash(showManagerData?cashRows:[]);
    }else{
     setPersonalCash([]);setCenterCash(cashRows);
    }
