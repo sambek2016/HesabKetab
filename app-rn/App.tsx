@@ -3273,14 +3273,14 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   const payerType=r.payer_party_type||(senderType==='BROKER'?'CENTER':'BROKER');
   const payerIsCenter=payerType==='CENTER'&&!( !isEmployee&&r.manager_payer_broker_id );
   const contactLine=payerIsCenter?(activeLanguage==='en'?'\n📞 Center contact: 0731066648':'\n📞 تماس مرکز: 0731066648'):'';
-  const text=`📅 ${activeLanguage==='en'?'Date':'تاریخ'}: ${dateBoth(r.date)} |
-🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number} |
-🧑‍💼 ${activeLanguage==='en'?'Sender':'فرستنده'}: ${r.sender_name} |
-👨‍💼 ${activeLanguage==='en'?'Receiver':'گیرنده'}: ${r.receiver_name} |
+  const text=`📅 ${activeLanguage==='en'?'Date':'تاریخ'}: ${dateBoth(r.date)}
+🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number}
+🧑‍💼 ${activeLanguage==='en'?'Sender':'فرستنده'}: ${r.sender_name}
+👨‍💼 ${activeLanguage==='en'?'Receiver':'گیرنده'}: ${r.receiver_name}
 🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'}${contactLine}
 
-💸 ${activeLanguage==='en'?'Amount':'مبلغ'}: *${money(shareAmount)} ${currencyInWords(shareCurrency)}* |
-📜 ${activeLanguage==='en'?'In words':'به حروف'}: *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}* |`;
+💸 ${activeLanguage==='en'?'Amount':'مبلغ'}: *${money(shareAmount)} ${currencyInWords(shareCurrency)}*
+📜 ${activeLanguage==='en'?'In words':'به حروف'}: *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}*`;
   await Share.share({message:text,title:activeLanguage==='en'?'Remittance details':'مشخصات حواله'});
  };
  const filtered=rows.filter(r=>(statusFilter==='ALL'||r.status===statusFilter)&&(r.tracking_number+' '+r.sender_name+' '+r.receiver_name+' '+(r.destination_city||'')+' '+r.date+' '+r.amount).toLowerCase().includes(query.toLowerCase().trim())).sort((a,b)=>(b.created_at||b.date||'').localeCompare(a.created_at||a.date||'')||b.id-a.id);
