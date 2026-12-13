@@ -2494,15 +2494,20 @@ function AboutScreen({onBack}:{onBack:()=>void}) {
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:20,borderWidth:1,borderColor:colors.outline,gap:12}}>
     <Avatar.Icon size={68} icon="book-open-page-variant" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
     <Text variant="titleLarge" style={{color:colors.text,textAlign:'center'}}>حساب‌کتاب</Text>
-    <Text style={{color:colors.muted,textAlign:'center',lineHeight:25}}>برنامه مدیریت حساب‌ها، معاملات صرافی، حواله‌ها و گزارش‌های مالی.</Text>
+    <Text style={{color:colors.muted,textAlign:'center',lineHeight:25}}>حساب‌کتاب یک برنامه برای مدیریت منظم و یک‌جای امور مالی صرافی و کسب‌وکار است. با این برنامه می‌توانید حواله‌ها، معاملات، حساب صراف‌ها، دریافت‌ها و پرداخت‌ها و بیلانس‌ها را ثبت و پیگیری کنید.</Text>
+    <Divider />
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>امکانات و مزیت‌ها</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>• ثبت و پیگیری حواله‌ها و وضعیت پرداخت آن‌ها</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>• مدیریت حساب صراف‌ها، معاملات و کارمزدها</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>• مشاهده بیلانس‌ها و گزارش‌های مالی برای بررسی دقیق‌تر حساب‌ها</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>• همگام‌سازی اطلاعات با سرور برای دسترسی هماهنگ به اطلاعات</Text>
     <Divider />
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>اطلاعات برنامه</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>نسخه برنامه: 1.0.0</Text>
-    <Text style={{color:colors.muted,textAlign:'right'}}>فناوری نسخه فعلی: React Native و Expo</Text>
-    <Text style={{color:colors.muted,textAlign:'right'}}>نسخه اصلی Java جداگانه محفوظ است.</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>فناوری: React Native و Expo</Text>
     <Divider />
-    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>سازنده و توسعه</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>توسعه و نگهداری نرم‌افزار: پروژه حساب‌کتاب.</Text>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>سازنده</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>SAM BEK</Text>
    </Surface>
   </ScrollView>
  </View>;
