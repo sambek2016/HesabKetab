@@ -3133,7 +3133,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const permission=await ImagePicker.requestCameraPermissionsAsync();
     if(!permission.granted)throw new Error('دسترسی کمره داده نشد؛ از تنظیمات گوشی اجازهٔ کمره را فعال کنید.');
    }
-   const options={mediaTypes:['images'] as const,quality:0.65};
+   const options={mediaTypes:['images'],quality:0.65};
    const result=source==='camera'?await ImagePicker.launchCameraAsync(options):await ImagePicker.launchImageLibraryAsync(options);
    if(result.canceled||!result.assets?.[0])return;
    const asset=result.assets[0];
