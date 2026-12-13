@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
-import { ScrollView as RNScrollView, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar } from 'react-native';
+import { ScrollView as RNScrollView, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -2449,6 +2449,9 @@ function AppShell() {
    return()=>{alive=false;clearInterval(timer);appStateSub.remove();};
   },[]);
   const [dashboardScrollY,setDashboardScrollY]=useState(0);
+  const screenOpacity=useRef(new Animated.Value(1)).current;
+  const screenOffset=useRef(new Animated.Value(0)).current;
+  useEffect(()=>{screenOpacity.setValue(0.78);screenOffset.setValue(I18nManager.isRTL?9:-9);Animated.parallel([Animated.timing(screenOpacity,{toValue:1,duration:190,easing:Easing.out(Easing.cubic),useNativeDriver:true}),Animated.timing(screenOffset,{toValue:0,duration:220,easing:Easing.out(Easing.cubic),useNativeDriver:true})]).start();},[screen,screenOpacity,screenOffset]);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'reminders' as ModuleKey,title:'یادآوری سررسید',icon:'bell-alert-outline',description:'یادآوری بدهی مشتری و حواله‌های سررسیدشده'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'},...(isAdmin?[{key:'inbox' as ModuleKey,title:'صندوق بررسی اطلاعات دریافتی',icon:'tray-arrow-down',description:'بازبینی رکوردهای دریافت‌شده از سرور'}]:[])];
   const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'},{key:'appearance' as ModuleKey,title:'ظاهر و زبان',icon:'theme-light-dark',description:'انتخاب حالت تاریک یا روشن و زبان برنامه'},...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',description:'ساخت حساب، تعیین صراف و سطح دسترسی'}]:[])];
@@ -2456,6 +2459,7 @@ function AppShell() {
   const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}].filter(x=>isAdmin||allowedModules.includes(x.key));
   const canSee=(key:ModuleKey)=>isAdmin||!['inbox','devices','employees'].includes(key);
   return <View style={styles.root}>
+   <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
    {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
@@ -2477,6 +2481,7 @@ function AppShell() {
     screen==='employees'?<EmployeeManagementScreen onBack={goBack}/>:
     screen==='support'?<SupportScreen onBack={goBack} isAdmin={isAdmin} currentUserName={currentUserName}/>:
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
+   </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
   </View>;
 }
@@ -2622,8 +2627,8 @@ function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:Mod
   {key:'parties' as const,label:activeLanguage==='en'?'Customers':'مشتری',icon:'account-group-outline'},
   {key:'balance' as const,label:activeLanguage==='en'?'Balance':'بیلانس',icon:'scale-balance'}
  ].filter(tab=>tab.key==='home'||isAdmin||(tab.key==='parties'?allowedModules.some(k=>['parties','customers','brokers'].includes(k)):allowedModules.includes(tab.key)));
- return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:colors.surface,borderTopWidth:1,borderTopColor:colors.outline,paddingHorizontal:8,paddingTop:8,paddingBottom:Platform.OS==='ios'?20:9,minHeight:72,elevation:12}}>
-  {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" accessibilityLabel={tab.label} onPress={()=>onSelect(tab.key)} style={{flex:1,borderRadius:22,marginHorizontal:5,backgroundColor:active?colors.secondary+'25':'transparent'}} contentStyle={{height:54,justifyContent:'center',alignItems:'center'}} icon={({size,color})=><Icon source={tab.icon} size={27} color={active?colors.secondary:colors.muted}/>}>{''}</PaperButton>;})}
+ return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:colors.surface,borderTopWidth:1,borderTopColor:colors.outline,paddingHorizontal:6,paddingTop:6,paddingBottom:Platform.OS==='ios'?18:7,minHeight:76,elevation:16}}>
+  {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" accessibilityLabel={tab.label} onPress={()=>onSelect(tab.key)} textColor={active?colors.secondary:colors.muted} style={{flex:1,borderRadius:16,marginHorizontal:3,backgroundColor:active?colors.secondary+'20':'transparent'}} contentStyle={{height:60,flexDirection:'column',justifyContent:'center',alignItems:'center',gap:2}} icon={({size,color})=><Icon source={tab.icon} size={23} color={active?colors.secondary:colors.muted}/>}>{tab.label}</PaperButton>;})}
  </View>;
 }
 
@@ -4632,8 +4637,8 @@ function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; o
 const buildStyles=()=>({
   root: { flex: 1, backgroundColor: colors.background },
   loading: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  dashboard: { padding: 18, paddingBottom: 36, gap: 8 },
-  hero: { backgroundColor: colors.surface, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: colors.outline },
+  dashboard: { padding: 16, paddingBottom: 42, gap: 10 },
+  hero: { backgroundColor: colors.surface, borderRadius: 24, padding: 19, borderWidth: 1, borderColor: colors.outline, elevation: 3 },
   heroTop: { flexDirection: I18nManager.isRTL?'row-reverse':'row', justifyContent: 'space-between', alignItems: 'center' },
   logo: { backgroundColor: colors.primary },
   chip: { backgroundColor: '#1B4168' },
@@ -4642,15 +4647,15 @@ const buildStyles=()=>({
   heroSubtitle: { color: colors.muted, textAlign: 'right', marginTop: 5 },
   heroLine: { height: 1, backgroundColor: colors.outline, marginVertical: 14 },
   heroFoot: { color: colors.secondary, textAlign: 'right' },
-  sectionHead: { marginTop: 22, marginBottom: 14, alignItems: 'flex-end' },
+  sectionHead: { marginTop: 24, marginBottom: 15, alignItems: 'flex-end' },
   sectionTitle: { color: colors.text },
   sectionCaption: { color: colors.muted, marginTop: 3 },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
-  menuCard: { width: '48.2%', borderRadius: 18, borderWidth: 1, borderColor: '#FFFFFF28' },
-  menuContent: { minHeight: 136, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 15 },
-  iconBubble: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#FFFFFF20', alignItems: 'center', justifyContent: 'center' },
-  menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 8 },
-  menuHint: { color: '#FFFFFFD0', textAlign: 'right', marginTop: 3, lineHeight: 17, fontSize: 11 },
+  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 15, columnGap: 0 },
+  menuCard: { width: '48.2%', borderRadius: 20, borderWidth: 1, borderColor: '#FFFFFF35', overflow: 'hidden', elevation: 3 },
+  menuContent: { minHeight: 148, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 17, paddingHorizontal: 15 },
+  iconBubble: { width: 44, height: 44, borderRadius: 15, backgroundColor: '#FFFFFF24', borderWidth: 1, borderColor: '#FFFFFF30', alignItems: 'center', justifyContent: 'center' },
+  menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 9, fontWeight: '700' },
+  menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 4, lineHeight: 19, fontSize: 11.5 },
   footer: { color: '#7894B5', textAlign: 'center', marginTop: 25 },
   screen: { flex: 1, backgroundColor: colors.background },
   appbar: { backgroundColor: colors.background },
