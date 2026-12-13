@@ -2640,17 +2640,15 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
     <ScrollView ref={scrollRef} onScroll={(event:{nativeEvent:{contentOffset:{y:number}}})=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
       <Surface style={styles.hero} elevation={2}>
         <View style={[styles.heroTop,{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}]}>
-          <View style={{flexDirection:'row',alignItems:'center',gap:6}}><IconButton icon="cog-outline" size={25} iconColor="#FFFFFF" onPress={()=>onOpen('settings')} accessibilityLabel={activeLanguage==='en'?'Settings':'تنظیمات'}/><Avatar.Icon size={40} icon="wallet-outline" style={styles.logo} color="#FFFFFF" /></View>
-          <View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><Chip compact textStyle={styles.chipText} style={styles.chip}>پنل مدیریت مالی</Chip><Chip compact icon={serverOnline?'cloud-check':'cloud-off-outline'} style={{backgroundColor:serverOnline?'#145B49':'#654B20'}} textStyle={{color:'#FFFFFF'}}>{serverOnline?'آنلاین':'آفلاین'}</Chip></View>
+          <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
+            <IconButton icon="cog-outline" size={25} iconColor={colors.text} onPress={()=>onOpen('settings')} accessibilityLabel={activeLanguage==='en'?'Settings':'تنظیمات'}/>
+            <Button compact mode="text" icon="logout" onPress={()=>signOut?.()} textColor={colors.secondary}>خروج</Button>
+          </View>
+          <View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}>
+            <Chip compact icon={serverOnline?'cloud-check':'cloud-off-outline'} style={{backgroundColor:serverOnline?'#145B49':'#654B20'}} textStyle={{color:'#FFFFFF'}}>{serverOnline?'آنلاین':'آفلاین'}</Chip>
+          </View>
         </View>
-        <Text variant="titleLarge" style={styles.heroTitle}>حساب کتاب</Text>
-        <Text variant="bodyMedium" style={styles.heroSubtitle}>مدیریت هوشمند صرافی و حواله‌جات</Text>
-        <View style={styles.heroLine} />
-        <Text variant="bodySmall" style={styles.heroFoot}>مدیریت حساب‌ها، معاملات و گزارش‌های مالی</Text>
-        <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:10,gap:8}}>
-          <Text style={{color:colors.muted,fontSize:12,flex:1,textAlign:'right'}}>{userName} • {isAdmin?'مدیر اصلی':'کارمند'}</Text>
-          <Button compact mode="text" icon="logout" onPress={()=>signOut?.()} textColor={colors.secondary}>خروج</Button>
-        </View>
+        <Text style={{color:colors.muted,fontSize:12,textAlign:'right',marginTop:8}}>{userName} • {isAdmin?'مدیر اصلی':'کارمند'}</Text>
       </Surface>
 
       <View style={styles.sectionHead}>
