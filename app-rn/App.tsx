@@ -2984,17 +2984,26 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  };
  const uploadRemittanceMedia=async(r:Remittance,uri:string,ext:string,folder:'receipts'|'receiver-ids')=>{
   if(!supabase)throw new Error('اتصال سرور برقرار نیست.');
-  if(!onRefreshFromCloud)throw new Error('اتصال همگام‌سازی سرور در دسترس نیست.');
-  const preSync=await onRefreshFromCloud();if(!preSync)throw new Error('همگام‌سازی حواله با سرور کامل نشد.');
-  const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
-  if(!link?.remote_id)throw new Error('شناسه مرکزی حواله پیدا نشد؛ ابتدا همگام‌سازی را اجرا کنید.');
+  const linkQuery=()=>db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+  // Reuse the stable server ID when the remittance is already synced. An unrelated
+  // running outbox pass must not block uploading a receipt for this remittance.
+  let link=await linkQuery();
+  if(!link?.remote_id){
+   if(!onRefreshFromCloud)throw new Error('اتصال همگام‌سازی سرور در دسترس نیست.');
+   const preSync=await onRefreshFromCloud();
+   link=await linkQuery();
+   if(!link?.remote_id)throw new Error(preSync?'شناسه مرکزی حواله پیدا نشد؛ حواله هنوز در سرور ثبت نشده است.':'همگام‌سازی حواله با سرور کامل نشد؛ اتصال و صف همگام‌سازی را بررسی کنید.');
+  }
+  const info=await FileSystem.getInfoAsync(uri);
+  if(info.exists&&typeof info.size==='number'&&info.size>5*1024*1024)throw new Error('حجم عکس بیشتر از ۵ مگابایت است؛ لطفاً عکس کم‌حجم‌تری انتخاب کنید.');
   const base64=await FileSystem.readAsStringAsync(uri,{encoding:FileSystem.EncodingType.Base64});
   const body=decodeBase64(base64);
   const cleanExt=ext.toLowerCase()==='jpeg'?'jpg':ext.toLowerCase();
+  if(!['jpg','png','webp'].includes(cleanExt))throw new Error('فرمت عکس پشتیبانی نمی‌شود؛ لطفاً عکس JPG، PNG یا WEBP انتخاب کنید.');
   const mime=cleanExt==='png'?'image/png':cleanExt==='webp'?'image/webp':'image/jpeg';
   const path=folder+'/'+link.remote_id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+cleanExt;
   const {error}=await supabase.storage.from('remittance-receipts').upload(path,body,{contentType:mime,upsert:false});
-  if(error)throw error;
+  if(error)throw new Error('آپلود عکس در سرور ناموفق بود: '+error.message);
   return path;
  };
  const refreshFromServer=async()=>{
@@ -3120,9 +3129,17 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  };
  const selectPaymentReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
   try{
-   const result=source==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});
+   if(source==='camera'){
+    const permission=await ImagePicker.requestCameraPermissionsAsync();
+    if(!permission.granted)throw new Error('دسترسی کمره داده نشد؛ از تنظیمات گوشی اجازهٔ کمره را فعال کنید.');
+   }
+   const options={mediaTypes:['images'] as const,quality:0.65};
+   const result=source==='camera'?await ImagePicker.launchCameraAsync(options):await ImagePicker.launchImageLibraryAsync(options);
    if(result.canceled||!result.assets?.[0])return;
-   const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
+   const asset=result.assets[0];
+   const mimeExt=asset.mimeType?.toLowerCase()==='image/png'?'png':asset.mimeType?.toLowerCase()==='image/webp'?'webp':asset.mimeType?.toLowerCase()==='image/jpeg'?'jpg':null;
+   const namedExt=asset.fileName?.split('.').pop()?.replace(/[^a-zA-Z0-9]/g,'').toLowerCase();
+   const ext=mimeExt||namedExt||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
    if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس آپلود شد، اما همگام‌سازی عکس با سرور کامل نشد؛ پرداخت انجام نشد.');
