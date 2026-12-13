@@ -394,6 +394,36 @@ Object.assign(englishText, {
 ["شناسه رکورد"]:"Record ID",
 ["شناسه کاربر"]:"User ID",
 });
+Object.assign(englishText, {
+ ["تلاش برای اتصال"]:"Trying to connect",
+ ["برای مدیریت کارمندان هر صراف، نام صراف را انتخاب کنید."]:"Select a broker to manage its employees.",
+ ["در حال دریافت فهرست صراف‌ها…"]:"Loading broker list…",
+ ["صرافی ثبت نشده است."]:"No brokers have been registered.",
+ ["بازگشت به فهرست صراف‌ها"]:"Back to broker list",
+ ["نام، ایمیل، رمز ورود، وضعیت حساب و بخش‌های قابل نمایش را از اینجا تنظیم کنید."]:"Manage the employee's name, email, password, account status, and visible sections here.",
+ ["برای این صراف هنوز کارمندی ثبت نشده است."]:"No employees have been registered for this broker yet.",
+ ["بخش‌های قابل نمایش برای کارمند:"]:"Sections visible to the employee:",
+ ["با خاموش‌کردن هر گزینه، آن بخش برای کارمند پنهان می‌شود؛ دسترسی داده‌ها و سوابق مالی سرور همچنان رعایت می‌شود."]:"Turning off an option hides that section from the employee. Server-side data permissions and financial history remain enforced.",
+ ["ایجاد حساب کارمند برای این صراف"]:"Create an employee account for this broker",
+ ["حساب‌کتاب"]:"Hesab Ketab",
+ ["حساب‌کتاب یک برنامه برای مدیریت منظم و یک‌جای امور مالی صرافی و کسب‌وکار است. با این برنامه می‌توانید حواله‌ها، معاملات، حساب صراف‌ها، دریافت‌ها و پرداخت‌ها و بیلانس‌ها را ثبت و پیگیری کنید."]:"Hesab Ketab is an all-in-one financial management app for exchange businesses and other businesses. Use it to record and track remittances, transactions, broker accounts, receipts, payments, and balances.",
+ ["امکانات و مزیت‌ها"]:"Features & Benefits",
+ ["• ثبت و پیگیری حواله‌ها و وضعیت پرداخت آن‌ها"]:"• Record and track remittances and their payment status",
+ ["• مدیریت حساب صراف‌ها، معاملات و کارمزدها"]:"• Manage broker accounts, transactions, and fees",
+ ["• مشاهده بیلانس‌ها و گزارش‌های مالی برای بررسی دقیق‌تر حساب‌ها"]:"• Review balances and financial reports for better account oversight",
+ ["• همگام‌سازی اطلاعات با سرور برای دسترسی هماهنگ به اطلاعات"]:"• Sync information with the server for consistent access across devices",
+ ["اطلاعات برنامه"]:"App Information",
+ ["نسخه برنامه: 1.0.0"]:"App version: 1.0.0",
+ ["فناوری: React Native و Expo"]:"Technology: React Native & Expo",
+ ["سازنده"]:"Developer",
+ ["تأیید تاریخ"]:"Confirm Date",
+ ["عکس با کمره"]:"Take Photo",
+ ["انتخاب از گالری"]:"Choose from Gallery",
+ ["عکس تذکره با کمره"]:"Take ID Photo",
+ ["آخرین معاملات"]:"Recent Transactions",
+ ["فهرست مصارف"]:"Expense List",
+ ["مشتریان صراف"]:"Broker Customers",
+});
 function tr(value:unknown,language:'fa'|'en'=activeLanguage):unknown{if(language!=='en'||typeof value!=='string')return value;const exact=englishText[value];if(exact)return exact;const trimmed=value.trim();const translated=englishText[trimmed];if(translated){const at=value.indexOf(trimmed);return value.slice(0,at)+translated+value.slice(at+trimmed.length);}const prefix=Object.keys(englishText).filter(key=>key.length>3&&key.endsWith(' ')&&value.startsWith(key)).sort((x,y)=>y.length-x.length)[0];return prefix?englishText[prefix]+value.slice(prefix.length):value;}
 const Alert={alert:(title?:string,message?:string,buttons?:any[],options?:any)=>NativeAlert.alert(String(tr(title)||''),tr(message) as string|undefined,buttons?.map(b=>({...b,text:tr(b.text) as string})) as any,options)};
 function translateNode(node:React.ReactNode,language:'fa'|'en'):React.ReactNode{
