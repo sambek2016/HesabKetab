@@ -757,6 +757,10 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!remittanceColumns.some(c => c.name === 'cancelled_by_role')) await db.execAsync('ALTER TABLE remittances ADD COLUMN cancelled_by_role TEXT');
   if (!remittanceColumns.some(c => c.name === 'paid_at')) await db.execAsync('ALTER TABLE remittances ADD COLUMN paid_at TEXT');
   if (!remittanceColumns.some(c => c.name === 'due_date')) await db.execAsync('ALTER TABLE remittances ADD COLUMN due_date TEXT');
+  if (!remittanceColumns.some(c => c.name === 'sender_party_type')) await db.execAsync('ALTER TABLE remittances ADD COLUMN sender_party_type TEXT');
+  if (!remittanceColumns.some(c => c.name === 'sender_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN sender_party_name TEXT');
+  if (!remittanceColumns.some(c => c.name === 'payer_party_type')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_type TEXT');
+  if (!remittanceColumns.some(c => c.name === 'payer_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_name TEXT');
   const syncTables: Array<[string,string]> = [
     ['customers','id'],['customer_ledger','id'],['exchange_rates','currency_code'],['rate_history','id'],
     ['exchange_transactions','id'],['products','id'],['account_transactions','id'],['transaction_items','id'],
@@ -2926,7 +2930,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
+type Remittance = { id:number; tracking_number:string; direction:string; sender_party_type:string|null; sender_party_name:string|null; payer_party_type:string|null; payer_party_name:string|null; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
 function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBrokerUuid=null,currentUserId=null,currentUserName='',currentUserEmail='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;currentUserId?:string|null;currentUserName?:string;currentUserEmail?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<boolean>}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -3024,12 +3028,24 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     let id:number;
     if(editId!==null){
      const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.');if(isEmployee&&(current.direction!=='OUTGOING'||current.created_by_user_id!==currentUserId||Number(current.broker_id)!==Number(assignedBrokerId)))throw new Error('کارمند فقط می‌تواند حوالهٔ ارسالیِ ثبت‌شده توسط خودش و مربوط به صراف تعیین‌شده را ویرایش کند.');
-     await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=?,due_date=? WHERE id=?',code,direction,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,senderId,receiverId,brokerId,date,note.trim(),dueDate.trim()||null,editId);
+     const currentParties=await db.getFirstAsync<{direction:string;created_by_user_id:string|null;sender_party_type:string|null;payer_party_type:string|null}>('SELECT direction,created_by_user_id,sender_party_type,payer_party_type FROM remittances WHERE id=?',editId);
+      const legacyBrokerSender=direction==='INCOMING'||isEmployee||(currentParties?.created_by_user_id&&currentParties.created_by_user_id!==currentUserId);
+      const senderPartyType=(currentParties?.direction===direction&&currentParties.sender_party_type)?currentParties.sender_party_type:(legacyBrokerSender?'BROKER':'CENTER');
+      const payerPartyType=(currentParties?.direction===direction&&currentParties.payer_party_type)?currentParties.payer_party_type:(senderPartyType==='BROKER'?'CENTER':'BROKER');
+      const selectedBrokerName=brokers.find(b=>Number(b.id)===Number(brokerId))?.name||'صراف ثبت‌شده';
+      const senderPartyName=senderPartyType==='BROKER'?selectedBrokerName:'مرکز';
+      const payerPartyName=payerPartyType==='BROKER'?selectedBrokerName:'مرکز';
+      await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_party_type=?,sender_party_name=?,payer_party_type=?,payer_party_name=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=?,due_date=? WHERE id=?',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,senderId,receiverId,brokerId,date,note.trim(),dueDate.trim()||null,editId);
      id=editId;
      await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
      await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
     }else{
-     const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note,due_date,created_by_user_id,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim(),dueDate.trim()||null,currentUserId,currentUserName);
+     const senderPartyType=(direction==='INCOMING'||isEmployee)?'BROKER':'CENTER';
+      const payerPartyType=senderPartyType==='BROKER'?'CENTER':'BROKER';
+      const selectedBrokerName=brokers.find(b=>Number(b.id)===Number(brokerId))?.name||'صراف ثبت‌شده';
+      const senderPartyName=senderPartyType==='BROKER'?selectedBrokerName:'مرکز';
+      const payerPartyName=payerPartyType==='BROKER'?selectedBrokerName:'مرکز';
+      const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_party_type,sender_party_name,payer_party_type,payer_party_name,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note,due_date,created_by_user_id,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,1,f,feeCurrency,senderId,receiverId,brokerId,'PENDING',date,note.trim(),dueDate.trim()||null,currentUserId,currentUserName);
      id=result.lastInsertRowId;
     }
     if(direction==='OUTGOING'&&senderId>0&&n>0){
@@ -3124,7 +3140,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const current=await db.getFirstAsync<{status:string;direction:string;forwarded_broker_id:number}>('SELECT status,direction,forwarded_broker_id FROM remittances WHERE id=?',r.id);
     if(!current||current.status!=='PENDING'||!['INCOMING','OUTGOING'].includes(current.direction))throw new Error('فقط حوالهٔ در انتظار قابل پاس‌دادن است.');
     await db.runAsync("DELETE FROM broker_ledger WHERE remittance_id=? AND description LIKE 'حواله پاس‌شده به صراف%'",r.id);
-    await db.runAsync('UPDATE remittances SET forwarded_broker_id=? WHERE id=?',forwardTarget,r.id);
+    await db.runAsync('UPDATE remittances SET forwarded_broker_id=?,payer_party_type=?,payer_party_name=? WHERE id=?',forwardTarget,'BROKER',target.name,r.id);
     const passAmount=r.amount>0?r.amount:r.payment_amount;
     const passCurrency=r.amount>0?r.currency_code:r.payment_currency_code;
     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,passCurrency,-passAmount,'حواله پاس‌شده به صراف '+target.name+(forwardNote.trim()?' • '+forwardNote.trim():''),r.date);
@@ -3178,13 +3194,15 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const viewDirection=(r:Remittance):'OUTGOING'|'INCOMING'=>!isEmployee&&r.direction==='OUTGOING'&&!!r.created_by_user_id&&r.created_by_user_id!==currentUserId?'INCOMING':(r.direction==='INCOMING'?'INCOMING':'OUTGOING');
  const canManagerForward=(r:Remittance)=>!isEmployee&&r.status==='PENDING'&&viewDirection(r)==='INCOMING';
  const detailParties=selectedRemittance?(()=>{
-  const r=selectedRemittance;  const ownEmployeeOutgoing=isEmployee&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId;
-  const ownEmployeeIncoming=isEmployee&&r.direction==='INCOMING'&&Number(r.broker_id)===Number(assignedBrokerId);
-  const employeeCreatedOutgoing=!isEmployee&&r.direction==='OUTGOING'&&!!r.created_by_user_id&&r.created_by_user_id!==currentUserId;
-  if(ownEmployeeOutgoing||employeeCreatedOutgoing)return {sender:detailBrokerName(isEmployee?assignedBrokerId:r.broker_id),payer:'مرکز'};
-  if(ownEmployeeIncoming)return {sender:'مرکز',payer:detailBrokerName(assignedBrokerId)};
-  if(r.direction==='OUTGOING')return {sender:'مرکز',payer:detailBrokerName(r.forwarded_broker_id||r.broker_id)};
-  return {sender:detailBrokerName(r.broker_id),payer:'مرکز'}; })():null;
+  const r=selectedRemittance;
+  // Persisted party snapshots are authoritative; infer only for pre-upgrade records.
+  const legacyBrokerSender=r.direction==='INCOMING'||(r.direction==='OUTGOING'&&((isEmployee&&r.created_by_user_id===currentUserId)||(!isEmployee&&!!r.created_by_user_id&&r.created_by_user_id!==currentUserId)));
+  const senderType=r.sender_party_type||(legacyBrokerSender?'BROKER':'CENTER');
+  const payerType=r.payer_party_type||(senderType==='BROKER'?'CENTER':'BROKER');
+  const sender=r.sender_party_name||(senderType==='BROKER'?detailBrokerName(r.broker_id):'مرکز');
+  const payer=r.payer_party_name||(payerType==='BROKER'?detailBrokerName(r.forwarded_broker_id||r.broker_id):'مرکز');
+  return {sender,payer};
+ })():null;
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="حواله‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={refreshFromServer} disabled={refreshingCloud} color={refreshingCloud?colors.muted:colors.secondary}/>{(!isEmployee||!!assignedBrokerId)&&<Appbar.Action icon="plus" onPress={()=>{reset();setDialog(true);}} iconColor={colors.text}/>}</Appbar.Header>
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
