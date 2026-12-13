@@ -3885,6 +3885,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingNote,setClosingNote]=useState('');
  const [closingBusy,setClosingBusy]=useState(false);
  const [closingSaved,setClosingSaved]=useState(false);
+ const [closingHistory,setClosingHistory]=useState<{id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number;counted_closing:number;difference:number;note:string|null}[]>([]);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
@@ -4008,6 +4009,10 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
     opening=Number(prior.data?.system_closing||0);setClosingOpening(prior.data?String(opening):'');setClosingCounted('');setClosingNote('');setClosingSaved(false);setClosingOpeningLocked(Boolean(prior.data));
    }
+   let historyQuery=supabase.from('daily_cash_closings').select('id,close_date,currency_code,opening_balance,system_closing,counted_closing,difference,note').eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(30);
+   historyQuery=brokerUuid?historyQuery.eq('broker_uuid',brokerUuid):historyQuery.is('broker_uuid',null);
+   const history=await historyQuery; if(history.error)throw history.error;
+   setClosingHistory((history.data||[]) as {id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number;counted_closing:number;difference:number;note:string|null}[]);
    let movement=0;
    if(scopeType==='broker'){
     const bid=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
@@ -4036,7 +4041,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let q=supabase.from('daily_cash_closings').select('id,created_by').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
    const existing=await q.maybeSingle();if(existing.error)throw existing.error;
    const saved=existing.data?await supabase.from('daily_cash_closings').update({...payload,created_by:existing.data.created_by}).eq('id',existing.data.id).select('id').single():await supabase.from('daily_cash_closings').insert(payload).select('id').single();
-   if(saved.error)throw saved.error;setClosingSaved(true);setClosingOpeningLocked(true);Alert.alert('ثبت شد','بستن حساب روزانه در سرور ذخیره شد.');
+   if(saved.error)throw saved.error;setClosingSaved(true);setClosingOpeningLocked(true);await loadClosing();Alert.alert('ثبت شد','بستن حساب روز در سرور ذخیره شد.');
   }catch(e){Alert.alert('خطا در بستن حساب',e instanceof Error?e.message:'ذخیره‌سازی انجام نشد.');}finally{setClosingBusy(false);}
  };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
@@ -4045,7 +4050,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:14}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
-     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بستن حساب روزانه</Text>
+     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بستن حساب روز</Text>
      <Appbar.Action icon={closingExpanded?'chevron-up':'chevron-down'} onPress={()=>setClosingExpanded(v=>!v)} iconColor={colors.text} accessibilityLabel={closingExpanded?'کوچک‌کردن بستن حساب روزانه':'بازکردن بستن حساب روزانه'}/>
     </View>
     {closingExpanded&&<>
@@ -4059,6 +4064,14 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
+     <Divider style={{marginVertical:12,backgroundColor:colors.outline}}/>
+     <Text variant="titleSmall" style={{color:colors.text,textAlign:'right',marginBottom:8}}>نتیجه بستن حساب‌های روزانه</Text>
+     {closingHistory.length===0?<Text style={styles.customerMeta}>هنوز بستن حسابی برای این حساب و ارز ثبت نشده است.</Text>:closingHistory.map(item=><View key={item.id} style={{backgroundColor:colors.surface2,borderRadius:10,padding:10,marginBottom:8}}>
+      <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.close_date} • {item.currency_code}</Text>
+      <Text style={styles.customerMeta}>افتتاحیه: {Number(item.opening_balance||0).toLocaleString('en-US')}  |  اختتامیه سیستم: {Number(item.system_closing||0).toLocaleString('en-US')}</Text>
+      <Text style={styles.customerMeta}>موجودی واقعی: {Number(item.counted_closing||0).toLocaleString('en-US')}  |  تفاوت: {Number(item.difference||0).toLocaleString('en-US')} {item.currency_code}</Text>
+      {item.note?<Text style={styles.customerMeta}>یادداشت: {item.note}</Text>:null}
+     </View>)}
     </>}
    </Surface>
    {isEmployee?<View style={{gap:12}}>
