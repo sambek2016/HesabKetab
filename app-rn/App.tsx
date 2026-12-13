@@ -3238,11 +3238,16 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const shareRemittance=async(r:Remittance)=>{
   const shareAmount=r.payment_amount>0?r.payment_amount:r.amount;
   const shareCurrency=r.payment_currency_code||r.currency_code;
+  const legacyBrokerSender=r.direction==='INCOMING'||(r.direction==='OUTGOING'&&((isEmployee&&r.created_by_user_id===currentUserId)||(!isEmployee&&!!r.created_by_user_id&&r.created_by_user_id!==currentUserId)));
+  const senderType=r.sender_party_type||(legacyBrokerSender?'BROKER':'CENTER');
+  const payerType=r.payer_party_type||(senderType==='BROKER'?'CENTER':'BROKER');
+  const payerIsCenter=payerType==='CENTER'&&!( !isEmployee&&r.manager_payer_broker_id );
+  const contactLine=payerIsCenter?(activeLanguage==='en'?'\n📞 Center contact: 0731066648 |':'\n📞 تماس مرکز: 0731066648 |'):'';
   const text=`📅 ${activeLanguage==='en'?'Date':'تاریخ'}: ${dateBoth(r.date)} |
 🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number} |
 🧑‍💼 ${activeLanguage==='en'?'Sender':'فرستنده'}: ${r.sender_name} |
 👨‍💼 ${activeLanguage==='en'?'Receiver':'گیرنده'}: ${r.receiver_name} |
-🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'} |${r.direction==='INCOMING'?(activeLanguage==='en'?'\n📞 Contact: 0731066648 |':'\n📞 تماس: 0731066648 |'):''}
+🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'} |${contactLine}
 
 💸 ${activeLanguage==='en'?'Amount':'مبلغ'}: *${money(shareAmount)} ${currencyInWords(shareCurrency)}* |
 📜 ${activeLanguage==='en'?'In words':'به حروف'}: *${amountWords(shareAmount)} ${currencyInWords(shareCurrency)}* |`;
