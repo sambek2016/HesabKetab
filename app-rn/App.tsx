@@ -2673,7 +2673,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
         ))}
       </View>
 
-      <Text variant="bodySmall" style={styles.footer}>نسخه React Native • اطلاعات نسخه Java جداگانه محفوظ است</Text>
+      
     </ScrollView>
   );
 }
