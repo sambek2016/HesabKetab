@@ -761,6 +761,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!remittanceColumns.some(c => c.name === 'sender_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN sender_party_name TEXT');
   if (!remittanceColumns.some(c => c.name === 'payer_party_type')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_type TEXT');
   if (!remittanceColumns.some(c => c.name === 'payer_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_name TEXT');
+  // Manager-only payer display override: deliberately excluded from cloud sync.
+  await db.execAsync('CREATE TABLE IF NOT EXISTS manager_remittance_overrides (remittance_id INTEGER PRIMARY KEY, payer_broker_id INTEGER NOT NULL, payer_broker_name TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   const syncTables: Array<[string,string]> = [
     ['customers','id'],['customer_ledger','id'],['exchange_rates','currency_code'],['rate_history','id'],
     ['exchange_transactions','id'],['products','id'],['account_transactions','id'],['transaction_items','id'],
@@ -2930,7 +2932,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
 }
 
 
-type Remittance = { id:number; tracking_number:string; direction:string; sender_party_type:string|null; sender_party_name:string|null; payer_party_type:string|null; payer_party_name:string|null; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
+type Remittance = { id:number; manager_payer_broker_id?:number|null; manager_payer_name?:string|null; tracking_number:string; direction:string; sender_party_type:string|null; sender_party_name:string|null; payer_party_type:string|null; payer_party_name:string|null; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
 function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBrokerUuid=null,currentUserId=null,currentUserName='',currentUserEmail='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;currentUserId?:string|null;currentUserName?:string;currentUserEmail?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<boolean>}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
@@ -2944,6 +2946,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [forwardOpen,setForwardOpen]=useState(false);
  const [forwardTarget,setForwardTarget]=useState(0);
  const [forwardNote,setForwardNote]=useState('');
+ const [forwardFee,setForwardFee]=useState('0');
+ const [forwardFeeCurrency,setForwardFeeCurrency]=useState('');
  const [forwardSaving,setForwardSaving]=useState(false);
  const [dialog,setDialog]=useState(false);
  const [direction,setDirection]=useState<'OUTGOING'|'INCOMING'>('OUTGOING');
@@ -2980,7 +2984,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(!path||! /^(receipts|receiver-ids)\//.test(path)||!supabase)return path||null;
    try{const {data,error}=await supabase.storage.from('remittance-receipts').createSignedUrl(path,3600);return error?null:data.signedUrl;}catch{return null;}
   };
-  setSelectedRemittance({...r,image_path:await signPath(r.image_path),receiver_id_image_path:await signPath(r.receiver_id_image_path)});
+  const managerOverride=!isEmployee?await db.getFirstAsync<{payer_broker_id:number;payer_broker_name:string}>('SELECT payer_broker_id,payer_broker_name FROM manager_remittance_overrides WHERE remittance_id=?',r.id):null;
+  setSelectedRemittance({...r,manager_payer_broker_id:managerOverride?.payer_broker_id??null,manager_payer_name:managerOverride?.payer_broker_name??null,image_path:await signPath(r.image_path),receiver_id_image_path:await signPath(r.receiver_id_image_path)});
  };
  const uploadRemittanceMedia=async(r:Remittance,uri:string,ext:string,folder:'receipts'|'receiver-ids')=>{
   if(!supabase)throw new Error('اتصال سرور برقرار نیست.');
@@ -3154,19 +3159,24 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   const r=selectedRemittance;
   if(!r||viewDirection(r)!=='INCOMING'||r.status!=='PENDING'||forwardTarget<=0||forwardTarget===r.broker_id||forwardSaving)return;
   const target=brokers.find(b=>b.id===forwardTarget);
-  if(!target)return;
+  const commission=Number(forwardFee.replace(/,/g,''));
+  if(!target||!Number.isFinite(commission)||commission<0||(commission>0&&!forwardFeeCurrency)){Alert.alert('اطلاعات کارمزد','مبلغ کارمزد باید معتبر باشد و در صورت بیشتر از صفر بودن، ارز آن را انتخاب کنید.');return;}
   setForwardSaving(true);
   try{
    await db.withTransactionAsync(async()=>{
     const current=await db.getFirstAsync<{status:string;direction:string;forwarded_broker_id:number}>('SELECT status,direction,forwarded_broker_id FROM remittances WHERE id=?',r.id);
     if(!current||current.status!=='PENDING'||!['INCOMING','OUTGOING'].includes(current.direction))throw new Error('فقط حوالهٔ در انتظار قابل پاس‌دادن است.');
     await db.runAsync("DELETE FROM broker_ledger WHERE remittance_id=? AND description LIKE 'حواله پاس‌شده به صراف%'",r.id);
-    await db.runAsync('UPDATE remittances SET forwarded_broker_id=?,payer_party_type=?,payer_party_name=? WHERE id=?',forwardTarget,'BROKER',target.name,r.id);
+    await db.runAsync("DELETE FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد صراف حواله پاس‌شده%'",r.id);
+    // Keep shared party snapshots unchanged so the employee app retains its original payer.
+    await db.runAsync('UPDATE remittances SET forwarded_broker_id=? WHERE id=?',forwardTarget,r.id);
+    await db.runAsync('INSERT OR REPLACE INTO manager_remittance_overrides(remittance_id,payer_broker_id,payer_broker_name,updated_at) VALUES(?,?,?,?)',r.id,forwardTarget,target.name,new Date().toISOString());
     const passAmount=r.amount>0?r.amount:r.payment_amount;
     const passCurrency=r.amount>0?r.currency_code:r.payment_currency_code;
     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,passCurrency,-passAmount,'حواله پاس‌شده به صراف '+target.name+(forwardNote.trim()?' • '+forwardNote.trim():''),r.date);
+    if(commission>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,forwardFeeCurrency,-commission,'کارمزد صراف حواله پاس‌شده به '+target.name,r.date);
    });
-   setForwardOpen(false);setForwardNote('');setForwardTarget(0);setSelectedRemittance(null);await load();
+   setForwardOpen(false);setForwardNote('');setForwardTarget(0);setForwardFee('0');setForwardFeeCurrency('');setSelectedRemittance(null);await load();
    Alert.alert('موفق','حواله به '+target.name+' پاس شد.');
   }catch(e){Alert.alert('خطا',e instanceof Error?e.message:'پاس‌کردن حواله انجام نشد.');}finally{setForwardSaving(false);}
  };
@@ -3221,7 +3231,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   const senderType=r.sender_party_type||(legacyBrokerSender?'BROKER':'CENTER');
   const payerType=r.payer_party_type||(senderType==='BROKER'?'CENTER':'BROKER');
   const sender=r.sender_party_name||(senderType==='BROKER'?detailBrokerName(r.broker_id):'مرکز');
-  const payer=r.payer_party_name||(payerType==='BROKER'?detailBrokerName(r.forwarded_broker_id||r.broker_id):'مرکز');
+  const payer=!isEmployee&&r.manager_payer_name?r.manager_payer_name:(r.payer_party_name||(payerType==='BROKER'?detailBrokerName(r.broker_id):'مرکز'));
   return {sender,payer};
  })():null;
  return <View style={styles.screen}>
@@ -3240,7 +3250,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
      {r.direction==='INCOMING'&&(!isEmployee||Number(r.broker_id)===Number(assignedBrokerId))&&<><Button compact icon="camera" onPress={()=>attachReceipt(r,'camera')}>عکس با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceipt(r,'gallery')}>انتخاب از گالری</Button></>}
      <Button compact icon="share-variant" onPress={()=>shareRemittance(r)}>اشتراک حواله</Button>
-     {canManagerForward(r)&&<Button compact icon="send" onPress={()=>{setSelectedRemittance(r);setForwardTarget(r.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}
+     {canManagerForward(r)&&<Button compact icon="send" onPress={()=>{setSelectedRemittance(r);setForwardTarget(r.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency('');setForwardOpen(true);}}>پاس به صراف</Button>}
      {r.status==='PENDING'&&(!isEmployee||r.direction==='INCOMING'||(r.direction==='OUTGOING'&&r.created_by_user_id!==currentUserId))?<Button compact onPress={()=>requestPayment(r)} mode="contained">پرداخت شد</Button>:<Text style={styles.customerMeta}>{r.status==='PAID'?'این حواله پرداخت شده است.':isEmployee?'فقط حواله‌های مربوط به صراف تعیین‌شده قابل پرداخت است.':'این حواله قابل تغییر نیست.'}</Text>}{(!isEmployee&&r.status==='PENDING'||isEmployee&&r.status==='PENDING'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId)&&<><Button compact textColor="#FF9B9B" onPress={()=>changeStatus(r,'CANCELLED')}>لغو حواله</Button><Button compact icon="pencil" onPress={()=>startEdit(r)}>ویرایش حواله</Button></>}
     </View>
    </Card.Content></Card>)}</ScrollView>
@@ -3271,7 +3281,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      {selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&<View style={{flexDirection:'row-reverse',gap:6,flexWrap:'wrap',marginTop:8}}><Button compact icon="camera" onPress={()=>attachReceiverIdPhoto(selectedRemittance,'camera')}>عکس تذکره با کمره</Button><Button compact icon="image-plus" onPress={()=>attachReceiverIdPhoto(selectedRemittance,'gallery')}>انتخاب عکس تذکره</Button></View>}
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&!!assignedBrokerId&&Number(selectedRemittance.broker_id)===Number(assignedBrokerId)&&<Button mode="contained" onPress={()=>Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+selectedRemittance.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(selectedRemittance)}])}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardOpen(true);}}>پاس به صراف</Button>}{!isEmployee&&selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&!!assignedBrokerId&&Number(selectedRemittance.broker_id)===Number(assignedBrokerId)&&<Button mode="contained" onPress={()=>Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+selectedRemittance.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(selectedRemittance)}])}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency('');setForwardOpen(true);}}>پاس به صراف</Button>}{!isEmployee&&selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
    <Dialog visible={forwardOpen} onDismiss={()=>!forwardSaving&&setForwardOpen(false)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>پاس‌کردن حواله به صراف دیگر</Dialog.Title>
@@ -3281,8 +3291,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      <Text style={styles.customerMeta}>صراف فرستنده: {brokers.find(b=>b.id===selectedRemittance?.broker_id)?.name||'—'}</Text>
      <Text style={styles.customerMeta}>صراف اجراکننده را انتخاب کنید:</Text>
      <View style={styles.currencyChoices}>{brokers.filter(b=>b.id!==selectedRemittance?.broker_id).map(b=><Chip key={b.id} selected={forwardTarget===b.id} onPress={()=>setForwardTarget(b.id)}>{b.name}</Chip>)}</View>
+     <TextInput mode="outlined" label="کارمزد صراف (اختیاری)" value={forwardFee} onChangeText={setForwardFee} keyboardType="decimal-pad" style={styles.formInput}/>
+     {Number(forwardFee.replace(/,/g,''))>0&&<><Text style={styles.customerMeta}>ارز کارمزد صراف</Text><View style={styles.currencyChoices}>{currencies.map(c=><Chip key={'ff'+c} selected={forwardFeeCurrency===c} onPress={()=>setForwardFeeCurrency(c)}>{c}</Chip>)}</View></>}
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={forwardNote} onChangeText={setForwardNote} style={styles.formInput}/>
-     <Text style={styles.customerMeta}>این کار حواله را پرداخت‌شده نمی‌کند؛ فقط صراف اجراکننده را ثبت و مبلغ را در حساب او منظور می‌کند.</Text>
+     <Text style={styles.customerMeta}>مبلغ حواله و کارمزد جداگانه در حساب همین صراف ثبت می‌شود. این کار به‌تنهایی وضعیت حواله را پرداخت‌شده نمی‌کند؛ اطلاعات پرداخت‌کنندهٔ برنامه کارمند تغییر نمی‌کند.</Text>
     </Dialog.Content>
     <Dialog.Actions><Button onPress={()=>setForwardOpen(false)} disabled={forwardSaving}>انصراف</Button><Button mode="contained" onPress={forwardRemittance} loading={forwardSaving} disabled={!forwardTarget||forwardTarget===selectedRemittance?.broker_id||forwardSaving}>تأیید و پاس‌کردن</Button></Dialog.Actions>
    </Dialog>
@@ -3763,7 +3775,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date>=? AND date<=? AND status='PAID' AND fee>0 AND (?=1 OR created_by_user_id=? OR broker_id=?)
     UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date>=? AND date<=? AND (?=1 OR owner_user_id=?)
    ) GROUP BY currency_code ORDER BY currency_code`,from,to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0,from,to,showManagerData?1:0,currentUserId||''));
-   setBrokerFeeRows(await db.getAllAsync<{broker_id:number;broker_name:string;currency_code:string;income:number}>(`SELECT r.broker_id,COALESCE(b.name,'صراف') broker_name,r.fee_currency_code currency_code,SUM(r.fee) income FROM remittances r LEFT JOIN brokers b ON b.id=r.broker_id WHERE r.date>=? AND r.date<=? AND r.status='PAID' AND r.fee>0 AND (?=1 OR r.created_by_user_id=? OR r.broker_id=?) GROUP BY r.broker_id,b.name,r.fee_currency_code ORDER BY b.name,r.fee_currency_code`,from,to,showManagerData?1:0,currentUserId||'',assignedBrokerId||0));
+   setBrokerFeeRows(await db.getAllAsync<{broker_id:number;broker_name:string;currency_code:string;income:number}>(`SELECT bl.broker_id,COALESCE(b.name,'صراف') broker_name,bl.currency_code,SUM(-bl.amount) income FROM broker_ledger bl LEFT JOIN brokers b ON b.id=bl.broker_id WHERE bl.date>=? AND bl.date<=? AND bl.amount<0 AND bl.description LIKE 'کارمزد صراف حواله%' AND (?=1 OR bl.broker_id=?) GROUP BY bl.broker_id,b.name,bl.currency_code ORDER BY b.name,bl.currency_code`,from,to,showManagerData?1:0,assignedBrokerId||0));
    setEmployeeNetRows(await db.getAllAsync<{actor_id:string;currency_code:string;income:number;expense:number;net:number}>(`SELECT actor_id,currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
     SELECT created_by_user_id actor_id,fee_currency_code currency_code,SUM(fee) income,0 expense FROM remittances WHERE date>=? AND date<=? AND status='PAID' AND fee>0 AND created_by_user_id IS NOT NULL AND (?=1 OR created_by_user_id=?) GROUP BY created_by_user_id,fee_currency_code
     UNION ALL SELECT owner_user_id actor_id,currency_code,0 income,SUM(amount) expense FROM expenses WHERE date>=? AND date<=? AND owner_user_id IS NOT NULL AND (?=1 OR owner_user_id=?) GROUP BY owner_user_id,currency_code
