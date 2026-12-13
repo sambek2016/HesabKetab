@@ -3404,24 +3404,27 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  const calculateCounterAmount = (amount:number, rate:number, from:string, to:string) => from==='PKR' && to==='USD' ? amount/rate : amount*rate;
+  const calculateCounterAmount = (amount:number, rate:number, from:string, to:string) => to==='USD' ? amount/rate : amount*rate;
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const chooseCurrency = (code: string) => {
     const nextCounter=code===counterCurrency?(code==='AFN'?'USD':'AFN'):counterCurrency;
     setCurrency(code);setCounterCurrency(nextCounter);
-    const found = rates.find(x => x.currency_code === code);
-    if (nextCounter==='AFN'&&found) setExchangeRate(String(direction === 'BUY' ? found.buy_rate : found.sell_rate));
+    const rateCodeForTrade=nextCounter==='USD'&&code==='AFN'?'USD':code;
+    const found = rates.find(x => x.currency_code === rateCodeForTrade);
+    if ((nextCounter==='AFN'||(nextCounter==='USD'&&code==='AFN'))&&found) setExchangeRate(String(direction === 'BUY' ? found.buy_rate : found.sell_rate));
   };
   const chooseCounterCurrency = (code:string) => {
     setCounterCurrency(code);
-    const found=rates.find(x=>x.currency_code===currency);
-    if(code==='AFN'&&found)setExchangeRate(String(direction==='BUY'?found.buy_rate:found.sell_rate));
+    const rateCodeForTrade=currency==='AFN'&&code==='USD'?'USD':currency;
+    const found=rates.find(x=>x.currency_code===rateCodeForTrade);
+    if((code==='AFN'||(currency==='AFN'&&code==='USD'))&&found)setExchangeRate(String(direction==='BUY'?found.buy_rate:found.sell_rate));
     else if(code!=='AFN')setExchangeRate('');
   };
   const chooseDirection = (next: 'BUY' | 'SELL') => {
     setDirection(next);
-    const found = rates.find(x => x.currency_code === currency);
-    if (counterCurrency==='AFN'&&found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
+    const rateCodeForTrade=currency==='AFN'&&counterCurrency==='USD'?'USD':currency;
+    const found = rates.find(x => x.currency_code === rateCodeForTrade);
+    if ((counterCurrency==='AFN'||(currency==='AFN'&&counterCurrency==='USD'))&&found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
   };
   const openTrade = () => {
     setEditTradeId(null);
@@ -3544,7 +3547,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
             {['AFN','USD','PKR','IRR','SAR','TRY'].filter(c=>c!==currency).map(c=><Chip key={c} selected={counterCurrency===c} onPress={()=>chooseCounterCurrency(c)}>{c}</Chip>)}
           </View>
           <TextInput mode="outlined" label={activeLanguage==='en'?`Amount (${currency})`:`مقدار ${currency}`} value={foreignAmount} onChangeText={setForeignAmount} keyboardType="decimal-pad" style={styles.formInput}/>
-          <TextInput mode="outlined" label={activeLanguage==='en'?(currency==='PKR'&&counterCurrency==='USD'?'Rate: PKR per USD':`Exchange rate to ${counterCurrency}`):(currency==='PKR'&&counterCurrency==='USD'?'نرخ: چند کلدار برای ۱ دالر':`نرخ تبدیل به ${counterCurrency}`)} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
+          <TextInput mode="outlined" label={activeLanguage==='en'?(counterCurrency==='USD'?`Rate: ${currency} per USD`:`Exchange rate to ${counterCurrency}`):(counterCurrency==='USD'?`نرخ: چند ${currency} برای ۱ دالر`:`نرخ تبدیل به ${counterCurrency}`)} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" style={styles.formInput}/>
           <Text style={{color:colors.secondary,textAlign:'right',marginBottom:10}}>مبلغ مقصد: {money(calculateCounterAmount(Number(foreignAmount.replace(/,/g,''))||0,Number(exchangeRate.replace(/,/g,''))||0,currency,counterCurrency))} {counterCurrency}</Text>
           <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
            <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
