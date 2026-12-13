@@ -3138,8 +3138,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const permission=await ImagePicker.requestCameraPermissionsAsync();
     if(!permission.granted)throw new Error('دسترسی کمره داده نشد؛ از تنظیمات گوشی اجازهٔ کمره را فعال کنید.');
    }
-   const options={mediaTypes:['images'],quality:0.65};
-   const result=source==='camera'?await ImagePicker.launchCameraAsync(options):await ImagePicker.launchImageLibraryAsync(options);
+   const result=source==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.65}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.65});
    if(result.canceled||!result.assets?.[0])return;
    const asset=result.assets[0];
    const mimeExt=asset.mimeType?.toLowerCase()==='image/png'?'png':asset.mimeType?.toLowerCase()==='image/webp'?'webp':asset.mimeType?.toLowerCase()==='image/jpeg'?'jpg':null;
