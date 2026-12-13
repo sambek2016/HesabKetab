@@ -3877,7 +3877,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      personalRows.push({currency_code:code,amount:row?.amount||0});
     }
     setPersonalCash(personalRows);
-    setCenterCash(showManagerData?cashRows:[]);
+    // The center balance uses the same shared cash total on manager and employee devices.
+     setCenterCash(showManagerData?cashRows:[]);
    }else{
     setPersonalCash([]);setCenterCash(cashRows);
    }
