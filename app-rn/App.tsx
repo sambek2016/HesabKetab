@@ -3512,7 +3512,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     <Appbar.Header style={styles.appbar}>
       <Appbar.BackAction onPress={onBack} iconColor={colors.text}/>
       <Appbar.Content title="خرید و فروش ارز" titleStyle={styles.appbarTitle}/>
-      <ExportMenu title="خرید و فروش ارز" fileBase="خرید-و-فروش-ارز" rows={ [['تاریخ','نوع معامله','ارز','مقدار','نرخ','مبلغ مقصد','یادداشت'],...trades.map(t=>[dateBoth(t.date),t.direction==='BUY'?'خرید':'فروش',t.currency_code,String(t.foreign_amount),String(t.exchange_rate),String(t.afn_amount)+' '+(t.counter_currency_code||'AFN'),t.note||''])] }/>
+      <ExportMenu title="خرید و فروش ارز" fileBase="خرید-و-فروش-ارز" rows={ [['تاریخ','نوع معامله','ارز','مقدار','نرخ','مبلغ مقصد','یادداشت'],...trades.slice().reverse().map(t=>[dateBoth(t.date),t.direction==='BUY'?'خرید':'فروش',t.currency_code,String(t.foreign_amount),String(t.exchange_rate),String(t.afn_amount)+' '+(t.counter_currency_code||'AFN'),t.note||''])] }/>
       {!isEmployee&&<Appbar.Action icon="chart-line" onPress={() => setRateOpen(true)} iconColor={colors.text}/>}
     </Appbar.Header>
     <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
