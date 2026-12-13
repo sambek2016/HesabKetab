@@ -3877,6 +3877,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingDate,setClosingDate]=useState(today());
  const [closingCurrency,setClosingCurrency]=useState('AFN');
  const [closingOpening,setClosingOpening]=useState('');
+ const [closingOpeningLocked,setClosingOpeningLocked]=useState(false);
  const [closingCounted,setClosingCounted]=useState('');
  const [closingSystem,setClosingSystem]=useState(0);
  const [closingMovement,setClosingMovement]=useState(0);
@@ -4000,12 +4001,12 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    currentQuery=brokerUuid?currentQuery.eq('broker_uuid',brokerUuid):currentQuery.is('broker_uuid',null);
    const current=await currentQuery.maybeSingle();if(current.error)throw current.error;
    let opening=0;
-   if(current.data){opening=Number(current.data.opening_balance||0);setClosingOpening(String(opening));setClosingCounted(String(current.data.counted_closing??''));setClosingNote(current.data.note||'');setClosingSaved(true);}
+   if(current.data){opening=Number(current.data.opening_balance||0);setClosingOpening(String(opening));setClosingCounted(String(current.data.counted_closing??''));setClosingNote(current.data.note||'');setClosingSaved(true);setClosingOpeningLocked(true);}
    else{
-    let priorQuery=supabase.from('daily_cash_closings').select('counted_closing').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
+    let priorQuery=supabase.from('daily_cash_closings').select('system_closing').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
     priorQuery=brokerUuid?priorQuery.eq('broker_uuid',brokerUuid):priorQuery.is('broker_uuid',null);
     const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
-    opening=Number(prior.data?.counted_closing||0);setClosingOpening(opening?String(opening):'');setClosingCounted('');setClosingNote('');setClosingSaved(false);
+    opening=Number(prior.data?.system_closing||0);setClosingOpening(prior.data?String(opening):'');setClosingCounted('');setClosingNote('');setClosingSaved(false);setClosingOpeningLocked(Boolean(prior.data));
    }
    let movement=0;
    if(scopeType==='broker'){
@@ -4035,7 +4036,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let q=supabase.from('daily_cash_closings').select('id,created_by').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
    const existing=await q.maybeSingle();if(existing.error)throw existing.error;
    const saved=existing.data?await supabase.from('daily_cash_closings').update({...payload,created_by:existing.data.created_by}).eq('id',existing.data.id).select('id').single():await supabase.from('daily_cash_closings').insert(payload).select('id').single();
-   if(saved.error)throw saved.error;setClosingSaved(true);Alert.alert('ثبت شد','بستن حساب روزانه در سرور ذخیره شد.');
+   if(saved.error)throw saved.error;setClosingSaved(true);setClosingOpeningLocked(true);Alert.alert('ثبت شد','بستن حساب روزانه در سرور ذخیره شد.');
   }catch(e){Alert.alert('خطا در بستن حساب',e instanceof Error?e.message:'ذخیره‌سازی انجام نشد.');}finally{setClosingBusy(false);}
  };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
@@ -4053,7 +4054,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
      <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
      <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
-     <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} onChangeText={v=>{setClosingOpening(v);setClosingSystem((Number(v.replace(/,/g,''))||0)+closingMovement);}} keyboardType="decimal-pad" style={styles.formInput}/>
+     <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} editable={!closingOpeningLocked} onChangeText={v=>{setClosingOpening(v);setClosingSystem((Number(v.replace(/,/g,''))||0)+closingMovement);}} keyboardType="decimal-pad" style={styles.formInput}/>
      <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف شمارش: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
      <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
