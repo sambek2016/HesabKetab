@@ -435,7 +435,7 @@ async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<bool
  }
 }
 
-type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance';
+type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
 
 
@@ -2454,7 +2454,7 @@ function AppShell() {
   useEffect(()=>{screenOpacity.setValue(0.78);screenOffset.setValue(I18nManager.isRTL?9:-9);Animated.parallel([Animated.timing(screenOpacity,{toValue:1,duration:190,easing:Easing.out(Easing.cubic),useNativeDriver:true}),Animated.timing(screenOffset,{toValue:0,duration:220,easing:Easing.out(Easing.cubic),useNativeDriver:true})]).start();},[screen,screenOpacity,screenOffset]);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'reminders' as ModuleKey,title:'یادآوری سررسید',icon:'bell-alert-outline',description:'یادآوری بدهی مشتری و حواله‌های سررسیدشده'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'},...(isAdmin?[{key:'inbox' as ModuleKey,title:'صندوق بررسی اطلاعات دریافتی',icon:'tray-arrow-down',description:'بازبینی رکوردهای دریافت‌شده از سرور'}]:[])];
-  const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'},{key:'appearance' as ModuleKey,title:'ظاهر و زبان',icon:'theme-light-dark',description:'انتخاب حالت تاریک یا روشن و زبان برنامه'},...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',description:'ساخت حساب، تعیین صراف و سطح دسترسی'}]:[])];
+  const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'},{key:'appearance' as ModuleKey,title:'ظاهر و زبان',icon:'theme-light-dark',description:'انتخاب حالت تاریک یا روشن و زبان برنامه'},{key:'about' as ModuleKey,title:'درباره برنامه',icon:'information-outline',description:'معرفی برنامه و سازنده'},...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',description:'ساخت حساب، تعیین صراف و سطح دسترسی'}]:[])];
   const visibleReports=reports.filter(x=>isAdmin||allowedModules.includes(x.key));
   const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}].filter(x=>isAdmin||allowedModules.includes(x.key));
   const canSee=(key:ModuleKey)=>isAdmin||!['inbox','devices','employees'].includes(key);
@@ -2474,7 +2474,8 @@ function AppShell() {
     screen==='backup'?<BackupScreen onBack={goBack}/>:
     screen==='inbox'?<CloudInboxScreen onBack={goBack}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={goBack} onOpen={setScreen}/>:
-    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>['pinSettings','support','appearance','backup'].includes(x.key)&&allowedModules.includes(x.key))} onBack={goBack} onOpen={setScreen}/>:
+    screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>x.key==='about'||(['pinSettings','support','appearance','backup'].includes(x.key)&&allowedModules.includes(x.key)))} onBack={goBack} onOpen={setScreen}/>:
+    screen==='about'?<AboutScreen onBack={goBack}/>:
     screen==='appearance'?<AppearanceSettingsScreen onBack={goBack}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={goBack}/>:
     screen==='devices'?<DeviceManagementScreen onBack={goBack}/>:
@@ -2484,6 +2485,27 @@ function AppShell() {
    </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
   </View>;
+}
+
+function AboutScreen({onBack}:{onBack:()=>void}) {
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="درباره برنامه" titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:36,gap:14}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:20,borderWidth:1,borderColor:colors.outline,gap:12}}>
+    <Avatar.Icon size={68} icon="book-open-page-variant" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center'}}>حساب‌کتاب</Text>
+    <Text style={{color:colors.muted,textAlign:'center',lineHeight:25}}>برنامه مدیریت حساب‌ها، معاملات صرافی، حواله‌ها و گزارش‌های مالی.</Text>
+    <Divider />
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>اطلاعات برنامه</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>نسخه برنامه: 1.0.0</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>فناوری نسخه فعلی: React Native و Expo</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>نسخه اصلی Java جداگانه محفوظ است.</Text>
+    <Divider />
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>سازنده و توسعه</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>توسعه و نگهداری نرم‌افزار: پروژه حساب‌کتاب.</Text>
+   </Surface>
+  </ScrollView>
+ </View>;
 }
 
 function AppearanceSettingsScreen({onBack}:{onBack:()=>void}) {
