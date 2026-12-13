@@ -3878,6 +3878,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingCurrency,setClosingCurrency]=useState('AFN');
  const [closingOpening,setClosingOpening]=useState('');
  const [closingOpeningLocked,setClosingOpeningLocked]=useState(false);
+ const [closingOpeningAdjustment,setClosingOpeningAdjustment]=useState<{close_date:string;difference:number}|null>(null);
  const [closingCounted,setClosingCounted]=useState('');
  const [closingSystem,setClosingSystem]=useState(0);
  const [closingMovement,setClosingMovement]=useState(0);
@@ -4001,13 +4002,14 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let currentQuery=supabase.from('daily_cash_closings').select('*').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);
    currentQuery=brokerUuid?currentQuery.eq('broker_uuid',brokerUuid):currentQuery.is('broker_uuid',null);
    const current=await currentQuery.maybeSingle();if(current.error)throw current.error;
+   let priorQuery=supabase.from('daily_cash_closings').select('close_date,counted_closing,difference').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
+   priorQuery=brokerUuid?priorQuery.eq('broker_uuid',brokerUuid):priorQuery.is('broker_uuid',null);
+   const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
+   setClosingOpeningAdjustment(prior.data?{close_date:String(prior.data.close_date),difference:Number(prior.data.difference||0)}:null);
    let opening=0;
    if(current.data){opening=Number(current.data.opening_balance||0);setClosingOpening(String(opening));setClosingCounted(String(current.data.counted_closing??''));setClosingNote(current.data.note||'');setClosingSaved(true);setClosingOpeningLocked(true);}
    else{
-    let priorQuery=supabase.from('daily_cash_closings').select('system_closing').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
-    priorQuery=brokerUuid?priorQuery.eq('broker_uuid',brokerUuid):priorQuery.is('broker_uuid',null);
-    const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
-    opening=Number(prior.data?.system_closing||0);setClosingOpening(prior.data?String(opening):'');setClosingCounted('');setClosingNote('');setClosingSaved(false);setClosingOpeningLocked(Boolean(prior.data));
+    opening=Number(prior.data?.counted_closing||0);setClosingOpening(prior.data?String(opening):'');setClosingCounted('');setClosingNote('');setClosingSaved(false);setClosingOpeningLocked(Boolean(prior.data));
    }
    let historyQuery=supabase.from('daily_cash_closings').select('id,close_date,currency_code,opening_balance,system_closing,counted_closing,difference,note').eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(30);
    historyQuery=brokerUuid?historyQuery.eq('broker_uuid',brokerUuid):historyQuery.is('broker_uuid',null);
@@ -4060,6 +4062,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
      <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
      <TextInput mode="outlined" label="بیلانس افتتاحیه" value={closingOpening} editable={!closingOpeningLocked} onChangeText={v=>{setClosingOpening(v);setClosingSystem((Number(v.replace(/,/g,''))||0)+closingMovement);}} keyboardType="decimal-pad" style={styles.formInput}/>
+     {closingOpeningAdjustment&&<Text style={[styles.customerMeta,{marginBottom:8}]}>تعدیل افتتاحیه از تاریخ {closingOpeningAdjustment.close_date}: {closingOpeningAdjustment.difference<0?'کسر':'افزایش'} {Math.abs(closingOpeningAdjustment.difference).toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}؛ افتتاحیه امروز بر اساس موجودی واقعی روز قبل تنظیم شده است.</Text>}
      <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف شمارش: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
      <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
@@ -4070,6 +4073,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.close_date} • {item.currency_code}</Text>
       <Text style={styles.customerMeta}>افتتاحیه: {Number(item.opening_balance||0).toLocaleString('en-US')}  |  اختتامیه سیستم: {Number(item.system_closing||0).toLocaleString('en-US')}</Text>
       <Text style={styles.customerMeta}>موجودی واقعی: {Number(item.counted_closing||0).toLocaleString('en-US')}  |  تفاوت: {Number(item.difference||0).toLocaleString('en-US')} {item.currency_code}</Text>
+      {Number(item.difference||0)!==0?<Text style={styles.customerMeta}>تعدیل افتتاحیه روز بعد: {Number(item.difference)<0?'کسر':'افزایش'} {Math.abs(Number(item.difference)).toLocaleString('en-US',{maximumFractionDigits:2})} {item.currency_code}</Text>:null}
       {item.note?<Text style={styles.customerMeta}>یادداشت: {item.note}</Text>:null}
      </View>)}
     </>}
