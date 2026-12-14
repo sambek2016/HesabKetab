@@ -3190,6 +3190,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   setPaymentReceiptTarget(r);
  };
  const selectPaymentReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
+  setPaymentReceiptBusy(true);
   try{
    if(source==='camera'){
     const permission=await ImagePicker.requestCameraPermissionsAsync();
@@ -3213,6 +3214,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(!remoteRecord?.payload||remoteRecord.payload.image_path!==remotePath)throw new Error('عکس آپلود شد، اما مسیر آن هنوز در رکورد سرور ثبت نشده است؛ پرداخت انجام نشد. چند لحظه بعد دوباره تلاش کنید.');
    await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
+  finally{setPaymentReceiptBusy(false);}
  };
  const startEdit=async(r:Remittance)=>{if(isEmployee&&(r.direction!=='OUTGOING'||r.created_by_user_id!==currentUserId)){Alert.alert('دسترسی محدود','فقط حواله ارسالی ثبت‌شده توسط خودتان قابل ویرایش است.');return;}if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}const bf=await db.getFirstAsync<{amount:number;currency_code:string}>("SELECT amount,currency_code FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد صراف حواله%' LIMIT 1",r.id);setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setBrokerFee(String(bf?.amount?Math.abs(bf.amount):0));setBrokerFeeCurrency(bf?.currency_code||r.currency_code||'AFN');setDate(r.date);setDueDate(r.due_date||'');setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
  const forwardRemittance=async()=>{
