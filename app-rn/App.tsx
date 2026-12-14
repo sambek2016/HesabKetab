@@ -3147,7 +3147,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(!actorEmail&&supabase){try{const {data:{session}}=await supabase.auth.getSession();actorEmail=session?.user?.email?.trim().toLowerCase()||null;}catch{}}
    if(!actorEmail){Alert.alert('شناسایی کارمند ناموفق بود','ایمیل ذخیره‌شدهٔ حساب کارمند پیدا نشد؛ برای پرداخت دوباره با اینترنت وارد شوید.');return;}
   }
-  if(isEmployee&&!((status==='PAID'&&(r.direction==='INCOMING'||(r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId&&r.status==='PENDING')||(r.direction==='OUTGOING'&&r.created_by_user_id!==currentUserId)))||(status==='CANCELLED'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId&&r.status==='PENDING'))){Alert.alert('دسترسی محدود','کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شده یا حوالهٔ خروجیِ در انتظارِ ثبت‌شده توسط خودش را پرداخت کند؛ همچنین حوالهٔ ارسالی خودش را لغو کند.');return;}
+  if(isEmployee&&!((status==='PAID'&&(r.direction==='INCOMING'||(r.direction==='OUTGOING'&&r.created_by_user_id!==currentUserId)))||(status==='CANCELLED'&&r.direction==='OUTGOING'&&r.created_by_user_id===currentUserId&&r.status==='PENDING'))){Alert.alert('دسترسی محدود','کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شده را پرداخت کند یا حوالهٔ ارسالی خودش را لغو کند.');return;}
   if(r.status===status)return;
   const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',r.id);
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
@@ -3156,7 +3156,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const assignedUuid=assignedBrokerUuid?String(assignedBrokerUuid):null;
     const linkedBroker=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? ORDER BY updated_at DESC LIMIT 1',Number(current.broker_id));
     const sameBroker=assignedUuid&&linkedBroker?.broker_uuid?String(linkedBroker.broker_uuid)===assignedUuid:(!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId));
-    const employeeMayPay=current.direction==='INCOMING'||(current.direction==='OUTGOING'&&(current.created_by_user_id!==currentUserId||(current.created_by_user_id===currentUserId&&current.status==='PENDING')));if(!employeeMayPay||!sameBroker){Alert.alert('دسترسی محدود','این حواله به صراف تعیین‌شده در حساب شما وصل نیست یا پرداخت آن برای این حساب مجاز نیست. فهرست حواله‌ها را تازه‌سازی کنید و اگر ادامه داشت، اتصال صراف بررسی شود.');await load();return;}
+    const employeeMayPay=current.direction==='INCOMING'||(current.direction==='OUTGOING'&&current.created_by_user_id!==currentUserId);if(!employeeMayPay||!sameBroker){Alert.alert('دسترسی محدود','این حواله به صراف تعیین‌شده در حساب شما وصل نیست یا پرداخت آن برای این حساب مجاز نیست. فهرست حواله‌ها را تازه‌سازی کنید و اگر ادامه داشت، اتصال صراف بررسی شود.');await load();return;}
    }else if(!(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
   }
     await db.withTransactionAsync(async()=>{
