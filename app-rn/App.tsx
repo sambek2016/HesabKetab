@@ -4149,6 +4149,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const saveDailyClosing=async()=>{
   if(!supabase||closingBusy)return;
   const opening=Number(closingOpening.replace(/,/g,''))||0,counted=Number(closingCounted.replace(/,/g,''));
+  if(!openingRegistered){Alert.alert('افتتاحیه ثبت نشده','ابتدا بیلانس افتتاحیه را در بخش مستقل ثبت کنید.');return;}
   if(!/^\d{4}-\d{2}-\d{2}$/.test(closingDate)||!closingCounted.trim()||!Number.isFinite(counted)){Alert.alert('اطلاعات ناقص','تاریخ و موجودی شمارش‌شده را درست وارد کنید.');return;}
   setClosingBusy(true);
   try{
