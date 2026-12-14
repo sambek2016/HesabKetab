@@ -3981,16 +3981,27 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const load=useCallback(async()=>{
   setLoading(true);
   try {
-   const cashRows:BalanceLine[]=[];
-   for(const code of currencies){
-    const row=await db.getFirstAsync<BalanceLine>(`SELECT
-     COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
-     + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE currency_code=? OR COALESCE(counter_currency_code,'AFN')=?),0)
-     + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
-     + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
-     + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
-     - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount` ,code,code,code,code,code,code,code,code,code,code);
-    cashRows.push({currency_code:code,amount:row?.amount||0});
+   let cashRows:BalanceLine[]=[];
+   if(supabase){
+    const {data:centerBalanceData,error:centerBalanceError}=await supabase.rpc('get_center_cash_balance');
+    if(centerBalanceError)throw new Error('دریافت بیلانس مرکزی از سرور ناموفق بود: '+centerBalanceError.message);
+    if(!Array.isArray(centerBalanceData)||centerBalanceData.length!==currencies.length)throw new Error('پاسخ بیلانس مرکزی سرور کامل نیست؛ لطفاً اتصال را بررسی کنید.');
+    cashRows=currencies.map(code=>{
+     const remote=centerBalanceData.find((item:any)=>item.currency_code===code);
+     if(!remote)throw new Error('بیلانس '+code+' از سرور دریافت نشد.');
+     return {currency_code:code,amount:Number(remote.amount)||0};
+    });
+   }else{
+    for(const code of currencies){
+     const row=await db.getFirstAsync<BalanceLine>(`SELECT
+      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
+      + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE currency_code=? OR COALESCE(counter_currency_code,'AFN')=?),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
+      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
+      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code,code,code);
+     cashRows.push({currency_code:code,amount:row?.amount||0});
+    }
    }
    setCash(cashRows);
    if(isEmployee&&currentUserId){
