@@ -13,7 +13,6 @@ on:
 jobs:
   build:
     # Release APK builds use the persistent signing key configured in repository Actions secrets.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]')
     runs-on: ubuntu-latest
     env:
       EXPO_PUBLIC_SUPABASE_URL: https://ffciifhgodnhhnuokzdt.supabase.co
