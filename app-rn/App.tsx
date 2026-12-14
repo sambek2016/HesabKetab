@@ -4274,6 +4274,27 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
   }catch(e){setMessage('تنظیم یادآوری ناموفق بود: '+(e instanceof Error?e.message:'خطای نامشخص'));}
   finally{setBusy(false);}
  };
+ const deleteDueReminder=(row:DueReminderRow)=>{
+  Alert.alert('حذف سررسید','فقط تاریخ سررسید و یادآوری آن حذف می‌شود؛ اطلاعات مشتری یا حواله حذف نخواهد شد.',[
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف سررسید',style:'destructive',onPress:async()=>{
+    if(busy)return;
+    setBusy(true);setMessage('');
+    try{
+     if(row.kind==='customer'){
+      await db.runAsync('UPDATE customers SET due_date=NULL WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[Number(row.id),currentUserId||'']:[Number(row.id)]));
+     }else{
+      await db.runAsync('UPDATE remittances SET due_date=NULL WHERE id=?'+(isEmployee?' AND created_by_user_id=?':''),...(isEmployee?[Number(row.id),currentUserId||'']:[Number(row.id)]));
+     }
+     const scheduled=await Notifications.getAllScheduledNotificationsAsync();
+     for(const item of scheduled){if(item.content.data?.tag==='hesabketab_due'&&item.content.data?.kind===row.kind&&String(item.content.data?.id)===row.id)await Notifications.cancelScheduledNotificationAsync(item.identifier);}
+     await load();
+     setMessage('تاریخ سررسید حذف شد. خودِ اطلاعات مشتری یا حواله محفوظ است.');
+    }catch(e){setMessage('حذف سررسید ناموفق بود: '+(e instanceof Error?e.message:'خطای نامشخص'));}
+    finally{setBusy(false);}
+   }}
+  ]);
+ };
  const overdue=rows.filter(x=>x.due_date.slice(0,10)<today());
  const upcoming=rows.filter(x=>x.due_date.slice(0,10)>=today());
  return <View style={styles.screen}>
@@ -4289,6 +4310,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
     <Text style={styles.customerMeta}>سررسید: {dateBoth(row.due_date.slice(0,10))}</Text>
     {!!row.detail&&<Text style={styles.customerMeta}>{row.detail}</Text>}
     <Text style={{color:row.due_date.slice(0,10)<today()?colors.orange:colors.secondary,textAlign:'right',fontSize:12}}>{row.due_date.slice(0,10)<today()?'سررسید گذشته است':row.due_date.slice(0,10)===today()?'سررسید امروز است':'در انتظار سررسید'}</Text>
+    <View style={{flexDirection:'row-reverse',justifyContent:'flex-start'}}><Button compact icon="calendar-remove" textColor={colors.danger} disabled={busy} onPress={()=>deleteDueReminder(row)}>حذف سررسید</Button></View>
    </Card.Content></Card>)}
   </ScrollView>
  </View>;
