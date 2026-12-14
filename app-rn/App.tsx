@@ -2846,22 +2846,6 @@ function EmployeeBalanceCard({ownerUserId}:{ownerUserId:string}) {
  const [loading,setLoading]=useState(false);
  const [expanded,setExpanded]=useState(false);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
- const getCurrentBalance=useCallback(async(scopeType:'center'|'broker',brokerId:number)=>{
-  if(scopeType==='center'){
-   if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');
-   const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;
-   const item=Array.isArray(data)?data.find((x:any)=>x.currency_code===closingCurrency):null;
-   if(!item)throw new Error('موجودی فعلی این ارز از صفحه بیلانس دریافت نشد.');
-   return Number(item.amount)||0;
-  }
-  const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE(SUM(amount),0) amount FROM (
-   SELECT amount FROM broker_ledger WHERE broker_id=? AND currency_code=?
-   UNION ALL SELECT amount FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
-   UNION ALL SELECT amount FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
-   UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END amount FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
-  ) AS balance_rows`,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency);
-  return Number(row?.amount||0);
- },[db,closingCurrency]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  useEffect(()=>{let active=true;const run=async()=>{setLoading(true);try{const result:BalanceLine[]=[];for(const code of currencies){const row=await db.getFirstAsync<BalanceLine>(`SELECT
  COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END) FROM payments p JOIN customers c ON c.id=p.customer_id WHERE c.owner_user_id=? AND p.currency_code=?),0)
@@ -3981,6 +3965,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingBrokerOptions,setClosingBrokerOptions]=useState<{id:number;name:string}[]>([]);
  const [closingDate,setClosingDate]=useState(today());
  const [closingCurrency,setClosingCurrency]=useState('AFN');
+ const [openingAmount,setOpeningAmount]=useState('');
+ const [openingRegistered,setOpeningRegistered]=useState(false);
+ const [openingBusy,setOpeningBusy]=useState(false);
  const [closingOpening,setClosingOpening]=useState('');
  const [closingOpeningLocked,setClosingOpeningLocked]=useState(false);
  const [closingOpeningAdjustment,setClosingOpeningAdjustment]=useState<{close_date:string;difference:number}|null>(null);
@@ -3994,6 +3981,23 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingHistory,setClosingHistory]=useState<{id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number;counted_closing:number;difference:number;note:string|null}[]>([]);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ const getCurrentBalance=useCallback(async(scopeType:'center'|'broker',brokerId:number)=>{
+  if(scopeType==='center'){
+   if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');
+   const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;
+   const item=Array.isArray(data)?data.find((x:any)=>x.currency_code===closingCurrency):null;
+   if(!item)throw new Error('موجودی فعلی این ارز از صفحه بیلانس دریافت نشد.');
+   return Number(item.amount)||0;
+  }
+  const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE(SUM(amount),0) amount FROM (
+   SELECT amount FROM broker_ledger WHERE broker_id=? AND currency_code=?
+   UNION ALL SELECT amount FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
+   UNION ALL SELECT amount FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
+   UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END amount FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+  ) AS balance_rows`,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency);
+  return Number(row?.amount||0);
+ },[db,closingCurrency]);
+
  const load=useCallback(async()=>{
   setLoading(true);
   try {
@@ -4121,7 +4125,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let priorQuery=supabase.from('daily_cash_closings').select('close_date,counted_closing,difference').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
    priorQuery=brokerUuid?priorQuery.eq('broker_uuid',brokerUuid):priorQuery.is('broker_uuid',null);
    const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
-   const openingQuery=await supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type',scopeType).eq('currency_code',closingCurrency);
+   let openingQuery=supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type',scopeType).eq('currency_code',closingCurrency);
    const scopedOpening=brokerUuid?openingQuery.eq('broker_uuid',brokerUuid):openingQuery.is('broker_uuid',null);
    const openingResult=await scopedOpening.maybeSingle();if(openingResult.error)throw openingResult.error;
    const registeredOpening=openingResult.data?Number(openingResult.data.opening_balance):null;
