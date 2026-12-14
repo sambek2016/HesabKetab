@@ -3009,6 +3009,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [forwardFee,setForwardFee]=useState('0');
  const [forwardFeeCurrency,setForwardFeeCurrency]=useState('');
  const [forwardSaving,setForwardSaving]=useState(false);
+ const [paymentReceiptTarget,setPaymentReceiptTarget]=useState<Remittance|null>(null);
+ const [paymentReceiptBusy,setPaymentReceiptBusy]=useState(false);
  const [dialog,setDialog]=useState(false);
  const [direction,setDirection]=useState<'OUTGOING'|'INCOMING'>('OUTGOING');
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
@@ -3185,12 +3187,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  };
  const requestPayment=(r:Remittance)=>{
   if(r.status!=='PENDING')return;
-  Alert.alert('عکس رسید پرداخت','ضمیمه‌کردن عکس رسید اختیاری است. یکی از گزینه‌ها را انتخاب کنید.',[
-   {text:'انصراف',style:'cancel'},
-   {text:'بدون عکس؛ پرداخت شود',onPress:()=>changeStatus(r,'PAID')},
-   {text:'عکس با کمره',onPress:()=>selectPaymentReceipt(r,'camera')},
-   {text:'انتخاب از گالری',onPress:()=>selectPaymentReceipt(r,'gallery')}
-  ]);
+  setPaymentReceiptTarget(r);
  };
  const selectPaymentReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
   try{
@@ -3206,9 +3203,14 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    const ext=mimeExt||namedExt||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
-   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس آپلود شد، اما دریافت اطلاعات سرور کامل نشد؛ پرداخت انجام نشد.');
+   if(onRefreshFromCloud)await onRefreshFromCloud();
    const pendingMediaSync=await db.getFirstAsync<{local_id:string}>("SELECT local_id FROM cloud_sync_outbox WHERE source_table='remittances' AND local_id=? LIMIT 1",String(r.id));
-   if(pendingMediaSync)throw new Error('عکس آپلود شد، اما مسیر عکس هنوز در صف ارسال به سرور است؛ پرداخت ثبت نشد. چند لحظه بعد دوباره همگام‌سازی کنید.');
+   if(pendingMediaSync)throw new Error('عکس آپلود شد، اما مسیر عکس هنوز به رکورد سرور نرسیده است؛ پرداخت ثبت نشد. اتصال را بررسی کنید و دوباره تلاش کنید.');
+   const remoteId=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+   if(!remoteId?.remote_id)throw new Error('شناسه مرکزی حواله پیدا نشد؛ پرداخت ثبت نشد.');
+   const {data:remoteRecord,error:remoteError}=await supabase!.from('financial_records').select('payload').eq('id',remoteId.remote_id).maybeSingle();
+   if(remoteError)throw new Error('بررسی ثبت عکس در سرور ناموفق بود: '+remoteError.message);
+   if(!remoteRecord?.payload||remoteRecord.payload.image_path!==remotePath)throw new Error('عکس آپلود شد، اما مسیر آن هنوز در رکورد سرور ثبت نشده است؛ پرداخت انجام نشد. چند لحظه بعد دوباره تلاش کنید.');
    await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
  };
@@ -3346,6 +3348,16 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
     <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{isEmployee&&selectedRemittance?.direction==='INCOMING'&&selectedRemittance.status==='PENDING'&&!!assignedBrokerId&&Number(selectedRemittance.broker_id)===Number(assignedBrokerId)&&<Button mode="contained" onPress={()=>Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+selectedRemittance.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(selectedRemittance)}])}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{!isEmployee&&selectedRemittance?.status==='PENDING'&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+   </Dialog>
+   <Dialog visible={paymentReceiptTarget!==null} onDismiss={()=>!paymentReceiptBusy&&setPaymentReceiptTarget(null)} style={styles.dialog}>
+    <Dialog.Title style={styles.dialogTitle}>عکس رسید پرداخت</Dialog.Title>
+    <Dialog.Content><Text style={styles.customerMeta}>ضمیمه‌کردن عکس رسید اختیاری است. روش موردنظر را انتخاب کنید.</Text></Dialog.Content>
+    <Dialog.Actions style={{flexWrap:'wrap'}}>
+     <Button disabled={paymentReceiptBusy} onPress={()=>setPaymentReceiptTarget(null)}>انصراف</Button>
+     <Button disabled={paymentReceiptBusy} onPress={()=>{const target=paymentReceiptTarget;setPaymentReceiptTarget(null);if(target)void changeStatus(target,'PAID');}}>بدون عکس؛ پرداخت</Button>
+     <Button icon="camera" disabled={paymentReceiptBusy} onPress={()=>{const target=paymentReceiptTarget;setPaymentReceiptTarget(null);if(target)void selectPaymentReceipt(target,'camera');}}>دوربین</Button>
+     <Button icon="image-plus" disabled={paymentReceiptBusy} onPress={()=>{const target=paymentReceiptTarget;setPaymentReceiptTarget(null);if(target)void selectPaymentReceipt(target,'gallery');}}>انتخاب از گالری</Button>
+    </Dialog.Actions>
    </Dialog>
    <Dialog visible={forwardOpen} onDismiss={()=>!forwardSaving&&setForwardOpen(false)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>پاس‌کردن حواله به صراف دیگر</Dialog.Title>
