@@ -1,0 +1,91 @@
+create or replace function public.get_center_cash_balance()
+returns table(currency_code text, amount numeric)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+begin
+  if v_user is null or not exists (
+    select 1 from public.user_profiles p
+    where p.user_id = v_user and p.active = true
+      and (p.role = 'admin' or ('balance' = any(p.allowed_modules)))
+  ) then
+    raise exception 'اجازه مشاهده بیلانس مرکز را ندارید';
+  end if;
+
+  return query
+  with currencies(code) as (
+    select unnest(array['AFN','USD','PKR','IRR','SAR','TRY']::text[])
+  ),
+  records as (
+    select source_table, payload
+    from public.financial_records
+    where deleted_at is null
+      and source_table in ('payments','exchange_transactions','remittances','expenses')
+  )
+  select c.code,
+    coalesce((
+      select sum(case when r.payload->>'type'='RECEIVE'
+        then coalesce(nullif(r.payload->>'amount','')::numeric,0)
+        else -coalesce(nullif(r.payload->>'amount','')::numeric,0) end)
+      from records r
+      where r.source_table='payments' and r.payload->>'currency_code'=c.code
+    ),0)
+    + coalesce((
+      select sum(
+        case when r.payload->>'currency_code'=c.code
+          then case when r.payload->>'direction'='BUY'
+            then coalesce(nullif(r.payload->>'foreign_amount','')::numeric,0)
+            else -coalesce(nullif(r.payload->>'foreign_amount','')::numeric,0) end
+          else 0 end
+        + case when coalesce(r.payload->>'counter_currency_code','AFN')=c.code
+          then case when r.payload->>'direction'='BUY'
+            then -coalesce(nullif(r.payload->>'afn_amount','')::numeric,0)
+            else coalesce(nullif(r.payload->>'afn_amount','')::numeric,0) end
+          else 0 end)
+      from records r
+      where r.source_table='exchange_transactions'
+        and (r.payload->>'currency_code'=c.code or coalesce(r.payload->>'counter_currency_code','AFN')=c.code)
+    ),0)
+    + coalesce((
+      select sum(case when coalesce(nullif(r.payload->>'amount','')::numeric,0)>0
+        then coalesce(nullif(r.payload->>'amount','')::numeric,0)
+        else coalesce(nullif(r.payload->>'payment_amount','')::numeric,0) end)
+      from records r
+      where r.source_table='remittances'
+        and coalesce(r.payload->>'status','')<>'CANCELLED'
+        and r.payload->>'direction'='OUTGOING'
+        and coalesce(nullif(r.payload->>'sender_customer_id','')::numeric,0)<=0
+        and ((coalesce(nullif(r.payload->>'amount','')::numeric,0)>0 and r.payload->>'currency_code'=c.code)
+          or (coalesce(nullif(r.payload->>'amount','')::numeric,0)<=0 and r.payload->>'payment_currency_code'=c.code))
+    ),0)
+    + coalesce((
+      select -sum(coalesce(nullif(r.payload->>'payment_amount','')::numeric,0))
+      from records r
+      where r.source_table='remittances'
+        and coalesce(r.payload->>'status','')<>'CANCELLED'
+        and r.payload->>'direction'='INCOMING'
+        and r.payload->>'status'='PAID'
+        and r.payload->>'payment_currency_code'=c.code
+    ),0)
+    + coalesce((
+      select sum(coalesce(nullif(r.payload->>'fee','')::numeric,0))
+      from records r
+      where r.source_table='remittances'
+        and r.payload->>'status'='PAID'
+        and r.payload->>'fee_currency_code'=c.code
+    ),0)
+    - coalesce((
+      select sum(coalesce(nullif(r.payload->>'amount','')::numeric,0))
+      from records r
+      where r.source_table='expenses' and r.payload->>'currency_code'=c.code
+    ),0) as amount
+  from currencies c
+  order by c.code;
+end;
+$$;
+
+revoke all on function public.get_center_cash_balance() from public;
+grant execute on function public.get_center_cash_balance() to authenticated;
