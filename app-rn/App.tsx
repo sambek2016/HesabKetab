@@ -4310,7 +4310,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
     <Text style={styles.customerMeta}>سررسید: {dateBoth(row.due_date.slice(0,10))}</Text>
     {!!row.detail&&<Text style={styles.customerMeta}>{row.detail}</Text>}
     <Text style={{color:row.due_date.slice(0,10)<today()?colors.orange:colors.secondary,textAlign:'right',fontSize:12}}>{row.due_date.slice(0,10)<today()?'سررسید گذشته است':row.due_date.slice(0,10)===today()?'سررسید امروز است':'در انتظار سررسید'}</Text>
-    <View style={{flexDirection:'row-reverse',justifyContent:'flex-start'}}><Button compact icon="calendar-remove" textColor={colors.danger} disabled={busy} onPress={()=>deleteDueReminder(row)}>حذف سررسید</Button></View>
+    <View style={{flexDirection:'row-reverse',justifyContent:'flex-start'}}><Button compact icon="calendar-remove" textColor={colors.orange} disabled={busy} onPress={()=>deleteDueReminder(row)}>حذف سررسید</Button></View>
    </Card.Content></Card>)}
   </ScrollView>
  </View>;
