@@ -1643,6 +1643,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        if(col==='image_path'){continue;}
        if(Object.prototype.hasOwnProperty.call(mapped,col))values[col]=mapped[col];
       }
+      // Receipt files live in the shared remittance-receipts bucket. Unlike
+      // device-local customer photos, their storage path must sync to every
+      // authorized device so employees can open the manager-uploaded receipt.
+      if(table==='remittances'&&typeof mapped.image_path==='string'&&mapped.image_path.startsWith('receipts/')){
+       values.image_path=mapped.image_path;
+      }
       let localId:string|number=link?.local_id||'';
       let registerBrokerAlias=false;
       if(table==='brokers'&&profile.role==='employee'){
