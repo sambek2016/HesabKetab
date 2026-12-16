@@ -3992,30 +3992,25 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const getCurrentBalance=useCallback(async(scopeType:'center'|'broker',brokerId:number)=>{
   if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');
-  let openingQuery=supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type',scopeType).eq('currency_code',closingCurrency);
-  if(scopeType==='broker'){
-   const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);
-   if(!link?.broker_uuid)throw new Error('شناسه مرکزی صراف پیدا نشد.');
-   openingQuery=openingQuery.eq('broker_uuid',link.broker_uuid);
-  }else openingQuery=openingQuery.is('broker_uuid',null);
-  const openingResult=await openingQuery.maybeSingle();if(openingResult.error)throw openingResult.error;
-  const openingBase=Number(openingResult.data?.opening_balance||0);
-  let movementBalance=0;
+  let openingBase=0;
   if(scopeType==='center'){
    const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;
    const item=Array.isArray(data)?data.find((x:any)=>x.currency_code===closingCurrency):null;
    if(!item)throw new Error('موجودی فعلی این ارز از صفحه بیلانس دریافت نشد.');
-   movementBalance=Number(item.amount)||0;
-  }else{
-   const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE(SUM(amount),0) amount FROM (
-    SELECT amount FROM broker_ledger WHERE broker_id=? AND currency_code=?
-    UNION ALL SELECT amount FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
-    UNION ALL SELECT amount FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
-    UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END amount FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
-   ) AS balance_rows`,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency);
-   movementBalance=Number(row?.amount||0);
+   return Number(item.amount)||0;
   }
-  return openingBase+movementBalance;
+  const openingQuery=supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type','broker').eq('currency_code',closingCurrency);
+  const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);
+  if(!link?.broker_uuid)throw new Error('شناسه مرکزی صراف پیدا نشد.');
+  const openingResult=await openingQuery.eq('broker_uuid',link.broker_uuid).maybeSingle();if(openingResult.error)throw openingResult.error;
+  openingBase=Number(openingResult.data?.opening_balance||0);
+  const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE(SUM(amount),0) amount FROM (
+   SELECT amount FROM broker_ledger WHERE broker_id=? AND currency_code=?
+   UNION ALL SELECT amount FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
+   UNION ALL SELECT amount FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
+   UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END amount FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+  ) AS balance_rows`,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency);
+  return openingBase+Number(row?.amount||0);
  },[db,closingCurrency]);
 
  const load=useCallback(async()=>{
