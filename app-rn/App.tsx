@@ -3988,6 +3988,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingBusy,setClosingBusy]=useState(false);
  const [closingSaved,setClosingSaved]=useState(false);
  const [closingHistory,setClosingHistory]=useState<{id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number;counted_closing:number;difference:number;note:string|null}[]>([]);
+ const closingLoadSeq=useRef(0);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const getCurrentBalance=useCallback(async(scopeType:'center'|'broker',brokerId:number)=>{
@@ -4127,12 +4128,14 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  };
  const loadClosing=useCallback(async()=>{
   if(!supabase)return;
+  const requestId=++closingLoadSeq.current;
+  setOpeningRegistered(false);setOpeningAmount('');setClosingSaved(false);setClosingHistory([]);setClosingSystem(0);setClosingOpening('');setClosingCounted('');
   try{
    const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
    let brokerUuid:string|null=null;
    if(scopeType==='broker'){
     const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);
-    brokerUuid=link?.broker_uuid||null;if(!brokerUuid){setClosingSystem(0);setClosingSaved(false);return;}
+    brokerUuid=link?.broker_uuid||null;if(!brokerUuid){if(requestId===closingLoadSeq.current){setClosingSystem(0);setClosingSaved(false);}return;}
    }
    let currentQuery=supabase.from('daily_cash_closings').select('*').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);
    currentQuery=brokerUuid?currentQuery.eq('broker_uuid',brokerUuid):currentQuery.is('broker_uuid',null);
@@ -4144,6 +4147,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    const scopedOpening=brokerUuid?openingQuery.eq('broker_uuid',brokerUuid):openingQuery.is('broker_uuid',null);
    const openingResult=await scopedOpening.maybeSingle();if(openingResult.error)throw openingResult.error;
    const registeredOpening=openingResult.data?Number(openingResult.data.opening_balance):null;
+   if(requestId!==closingLoadSeq.current)return;
    setOpeningRegistered(registeredOpening!==null);setOpeningAmount(registeredOpening!==null?String(registeredOpening):'');
    setClosingOpeningAdjustment(prior.data?{close_date:String(prior.data.close_date),difference:Number(prior.data.difference||0)}:null);
    let opening=0;
@@ -4165,6 +4169,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    const balanceBrokerId=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
    const bookBalance=await getCurrentBalance(scopeType,balanceBrokerId);
    const currentBalance=calculateDailySystemClosing(bookBalance,prior.data?.system_closing,prior.data?.counted_closing);
+   if(requestId!==closingLoadSeq.current)return;
    setClosingMovement(movement);setClosingSystem(currentBalance);
   }catch(e){console.warn('daily closing load',e);}
  },[db,isEmployee,assignedBrokerId,closingBrokerId,closingDate,closingCurrency,getCurrentBalance]);
