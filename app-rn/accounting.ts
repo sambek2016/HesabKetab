@@ -33,3 +33,13 @@ export function calculateWeightedFxProfit(trades:FxTrade[],period:string,endDate
   .filter(value=>value.matchedAmount>0||value.unmatchedAmount>0)
   .sort((a,b)=>(a.currency_code+'|'+a.counter_currency_code).localeCompare(b.currency_code+'|'+b.counter_currency_code));
 }
+
+
+/** Carry a prior physical-count difference into the next day's opening cash. */
+export function calculateDailySystemClosing(currentBookBalance:number,previousSystemClosing?:number|null,previousCountedClosing?:number|null):number {
+ const current=Number(currentBookBalance)||0;
+ if(previousSystemClosing===null||previousSystemClosing===undefined||previousCountedClosing===null||previousCountedClosing===undefined)return current;
+ const previousSystem=Number(previousSystemClosing),previousCounted=Number(previousCountedClosing);
+ if(!Number.isFinite(previousSystem)||!Number.isFinite(previousCounted))return current;
+ return previousCounted+(current-previousSystem);
+}
