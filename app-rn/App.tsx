@@ -14,7 +14,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { runBidirectionalSync } from './sync-orchestrator';
-import { calculateWeightedFxProfit } from './accounting';
+import { calculateWeightedFxProfit, calculateDailySystemClosing } from './accounting';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
@@ -4142,7 +4142,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let currentQuery=supabase.from('daily_cash_closings').select('*').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);
    currentQuery=brokerUuid?currentQuery.eq('broker_uuid',brokerUuid):currentQuery.is('broker_uuid',null);
    const current=await currentQuery.maybeSingle();if(current.error)throw current.error;
-   let priorQuery=supabase.from('daily_cash_closings').select('close_date,counted_closing,difference').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
+   let priorQuery=supabase.from('daily_cash_closings').select('close_date,counted_closing,system_closing,difference').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
    priorQuery=brokerUuid?priorQuery.eq('broker_uuid',brokerUuid):priorQuery.is('broker_uuid',null);
    const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
    let openingQuery=supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type',scopeType).eq('currency_code',closingCurrency);
@@ -4168,7 +4168,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     movement=Number(row?.amount||0);
    }
    const balanceBrokerId=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
-   const currentBalance=await getCurrentBalance(scopeType,balanceBrokerId);
+   const bookBalance=await getCurrentBalance(scopeType,balanceBrokerId);
+   const currentBalance=calculateDailySystemClosing(bookBalance,prior.data?.system_closing,prior.data?.counted_closing);
    setClosingMovement(movement);setClosingSystem(currentBalance);
   }catch(e){console.warn('daily closing load',e);}
  },[db,isEmployee,assignedBrokerId,closingBrokerId,closingDate,closingCurrency,getCurrentBalance]);
@@ -4199,7 +4200,11 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let brokerUuid:string|null=null;
    if(scopeType==='broker'){const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);brokerUuid=link?.broker_uuid||null;if(!brokerUuid)throw new Error('شناسه مرکزی صراف پیدا نشد؛ ابتدا همگام‌سازی کنید.');}
    const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)throw new Error('نشست کاربری معتبر نیست.');
-   const currentBalance=await getCurrentBalance(scopeType,isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);
+   let priorQuery=supabase.from('daily_cash_closings').select('system_closing,counted_closing').lt('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(1);
+   priorQuery=brokerUuid?priorQuery.eq('broker_uuid',brokerUuid):priorQuery.is('broker_uuid',null);
+   const prior=await priorQuery.maybeSingle();if(prior.error)throw prior.error;
+   const bookBalance=await getCurrentBalance(scopeType,isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);
+   const currentBalance=calculateDailySystemClosing(bookBalance,prior.data?.system_closing,prior.data?.counted_closing);
    setClosingSystem(currentBalance);
    const payload={close_date:closingDate,scope_type:scopeType,broker_uuid:brokerUuid,currency_code:closingCurrency,opening_balance:opening,system_closing:currentBalance,counted_closing:counted,difference:counted-currentBalance,note:closingNote.trim(),created_by:session.user.id,updated_at:new Date().toISOString()};
    let q=supabase.from('daily_cash_closings').select('id,created_by').eq('close_date',closingDate).eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
