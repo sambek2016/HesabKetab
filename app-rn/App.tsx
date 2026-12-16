@@ -3162,8 +3162,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(isEmployee){
    if(status==='PAID'){
     const assignedUuid=assignedBrokerUuid?String(assignedBrokerUuid):null;
-    const linkedBroker=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? ORDER BY updated_at DESC LIMIT 1',Number(current.broker_id));
-    const sameBroker=assignedUuid&&linkedBroker?.broker_uuid?String(linkedBroker.broker_uuid)===assignedUuid:(!!assignedBrokerId&&Number(current.broker_id)===Number(assignedBrokerId));
+    const payerBrokerId=Number(r.forwarded_broker_id||current.broker_id||0);
+    const linkedBroker=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? ORDER BY updated_at DESC LIMIT 1',payerBrokerId);
+    const sameBroker=assignedUuid&&linkedBroker?.broker_uuid?String(linkedBroker.broker_uuid)===assignedUuid:(!!assignedBrokerId&&payerBrokerId===Number(assignedBrokerId));
     const employeeMayPay=employeeIsPayer(r);if(!employeeMayPay||!sameBroker){Alert.alert('دسترسی محدود','این حواله به صراف تعیین‌شده در حساب شما وصل نیست یا پرداخت آن برای این حساب مجاز نیست. فهرست حواله‌ها را تازه‌سازی کنید و اگر ادامه داشت، اتصال صراف بررسی شود.');await load();return;}
    }else if(!(status==='CANCELLED'&&current.direction==='OUTGOING'&&current.created_by_user_id===currentUserId&&current.status==='PENDING'&&Number(current.broker_id)===Number(assignedBrokerId))){Alert.alert('دسترسی محدود','این عملیات برای این حواله مجاز نیست.');await load();return;}
   }
@@ -3299,16 +3300,17 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const viewDirection=(r:Remittance):'OUTGOING'|'INCOMING'=>!isEmployee&&r.direction==='OUTGOING'&&!!r.created_by_user_id&&r.created_by_user_id!==currentUserId?'INCOMING':(r.direction==='INCOMING'?'INCOMING':'OUTGOING');
  const canManagerForward=(r:Remittance)=>!isEmployee&&r.status==='PENDING'&&viewDirection(r)==='INCOMING';
  // Employees may pay only when their assigned broker is the recorded payer, never when it is the sender.
- const employeeIsPayer=(r:Remittance)=>r.payer_party_type?r.payer_party_type==='BROKER':(r.created_by_user_id!==currentUserId&&r.direction==='OUTGOING');
- const employeeCanPay=(r:Remittance)=>isEmployee&&r.status==='PENDING'&&employeeIsPayer(r)&&Number(r.broker_id)===Number(assignedBrokerId);
+ const employeePayerBrokerId=(r:Remittance)=>Number(r.forwarded_broker_id||r.broker_id||0);
+ const employeeIsPayer=(r:Remittance)=>Number(r.forwarded_broker_id||0)>0||(r.payer_party_type?r.payer_party_type==='BROKER':(r.created_by_user_id!==currentUserId&&r.direction==='OUTGOING'));
+ const employeeCanPay=(r:Remittance)=>isEmployee&&r.status==='PENDING'&&employeeIsPayer(r)&&employeePayerBrokerId(r)===Number(assignedBrokerId);
  const detailParties=selectedRemittance?(()=>{
   const r=selectedRemittance;
   // Persisted party snapshots are authoritative; infer only for pre-upgrade records.
   const legacyBrokerSender=r.direction==='INCOMING'||(r.direction==='OUTGOING'&&((isEmployee&&r.created_by_user_id===currentUserId)||(!isEmployee&&!!r.created_by_user_id&&r.created_by_user_id!==currentUserId)));
   const senderType=r.sender_party_type||(legacyBrokerSender?'BROKER':'CENTER');
-  const payerType=r.payer_party_type||(senderType==='BROKER'?'CENTER':'BROKER');
+  const payerType=Number(r.forwarded_broker_id||0)>0?'BROKER':(r.payer_party_type||(senderType==='BROKER'?'CENTER':'BROKER'));
   const sender=r.sender_party_name||(senderType==='BROKER'?detailBrokerName(r.broker_id):'مرکز');
-  const payer=!isEmployee&&r.manager_payer_name?r.manager_payer_name:(r.payer_party_name||(payerType==='BROKER'?detailBrokerName(r.broker_id):'مرکز'));
+  const payer=!isEmployee&&r.manager_payer_name?r.manager_payer_name:(Number(r.forwarded_broker_id||0)>0?detailBrokerName(r.forwarded_broker_id):r.payer_party_name||(payerType==='BROKER'?detailBrokerName(r.broker_id):'مرکز'));
   return {sender,payer};
  })():null;
  return <View style={styles.screen}>
