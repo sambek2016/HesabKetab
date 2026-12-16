@@ -3957,10 +3957,10 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
  const [loading,setLoading]=useState(false);
  const [centerExpanded,setCenterExpanded]=useState(true);
- const [personalExpanded,setPersonalExpanded]=useState(true);
+ const [personalExpanded,setPersonalExpanded]=useState(false);
  const [managerBalanceExpanded,setManagerBalanceExpanded]=useState(true);
- const [customerRowsExpanded,setCustomerRowsExpanded]=useState(true);
- const [brokerRowsExpanded,setBrokerRowsExpanded]=useState(true);
+ const [customerRowsExpanded,setCustomerRowsExpanded]=useState(false);
+ const [brokerRowsExpanded,setBrokerRowsExpanded]=useState(false);
  const [selectedBalance,setSelectedBalance]=useState<{name:string;currency_code:string;balance:number}|null>(null);
  const [balanceDetails,setBalanceDetails]=useState<{date:string;description:string|null;amount:number;currency_code:string}[]>([]);
  const [transferOpen,setTransferOpen]=useState(false);
@@ -3979,14 +3979,14 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [openingAmount,setOpeningAmount]=useState('');
  const [openingRegistered,setOpeningRegistered]=useState(false);
  const [openingBusy,setOpeningBusy]=useState(false);
- const [openingExpanded,setOpeningExpanded]=useState(true);
+ const [openingExpanded,setOpeningExpanded]=useState(false);
  const [closingOpening,setClosingOpening]=useState('');
  const [closingOpeningLocked,setClosingOpeningLocked]=useState(false);
  const [closingOpeningAdjustment,setClosingOpeningAdjustment]=useState<{close_date:string;difference:number}|null>(null);
  const [closingCounted,setClosingCounted]=useState('');
  const [closingSystem,setClosingSystem]=useState(0);
  const [closingMovement,setClosingMovement]=useState(0);
- const [closingExpanded,setClosingExpanded]=useState(true);
+ const [closingExpanded,setClosingExpanded]=useState(false);
  const [closingNote,setClosingNote]=useState('');
  const [closingBusy,setClosingBusy]=useState(false);
  const [closingSaved,setClosingSaved]=useState(false);
@@ -4220,6 +4220,22 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+   {isEmployee?<View style={{gap:12}}>
+    {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مرکز</Text><Appbar.Action icon={centerExpanded?'chevron-up':'chevron-down'} onPress={()=>setCenterExpanded(v=>!v)} iconColor={colors.text}/></View>
+     {centerExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.</Text>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
+    </Surface>}
+    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس شخصی کارمند</Text><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
+     {personalExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما.</Text>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
+    </Surface>
+   </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
+    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
+    {managerBalanceExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند.</Text>
+    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
+   </Surface>}
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
      <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت بیلانس افتتاحیه</Text>
@@ -4264,22 +4280,6 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      </View>)}
     </>}
    </Surface>
-   {isEmployee?<View style={{gap:12}}>
-    {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مرکز</Text><Appbar.Action icon={centerExpanded?'chevron-up':'chevron-down'} onPress={()=>setCenterExpanded(v=>!v)} iconColor={colors.text}/></View>
-     {centerExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.</Text>
-     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
-    </Surface>}
-    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس شخصی کارمند</Text><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
-     {personalExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما.</Text>
-     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
-    </Surface>
-   </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
-    {managerBalanceExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند.</Text>
-    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
-   </Surface>}
    <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginTop:16,borderWidth:1,borderColor:colors.outline}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>مصارف کسرشده از نقدینه</Text><Text style={[styles.customerMeta,{marginTop:4}]}>مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.</Text>{expenseRows.length===0?<Text style={[styles.customerMeta,{marginTop:8}]}>مصرفی ثبت نشده است.</Text>:expenseRows.map(x=><View key={x.currency_code} style={[styles.entryRow,{paddingVertical:7}]}><Text style={{color:'#FF9B9B',fontWeight:'700'}}>- {money(x.amount)} {x.currency_code}</Text><Text style={styles.customerMeta}>{x.currency_code}</Text></View>)}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>طلب‌ها و بدهی‌های مشتریان</Text><View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><Chip compact>{customerRows.length} مورد</Chip><Appbar.Action icon={customerRowsExpanded?'chevron-up':'chevron-down'} onPress={()=>setCustomerRowsExpanded(v=>!v)} iconColor={colors.text}/></View></View>
    <Text style={[styles.customerMeta,{marginBottom:8}]}>بدهکاری و بستانکاری دستی نیز در همین حساب مشتری جمع می‌شود؛ این گردش‌ها نقدینهٔ صندوق را تغییر نمی‌دهند مگر آن‌که دریافت یا پرداخت واقعی جداگانه ثبت شود.</Text>
