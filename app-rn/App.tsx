@@ -4185,7 +4185,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let q=supabase.from('daily_cash_openings').select('id').eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
    const ex=await q.maybeSingle();if(ex.error)throw ex.error;if(ex.data)throw new Error('افتتاحیه قبلاً ثبت شده است.');
    const res=await supabase.from('daily_cash_openings').insert({scope_type:scopeType,broker_uuid:brokerUuid,currency_code:closingCurrency,opening_balance:amount,created_by:session.user.id}).select('id').single();if(res.error)throw res.error;
-   await loadClosing();Alert.alert('ثبت شد','بیلانس افتتاحیه ثبت شد و امکان ثبت مجدد ندارد.');
+   await loadClosing();setOpeningRegistered(true);setOpeningAmount(String(amount));Alert.alert('ثبت شد','بیلانس افتتاحیه در سرور ثبت و تأیید شد؛ امکان ثبت مجدد ندارد.');
   }catch(e){Alert.alert('خطا',e instanceof Error?e.message:'ثبت افتتاحیه انجام نشد.');}finally{setOpeningBusy(false);}
  };
  const saveDailyClosing=async()=>{
@@ -4212,6 +4212,17 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
+    <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت بیلانس افتتاحیه</Text>
+    <Text style={styles.customerMeta}>افتتاحیه فقط یک‌بار برای هر حساب و ارز ثبت می‌شود. موجودی واقعی را در پایان روز وارد کنید.</Text>
+    {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={'opening-'+x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
+    {isEmployee&&<Text style={styles.customerMeta}>حساب صراف تعیین‌شده</Text>}
+    <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={'opening-'+code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
+    <Text style={styles.customerMeta}>حساب انتخاب‌شده: {isEmployee?'صراف تعیین‌شده':closingBrokerId===0?'مرکز':closingBrokerOptions.find(x=>x.id===closingBrokerId)?.name||'صراف'} • {closingCurrency}</Text>
+    <TextInput mode="outlined" label="مبلغ بیلانس افتتاحیه" value={openingAmount} onChangeText={setOpeningAmount} keyboardType="decimal-pad" editable={!openingRegistered} style={styles.formInput}/>
+    {openingRegistered&&<Text style={{color:colors.secondary,textAlign:'right'}}>افتتاحیه این حساب و ارز قبلاً ثبت شده و قابل ثبت مجدد نیست.</Text>}
+    <Button mode="contained" icon="content-save" loading={openingBusy} disabled={openingBusy||openingRegistered||!openingAmount.trim()} onPress={saveOpeningBalance}>ثبت افتتاحیه</Button>
+   </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:14}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
      <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بستن حساب روز</Text>
