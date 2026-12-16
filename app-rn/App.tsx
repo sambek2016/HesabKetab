@@ -4152,7 +4152,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    setClosingOpeningAdjustment(prior.data?{close_date:String(prior.data.close_date),difference:Number(prior.data.difference||0)}:null);
    let opening=0;
    if(current.data){opening=Number(current.data.opening_balance||0);setClosingOpening(String(opening));setClosingCounted(String(current.data.counted_closing??''));setClosingNote(current.data.note||'');setClosingSaved(true);setClosingOpeningLocked(true);}
-   else{opening=prior.data?Number(prior.data.counted_closing||0):(registeredOpening??0);setClosingOpening(String(opening));setClosingCounted(!prior.data&&registeredOpening!==null?String(registeredOpening):'');setClosingNote('');setClosingSaved(false);setClosingOpeningLocked(true);}
+   else{opening=prior.data?Number(prior.data.counted_closing||0):(registeredOpening??0);setClosingOpening(String(opening));setClosingCounted('');setClosingNote('');setClosingSaved(false);setClosingOpeningLocked(true);}
    let historyQuery=supabase.from('daily_cash_closings').select('id,close_date,currency_code,opening_balance,system_closing,counted_closing,difference,note').eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(30);
    historyQuery=brokerUuid?historyQuery.eq('broker_uuid',brokerUuid):historyQuery.is('broker_uuid',null);
    const history=await historyQuery; if(history.error)throw history.error;
