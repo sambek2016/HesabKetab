@@ -3956,8 +3956,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [customerRows,setCustomerRows]=useState<PartyBalance[]>([]);
  const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
  const [loading,setLoading]=useState(false);
- const [centerExpanded,setCenterExpanded]=useState(true);
- const [personalExpanded,setPersonalExpanded]=useState(false);
+ const [centerExpanded,setCenterExpanded]=useState(showManagerData);
+ const [personalExpanded,setPersonalExpanded]=useState(!showManagerData);
  const [managerBalanceExpanded,setManagerBalanceExpanded]=useState(true);
  const [customerRowsExpanded,setCustomerRowsExpanded]=useState(false);
  const [brokerRowsExpanded,setBrokerRowsExpanded]=useState(false);
