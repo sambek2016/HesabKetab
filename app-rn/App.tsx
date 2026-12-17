@@ -4832,8 +4832,8 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
   try{
    const customerSql=`SELECT CAST(id AS TEXT) id,'customer' kind,name title,due_date,COALESCE(phone,'') detail FROM customers WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' ${isEmployee?'AND owner_user_id=?':''}`;
    const customerRows=await db.getAllAsync<DueReminderRow>(customerSql,...(isEmployee?[currentUserId||'']:[]));
-   const remittanceSql=`SELECT CAST(id AS TEXT) id,'remittance' kind,('حواله شماره '||tracking_number) title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING' ${isEmployee?'AND created_by_user_id=?':''}`;
-   const remittanceRows=await db.getAllAsync<DueReminderRow>(remittanceSql,...(isEmployee?[currentUserId||'']:[]));
+   const remittanceSql=`SELECT CAST(id AS TEXT) id,'remittance' kind,('حواله شماره '||tracking_number) title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING' ${isEmployee?'AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)':''}`;
+   const remittanceRows=await db.getAllAsync<DueReminderRow>(remittanceSql,...(isEmployee?[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[]));
    const merged=[...customerRows,...remittanceRows].sort((a,b)=>a.due_date.localeCompare(b.due_date));
    setRows(merged);
   }catch(e){setMessage('خواندن سررسیدها ناموفق بود: '+(e instanceof Error?e.message:'خطای نامشخص'));}
@@ -4875,7 +4875,7 @@ function DueRemindersScreen({onBack,isEmployee=false,currentUserId=null,assigned
      if(row.kind==='customer'){
       await db.runAsync('UPDATE customers SET due_date=NULL WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[Number(row.id),currentUserId||'']:[Number(row.id)]));
      }else{
-      await db.runAsync('UPDATE remittances SET due_date=NULL WHERE id=?'+(isEmployee?' AND created_by_user_id=?':''),...(isEmployee?[Number(row.id),currentUserId||'']:[Number(row.id)]));
+      await db.runAsync('UPDATE remittances SET due_date=NULL WHERE id=?'+(isEmployee?' AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)':''),...(isEmployee?[Number(row.id),currentUserId||'',assignedBrokerId||0,assignedBrokerId||0]:[Number(row.id)]));
      }
      const scheduled=await Notifications.getAllScheduledNotificationsAsync();
      for(const item of scheduled){if(item.content.data?.tag==='hesabketab_due'&&item.content.data?.kind===row.kind&&String(item.content.data?.id)===row.id)await Notifications.cancelScheduledNotificationAsync(item.identifier);}
