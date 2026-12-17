@@ -3276,6 +3276,8 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
    }else{
     nextBrokers=await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[]));
    }
+   // The employee's assigned broker is represented in Balance, not in the Brokers directory.
+   if(isEmployee&&assignedBrokerId!==null)nextBrokers=nextBrokers.filter(b=>Number(b.id)!==Number(assignedBrokerId));
    setBrokers(nextBrokers);
    if(isEmployee){
     if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف‌ها برقرار نیست.');
