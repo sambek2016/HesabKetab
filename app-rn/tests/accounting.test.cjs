@@ -27,15 +27,15 @@ test('currencies keep separate inventory',()=>{
 
 test('currency pairs keep separate inventory and report profit in counter currency',()=>{
  const rows=[
-  {id:1,direction:'BUY',currency_code:'USD',counter_currency_code:'PKR',foreign_amount:10,exchange_rate:280,date:'2026-12-01'},
-  {id:2,direction:'SELL',currency_code:'USD',counter_currency_code:'PKR',foreign_amount:4,exchange_rate:290,date:'2026-12-05'},
+  {id:1,direction:'BUY',currency_code:'USD',counter_currency_code:'PKR',foreign_amount:10,exchange_rate:0.25,date:'2026-12-01'},
+  {id:2,direction:'SELL',currency_code:'USD',counter_currency_code:'PKR',foreign_amount:4,exchange_rate:0.2,date:'2026-12-05'},
   {id:3,direction:'BUY',currency_code:'USD',counter_currency_code:'AFN',foreign_amount:10,exchange_rate:70,date:'2026-12-01'},
   {id:4,direction:'SELL',currency_code:'USD',counter_currency_code:'AFN',foreign_amount:4,exchange_rate:72,date:'2026-12-05'}
  ];
  const result=calculateWeightedFxProfit(rows,'2026-12-01','2026-12-31');
  assert.deepEqual(result,[
   {currency_code:'USD',counter_currency_code:'AFN',profit:8,matchedAmount:4,unmatchedAmount:0},
-  {currency_code:'USD',counter_currency_code:'PKR',profit:40,matchedAmount:4,unmatchedAmount:0}
+  {currency_code:'USD',counter_currency_code:'PKR',profit:4,matchedAmount:4,unmatchedAmount:0}
  ]);
 });
 
