@@ -3278,8 +3278,6 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
    }else{
     nextBrokers=await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[]));
    }
-   // The employee's assigned broker is represented in Balance, not in the Brokers directory.
-   if(isEmployee&&assignedBrokerId!==null)nextBrokers=nextBrokers.filter(b=>Number(b.id)!==Number(assignedBrokerId));
    setBrokers(nextBrokers);
    if(isEmployee){
     if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف‌ها برقرار نیست.');
@@ -3289,12 +3287,12 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
       UNION SELECT local_broker_id,broker_uuid FROM canonical_broker_links`);
     const localIdByUuid:Record<string,number>={};
     links.forEach(link=>{localIdByUuid[String(link.broker_uuid)]=Number(link.local_broker_id);});
-    const unresolved=nextBrokers.filter(b=>!isEmployee||Number(b.id)===Number(assignedBrokerId)).filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
+    const unresolved=nextBrokers.filter(b=>Number(b.id)===Number(assignedBrokerId)).filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
     if(unresolved.length)throw new Error('شناسه مرکزی بعضی صراف‌ها در این گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
     const grouped:Record<number,BrokerBalance[]>={};
     (data||[]).forEach((row:any)=>{
      const localId=localIdByUuid[String(row.broker_uuid)];
-     if(localId===undefined||(isEmployee&&Number(localId)!==Number(assignedBrokerId)))return;
+     if(localId===undefined)return;
      (grouped[localId]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
     });
     setBalances(grouped);
@@ -3339,7 +3337,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
   ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id));
  },[db,isEmployee]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
- useEffect(()=>{if(selected&&(!isEmployee||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId]);
+ useEffect(()=>{if(selected&&(!isEmployee||showManagerData||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId]);
  if(selected&&brokerPage==='customers'&&(selectedBrokerUuid||brokerOwnerUserId))return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
  if(selected&&brokerPage==='expenses'&&(selectedBrokerUuid||brokerOwnerUserId))return <ExpensesScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
  const save=async()=>{
@@ -3359,7 +3357,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
  const filtered=brokers.filter(b=>(b.name+' '+(b.phone||'')+' '+(b.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
  const all=currencies.map(c=>({code:c,owed:brokers.reduce((sum,b)=>sum+Math.max(0,-((balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0)),0),due:brokers.reduce((sum,b)=>sum+Math.max(0,(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0),0)}));
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>{if(brokerPage){setBrokerPage(null);}else if(selected){setSelected(null);}else onBack();}} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?((!isEmployee||selected.id===assignedBrokerId)?<ExportMenu title="دفتر حساب صراف" fileBase={'دفتر-حساب-صراف-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس','توضیحات'],...entries.slice().reverse().map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||''])] }/>:null):<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{!isEmployee&&<><Appbar.Action icon="handshake-outline" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);}} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/></>}</>}</Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>{if(brokerPage){setBrokerPage(null);}else if(selected){setSelected(null);}else onBack();}} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?((!isEmployee||showManagerData||selected.id===assignedBrokerId)?<ExportMenu title="دفتر حساب صراف" fileBase={'دفتر-حساب-صراف-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس','توضیحات'],...entries.slice().reverse().map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||''])] }/>:null):<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{!isEmployee&&<><Appbar.Action icon="handshake-outline" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);}} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/></>}</>}</Appbar.Header>
   {selected ? (
    <ScrollView contentContainerStyle={styles.customerDetail}>
     <Surface style={styles.detailHero}>
@@ -4498,7 +4496,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    if(supabase){
     const {data:pendingData,error:pendingError}=await supabase.rpc('get_pending_balance_remittances');
     if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
-    else {const rows=Array.isArray(pendingData)?pendingData:[];let ownRows=rows;if(isEmployee){const linked=assignedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1',assignedBrokerId,assignedBrokerId):null;const brokerUuid=linked?.broker_uuid||null;ownRows=ownRows.filter((item:any)=>(brokerUuid&&String(item.forwarded_broker_uuid||item.broker_uuid||'')===String(brokerUuid))||Number(item.forwarded_broker_id||item.broker_id||0)===(assignedBrokerId||-1));}setPendingRemittances(ownRows);setPendingRemittancesError('');}
+    else {const rows=Array.isArray(pendingData)?pendingData:[];let ownRows=rows;if(isEmployee){const linked=assignedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1',assignedBrokerId,assignedBrokerId):null;const brokerUuid=linked?.broker_uuid||null;ownRows=ownRows.filter((item:any)=>(brokerUuid&&String(item.forwarded_broker_uuid||item.broker_uuid||'')===String(brokerUuid))||Number(item.forwarded_broker_id||item.broker_id||0)===(assignedBrokerId||-1));}else{ownRows=ownRows.filter((item:any)=>String(item.payer_party_type||'').toUpperCase()==='CENTER');}setPendingRemittances(ownRows);setPendingRemittancesError('');}
     const {data:centerBalanceData,error:centerBalanceError}=await supabase.rpc('get_center_cash_balance');
     if(centerBalanceError)throw new Error('دریافت بیلانس مرکزی از سرور ناموفق بود: '+centerBalanceError.message);
     if(!Array.isArray(centerBalanceData)||centerBalanceData.length!==currencies.length)throw new Error('پاسخ بیلانس مرکزی سرور کامل نیست؛ لطفاً اتصال را بررسی کنید.');
