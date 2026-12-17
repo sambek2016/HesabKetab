@@ -576,7 +576,7 @@ Object.assign(englishText, {
  ["به‌روزرسانی سرور ناموفق بود"]:"Server update failed",
  ["اطلاعات ذخیره‌شده روی گوشی نمایش داده شد. "]:"Information saved on this device is displayed. ",
  ["پس از اتصال اینترنت دوباره تلاش کنید."]:"Please try again when an internet connection is available.",
- ["همگام‌سازی با سرور انجام نشد. تغییرات محلی محفوظ می‌ماند و پس از اتصال دوباره ارسال می‌شود."]:"Server sync failed. Local changes are محفوظ and will be sent when the connection is restored.",
+ ["همگام‌سازی با سرور انجام نشد. تغییرات محلی محفوظ می‌ماند و پس از اتصال دوباره ارسال می‌شود."]:"Server sync failed. Local changes are preserved and will be sent when the connection is restored.",
  ["قبل: "]:"Before: ",
  [" | بعد: "]:" | After: ",
  [" | نرخ "]:" | Rate ",
