@@ -3293,7 +3293,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
     SELECT bl.broker_id,bl.currency_code,bl.amount FROM broker_ledger bl WHERE NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='PENDING')
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id>0 AND r.status='PAID' AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
     UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
    ) GROUP BY broker_id,currency_code`);
    const grouped:Record<number,BrokerBalance[]>={};
@@ -4523,7 +4523,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    }else{
     setPersonalCash([]);setPersonalCashError('');setCenterCash(cashRows);
    }
-   setExpenseRows(await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'GROUP BY currency_code ORDER BY currency_code',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
+   setExpenseRows(await db.getAllAsync<BalanceLine>(isEmployee?'SELECT currency_code,SUM(amount) amount FROM expenses WHERE owner_user_id=? OR (?=1 AND owner_user_id IS NULL) GROUP BY currency_code ORDER BY currency_code':'SELECT currency_code,SUM(amount) amount FROM expenses GROUP BY currency_code ORDER BY currency_code',...(isEmployee?[currentUserId||'',showManagerData?1:0]:[])));
    setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
     SELECT customer_id,currency_code,amount FROM customer_ledger
     UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
