@@ -1120,7 +1120,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(sourceAliasesError)throw new Error('خواندن ارتباط شناسه‌های محلی صراف ناموفق بود: '+sourceAliasesError.message);
     const aliasesByLocalId=new Map((sourceAliases||[]).map((x:any)=>[String(x.source_local_id),String(x.broker_uuid)]));
     const central=[...(centralRows||[])];
-    const normalizeBrokerName=(value:string)=>String(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+    const normalizeBrokerName=(value:string)=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
     for(const broker of localBrokers){
      const existing=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',broker.id);
      const sourceAliasId=aliasesByLocalId.get(String(broker.id))||null;
@@ -1307,7 +1307,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(sourceAliasesError)throw new Error('خواندن ارتباط شناسه‌های محلی صراف ناموفق بود: '+sourceAliasesError.message);
     const aliasesByLocalId=new Map((sourceAliases||[]).map((x:any)=>[String(x.source_local_id),String(x.broker_uuid)]));
     const central=[...(centralRows||[])];
-    const normalizeBrokerName=(value:string)=>String(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+    const normalizeBrokerName=(value:string)=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
     for(const broker of localBrokers){
      const existing=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',broker.id);
      const sourceAliasId=aliasesByLocalId.get(String(broker.id))||null;
@@ -2230,8 +2230,8 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
    const centralBrokers=[...(canonicalRows||[])];
    const mappedBrokers:{id:number;name:string;broker_uuid:string|null}[]=[];
    for(const broker of localBrokers){
-    const normalizedName=broker.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase();
-    const sameName=centralBrokers.filter((row:any)=>row.name.trim().replace(/\\s+/g,' ').toLocaleLowerCase()===normalizedName);
+    const normalizedName=broker.name.trim().replace(/\s+/g,' ').toLocaleLowerCase();
+    const sameName=centralBrokers.filter((row:any)=>row.name.trim().replace(/\s+/g,' ').toLocaleLowerCase()===normalizedName);
     const exactSource=sameName.filter((row:any)=>row.source_device_id===sourceDeviceId&&String(row.source_local_id)===String(broker.id));
     const selectedCanonical=exactSource.length===1?exactSource[0]:(sameName.length===1?sameName[0]:null);
     let brokerUuid:string|null=null;
