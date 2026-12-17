@@ -2866,6 +2866,7 @@ function EmployeeBalanceCard({ownerUserId}:{ownerUserId:string}) {
 function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManagerData=true,onlineBrokerUuids=[]}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;showManagerData?:boolean;onlineBrokerUuids?:string[]}) {
  const db=useSQLiteContext(); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
+ const [balanceError,setBalanceError]=useState('');
  const [selected,setSelected]=useState<Broker|null>(null);
  const [brokerPage,setBrokerPage]=useState<'customers'|'expenses'|null>(null);
  const [brokerOwnerUserId,setBrokerOwnerUserId]=useState<string|null>(null);
@@ -2887,23 +2888,52 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState(''); const [saving,setSaving]=useState(false); const setBrokerPhoto=async()=>{if(isEmployee)return;if(!selected)return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';const uri=(FileSystem.documentDirectory||'')+'broker-profile-'+selected.id+'-'+Date.now()+'.'+ext;await FileSystem.copyAsync({from:asset.uri,to:uri});await db.runAsync('UPDATE brokers SET image_path=? WHERE id=?',uri,selected.id);setSelected({...selected,image_path:uri});await load();}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد.');}}; const currencies=['USD','AFN','PKR','IRR','SAR','TRY']; const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setSelectedBrokerUuid(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;let brokerUuid:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);brokerUuid=alias?.broker_uuid||null;if(!brokerUuid){const cached=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?',selected.id);brokerUuid=cached?.broker_uuid||null;}if(brokerUuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',brokerUuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);setSelectedBrokerUuid(brokerUuid);const [cs,es]=await Promise.all([brokerUuid?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY name',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE owner_user_id=? ORDER BY name',ownerId):Promise.resolve([]),brokerUuid?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY date DESC,id DESC',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId):Promise.resolve([])]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}catch(e){console.warn(e);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
  const load=useCallback(async()=>{
-  await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
-  if(isEmployee&&showManagerData){
-   const directory=await db.getAllAsync<{broker_uuid:string;name:string;local_broker_id:number|null}>('SELECT broker_uuid,name,local_broker_id FROM broker_directory_cache ORDER BY name COLLATE NOCASE');
-   setBrokers(directory.map((item,index)=>({id:item.local_broker_id??-(index+1),name:item.name,phone:null,address:null,image_path:null})));
-  }else{
-   setBrokers(await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[])));
+  try{
+   await db.runAsync(`INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) SELECT r.broker_id,r.id,COALESCE(NULLIF(r.payment_currency_code,''),r.currency_code),-CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END,'پرداخت حواله دریافتی به گیرنده',r.date FROM remittances r WHERE r.status='PAID' AND r.direction='INCOMING' AND r.broker_id>0 AND COALESCE(r.forwarded_broker_id,0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id AND l.description LIKE 'پرداخت حواله دریافتی به گیرنده%')`);
+   let nextBrokers:Broker[];
+   if(isEmployee&&showManagerData){
+    const directory=await db.getAllAsync<{broker_uuid:string;name:string;local_broker_id:number|null}>('SELECT broker_uuid,name,local_broker_id FROM broker_directory_cache ORDER BY name COLLATE NOCASE');
+    nextBrokers=directory.map((item,index)=>({id:item.local_broker_id??-(index+1),name:item.name,phone:null,address:null,image_path:null}));
+   }else{
+    nextBrokers=await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[]));
+   }
+   setBrokers(nextBrokers);
+   if(isEmployee){
+    if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف‌ها برقرار نیست.');
+    const {data,error}=await supabase.rpc('get_broker_cash_balances');
+    if(error)throw new Error(error.message||'دریافت بیلانس صراف‌ها از سرور ناموفق بود.');
+    const links=await db.getAllAsync<{local_broker_id:number;broker_uuid:string}>(`SELECT local_broker_id,broker_uuid FROM broker_directory_cache WHERE local_broker_id IS NOT NULL
+      UNION SELECT local_broker_id,broker_uuid FROM canonical_broker_links`);
+    const localIdByUuid:Record<string,number>={};
+    links.forEach(link=>{localIdByUuid[String(link.broker_uuid)]=Number(link.local_broker_id);});
+    const unresolved=nextBrokers.filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
+    if(unresolved.length)throw new Error('شناسه مرکزی بعضی صراف‌ها در این گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
+    const grouped:Record<number,BrokerBalance[]>={};
+    (data||[]).forEach((row:any)=>{
+     const localId=localIdByUuid[String(row.broker_uuid)];
+     if(localId===undefined)return;
+     (grouped[localId]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
+    });
+    setBalances(grouped);
+    setBalanceError('');
+    return;
+   }
+   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
+    SELECT broker_id,currency_code,amount FROM broker_ledger
+    UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
+    UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
+    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
+   ) GROUP BY broker_id,currency_code`);
+   const grouped:Record<number,BrokerBalance[]>={};
+   rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
+   setBalances(grouped);
+   setBalanceError('');
+  }catch(e:any){
+   setBalances({});
+   setBalanceError(e?.message||'دریافت بیلانس صراف‌ها ناموفق بود.');
+   console.warn('Broker balance load failed',e);
   }
-  const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
-   SELECT broker_id,currency_code,amount FROM broker_ledger
-   UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
-   UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-   UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
-   UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
-  ) GROUP BY broker_id,currency_code`);
-  const grouped:Record<number,BrokerBalance[]>={};
-  rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:r.balance});});
-  setBalances(grouped);
  },[db,isEmployee,assignedBrokerId,showManagerData]);
  const loadEntries=useCallback(async(id:number)=>{
   setEntries(await db.getAllAsync<BrokerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
@@ -2957,7 +2987,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
        <Text style={styles.detailSectionTitle}>بیلانس صراف به تفکیک ارز</Text>
        <Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/>
       </View>
-      {balancesExpanded&&<View style={styles.balanceGrid}>{currencies.map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'صراف طلبکار است':v>0?'صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>}
+      {balancesExpanded&&(balanceError?<Text style={styles.customerMeta}>{balanceError}</Text>:<View style={styles.balanceGrid}>{currencies.map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'صراف طلبکار است':v>0?'صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>)}
      </>}
     </Surface>
     {!isEmployee&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:12,flexWrap:'wrap'}}>
@@ -2985,7 +3015,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
        <View style={styles.customerInfo}>
         <Text style={styles.customerName}>{b.name}</Text>
         {!!b.phone&&<Text style={styles.customerMeta}>{b.phone}</Text>}
-        {(!isEmployee||showManagerData||b.id===assignedBrokerId)&&<Text style={styles.customerMeta}>{currencies.map(c=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0;return Math.abs(v)>0.000001?c+': '+money(Math.abs(v))+' '+(v<0?'طلبکار':'بدهکار'):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text>}
+        {(!isEmployee||showManagerData||b.id===assignedBrokerId)&&<Text style={styles.customerMeta}>{balanceError?'دریافت بیلانس ناموفق':(currencies.map(c=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0;return Math.abs(v)>0.000001?c+': '+money(Math.abs(v))+' '+(v<0?'طلبکار':'بدهکار'):'';}).filter(Boolean).join(' | ')||'حساب تسویه')}</Text>}
        </View>
        <Icon source="chevron-left" size={22} color={colors.muted}/>
       </Card.Content>
