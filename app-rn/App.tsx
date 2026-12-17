@@ -1792,7 +1792,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(!remoteRecord?.payload||typeof remoteRecord.payload!=='object')throw new Error('اصل حواله از سرور پیدا نشد؛ پرداخت تا دریافت اطلاعات اصلی ارسال نمی‌شود.');
       originalPayload=remoteRecord.payload;
      }
-     syncPayload={...originalPayload,status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:refreshedPaymentActor.displayName||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};
+     syncPayload={...originalPayload,...(typeof row.image_path==='string'&&row.image_path.startsWith('receipts/')?{image_path:row.image_path}:{}),status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:refreshedPaymentActor.displayName||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};
     }
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
@@ -3617,7 +3617,19 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   });
   await load();
   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
-  if(onRefreshFromCloud) await onRefreshFromCloud();
+  if(onRefreshFromCloud){
+   const synced=await onRefreshFromCloud();
+   if(isEmployee&&status==='PAID'){
+    if(!synced)throw new Error('پرداخت در سرور تأیید نشد؛ اتصال را بررسی کنید و دوباره تلاش کنید.');
+    const queued=await db.getFirstAsync<{local_id:string}>("SELECT local_id FROM cloud_sync_outbox WHERE source_table='remittances' AND local_id=? LIMIT 1",String(r.id));
+    if(queued)throw new Error('پرداخت هنوز در صف همگام‌سازی است؛ اتصال را بررسی کنید و دوباره تلاش کنید.');
+    const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+    if(!link?.remote_id)throw new Error('شناسهٔ مرکزی حواله پیدا نشد؛ پرداخت در سرور تأیید نشد.');
+    const {data:remoteRecord,error:remoteError}=await supabase!.from('financial_records').select('payload').eq('id',link.remote_id).maybeSingle();
+    if(remoteError)throw new Error('بررسی پرداخت در سرور ناموفق بود: '+remoteError.message);
+    if(remoteRecord?.payload?.status!=='PAID'||(r.image_path&&remoteRecord.payload.image_path!==r.image_path))throw new Error('وضعیت پرداخت یا مسیر عکس هنوز در سرور ثبت نشده است؛ دوباره تلاش کنید.');
+   }
+  }
   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
   }catch(e:any){Alert.alert('پرداخت/تغییر وضعیت ناموفق بود',e?.message||'ثبت پرداخت در گوشی یا سرور ناموفق شد. اتصال اینترنت و دسترسی کارمند را بررسی کنید.');console.warn('Remittance status update failed',e);}
  };
@@ -3640,14 +3652,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    const ext=mimeExt||namedExt||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
-   if(onRefreshFromCloud)await onRefreshFromCloud();
-   const pendingMediaSync=await db.getFirstAsync<{local_id:string}>("SELECT local_id FROM cloud_sync_outbox WHERE source_table='remittances' AND local_id=? LIMIT 1",String(r.id));
-   if(pendingMediaSync)throw new Error('عکس آپلود شد، اما مسیر عکس هنوز به رکورد سرور نرسیده است؛ پرداخت ثبت نشد. اتصال را بررسی کنید و دوباره تلاش کنید.');
-   const remoteId=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
-   if(!remoteId?.remote_id)throw new Error('شناسه مرکزی حواله پیدا نشد؛ پرداخت ثبت نشد.');
-   const {data:remoteRecord,error:remoteError}=await supabase!.from('financial_records').select('payload').eq('id',remoteId.remote_id).maybeSingle();
-   if(remoteError)throw new Error('بررسی ثبت عکس در سرور ناموفق بود: '+remoteError.message);
-   if(!remoteRecord?.payload||remoteRecord.payload.image_path!==remotePath)throw new Error('عکس آپلود شد، اما مسیر آن هنوز در رکورد سرور ثبت نشده است؛ پرداخت انجام نشد. چند لحظه بعد دوباره تلاش کنید.');
+   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
    await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
   finally{setPaymentReceiptBusy(false);}
