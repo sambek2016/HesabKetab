@@ -4111,7 +4111,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    if(supabase){
     const {data:pendingData,error:pendingError}=await supabase.rpc('get_pending_balance_remittances');
     if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
-    else {setPendingRemittances(Array.isArray(pendingData)?pendingData:[]);setPendingRemittancesError('');}
+    else {const rows=Array.isArray(pendingData)?pendingData:[];setPendingRemittances(!isEmployee?rows.filter((item:any)=>item.direction==='INCOMING'):rows);setPendingRemittancesError('');}
     const {data:centerBalanceData,error:centerBalanceError}=await supabase.rpc('get_center_cash_balance');
     if(centerBalanceError)throw new Error('دریافت بیلانس مرکزی از سرور ناموفق بود: '+centerBalanceError.message);
     if(!Array.isArray(centerBalanceData)||centerBalanceData.length!==currencies.length)throw new Error('پاسخ بیلانس مرکزی سرور کامل نیست؛ لطفاً اتصال را بررسی کنید.');
@@ -4122,7 +4122,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     });
    }else{
     const localPending=await db.getAllAsync<PendingBalanceRemittance>(`SELECT id remittance_id,tracking_number,date,direction,CASE WHEN amount>0 THEN amount ELSE payment_amount END amount,CASE WHEN amount>0 THEN currency_code ELSE payment_currency_code END currency_code,sender_name,receiver_name,payer_party_name,NULL forwarded_broker_uuid FROM remittances WHERE status='PENDING' ORDER BY date DESC,id DESC`);
-    setPendingRemittances(localPending);setPendingRemittancesError('');
+    setPendingRemittances(!isEmployee?localPending.filter(item=>item.direction==='INCOMING'):localPending);setPendingRemittancesError('');
     for(const code of currencies){
      const row=await db.getFirstAsync<BalanceLine>(`SELECT
       COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
