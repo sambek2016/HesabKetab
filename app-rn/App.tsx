@@ -1123,31 +1123,39 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const normalizeBrokerName=(value:string)=>String(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
     for(const broker of localBrokers){
      const existing=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',broker.id);
-     if(existing?.broker_uuid)continue;
-     let canonicalId=aliasesByLocalId.get(String(broker.id))||null;
-     if(!canonicalId){
+     const sourceAliasId=aliasesByLocalId.get(String(broker.id))||null;
+     let canonicalId=sourceAliasId;
+     if(sourceAliasId){
+      const sourceAccount=central.find((x:any)=>String(x.id)===sourceAliasId);
+      if(!sourceAccount||normalizeBrokerName(sourceAccount.name)!==normalizeBrokerName(broker.name)){
+       throw new Error('اتصال مرکزی صراف «'+broker.name+'» با نام حساب سرور مطابقت ندارد؛ برای جلوگیری از جابه‌جایی حساب‌ها همگام‌سازی متوقف شد.');
+      }
+     }else if(existing?.broker_uuid){
+      canonicalId=existing.broker_uuid;
+     }else{
       const exact=central.filter((x:any)=>x.source_device_id===deviceId&&String(x.source_local_id)===String(broker.id));
       if(exact.length===1)canonicalId=String(exact[0].id);
-      else if(exact.length>1)throw new Error('برای صراف «'+broker.name+'» بیش از یک شناسه مرکزی با منبع یکسان پیدا شد؛ برای جلوگیری از اتصال اشتباه، همگام‌سازی متوقف شد.');
-     }
-     if(!canonicalId){
-      const sameName=central.filter((x:any)=>normalizeBrokerName(x.name)===normalizeBrokerName(broker.name));
-      if(sameName.length===1)canonicalId=String(sameName[0].id);
-      else if(sameName.length>1)throw new Error('چند صراف با نام «'+broker.name+'» در سرور وجود دارد؛ اتصال خودکار انجام نشد تا حساب‌ها اشتباه نشوند.');
-      else{
-       const {data:registered,error:registerError}=await supabase.rpc('admin_register_broker_identity',{p_source_device_id:deviceId,p_source_local_id:String(broker.id),p_name:broker.name});
-       if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
-       if(!registered)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
-       canonicalId=String(registered);
-       central.push({id:canonicalId,name:broker.name,source_device_id:deviceId,source_local_id:String(broker.id)});
+      else if(exact.length>1)continue;
+      if(!canonicalId){
+       const sameName=central.filter((x:any)=>normalizeBrokerName(x.name)===normalizeBrokerName(broker.name));
+       if(sameName.length===1)canonicalId=String(sameName[0].id);
+       else if(sameName.length>1)continue;
+       else{
+        const {data:registered,error:registerError}=await supabase.rpc('admin_register_broker_identity',{p_source_device_id:deviceId,p_source_local_id:String(broker.id),p_name:broker.name});
+        if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
+        if(!registered)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
+        canonicalId=String(registered);
+        central.push({id:canonicalId,name:broker.name,source_device_id:deviceId,source_local_id:String(broker.id)});
+       }
       }
      }
-     const hasAlias=aliasesByLocalId.has(String(broker.id));
-     if(!hasAlias){
+     if(!sourceAliasId){
       const {error:linkError}=await supabase.rpc('admin_link_broker_source',{p_broker_uuid:canonicalId,p_source_device_id:deviceId,p_source_local_id:String(broker.id)});
       if(linkError)throw new Error('اتصال صراف «'+broker.name+'» به شناسه مرکزی ناموفق بود: '+linkError.message);
      }
-     await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,canonicalId,deviceId);
+     if(canonicalId!==existing?.broker_uuid||!existing?.broker_uuid){
+      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,canonicalId,deviceId);
+     }
     }
    }
    const ownerBrokerUuids=new Map<string,string>();
