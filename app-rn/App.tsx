@@ -3576,7 +3576,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     }
     if(direction==='OUTGOING'&&brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,-n,'حواله ارسالی به صراف',date);
     
-    if(editId!==null){const forwarded=await db.getFirstAsync<{forwarded_broker_id:number}>('SELECT forwarded_broker_id FROM remittances WHERE id=?',id);if(forwarded&&Number(forwarded.forwarded_broker_id)>0){const forwardedBrokerId=Number(forwarded.forwarded_broker_id);const forwardedBroker=await db.getFirstAsync<{name:string}>('SELECT name FROM brokers WHERE id=?',forwardedBrokerId);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardedBrokerId,id,sourceCurrency,-n,'حواله پاس‌شده به صراف '+(forwardedBroker?.name||''),date);}}
+
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
   }catch(e){console.warn(e);}finally{setSaving(false);}
@@ -3609,9 +3609,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const alreadyCredited=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description='کارمزد صراف حواله ارسالی' LIMIT 1",r.id);
     if(commissionBrokerId>0&&!alreadyCredited)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',commissionBrokerId,r.id,r.broker_fee_currency_code||r.currency_code,Number(r.broker_fee),'کارمزد صراف حواله ارسالی',r.date);
    }
-   if(status==='PAID'&&r.direction==='INCOMING'&&r.broker_id>0&&!r.forwarded_broker_id){
+   if(status==='PAID'&&r.direction==='INCOMING'){
+    const settlementBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
     const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
-    if(!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.payment_currency_code||r.currency_code,-(r.payment_amount>0?r.payment_amount:r.amount),'پرداخت حواله دریافتی به گیرنده',r.date);
+    if(settlementBrokerId>0&&!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',settlementBrokerId,r.id,r.payment_currency_code||r.currency_code,-(r.payment_amount>0?r.payment_amount:r.amount),'پرداخت حواله دریافتی به گیرنده',r.date);
    }
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
@@ -3622,7 +3623,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      if(r.fee>0)await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date);
     }else if(r.direction==='INCOMING'&&r.receiver_customer_id>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.receiver_customer_id,r.id,r.payment_currency_code||r.currency_code,r.payment_amount>0?r.payment_amount:r.amount,'مبلغ حواله دریافتی (مقصد)',r.date);
     if(r.direction==='OUTGOING'&&r.broker_id>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.currency_code,-r.amount,'حواله ارسالی به صراف',r.date);
-    if(r.forwarded_broker_id>0){const fb=await db.getFirstAsync<{name:string}>('SELECT name FROM brokers WHERE id=?',r.forwarded_broker_id);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.forwarded_broker_id,r.id,r.amount>0?r.currency_code:r.payment_currency_code,-(r.amount>0?r.amount:r.payment_amount),'حواله پاس‌شده به صراف '+(fb?.name||''),r.date);}
+
    }
   });
   await load();
