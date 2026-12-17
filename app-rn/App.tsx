@@ -3880,6 +3880,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [brokerId, setBrokerId] = useState<number | null>(null);
   const [editTradeId, setEditTradeId] = useState<number | null>(null);
+  const [editTradeDate,setEditTradeDate]=useState<string|null>(null);
   const [note, setNote] = useState('');
   const [rateCode, setRateCode] = useState('USD');
   const [rateName, setRateName] = useState('دالر آمریکا');
@@ -3922,7 +3923,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     if ((counterCurrency==='AFN'||currency==='AFN')&&found) setExchangeRate(String(next === 'BUY' ? found.buy_rate : found.sell_rate));
   };
   const openTrade = () => {
-    setEditTradeId(null);
+    setEditTradeId(null);setEditTradeDate(null);
     setDirection('BUY'); setCurrency(rates[0]?.currency_code || 'USD'); setCounterCurrency('AFN');
     setForeignAmount(''); setNote(''); setCustomerId(null); setBrokerId(isEmployee ? assignedBrokerId : null);
     const r = rates[0]; setExchangeRate(r ? String(r.buy_rate) : '');
@@ -3941,11 +3942,12 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       });
       setRateOpen(false); setRateCode(''); setRateName(''); setBuyRate(''); setSellRate('');
       await load();
-    } finally { setSaving(false); }
+    } catch(e:any) { Alert.alert('خطا در ذخیره نرخ',e?.message||'ذخیره نرخ ارز ناموفق بود.'); }
+    finally { setSaving(false); }
   };
   const startEditTrade = async (t: ExchangeTrade) => {
     const linkedBroker = await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',t.id);
-    setEditTradeId(t.id); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setCounterCurrency(t.counter_currency_code||'AFN'); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(linkedBroker ? null : t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
+    setEditTradeId(t.id);setEditTradeDate(t.date||null); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setCounterCurrency(t.counter_currency_code||'AFN'); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(linkedBroker ? null : t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
   };
   const saveTrade = async () => {
     if(isEmployee && (!assignedBrokerId || brokerId!==assignedBrokerId)) { Alert.alert('صراف مشخص نیست','برای ثبت معامله، صراف مربوط به حساب کارمند باید تعیین شده باشد.'); return; }
@@ -3954,25 +3956,27 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
     if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving) return;
     const counterAmount = calculateCounterAmount(amount, rate, currency, counterCurrency);
+    const tradeDate=editTradeDate||today();
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
         let tradeId = editTradeId;
         if (tradeId !== null) {
-          await db.runAsync('UPDATE exchange_transactions SET direction=?,currency_code=?,foreign_amount=?,exchange_rate=?,afn_amount=?,customer_id=?,date=?,note=?,counter_currency_code=? WHERE id=?',direction,currency,amount,rate,counterAmount,customerId,today(),note.trim()||null,counterCurrency,tradeId);
+          await db.runAsync('UPDATE exchange_transactions SET direction=?,currency_code=?,foreign_amount=?,exchange_rate=?,afn_amount=?,customer_id=?,date=?,note=?,counter_currency_code=? WHERE id=?',direction,currency,amount,rate,counterAmount,customerId,tradeDate,note.trim()||null,counterCurrency,tradeId);
           await db.runAsync('DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?',tradeId);
         } else {
           const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note,counter_currency_code) VALUES(?,?,?,?,?,?,?,?,?)', direction, currency, amount, rate, counterAmount, customerId, today(), note.trim() || null,counterCurrency);
           tradeId = result.lastInsertRowId;
         }
         if (brokerId !== null && tradeId !== null) {
-          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, currency, direction === 'BUY' ? amount : -amount, direction === 'BUY' ? 'ارز دریافتی از صراف' : 'ارز پرداختی به صراف', today());
-          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, counterCurrency, direction === 'BUY' ? -counterAmount : counterAmount, direction === 'BUY' ? 'مبلغ پرداختی به صراف' : 'مبلغ دریافتی از صراف', today());
+          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, currency, direction === 'BUY' ? amount : -amount, direction === 'BUY' ? 'ارز دریافتی از صراف' : 'ارز پرداختی به صراف', tradeDate);
+          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, counterCurrency, direction === 'BUY' ? -counterAmount : counterAmount, direction === 'BUY' ? 'مبلغ پرداختی به صراف' : 'مبلغ دریافتی از صراف', tradeDate);
         }
       });
-      setTradeOpen(false); setEditTradeId(null); setForeignAmount(''); setExchangeRate(''); setNote('');
+      setTradeOpen(false); setEditTradeId(null);setEditTradeDate(null); setForeignAmount(''); setExchangeRate(''); setNote('');
       await load();
-    } finally { setSaving(false); }
+    } catch(e:any) { Alert.alert('خطا در ذخیره معامله',e?.message||'ثبت یا ویرایش معامله ارز ناموفق بود.'); }
+    finally { setSaving(false); }
   };
 
   return <View style={styles.screen}>
