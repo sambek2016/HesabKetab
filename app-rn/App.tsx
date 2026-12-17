@@ -3284,7 +3284,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
       UNION SELECT local_broker_id,broker_uuid FROM canonical_broker_links`);
     const localIdByUuid:Record<string,number>={};
     links.forEach(link=>{localIdByUuid[String(link.broker_uuid)]=Number(link.local_broker_id);});
-    const unresolved=nextBrokers.filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
+    const unresolved=nextBrokers.filter(b=>!isEmployee||Number(b.id)===Number(assignedBrokerId)).filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
     if(unresolved.length)throw new Error('شناسه مرکزی بعضی صراف‌ها در این گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
     const grouped:Record<number,BrokerBalance[]>={};
     (data||[]).forEach((row:any)=>{
@@ -3300,7 +3300,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
     SELECT bl.broker_id,bl.currency_code,bl.amount FROM broker_ledger bl WHERE NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id>0 AND r.status='PAID' AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
     UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
    ) GROUP BY broker_id,currency_code`);
    const grouped:Record<number,BrokerBalance[]>={};
