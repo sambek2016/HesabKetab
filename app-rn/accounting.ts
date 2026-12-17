@@ -1,3 +1,10 @@
+
+/** Convert a source amount using the UI's rate convention: AFN per source unit when receiving AFN, otherwise source units per one counter unit. */
+export function calculateCounterAmount(amount:number,rate:number,sourceCurrency:string,counterCurrency:string):number {
+ if(!Number.isFinite(amount)||!Number.isFinite(rate)||rate<=0||amount<0) return 0;
+ return counterCurrency==='AFN' ? amount*rate : amount/rate;
+}
+
 export type FxTrade = { id:number; direction:string; currency_code:string; counter_currency_code?:string|null; foreign_amount:number; exchange_rate:number; date:string };
 export type FxProfit = { currency_code:string; counter_currency_code:string; profit:number; matchedAmount:number; unmatchedAmount:number };
 
