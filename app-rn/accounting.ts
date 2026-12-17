@@ -19,16 +19,20 @@ export function calculateWeightedFxProfit(trades:FxTrade[],period:string,endDate
   const summary=realized[key]||(realized[key]={currency_code:code,counter_currency_code:counter,profit:0,matchedAmount:0,unmatchedAmount:0});
   const qty=Number(trade.foreign_amount)||0;
   const rate=Number(trade.exchange_rate)||0;
-  if(qty<=0||rate<0)continue;
+  if(qty<=0||rate<=0)continue;
+  // AFN rates are counter units per source unit; cross-currency rates
+  // follow the form label (source units per one counter unit), so invert.
+  const counterUnitsPerSource=counter==='AFN'?rate:1/rate;
+  if(!Number.isFinite(counterUnitsPerSource)||counterUnitsPerSource<=0)continue;
   if(trade.direction==='BUY'){
    const next=holding.amount+qty;
-   holding.cost=next>0?((holding.amount*holding.cost)+(qty*rate))/next:0;
+   holding.cost=next>0?((holding.amount*holding.cost)+(qty*counterUnitsPerSource))/next:0;
    holding.amount=next;
   }else if(trade.direction==='SELL'){
    const matched=Math.min(qty,Math.max(0,holding.amount));
    const unmatched=Math.max(0,qty-matched);
    if(trade.date>=period.trim()&&(!endDate||trade.date<=endDate.trim())){
-    summary.profit+=(rate-holding.cost)*matched;
+    summary.profit+=(counterUnitsPerSource-holding.cost)*matched;
     summary.matchedAmount+=matched;
     summary.unmatchedAmount+=unmatched;
    }
