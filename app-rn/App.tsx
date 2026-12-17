@@ -3891,7 +3891,6 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
 
   const load = useCallback(async () => {
     setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
-    if(!isEmployee)await db.runAsync('UPDATE exchange_transactions SET customer_id=NULL WHERE id IN (SELECT exchange_transaction_id FROM broker_exchange_ledger)');
     const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))':'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL) OR (t.customer_id IS NULL AND (NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))))';
     setTrades(await db.getAllAsync<ExchangeTrade>(`SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') counter_currency_code,t.foreign_amount,t.exchange_rate,t.afn_amount,t.customer_id,t.date,t.note,(SELECT name FROM customers WHERE id=t.customer_id) customer_name,(SELECT b.name FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id WHERE l.exchange_transaction_id=t.id ORDER BY l.id DESC LIMIT 1) broker_name FROM exchange_transactions t ${scopeWhere} ORDER BY t.id DESC`,...(isEmployee?(employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0]:[assignedBrokerId||0]):[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
@@ -3951,6 +3950,8 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   };
   const saveTrade = async () => {
     if(isEmployee && (!assignedBrokerId || brokerId!==assignedBrokerId)) { Alert.alert('صراف مشخص نیست','برای ثبت معامله، صراف مربوط به حساب کارمند باید تعیین شده باشد.'); return; }
+    if(customerId!==null&&brokerId!==null){Alert.alert('حساب نامعتبر','یک معامله را فقط به یک مشتری یا یک صراف وصل کنید.');return;}
+    if(!currency||!counterCurrency||currency===counterCurrency){Alert.alert('ارز نامعتبر','ارز مبدأ و مقصد باید متفاوت باشند.');return;}
     const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
     if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving) return;
     const counterAmount = calculateCounterAmount(amount, rate, currency, counterCurrency);
