@@ -1460,12 +1460,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
     let remoteRecordBrokerUuid:string|null|undefined;
+    let remoteRecordBrokerId:number|null|undefined;
     if(profile.role==='employee'&&link?.remote_id){
-     const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by,broker_uuid').eq('id',link.remote_id).maybeSingle();
+     const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by,broker_id,broker_uuid').eq('id',link.remote_id).maybeSingle();
      if(remoteMetaError)throw remoteMetaError;
      if(!remoteMeta)throw new Error('رکورد مرکزی برای همگام‌سازی پیدا نشد.');
      if(remoteMeta.created_by)recordCreator=remoteMeta.created_by;
-     if(item.source_table==='remittances')remoteRecordBrokerUuid=remoteMeta.broker_uuid??null;
+     if(item.source_table==='remittances'){
+      remoteRecordBrokerUuid=remoteMeta.broker_uuid??null;
+      remoteRecordBrokerId=remoteMeta.broker_id==null?null:Number(remoteMeta.broker_id);
+     }
     }
     if(profile.role==='employee'&&['customers','expenses'].includes(item.source_table))syncPayload.owner_user_id=session.user.id;
     const ownerBrokerUuid=['customers','expenses'].includes(item.source_table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
@@ -1474,7 +1478,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     // A forwarded remittance keeps its original central broker identity. The
     // assigned forwarded broker is authorized by the narrow server policy.
     if(profile.role==='employee'&&item.source_table==='remittances'&&link?.remote_id){
-     if(remoteRecordBrokerUuid===undefined)throw new Error('هویت صراف اصلی حواله از سرور تأیید نشد.');
+     if(remoteRecordBrokerUuid===undefined||remoteRecordBrokerId===undefined)throw new Error('هویت صراف اصلی حواله از سرور تأیید نشد.');
      recordBrokerUuid=remoteRecordBrokerUuid;
     }
     if(profile.role==='admin'&&!recordBrokerUuid){
@@ -1488,7 +1492,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
      origin_device_id:link?.origin_device_id||deviceId,payload:syncPayload,deleted_at:null,
-     broker_id:row.broker_id==null?null:Number(row.broker_id)||null,
+     broker_id:profile.role==='employee'&&item.source_table==='remittances'&&link?.remote_id?remoteRecordBrokerId:(row.broker_id==null?null:Number(row.broker_id)||null),
      broker_uuid:recordBrokerUuid,
      created_by:recordCreator,updated_by:session.user.id
     };
