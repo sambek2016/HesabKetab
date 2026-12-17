@@ -2856,7 +2856,7 @@ function EmployeeBalanceCard({ownerUserId}:{ownerUserId:string}) {
  useEffect(()=>{let active=true;const run=async()=>{setLoading(true);try{const result:BalanceLine[]=[];for(const code of currencies){const row=await db.getFirstAsync<BalanceLine>(`SELECT
  COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END) FROM payments p JOIN customers c ON c.id=p.customer_id WHERE c.owner_user_id=? AND p.currency_code=?),0)
  + COALESCE((SELECT SUM(CASE WHEN t.currency_code=? THEN CASE WHEN t.direction='BUY' THEN t.foreign_amount ELSE -t.foreign_amount END ELSE 0 END + CASE WHEN COALESCE(t.counter_currency_code,'AFN')=? THEN CASE WHEN t.direction='BUY' THEN -t.afn_amount ELSE t.afn_amount END ELSE 0 END) FROM exchange_transactions t JOIN customers c ON c.id=t.customer_id WHERE c.owner_user_id=? AND (t.currency_code=? OR COALESCE(t.counter_currency_code,'AFN')=?)),0)
- + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND created_by_user_id=? AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
+ + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status='PAID' AND COALESCE(sender_customer_id,0)<=0 AND created_by_user_id=? AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
  + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND paid_by_user_id=? AND payment_currency_code=?),0)
  + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID' AND created_by_user_id=?),0)
  - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND owner_user_id=?),0) amount`,ownerUserId,code,code,code,ownerUserId,code,code,ownerUserId,code,code,ownerUserId,code,code,ownerUserId,code,ownerUserId);result.push({currency_code:code,amount:row?.amount||0});}if(active)setLines(result);}catch(e){console.warn(e);}finally{if(active)setLoading(false);}};run();return()=>{active=false;};},[db,ownerUserId]);
@@ -2919,10 +2919,10 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
     return;
    }
    const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
-    SELECT broker_id,currency_code,amount FROM broker_ledger
+    SELECT bl.broker_id,bl.currency_code,bl.amount FROM broker_ledger bl WHERE NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='PENDING')
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
     UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
     UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
    ) GROUP BY broker_id,currency_code`);
    const grouped:Record<number,BrokerBalance[]>={};
@@ -4003,11 +4003,15 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
 }
 
 type BalanceLine = { currency_code:string; amount:number };
+type PendingBalanceRemittance = { remittance_id:number; tracking_number:string|null; date:string|null; direction:string; amount:number; currency_code:string; sender_name:string|null; receiver_name:string|null; payer_party_name:string|null; forwarded_broker_uuid:string|null };
 type PartyBalance = { id:number; name:string; currency_code:string; balance:number };
 function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [cash,setCash]=useState<BalanceLine[]>([]);
+ const [pendingRemittances,setPendingRemittances]=useState<PendingBalanceRemittance[]>([]);
+ const [pendingRemittancesError,setPendingRemittancesError]=useState('');
+ const [pendingRemittancesExpanded,setPendingRemittancesExpanded]=useState(true);
  const [centerCash,setCenterCash]=useState<BalanceLine[]>([]);
  const [personalCash,setPersonalCash]=useState<BalanceLine[]>([]);
  const [expenseRows,setExpenseRows]=useState<BalanceLine[]>([]);
@@ -4080,6 +4084,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   try {
    let cashRows:BalanceLine[]=[];
    if(supabase){
+    const {data:pendingData,error:pendingError}=await supabase.rpc('get_pending_balance_remittances');
+    if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
+    else {setPendingRemittances(Array.isArray(pendingData)?pendingData:[]);setPendingRemittancesError('');}
     const {data:centerBalanceData,error:centerBalanceError}=await supabase.rpc('get_center_cash_balance');
     if(centerBalanceError)throw new Error('دریافت بیلانس مرکزی از سرور ناموفق بود: '+centerBalanceError.message);
     if(!Array.isArray(centerBalanceData)||centerBalanceData.length!==currencies.length)throw new Error('پاسخ بیلانس مرکزی سرور کامل نیست؛ لطفاً اتصال را بررسی کنید.');
@@ -4089,11 +4096,13 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      return {currency_code:code,amount:Number(remote.amount)||0};
     });
    }else{
+    const localPending=await db.getAllAsync<PendingBalanceRemittance>(`SELECT id remittance_id,tracking_number,date,direction,CASE WHEN amount>0 THEN amount ELSE payment_amount END amount,CASE WHEN amount>0 THEN currency_code ELSE payment_currency_code END currency_code,sender_name,receiver_name,payer_party_name,NULL forwarded_broker_uuid FROM remittances WHERE status='PENDING' ORDER BY date DESC,id DESC`);
+    setPendingRemittances(localPending);setPendingRemittancesError('');
     for(const code of currencies){
      const row=await db.getFirstAsync<BalanceLine>(`SELECT
       COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
       + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE currency_code=? OR COALESCE(counter_currency_code,'AFN')=?),0)
-      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status='PAID' AND COALESCE(sender_customer_id,0)<=0 AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
       + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
       - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=?),0) amount`,code,code,code,code,code,code,code,code,code,code);
@@ -4294,6 +4303,20 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     {managerBalanceExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند.</Text>
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
    </Surface>}
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
+    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
+     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>حواله‌های پرداخت‌نشده</Text>
+     <View style={{flexDirection:'row-reverse',alignItems:'center',gap:4}}><Chip compact>{pendingRemittances.length} حواله</Chip><Appbar.Action icon={pendingRemittancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setPendingRemittancesExpanded(v=>!v)} iconColor={colors.text}/></View>
+    </View>
+    {pendingRemittancesExpanded&&<>
+     <Text style={styles.customerMeta}>این حواله‌ها هنوز پرداخت نشده‌اند و در بیلانس نقدینه حساب نمی‌شوند. پس از ثبت پرداخت، از این فهرست خارج شده و اثرشان در بیلانس ثبت‌شده محاسبه می‌شود.</Text>
+     {pendingRemittancesError?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{pendingRemittancesError}</Text>:pendingRemittances.length===0?<Text style={styles.customerMeta}>حوالهٔ پرداخت‌نشده‌ای وجود ندارد.</Text>:pendingRemittances.map(r=><View key={String(r.remittance_id)} style={{backgroundColor:colors.surface2,borderRadius:12,padding:11,marginTop:6,gap:4}}>
+      <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'700',textAlign:'right'}}>حواله #{r.tracking_number||r.remittance_id}</Text><Text style={{color:colors.secondary,fontWeight:'700'}}>{money(Number(r.amount)||0)} {r.currency_code}</Text></View>
+      <Text style={styles.customerMeta}>{r.direction==='OUTGOING'?'ارسالی':'دریافتی'} • {r.sender_name||'—'} ← {r.receiver_name||'—'}</Text>
+      <Text style={styles.customerMeta}>{r.date||''}{r.payer_party_name?' • پرداخت‌کننده: '+r.payer_party_name:''}</Text>
+     </View>)}
+    </>}
+   </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
      <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>ثبت بیلانس افتتاحیه</Text>
