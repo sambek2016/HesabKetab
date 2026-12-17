@@ -4989,7 +4989,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
       if(Number.isSafeInteger(oldId)&&oldId>0){
        let match:any=null;
        if(table==='brokers'&&typeof sourceRow.name==='string')match=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE lower(name)=lower(?) LIMIT 1',sourceRow.name);
-       else if(table==='remittances'&&typeof sourceRow.tracking_number==='string')match=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE tracking_number=? LIMIT 1',sourceRow.tracking_number);
+       else if(table==='remittances'&&typeof sourceRow.tracking_number==='string'){const sourceBrokerId=Number(sourceRow.broker_id||0);const mappedBrokerId=idMaps.brokers.get(sourceBrokerId)??sourceBrokerId;match=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE tracking_number=? AND COALESCE(broker_id,0)=? LIMIT 1',sourceRow.tracking_number,mappedBrokerId);}
        else if(table==='exchange_rates'&&typeof sourceRow.currency_code==='string')match=await db.getFirstAsync<{currency_code:string}>('SELECT currency_code FROM exchange_rates WHERE currency_code=?',sourceRow.currency_code);
        if(match){if(table!=='exchange_rates'&&match.id!=null)idMaps[table].set(oldId,Number(match.id));skipped++;continue;}
       }
