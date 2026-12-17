@@ -1,6 +1,6 @@
 create or replace function public.get_center_cash_balance()
 returns table(currency_code text, amount numeric)
-language plpgsql security definer set search_path=public
+language plpgsql security definer set search_path=''
 as $function$
 declare v_user uuid:=auth.uid();
 begin
@@ -138,7 +138,7 @@ grant execute on function public.get_broker_cash_balances() to authenticated;
 
 create or replace function public.get_pending_balance_remittances()
 returns table(remittance_id bigint,tracking_number text,date text,direction text,amount numeric,currency_code text,sender_name text,receiver_name text,payer_party_name text,forwarded_broker_uuid uuid)
-language plpgsql security definer set search_path=public
+language plpgsql security definer set search_path=''
 as $$
 declare v_user uuid:=auth.uid();
 begin
