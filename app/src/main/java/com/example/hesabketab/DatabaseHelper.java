@@ -810,7 +810,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             long brokerId = c.getLong(0);
             String direction = c.getString(1);
             String status = c.getString(2);
-            if (brokerId <= 0 || "CANCELLED".equals(status)) return;
+            if (brokerId <= 0 || !"PAID".equals(status)) return;
 
             double amount = c.getDouble(3);
             String currency = c.getString(4);
@@ -820,9 +820,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             v.put("broker_id", brokerId);
             v.put("remittance_id", remittanceId);
             v.put("currency_code", currency);
-            v.put("amount", "OUTGOING".equals(direction) ? -amount : amount);
+            v.put("amount", -amount);
             v.put("description", "OUTGOING".equals(direction)
-                    ? "حواله ارسالی به صراف" : "حواله دریافتی از صراف");
+                    ? "حواله ارسالی به صراف" : "پرداخت حواله دریافتی به گیرنده");
             v.put("date", date);
             db.insertOrThrow("broker_ledger", null, v);
         } finally {
