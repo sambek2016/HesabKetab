@@ -1099,7 +1099,7 @@ const employeeModuleGroups: Partial<Record<ModuleKey,ModuleKey[]>> = {
  settings:['backup','pinSettings','support','appearance']
 };
 function normalizeEmployeeModules(values:ModuleKey[]) {
- const selected=new Set(values);
+ const selected=new Set([...values,'balance']);
  for(const [parent,children] of Object.entries(employeeModuleGroups) as [ModuleKey,ModuleKey[]][]) {
   if(selected.has(parent))children.forEach(child=>selected.add(child));
  }
@@ -2508,6 +2508,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(selectedBrokerId!==null){setSelectedBrokerId(null);setNewBrokerId('');return true;}return false;});return()=>sub.remove();},[selectedBrokerId]);
  const patch=(id:string,part:Partial<{display_name:string;broker_id:string;active:boolean;allowed_modules:ModuleKey[]}>)=>setDrafts(old=>({...old,[id]:{...old[id],...part}}));
  const toggleModule=(values:ModuleKey[],key:ModuleKey)=>{
+  if(key==='balance')return normalizeEmployeeModules(values);
   const current=normalizeEmployeeModules(values);
   const group=employeeModuleGroups[key];
   if(group){
@@ -2639,7 +2640,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
        <Button compact mode="outlined" onPress={()=>patch(p.user_id,{active:!d.active})} textColor={d.active?'#FF9B9B':colors.secondary}>{d.active?'غیرفعال‌کردن حساب':'فعال‌کردن حساب'}</Button>
        <Text style={{color:colors.text,textAlign:'right',fontSize:15}}>بخش‌های قابل نمایش برای کارمند:</Text>
        <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
-        {employeePermissionOptions.map(item=><Button key={item.key} compact mode={(d.allowed_modules||defaultEmployeeModules).includes(item.key)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{allowed_modules:toggleModule(d.allowed_modules||defaultEmployeeModules,item.key)})}>{item.title}</Button>)}
+        {employeePermissionOptions.filter(item=>!['customers','brokers','parties','balance'].includes(item.key)).map(item=><Button key={item.key} compact mode={(d.allowed_modules||defaultEmployeeModules).includes(item.key)?'contained':'outlined'} disabled={!!busy} onPress={()=>patch(p.user_id,{allowed_modules:toggleModule(d.allowed_modules||defaultEmployeeModules,item.key)})}>{item.title}</Button>)}
        </View>
        <Text style={{color:colors.muted,textAlign:'right',fontSize:12,lineHeight:21}}>با خاموش‌کردن هر گزینه، آن بخش برای کارمند پنهان می‌شود؛ دسترسی داده‌ها و سوابق مالی سرور همچنان رعایت می‌شود.</Text>
        <Button mode="contained" loading={busy===p.user_id} disabled={!!busy} onPress={()=>save(p)}>ذخیره تغییرات</Button>
@@ -2655,7 +2656,7 @@ function EmployeeManagementScreen({onBack}:{onBack:()=>void}) {
      <Text style={{color:colors.muted,textAlign:'right',fontSize:12}}>صراف انتخاب‌شده: {brokers.find(b=>b.id===selectedBrokerId)?.name||''}</Text>
      <Text style={{color:colors.text,textAlign:'right'}}>بخش‌هایی که معاملات مدیر در آن‌ها نمایش داده شود:</Text>
      <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
-      {employeePermissionOptions.map(item=><Button key={item.key} compact mode={newAllowedModules.includes(item.key)?'contained':'outlined'} disabled={creating} onPress={()=>setNewAllowedModules(old=>toggleModule(old,item.key))}>{item.title}</Button>)}
+      {employeePermissionOptions.filter(item=>!['customers','brokers','parties','balance'].includes(item.key)).map(item=><Button key={item.key} compact mode={newAllowedModules.includes(item.key)?'contained':'outlined'} disabled={creating} onPress={()=>setNewAllowedModules(old=>toggleModule(old,item.key))}>{item.title}</Button>)}
      </View>
      <Button mode="contained" loading={creating} disabled={creating||loading||!brokers.some(b=>b.id===selectedBrokerId)} onPress={createEmployee}>ایجاد حساب کارمند</Button>
     </Surface>
@@ -3245,6 +3246,8 @@ function EmployeeBalanceCard({ownerUserId}:{ownerUserId:string}) {
 function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManagerData=true,onlineBrokerUuids=[]}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;showManagerData?:boolean;onlineBrokerUuids?:string[]}) {
  const db=useSQLiteContext(); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
+ const [centerAccountRows,setCenterAccountRows]=useState<BrokerBalance[]>([]);
+ const [centerAccountError,setCenterAccountError]=useState('');
  const [balanceError,setBalanceError]=useState('');
  const [selected,setSelected]=useState<Broker|null>(null);
  const [brokerPage,setBrokerPage]=useState<'customers'|'expenses'|null>(null);
@@ -3294,6 +3297,17 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
     });
     setBalances(grouped);
     setBalanceError('');
+    try{
+     const accountRows=await db.getAllAsync<BrokerBalance>(`SELECT currency_code,SUM(amount) balance FROM (
+      SELECT bl.currency_code,bl.amount FROM broker_ledger bl WHERE bl.broker_id=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
+      UNION ALL SELECT currency_code,amount FROM broker_exchange_ledger WHERE broker_id=?
+      UNION ALL SELECT currency_code,amount FROM broker_payment_ledger WHERE broker_id=?
+      UNION ALL SELECT CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+      UNION ALL SELECT p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
+     ) account_rows GROUP BY currency_code HAVING ABS(SUM(amount))>0.000001 ORDER BY currency_code`,assignedBrokerId||0,assignedBrokerId||0,assignedBrokerId||0,assignedBrokerId||0,assignedBrokerId||0);
+     setCenterAccountRows(accountRows.map(row=>({...row,balance:Number(row.balance)||0})));
+     setCenterAccountError('');
+    }catch(e:any){setCenterAccountRows([]);setCenterAccountError(e?.message||'دریافت حساب مرکز با صراف ناموفق بود.');}
     return;
    }
    const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
@@ -3377,6 +3391,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
        <Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/>
       </View>
       {balancesExpanded&&(balanceError?<Text style={styles.customerMeta}>{balanceError}</Text>:<View style={styles.balanceGrid}>{currencies.map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'صراف طلبکار است':v>0?'صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>)}
+      {isEmployee&&<><Divider style={styles.detailDivider}/><Text style={styles.detailSectionTitle}>حساب مرکز با این صراف</Text><Text style={styles.customerMeta}>ماندهٔ حساب متقابل مرکز و صراف، جدا از موجودی نقدی صراف.</Text>{centerAccountError?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{centerAccountError}</Text>:<View style={styles.balanceGrid}>{currencies.map(code=>{const v=(centerAccountRows||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={'center-account-'+code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v>0?'#70DDB6':v<0?'#FF9B9B':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v>0?'صراف به مرکز بدهکار است':v<0?'مرکز به صراف بدهکار است':'تسویه'}</Text></Surface>;})}</View>}</>}
      </>}
     </Surface>
     {!isEmployee&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:12,flexWrap:'wrap'}}>
