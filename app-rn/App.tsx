@@ -3646,15 +3646,16 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const forwardRemittance=async()=>{
   if(isEmployee){Alert.alert('دسترسی محدود','کارمند اجازه پاس‌دادن حواله را ندارد.');return;}
   const r=selectedRemittance;
-  if(!r||viewDirection(r)!=='INCOMING'||r.status!=='PENDING'||forwardTarget<=0||forwardTarget===r.broker_id||forwardSaving)return;
+  if(!r||!canManagerForward(r)||forwardTarget<=0||forwardTarget===r.broker_id||forwardSaving)return;
   const target=brokers.find(b=>b.id===forwardTarget);
   const commission=Number(forwardFee.replace(/,/g,''));
   if(!target||!Number.isFinite(commission)||commission<0||(commission>0&&!forwardFeeCurrency)){Alert.alert('اطلاعات کارمزد',commission>0&&!forwardFeeCurrency?'ارز کارمزد را انتخاب کنید.':'مبلغ کارمزد باید معتبر و غیرمنفی باشد.');return;}
   setForwardSaving(true);
   try{
    await db.withTransactionAsync(async()=>{
-    const current=await db.getFirstAsync<{status:string;direction:string;forwarded_broker_id:number}>('SELECT status,direction,forwarded_broker_id FROM remittances WHERE id=?',r.id);
-    if(!current||current.status!=='PENDING'||!['INCOMING','OUTGOING'].includes(current.direction))throw new Error('فقط حوالهٔ در انتظار قابل پاس‌دادن است.');
+    const current=await db.getFirstAsync<{status:string;direction:string;forwarded_broker_id:number;sender_party_type:string|null;sender_customer_id:number|null}>('SELECT status,direction,forwarded_broker_id,sender_party_type,sender_customer_id FROM remittances WHERE id=?',r.id);
+    const currentCanForward=!!current&&(current.direction==='INCOMING'||(current.direction==='OUTGOING'&&(current.sender_party_type==='CENTER'||!current.sender_party_type)&&Number(current.sender_customer_id||0)<=0));
+    if(!current||current.status!=='PENDING'||!currentCanForward)throw new Error('فقط حوالهٔ در انتظارِ قابل واگذاری را می‌توان پاس کرد.');
     await db.runAsync("DELETE FROM broker_ledger WHERE remittance_id=? AND description LIKE 'حواله پاس‌شده به صراف%'",r.id);
     await db.runAsync("DELETE FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد صراف حواله پاس‌شده%'",r.id);
     // Keep shared party snapshots unchanged so the employee app retains its original payer.
@@ -3717,7 +3718,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const detailBrokerName=(id:number|null|undefined)=>id?brokers.find(b=>Number(b.id)===Number(id))?.name||'صراف ثبت‌شده':'مرکز';
  // Employee-created outgoing remittances are incoming from the manager/center perspective.
  const viewDirection=(r:Remittance):'OUTGOING'|'INCOMING'=>!isEmployee&&r.direction==='OUTGOING'&&!!r.created_by_user_id&&r.created_by_user_id!==currentUserId?'INCOMING':(r.direction==='INCOMING'?'INCOMING':'OUTGOING');
- const canManagerForward=(r:Remittance)=>!isEmployee&&r.status==='PENDING'&&viewDirection(r)==='INCOMING';
+ const canManagerForward=(r:Remittance)=>!isEmployee&&r.status==='PENDING'&&(viewDirection(r)==='INCOMING'||(r.direction==='OUTGOING'&&(r.sender_party_type==='CENTER'||!r.sender_party_type)&&Number(r.sender_customer_id||0)<=0));
  // Employees may pay only when their assigned broker is the recorded payer, never when it is the sender.
  const employeePayerBrokerId=(r:Remittance)=>Number(r.forwarded_broker_id||r.broker_id||0);
  const employeeIsPayer=(r:Remittance)=>Number(r.forwarded_broker_id||0)>0||(r.payer_party_type?r.payer_party_type==='BROKER':(r.created_by_user_id!==currentUserId&&r.direction==='OUTGOING'));
