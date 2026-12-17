@@ -10,6 +10,13 @@ on:
       - '.github/workflows/react-native-android.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: react-native-android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     # Release APK builds use the persistent signing key configured in repository Actions secrets.
@@ -34,6 +41,43 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Increment app version for this APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          node <<'NODE'
+          const fs = require('fs');
+          const appPath = 'app.json';
+          const packagePath = 'package.json';
+          const app = JSON.parse(fs.readFileSync(appPath, 'utf8'));
+          const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+          const current = String(app.expo.version || pkg.version || '1.0.0');
+          if (!/^\\d+\\.\\d+\\.\\d+$/.test(current)) {
+            throw new Error('Invalid app version: ' + current);
+          }
+          const [major, minor, patch] = current.split('.').map(Number);
+          const next = [major, minor, patch + 1].join('.');
+          app.expo.version = next;
+          app.expo.android = app.expo.android || {};
+          const currentCode = Number(app.expo.android.versionCode || 0);
+          app.expo.android.versionCode = currentCode + 1;
+          pkg.version = next;
+          fs.writeFileSync(appPath, JSON.stringify(app, null, 2) + '\\n');
+          fs.writeFileSync(packagePath, JSON.stringify(pkg, null, 2) + '\\n');
+          console.log('Building app version ' + next + ' (Android versionCode ' + app.expo.android.versionCode + ')');
+          NODE
+          git add app.json package.json
+          if git diff --cached --quiet; then
+            echo "Version files unchanged; refusing to build without a version bump."
+            exit 1
+          fi
+          git commit -m "chore(android): bump app version [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
       - name: Install dependencies
         run: npm install
       - name: Render app icon PNG from SVG source
