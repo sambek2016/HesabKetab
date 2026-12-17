@@ -678,7 +678,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
     CREATE TABLE IF NOT EXISTS customer_manual_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, currency_code TEXT NOT NULL, amount REAL NOT NULL, description TEXT, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS idx_customer_manual_ledger ON customer_manual_ledger(customer_id, currency_code, date);
     CREATE TABLE IF NOT EXISTS remittances (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, tracking_number TEXT NOT NULL UNIQUE,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, tracking_number TEXT NOT NULL,
       direction TEXT NOT NULL, sender_name TEXT NOT NULL, sender_phone TEXT,
       receiver_name TEXT NOT NULL, receiver_phone TEXT, destination_country TEXT,
       destination_city TEXT, source_city TEXT, amount REAL NOT NULL,
@@ -791,6 +791,39 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!remittanceColumns.some(c => c.name === 'sender_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN sender_party_name TEXT');
   if (!remittanceColumns.some(c => c.name === 'payer_party_type')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_type TEXT');
   if (!remittanceColumns.some(c => c.name === 'payer_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_name TEXT');
+  // Older installs enforced tracking_number globally. Rebuild only when that legacy constraint exists,
+  // preserving all columns, row IDs, indexes and audit triggers while moving uniqueness to broker scope.
+  const remittanceIndexes = await db.getAllAsync<{name:string;unique:number}>('PRAGMA index_list(\'remittances\')');
+  let hasGlobalTrackingUnique = false;
+  for (const index of remittanceIndexes) {
+    if (!index.unique) continue;
+    const indexColumns = await db.getAllAsync<{name:string|null}>(`PRAGMA index_info("${String(index.name).replace(/"/g,'""')}")`);
+    if (indexColumns.length === 1 && indexColumns[0].name === 'tracking_number') { hasGlobalTrackingUnique = true; break; }
+  }
+  if (hasGlobalTrackingUnique) {
+    const savedIndexes = await db.getAllAsync<{sql:string}>('SELECT sql FROM sqlite_master WHERE type=\'index\' AND tbl_name=\'remittances\' AND sql IS NOT NULL');
+    const savedTriggers = await db.getAllAsync<{sql:string}>('SELECT sql FROM sqlite_master WHERE type=\'trigger\' AND tbl_name=\'remittances\' AND sql IS NOT NULL');
+    const columns = await db.getAllAsync<{name:string;type:string;notnull:number;dflt_value:string|null;pk:number}>('PRAGMA table_info(remittances)');
+    await db.withTransactionAsync(async()=>{
+      await db.execAsync('DROP TABLE IF EXISTS remittances_number_scope_new');
+      const definitions = columns.map(c=>{
+        const type=c.type||'TEXT';
+        let definition='"'+c.name.replace(/"/g,'""')+'" '+type;
+        if(c.pk) definition+=' PRIMARY KEY'+(c.name==='id'&&type.toUpperCase()==='INTEGER'?' AUTOINCREMENT':'');
+        else if(c.notnull) definition+=' NOT NULL';
+        if(c.dflt_value!==null) definition+=' DEFAULT '+c.dflt_value;
+        return definition;
+      });
+      await db.execAsync('CREATE TABLE remittances_number_scope_new ('+definitions.join(',')+')');
+      const names=columns.map(c=>'"'+c.name.replace(/"/g,'""')+'"').join(',');
+      await db.execAsync('INSERT INTO remittances_number_scope_new ('+names+') SELECT '+names+' FROM remittances');
+      await db.execAsync('DROP TABLE remittances');
+      await db.execAsync('ALTER TABLE remittances_number_scope_new RENAME TO remittances');
+      for(const item of savedIndexes) await db.execAsync(item.sql);
+      for(const item of savedTriggers) await db.execAsync(item.sql);
+    });
+  }
+  await db.execAsync('CREATE UNIQUE INDEX IF NOT EXISTS idx_remittance_tracking_by_broker ON remittances(COALESCE(broker_id,0),tracking_number)');
   // Manager-only payer display override: deliberately excluded from cloud sync.
   await db.execAsync('CREATE TABLE IF NOT EXISTS manager_remittance_overrides (remittance_id INTEGER PRIMARY KEY, payer_broker_id INTEGER NOT NULL, payer_broker_name TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   const syncTables: Array<[string,string]> = [
@@ -3282,11 +3315,11 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   const n=enteredSource>0?enteredSource:payout;
   const sourceCurrency=enteredSource>0?currency:paymentCurrency;
   const brokerFeeValue=Number(brokerFee.replace(/,/g,''));
-  if(!sender.trim()||!receiver.trim()||brokerId<=0||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){if(brokerId<=0)Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، یک صراف را انتخاب کنید یا از همین بخش صراف جدید اضافه کنید.');else if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
+  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
   setSaving(true);
   try{
    let code=tracking.trim();
-   if(!code&&editId===null){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances');const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite);code=String(Math.max(0,...nums)+1);}
+   if(!code&&editId===null){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE COALESCE(broker_id,0)=?',Number(brokerId)||0);const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite);code=String(Math.max(0,...nums)+1);}
    await db.withTransactionAsync(async()=>{
     let id:number;
     if(editId!==null){
@@ -3572,7 +3605,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     <Dialog.Title style={styles.dialogTitle}>{isEmployee?'صراف مربوط':direction==='OUTGOING'?'انتخاب پرداخت‌کننده':'انتخاب ارسال‌کننده'}</Dialog.Title>
     <Dialog.Content>
      <Text style={styles.customerMeta}>یک صراف را انتخاب کنید تا فرم حواله باز شود.</Text>
-     <ScrollView style={{maxHeight:320}}>{(isEmployee?brokers.filter(b=>b.id===assignedBrokerId):brokers).map(b=><Button key={b.id} mode={brokerId===b.id?'contained':'outlined'} onPress={()=>{setBrokerId(b.id);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');setBrokerPickerOpen(false);}} style={{marginVertical:4}}>{b.name}</Button>)}</ScrollView>
+     <ScrollView style={{maxHeight:320}}>{!isEmployee&&<Button mode={brokerId===0?'contained':'outlined'} onPress={()=>{setBrokerId(0);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');setBrokerPickerOpen(false);}} style={{marginVertical:4}}>بدون صراف (عمومی)</Button>}{(isEmployee?brokers.filter(b=>b.id===assignedBrokerId):brokers).map(b=><Button key={b.id} mode={brokerId===b.id?'contained':'outlined'} onPress={()=>{setBrokerId(b.id);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');setBrokerPickerOpen(false);}} style={{marginVertical:4}}>{b.name}</Button>)}</ScrollView>
      {!isEmployee&&<Button icon="plus" onPress={()=>{setBrokerPickerOpen(false);setNewBrokerName('');setNewBrokerPhone('');setNewBrokerAddress('');setAddBrokerOpen(true);}}>افزودن صراف جدید</Button>}
     </Dialog.Content><Dialog.Actions><Button onPress={()=>setBrokerPickerOpen(false)}>بستن</Button></Dialog.Actions>
    </Dialog>
@@ -3601,7 +3634,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    <View style={styles.entryKinds}><Button compact mode={direction==='OUTGOING'?'contained':'outlined'} disabled={isEmployee} onPress={()=>{setDirection('OUTGOING');setBrokerId(isEmployee?(assignedBrokerId||0):0);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');}}>حواله ارسالی</Button>{!isEmployee&&<Button compact mode={direction==='INCOMING'?'contained':'outlined'} onPress={()=>{setDirection('INCOMING');setBrokerId(0);setSenderId(0);setReceiverId(0);setSender('');setReceiver('');}}>حواله دریافتی</Button>}</View>
    <Button mode={brokerId>0?'contained':'outlined'} icon="account-switch" onPress={()=>setBrokerPickerOpen(true)} style={{marginBottom:10}}>{isEmployee?'صراف مربوط':direction==='OUTGOING'?'پرداخت‌کننده':'ارسال‌کننده'}: {brokers.find(b=>b.id===brokerId)?.name||'انتخاب صراف'}</Button>
    {isEmployee&&direction==='OUTGOING'&&<Text style={[styles.customerMeta,{marginBottom:10}]}>پرداخت‌کننده: مرکز</Text>}
-   {brokerId<=0?<Text style={[styles.customerMeta,{marginBottom:12}]}>برای ادامه، ابتدا از فهرست «{direction==='OUTGOING'?'پرداخت‌کننده':'ارسال‌کننده'}» صراف را انتخاب کنید.</Text>:<>
+   {brokerId<=0&&isEmployee?<Text style={[styles.customerMeta,{marginBottom:12}]}>برای ادامه، ابتدا صراف تعیین‌شده را انتخاب کنید.</Text>:<>
    <TextInput mode="outlined" label="نمبر حواله (خالی = خودکار)" value={tracking} onChangeText={setTracking} style={styles.formInput}/>
    <TextInput mode="outlined" label="نام فرستنده *" value={sender} onChangeText={setSender} style={styles.formInput}/>
    <Text style={styles.customerMeta}>حساب مشتری فرستنده</Text><Button mode="outlined" icon="account-search" onPress={()=>{setCustomerPickerSide('sender');setCustomerPickerOpen(true);}} style={styles.formInput}>{customers.find(c=>c.id===senderId)?.name||'انتخاب مشتری فرستنده'}</Button>
