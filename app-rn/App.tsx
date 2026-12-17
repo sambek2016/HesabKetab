@@ -3337,7 +3337,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
   ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id));
  },[db,isEmployee]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
- useEffect(()=>{if(selected&&(!isEmployee||showManagerData||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId]);
+ useEffect(()=>{if(selected&&(!isEmployee||showManagerData||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId,showManagerData]);
  if(selected&&brokerPage==='customers'&&(selectedBrokerUuid||brokerOwnerUserId))return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
  if(selected&&brokerPage==='expenses'&&(selectedBrokerUuid||brokerOwnerUserId))return <ExpensesScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
  const save=async()=>{
@@ -3373,7 +3373,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
      <Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>
      {!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}
      {!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}
-     {(!isEmployee||selected.id===assignedBrokerId)&&<>
+     {(!isEmployee||showManagerData||selected.id===assignedBrokerId)&&<>
       <Divider style={styles.detailDivider}/>
       <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
        <Text style={styles.detailSectionTitle}>نقدینه صراف به تفکیک ارز</Text>
@@ -3388,7 +3388,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
      <Button mode="outlined" icon="cash-minus" onPress={()=>setBrokerPage('expenses')}>مصارف صراف</Button>
     </View>}
     {!isEmployee&&!!brokerOwnerUserId&&<EmployeeBalanceCard ownerUserId={brokerOwnerUserId}/>}
-    {(!isEmployee||selected.id===assignedBrokerId)?<>
+    {(!isEmployee||showManagerData||selected.id===assignedBrokerId)?<>
      <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب صراف</Text><Chip compact>{entries.length} گردش</Chip></View>
      {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>هنوز گردش حسابی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.kind+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'گردش حساب'}</Text><Text style={styles.customerMeta}>{dateBoth(e.date)}{e.tracking_number?' • حواله '+e.tracking_number:''} • {e.currency_code} • مانده: {money(e.balance_after)}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
     </>:<Surface style={styles.empty}><Text style={styles.emptyText}>نام و مشخصات این صراف در فهرست مدیر قابل مشاهده است؛ بیلانس و گردش مالی فقط برای صراف تعیین‌شده به کارمند نمایش داده می‌شود.</Text></Surface>}
