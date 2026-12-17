@@ -3652,7 +3652,6 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    const ext=mimeExt||namedExt||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
-   await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
    await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
   finally{setPaymentReceiptBusy(false);}
