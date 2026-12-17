@@ -4944,7 +4944,7 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
     OR (table_name='payments' AND record_id IN (SELECT CAST(id AS TEXT) FROM payments WHERE customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR broker_id=?))
     OR (table_name='exchange_transactions' AND record_id IN (SELECT CAST(t.id AS TEXT) FROM exchange_transactions t WHERE t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)))
     OR (table_name='remittances' AND record_id IN (SELECT CAST(id AS TEXT) FROM remittances WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)))
-    ORDER BY id DESC`,showManagerData?1:0,currentUserId||'',currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,assignedBrokerId||0);
+    ORDER BY id DESC`,isEmployee?0:1,currentUserId||'',currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,currentUserId||'',assignedBrokerId||0,assignedBrokerId||0);
    setRows(local);
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
