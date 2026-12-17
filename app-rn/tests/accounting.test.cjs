@@ -87,3 +87,12 @@ test('daily close carries previous counted cash forward, not the unreconciled bo
  assert.equal(calculateDailySystemClosing(1300,1000,1100),1400);
  assert.equal(calculateDailySystemClosing(1300,null,null),1300);
 });
+
+
+test('counter-currency conversion follows the displayed rate convention for AFN and cross-currency pairs',()=>{
+ const {calculateCounterAmount}=require('../.test-build/accounting.js');
+ assert.equal(calculateCounterAmount(10,70,'USD','AFN'),700);
+ assert.equal(calculateCounterAmount(2800,280,'PKR','USD'),10);
+ assert.equal(calculateCounterAmount(100,0.25,'USD','PKR'),400);
+ assert.equal(calculateCounterAmount(700,0.25,'AFN','PKR'),2800);
+});
