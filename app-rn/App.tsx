@@ -1099,7 +1099,7 @@ const employeeModuleGroups: Partial<Record<ModuleKey,ModuleKey[]>> = {
  settings:['backup','pinSettings','support','appearance']
 };
 function normalizeEmployeeModules(values:ModuleKey[]) {
- const selected=new Set([...values,'balance']);
+ const selected=new Set([...values,'balance','brokers']);
  for(const [parent,children] of Object.entries(employeeModuleGroups) as [ModuleKey,ModuleKey[]][]) {
   if(selected.has(parent))children.forEach(child=>selected.add(child));
  }
