@@ -2,13 +2,13 @@
   "expo": {
     "name": "حساب کتاب",
     "slug": "hesab-ketab-rn",
-    "version": "1.0.18",
+    "version": "1.0.19",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
       "package": "com.example.hesabketab.rn",
-      "versionCode": 20,
+      "versionCode": 21,
       "adaptiveIcon": {
         "backgroundColor": "#061a48",
         "foregroundImage": "./assets/icon.png"
