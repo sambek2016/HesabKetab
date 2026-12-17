@@ -1731,7 +1731,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
          if(assignedSourceError)throw new Error('تطبیق شناسهٔ مرکزی صراف پرداخت‌کننده ناموفق بود: '+assignedSourceError.message);
          if(assignedSource?.broker_uuid)resolvedBrokerUuid=String(assignedSource.broker_uuid);
         }
-        if(!resolvedBrokerUuid){blocked=true;break;}
+        // When a manager forwards a remittance to this employee, the original
+        // sender broker may be a different broker. The sender's display identity
+        // is already preserved in sender_party_type/sender_party_name; it must not
+        // block delivery to the assigned payer or be misrepresented as that payer.
+        if(employeeForwardedToMe&&field==='broker_id'&&resolvedBrokerUuid!==profile.assigned_broker_uuid){
+         mapped[field]=0;continue;
+        }
+        if(!resolvedBrokerUuid){
+         if(employeeForwardedToMe&&field==='broker_id'){mapped[field]=0;continue;}
+         blocked=true;break;
+        }
         if(resolvedBrokerUuid===profile.assigned_broker_uuid){mapped[field]=Number(profile.broker_id);continue;}
         const localBroker=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',resolvedBrokerUuid);
         if(localBroker){mapped[field]=Number(localBroker.local_broker_id);continue;}
