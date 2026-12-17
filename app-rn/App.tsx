@@ -1296,6 +1296,59 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
     await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
    }
+   if(profile.role==='admin'){
+    // Resolve local broker IDs to stable central UUIDs before uploading
+    // remittances. Numeric broker IDs are device-local and are never compared
+    // across phones as if they were global identities.
+    const localBrokers=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY id');
+    const {data:centralRows,error:centralError}=await supabase.from('broker_accounts').select('id,name,source_device_id,source_local_id').eq('active',true);
+    if(centralError)throw new Error('خواندن هویت صراف‌های مرکزی ناموفق بود: '+centralError.message);
+    const {data:sourceAliases,error:sourceAliasesError}=await supabase.from('broker_account_sources').select('broker_uuid,source_device_id,source_local_id').eq('source_device_id',deviceId);
+    if(sourceAliasesError)throw new Error('خواندن ارتباط شناسه‌های محلی صراف ناموفق بود: '+sourceAliasesError.message);
+    const aliasesByLocalId=new Map((sourceAliases||[]).map((x:any)=>[String(x.source_local_id),String(x.broker_uuid)]));
+    const central=[...(centralRows||[])];
+    const normalizeBrokerName=(value:string)=>String(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+    for(const broker of localBrokers){
+     const existing=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',broker.id);
+     const sourceAliasId=aliasesByLocalId.get(String(broker.id))||null;
+     let canonicalId:string|null=null;
+     if(sourceAliasId){
+      const sourceAccount=central.find((x:any)=>String(x.id)===sourceAliasId);
+      if(!sourceAccount||normalizeBrokerName(sourceAccount.name)!==normalizeBrokerName(broker.name)){
+       throw new Error('اتصال مرکزی صراف «'+broker.name+'» با نام حساب سرور مطابقت ندارد؛ برای جلوگیری از جابه‌جایی حساب‌ها همگام‌سازی متوقف شد.');
+      }
+      canonicalId=sourceAliasId;
+     }
+     if(!canonicalId&&existing?.broker_uuid){
+      const existingAccount=central.find((x:any)=>String(x.id)===String(existing.broker_uuid));
+      if(existingAccount&&normalizeBrokerName(existingAccount.name)===normalizeBrokerName(broker.name))canonicalId=String(existing.broker_uuid);
+     }
+     if(!canonicalId){
+      const exact=central.filter((x:any)=>x.source_device_id===deviceId&&String(x.source_local_id)===String(broker.id));
+      if(exact.length===1)canonicalId=String(exact[0].id);
+      else if(exact.length>1)continue;
+     }
+     if(!canonicalId){
+      const sameName=central.filter((x:any)=>normalizeBrokerName(x.name)===normalizeBrokerName(broker.name));
+      if(sameName.length===1)canonicalId=String(sameName[0].id);
+      else if(sameName.length>1)continue;
+     }
+     if(!canonicalId){
+      const {data:registered,error:registerError}=await supabase.rpc('admin_register_broker_identity',{p_source_device_id:deviceId,p_source_local_id:String(broker.id),p_name:broker.name});
+      if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
+      if(!registered)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
+      canonicalId=String(registered);
+      central.push({id:canonicalId,name:broker.name,source_device_id:deviceId,source_local_id:String(broker.id)});
+     }
+     if(!sourceAliasId){
+      const {error:linkError}=await supabase.rpc('admin_link_broker_source',{p_broker_uuid:canonicalId,p_source_device_id:deviceId,p_source_local_id:String(broker.id)});
+      if(linkError)throw new Error('اتصال صراف «'+broker.name+'» به شناسه مرکزی ناموفق بود: '+linkError.message);
+     }
+     if(canonicalId!==existing?.broker_uuid){
+      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,canonicalId,deviceId);
+     }
+    }
+   }
    const ownerBrokerUuids=new Map<string,string>();
    if(profile.role==='admin'){
     // Global manager-owned records are center records, not private employee records.
