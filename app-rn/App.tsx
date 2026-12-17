@@ -1792,7 +1792,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(!remoteRecord?.payload||typeof remoteRecord.payload!=='object')throw new Error('اصل حواله از سرور پیدا نشد؛ پرداخت تا دریافت اطلاعات اصلی ارسال نمی‌شود.');
       originalPayload=remoteRecord.payload;
      }
-     syncPayload={...originalPayload,...(typeof row.image_path==='string'&&row.image_path.startsWith('receipts/')?{image_path:row.image_path}:{}),status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:refreshedPaymentActor.displayName||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};
+     syncPayload={...originalPayload,...(typeof row.image_path==='string'&&row.image_path.trim()?{image_path:row.image_path.trim()}:{}),status:'PAID',paid_by_user_id:refreshedPaymentActor.userId,paid_by_name:refreshedPaymentActor.displayName||row.paid_by_name,paid_by_email:refreshedPaymentActor.email,paid_at:row.paid_at};
     }
     if(profile.role==='employee'&&item.source_table==='remittances'&&!link){delete syncPayload.cancelled_by_user_id;delete syncPayload.cancelled_by_name;delete syncPayload.cancelled_by_email;delete syncPayload.cancelled_by_role;delete syncPayload.paid_by_user_id;delete syncPayload.paid_by_name;delete syncPayload.paid_by_email;}
     let recordCreator=row.created_by_user_id||session.user.id;
@@ -3652,6 +3652,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    const ext=mimeExt||namedExt||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
+   const savedPath=await db.getFirstAsync<{image_path:string|null}>('SELECT image_path FROM remittances WHERE id=?',r.id);
+   if(savedPath?.image_path!==remotePath)throw new Error('مسیر عکس در حوالهٔ گوشی ذخیره نشد؛ پرداخت انجام نشد.');
    await changeStatus({...r,image_path:remotePath},'PAID');
   }catch(e:any){Alert.alert('ثبت عکس ناموفق بود',e?.message||'عکس ذخیره نشد؛ حواله پرداخت نشد.');}
   finally{setPaymentReceiptBusy(false);}
