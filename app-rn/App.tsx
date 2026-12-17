@@ -14,7 +14,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { runBidirectionalSync } from './sync-orchestrator';
-import { calculateWeightedFxProfit, calculateDailySystemClosing } from './accounting';
+import { calculateWeightedFxProfit, calculateDailySystemClosing, calculateCounterAmount } from './accounting';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
@@ -3900,7 +3900,6 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  const calculateCounterAmount = (amount:number, rate:number, from:string, to:string) => to==='USD' ? amount/rate : amount*rate;
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const chooseCurrency = (code: string) => {
     const nextCounter=code===counterCurrency?(code==='AFN'?'USD':'AFN'):counterCurrency;
