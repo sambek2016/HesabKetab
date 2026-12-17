@@ -1351,7 +1351,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     if(table==='remittances'){
      if(row.direction==='OUTGOING'&&row.status==='PENDING'&&row.created_by_user_id===session.user.id)return true;
-     return Number(row.broker_id)===assigned;
+     // The original broker remains the sender; a forwarded broker is the payer.
+     // Either identity may authorize syncing this existing employee-visible remittance.
+     return Number(row.broker_id)===assigned||Number(row.forwarded_broker_id)===assigned;
     }
     if(['broker_ledger','broker_exchange_ledger','broker_payment_ledger'].includes(table))return Number(row.broker_id)===assigned;
     return false;
@@ -1595,7 +1597,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(['customers','expenses'].includes(table)&&remote.broker_uuid)mapped.broker_uuid=remote.broker_uuid;
       const employeeForwardedToMe=profile.role==='employee'&&table==='remittances'&&payload.forwarded_broker_uuid===profile.assigned_broker_uuid;
       if(employeeForwardedToMe){
-       mapped.broker_id=Number(profile.broker_id);
+       // Preserve the original sender broker_id. Only the payer/forwarded broker
+       // is represented by this employee's local broker row.
        mapped.forwarded_broker_id=Number(profile.broker_id);
       }
       let blocked=false;
@@ -1603,7 +1606,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        const value=Number(mapped[field]||0);
        if(!value)continue;
        if(parentTable==='brokers'&&profile.role==='employee'){
-        if(employeeForwardedToMe&&(field==='broker_id'||field==='forwarded_broker_id'))continue;
+        if(employeeForwardedToMe&&field==='forwarded_broker_id')continue;
         if(field==='broker_id'&&remote.broker_uuid===profile.assigned_broker_uuid){
          mapped[field]=Number(profile.broker_id);continue;
         }
