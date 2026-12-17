@@ -1023,6 +1023,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             } else if ("CANCELLED".equals(oldStatus)) {
                 applyRemittanceToLedger(db, id);
                 applyRemittanceToBrokerLedger(db, id);
+            } else if ("PAID".equals(status)) {
+                applyRemittanceToBrokerLedger(db, id);
             }
 
             db.setTransactionSuccessful();
