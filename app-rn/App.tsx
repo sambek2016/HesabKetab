@@ -4014,6 +4014,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [pendingRemittancesExpanded,setPendingRemittancesExpanded]=useState(false);
  const [centerCash,setCenterCash]=useState<BalanceLine[]>([]);
  const [personalCash,setPersonalCash]=useState<BalanceLine[]>([]);
+ const [personalCashError,setPersonalCashError]=useState('');
  const [expenseRows,setExpenseRows]=useState<BalanceLine[]>([]);
  const [customerRows,setCustomerRows]=useState<PartyBalance[]>([]);
  const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
@@ -4110,24 +4111,24 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     }
    }
    setCash(cashRows);
-   if(isEmployee&&currentUserId){
-    const personalRows:BalanceLine[]=[];
-    for(const code of currencies){
-     const row=await db.getFirstAsync<BalanceLine>(`SELECT
-      COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END) FROM payments p JOIN customers c ON c.id=p.customer_id WHERE c.owner_user_id=? AND p.currency_code=?),0)
-      + COALESCE((SELECT SUM(CASE WHEN t.currency_code=? THEN CASE WHEN t.direction='BUY' THEN t.foreign_amount ELSE -t.foreign_amount END ELSE 0 END + CASE WHEN COALESCE(t.counter_currency_code,'AFN')=? THEN CASE WHEN t.direction='BUY' THEN -t.afn_amount ELSE t.afn_amount END ELSE 0 END) FROM exchange_transactions t JOIN customers c ON c.id=t.customer_id WHERE c.owner_user_id=? AND (t.currency_code=? OR COALESCE(t.counter_currency_code,'AFN')=?)),0)
-      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND created_by_user_id=? AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
-      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND paid_by_user_id=? AND payment_currency_code=?),0)
-      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID' AND created_by_user_id=?),0)
-      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND owner_user_id=?),0) amount`,
-      currentUserId,code,code,code,currentUserId,code,code,currentUserId,code,code,currentUserId,code,code,currentUserId,code,currentUserId);
-     personalRows.push({currency_code:code,amount:row?.amount||0});
-    }
+   if(isEmployee){
+    setPersonalCashError('');
+    if(!assignedBrokerId)throw new Error('صراف تعیین‌شده برای این حساب کارمند مشخص نیست.');
+    if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف در دسترس نیست.');
+    const linked=await db.getFirstAsync<{broker_uuid:string}>(`SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1`,assignedBrokerId,assignedBrokerId);
+    if(!linked?.broker_uuid)throw new Error('شناسه مرکزی صراف این کارمند در گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
+    const {data:brokerBalanceData,error:brokerBalanceError}=await supabase.rpc('get_broker_cash_balances');
+    if(brokerBalanceError)throw new Error('دریافت بیلانس صراف از سرور ناموفق بود: '+brokerBalanceError.message);
+    if(!Array.isArray(brokerBalanceData))throw new Error('پاسخ بیلانس صراف از سرور معتبر نیست.');
+    const brokerRows=brokerBalanceData.filter((item:any)=>String(item.broker_uuid)===String(linked.broker_uuid));
+    const personalRows=currencies.map(code=>{
+     const remote=brokerRows.find((item:any)=>item.currency_code===code);
+     return {currency_code:code,amount:remote?Number(remote.amount)||0:0};
+    });
     setPersonalCash(personalRows);
-    // The center balance uses the same shared cash total on manager and employee devices.
-     setCenterCash(showManagerData?cashRows:[]);
+    setCenterCash(showManagerData?cashRows:[]);
    }else{
-    setPersonalCash([]);setCenterCash(cashRows);
+    setPersonalCash([]);setPersonalCashError('');setCenterCash(cashRows);
    }
    setExpenseRows(await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'GROUP BY currency_code ORDER BY currency_code',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
    setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
@@ -4294,8 +4295,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
     </Surface>}
     <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس شخصی کارمند</Text><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
-     {personalExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما.</Text>
+     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس صراف تعیین‌شده (قاری بشیر و حساب‌های مشابه)</Text><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
+     {personalExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بیلانس همین صراف از سرور دریافت می‌شود؛ منبع و روش محاسبه با بیلانس صراف در برنامه مدیر یکسان است و افتتاحیه نیز در آن حساب می‌شود.</Text>
+     {!!personalCashError&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{personalCashError}</Text>}
      <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
     </Surface>
    </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
