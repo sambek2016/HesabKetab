@@ -4011,7 +4011,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [cash,setCash]=useState<BalanceLine[]>([]);
  const [pendingRemittances,setPendingRemittances]=useState<PendingBalanceRemittance[]>([]);
  const [pendingRemittancesError,setPendingRemittancesError]=useState('');
- const [pendingRemittancesExpanded,setPendingRemittancesExpanded]=useState(true);
+ const [pendingRemittancesExpanded,setPendingRemittancesExpanded]=useState(false);
  const [centerCash,setCenterCash]=useState<BalanceLine[]>([]);
  const [personalCash,setPersonalCash]=useState<BalanceLine[]>([]);
  const [expenseRows,setExpenseRows]=useState<BalanceLine[]>([]);
