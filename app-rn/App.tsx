@@ -2927,7 +2927,18 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
    ) GROUP BY broker_id,currency_code`);
    const grouped:Record<number,BrokerBalance[]>={};
    rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
-   setBalances(grouped);
+   if(!supabase)throw new Error('اتصال سرور برای یکسان‌سازی بیلانس صراف‌ها برقرار نیست.');
+   const {data:serverRows,error:serverError}=await supabase.rpc('get_broker_cash_balances');
+   if(serverError)throw new Error('دریافت بیلانس صراف‌ها از سرور ناموفق بود: '+serverError.message);
+   const links=await db.getAllAsync<{local_broker_id:number;broker_uuid:string}>(`SELECT local_broker_id,broker_uuid FROM broker_directory_cache WHERE local_broker_id IS NOT NULL
+     UNION SELECT local_broker_id,broker_uuid FROM canonical_broker_links`);
+   const serverBalances:Record<number,BrokerBalance[]>={};
+   for(const row of (serverRows||[]) as any[]){
+    const link=links.find(item=>String(item.broker_uuid)===String(row.broker_uuid));
+    if(!link)continue;
+    (serverBalances[Number(link.local_broker_id)]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
+   }
+   setBalances({...grouped,...serverBalances});
    setBalanceError('');
   }catch(e:any){
    setBalances({});
