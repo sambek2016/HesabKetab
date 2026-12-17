@@ -1109,6 +1109,47 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    const adminTables=['customers','brokers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
    const employeeTables=['remittances','customers','customer_manual_ledger','customer_ledger','payments','account_transactions','transaction_items','expenses','exchange_transactions','broker_exchange_ledger'];
    const tables=profile.role==='admin'?adminTables:employeeTables;
+   if(profile.role==='admin'){
+    // Resolve local broker IDs to stable central UUIDs before uploading any
+    // remittance. Numeric broker IDs are device-local and must never be used
+    // as cross-device identity.
+    const localBrokers=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY id');
+    const {data:centralRows,error:centralError}=await supabase.from('broker_accounts').select('id,name,source_device_id,source_local_id').eq('active',true);
+    if(centralError)throw new Error('خواندن هویت صراف‌های مرکزی ناموفق بود: '+centralError.message);
+    const {data:sourceAliases,error:sourceAliasesError}=await supabase.from('broker_account_sources').select('broker_uuid,source_device_id,source_local_id').eq('source_device_id',deviceId);
+    if(sourceAliasesError)throw new Error('خواندن ارتباط شناسه‌های محلی صراف ناموفق بود: '+sourceAliasesError.message);
+    const aliasesByLocalId=new Map((sourceAliases||[]).map((x:any)=>[String(x.source_local_id),String(x.broker_uuid)]));
+    const central=[...(centralRows||[])];
+    const normalizeBrokerName=(value:string)=>String(value||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+    for(const broker of localBrokers){
+     const existing=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',broker.id);
+     if(existing?.broker_uuid)continue;
+     let canonicalId=aliasesByLocalId.get(String(broker.id))||null;
+     if(!canonicalId){
+      const exact=central.filter((x:any)=>x.source_device_id===deviceId&&String(x.source_local_id)===String(broker.id));
+      if(exact.length===1)canonicalId=String(exact[0].id);
+      else if(exact.length>1)throw new Error('برای صراف «'+broker.name+'» بیش از یک شناسه مرکزی با منبع یکسان پیدا شد؛ برای جلوگیری از اتصال اشتباه، همگام‌سازی متوقف شد.');
+     }
+     if(!canonicalId){
+      const sameName=central.filter((x:any)=>normalizeBrokerName(x.name)===normalizeBrokerName(broker.name));
+      if(sameName.length===1)canonicalId=String(sameName[0].id);
+      else if(sameName.length>1)throw new Error('چند صراف با نام «'+broker.name+'» در سرور وجود دارد؛ اتصال خودکار انجام نشد تا حساب‌ها اشتباه نشوند.');
+      else{
+       const {data:registered,error:registerError}=await supabase.rpc('admin_register_broker_identity',{p_source_device_id:deviceId,p_source_local_id:String(broker.id),p_name:broker.name});
+       if(registerError)throw new Error('ثبت شناسه مرکزی صراف «'+broker.name+'» ناموفق بود: '+registerError.message);
+       if(!registered)throw new Error('سرور برای صراف «'+broker.name+'» شناسه مرکزی برنگرداند.');
+       canonicalId=String(registered);
+       central.push({id:canonicalId,name:broker.name,source_device_id:deviceId,source_local_id:String(broker.id)});
+      }
+     }
+     const hasAlias=aliasesByLocalId.has(String(broker.id));
+     if(!hasAlias){
+      const {error:linkError}=await supabase.rpc('admin_link_broker_source',{p_broker_uuid:canonicalId,p_source_device_id:deviceId,p_source_local_id:String(broker.id)});
+      if(linkError)throw new Error('اتصال صراف «'+broker.name+'» به شناسه مرکزی ناموفق بود: '+linkError.message);
+     }
+     await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',broker.id,canonicalId,deviceId);
+    }
+   }
    const ownerBrokerUuids=new Map<string,string>();
    if(profile.role==='admin'){
     const {data:owners,error:ownersError}=await supabase.from('user_profiles').select('user_id,assigned_broker_uuid').eq('role','employee');
@@ -1615,10 +1656,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
          'SELECT broker_uuid FROM cloud_sync_inbox WHERE source_table=? AND origin_device_id=? AND local_id=? ORDER BY received_at DESC LIMIT 1',
          brokerRefMeta.source_table,brokerRefMeta.origin_device_id,String(brokerRefMeta.local_id)
         );
-        if(!brokerRecord?.broker_uuid){blocked=true;break;}
-        const localBroker=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',brokerRecord.broker_uuid);
+        let resolvedBrokerUuid=brokerRecord?.broker_uuid||null;
+        // Older manager uploads may have a valid source alias while the
+        // financial_records.broker_uuid on the broker row is still NULL.
+        // Resolve only an alias belonging to this employee's assigned broker.
+        if(!resolvedBrokerUuid&&profile.assigned_broker_uuid&&brokerRefMeta.source_table==='brokers'){
+         const {data:assignedSource,error:assignedSourceError}=await supabase.from('broker_account_sources')
+          .select('broker_uuid')
+          .eq('broker_uuid',profile.assigned_broker_uuid)
+          .eq('source_device_id',brokerRefMeta.origin_device_id)
+          .eq('source_local_id',String(brokerRefMeta.local_id))
+          .maybeSingle();
+         if(assignedSourceError)throw new Error('تطبیق شناسهٔ مرکزی صراف پرداخت‌کننده ناموفق بود: '+assignedSourceError.message);
+         if(assignedSource?.broker_uuid)resolvedBrokerUuid=String(assignedSource.broker_uuid);
+        }
+        if(!resolvedBrokerUuid){blocked=true;break;}
+        if(resolvedBrokerUuid===profile.assigned_broker_uuid){mapped[field]=Number(profile.broker_id);continue;}
+        const localBroker=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',resolvedBrokerUuid);
         if(localBroker){mapped[field]=Number(localBroker.local_broker_id);continue;}
-        if(brokerRecord.broker_uuid===profile.assigned_broker_uuid){mapped[field]=Number(profile.broker_id);continue;}
         blocked=true;break;
        }
        if(field==='broker_id'){
