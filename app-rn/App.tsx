@@ -699,7 +699,7 @@ const colors = {
 };
 
 
-async function exportDateStamp(){return new Date().toISOString().slice(0,10);}
+async function exportDateStamp(){return today();}
 function safeExportName(value:string){return value.replace(/[\\:*?"<>|]/g,'-').replace(/\//g,'-').replace(/\s+/g,'-').replace(/-+/g,'-').slice(0,90);}
 async function exportPdf(title:string,rows:string[][],fileBase:string){
  const esc=(v:string)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -3436,7 +3436,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [amount,setAmount]=useState(''); const [currency,setCurrency]=useState('');
  const [paymentAmount,setPaymentAmount]=useState(''); const [paymentCurrency,setPaymentCurrency]=useState('');
  const [fee,setFee]=useState('0'); const [feeCurrency,setFeeCurrency]=useState('');
- const [date,setDate]=useState(new Date().toISOString().slice(0,10)); const [dueDate,setDueDate]=useState(''); const [note,setNote]=useState('');
+ const [date,setDate]=useState(today()); const [dueDate,setDueDate]=useState(''); const [note,setNote]=useState('');
  const [senderId,setSenderId]=useState(0); const [receiverId,setReceiverId]=useState(0); const [brokerId,setBrokerId]=useState(0);
  const [brokerPickerOpen,setBrokerPickerOpen]=useState(false);
  const [customerPickerOpen,setCustomerPickerOpen]=useState(false);
@@ -3505,7 +3505,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  useEffect(()=>{let active=true;const resolveOwner=async()=>{setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);if(isEmployee){setCustomerOwnerUserId(currentUserId);setCustomerOwnerResolved(true);return;}if(!brokerId){setCustomerOwnerUserId(null);setCustomerOwnerResolved(false);return;}try{const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);if(!alias?.broker_uuid||!supabase){if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}return;}let data:{user_id:string}|null=null;const assigned=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',alias.broker_uuid).eq('role','employee').eq('active',true).maybeSingle();if(assigned.error)throw assigned.error;data=assigned.data;if(!data){const legacy=await supabase.from('user_profiles').select('user_id').eq('broker_id',brokerId).eq('role','employee').eq('active',true).maybeSingle();if(legacy.error)throw legacy.error;data=legacy.data;}if(active){setCustomerOwnerUserId(data?.user_id||null);setCustomerOwnerResolved(true);}}catch{if(active){setCustomerOwnerUserId(null);setCustomerOwnerResolved(true);}}};resolveOwner();return()=>{active=false;};},[db,brokerId,isEmployee,currentUserId]);
  const remittanceCustomers=customers.filter(c=>c.owner_user_id===null||(isEmployee?c.owner_user_id===currentUserId:!!customerOwnerUserId&&c.owner_user_id===customerOwnerUserId));
- const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('');setPaymentAmount('');setPaymentCurrency('');setFee('0');setFeeCurrency('');setBrokerFee('0');setBrokerFeeCurrency('');setDate(new Date().toISOString().slice(0,10));setNote('');setSenderId(0);setReceiverId(0);setBrokerId(isEmployee?(assignedBrokerId||0):0);setDirection('OUTGOING');setDueDate('');};
+ const reset=()=>{setEditId(null);setTracking('');setSender('');setReceiver('');setSourceCity('');setDestinationCity('');setAmount('');setCurrency('');setPaymentAmount('');setPaymentCurrency('');setFee('0');setFeeCurrency('');setBrokerFee('0');setBrokerFeeCurrency('');setDate(today());setNote('');setSenderId(0);setReceiverId(0);setBrokerId(isEmployee?(assignedBrokerId||0):0);setDirection('OUTGOING');setDueDate('');};
  const save=async()=>{
   if(isEmployee&&(!assignedBrokerId||Number(brokerId)!==Number(assignedBrokerId))){Alert.alert('دسترسی محدود','کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شدهٔ خودش را ثبت کند.');return;}
   if(editId!==null){const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}if(isEmployee&&(current.created_by_user_id!==currentUserId||Number(current.broker_id)!==Number(assignedBrokerId))){Alert.alert('دسترسی محدود','فقط حوالهٔ ثبت‌شده توسط خودتان و مربوط به صراف تعیین‌شده قابل ویرایش است.');setDialog(false);reset();return;}}
@@ -4556,7 +4556,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   if(!from||!to)return;
   setTransferSaving(true);
   try{
-   const date=new Date().toISOString().slice(0,10),note=transferNote.trim();
+   const date=today(),note=transferNote.trim();
    await db.withTransactionAsync(async()=>{
     if(transferKind==='customer'){
      await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',transferFrom,transferCurrency,-amount,'انتقال به '+to.name+(note?' • '+note:''),date);
@@ -5184,7 +5184,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
       // The Java app stored general cash expenses as PAY rows with no customer or broker.
       // Convert those into the dedicated Expenses table instead of double-counting them as payments.
       if(table==='payments'&&String(sourceRow.type||'').toUpperCase()==='PAY'&&!Number(sourceRow.customer_id||0)&&!Number(sourceRow.broker_id||0)&&targetNames.has('expenses')){
-       const expenseRow:Record<string,unknown>={category:'مصرف انتقال‌یافته از نسخه Java',amount:Number(sourceRow.amount||0),currency_code:String(sourceRow.currency_code||'AFN'),date:String(sourceRow.date||new Date().toISOString().slice(0,10)),note:sourceRow.note==null?null:String(sourceRow.note)};
+       const expenseRow:Record<string,unknown>={category:'مصرف انتقال‌یافته از نسخه Java',amount:Number(sourceRow.amount||0),currency_code:String(sourceRow.currency_code||'AFN'),date:String(sourceRow.date||today()),note:sourceRow.note==null?null:String(sourceRow.note)};
        const expenseColumns=Object.keys(expenseRow).filter(k=>targetColumns.expenses?.has(k));
        await db.runAsync('INSERT INTO expenses ('+expenseColumns.map(k=>'"'+k+'"').join(',')+') VALUES ('+expenseColumns.map(()=>'?').join(',')+')',...expenseColumns.map(k=>expenseRow[k] as string|number|null|Uint8Array));
        counts.expenses=(counts.expenses||0)+1;
