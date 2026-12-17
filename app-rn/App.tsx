@@ -2117,18 +2117,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        table,remote.origin_device_id,remote.local_id
       );
       if(!link)continue;
-      if(remote.origin_device_id!==deviceId){
-       const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
-       if(pending){skipped++;continue;}
-       let hasChildren=false;
-       for(const [childTable,field] of childRefs[table]||[]){
-        const child=await db.getFirstAsync<{n:number}>('SELECT COUNT(*) AS n FROM '+childTable+' WHERE '+field+'=?',Number(link.local_id));
-        if(Number(child?.n||0)>0){hasChildren=true;break;}
-       }
-       if(hasChildren){skipped++;continue;}
-       await db.runAsync('DELETE FROM '+table+' WHERE '+key+'=?',link.local_id);
-       await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
+      // A server tombstone is authoritative for every device, including the
+      // device that originally created the record. Clear stale queued uploads
+      // first so the deleted record cannot be recreated by the outbox.
+      await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
+      let hasChildren=false;
+      for(const [childTable,field] of childRefs[table]||[]){
+       const child=await db.getFirstAsync<{n:number}>('SELECT COUNT(*) AS n FROM '+childTable+' WHERE '+field+'=?',Number(link.local_id));
+       if(Number(child?.n||0)>0){hasChildren=true;break;}
       }
+      if(hasChildren){skipped++;continue;}
+      await db.runAsync('DELETE FROM '+table+' WHERE '+key+'=?',link.local_id);
       await db.runAsync(
        'UPDATE cloud_sync_links SET remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',
        remote.remote_updated_at,table,remote.origin_device_id,remote.local_id
