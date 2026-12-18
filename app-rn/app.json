@@ -2,6 +2,7 @@
   "expo": {
     "name": "حساب کتاب",
     "slug": "hesab-ketab-rn",
+    "owner": "sambeks-team",
     "version": "1.0.35",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
