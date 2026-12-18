@@ -2277,7 +2277,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        // though their stable identity is already registered in broker_account_sources.
        // Resolve it by the exact source device + source-local ID before inbox merge.
        if(profile.role==='admin'&&row.source_table==='brokers'&&!row.broker_uuid&&!row.deleted_at){
-        const {data:sourceAlias,error:sourceAliasError}=await supabase.from('broker_account_sources')
+        const {data:sourceAlias,error:sourceAliasError}=await syncClient.from('broker_account_sources')
          .select('broker_uuid')
          .eq('source_device_id',row.origin_device_id)
          .eq('source_local_id',String(row.local_id))
