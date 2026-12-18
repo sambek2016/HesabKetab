@@ -1913,6 +1913,43 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      deviceId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16);});
      await SecureStore.setItemAsync(deviceKey,deviceId,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
     }
+    // Rebuild manager-side broker identity links after local app data is cleared.
+    // Broker IDs are device-local, so restore only aliases matching the exact
+    // source device/local ID carried by each downloaded broker record.
+    if(profile.role==='admin'){
+     const remoteBrokers=await db.getAllAsync<{local_id:string;origin_device_id:string;broker_uuid:string|null}>(
+      "SELECT local_id,origin_device_id,broker_uuid FROM cloud_sync_inbox WHERE source_table='brokers' AND deleted_at IS NULL"
+     );
+     for(const remoteBroker of remoteBrokers){
+      if(!remoteBroker.broker_uuid)continue;
+      const {data:alias,error:aliasError}=await supabase.from('broker_account_sources')
+       .select('broker_uuid')
+       .eq('broker_uuid',remoteBroker.broker_uuid)
+       .eq('source_device_id',remoteBroker.origin_device_id)
+       .eq('source_local_id',String(remoteBroker.local_id))
+       .maybeSingle();
+      if(aliasError)throw new Error('بازیابی ارتباط صراف با شناسه مرکزی ناموفق بود: '+aliasError.message);
+      if(!alias?.broker_uuid)continue;
+      const existing=await db.getFirstAsync<{local_broker_id:number}>(
+       'SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remoteBroker.broker_uuid
+      );
+      if(existing)continue;
+      const preferredId=Number(remoteBroker.local_id);
+      const collision=Number.isSafeInteger(preferredId)&&preferredId>0
+       ?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',preferredId)
+       :null;
+      let localBrokerId=Number.isSafeInteger(preferredId)&&preferredId>0&&!collision?preferredId:0;
+      if(!localBrokerId){
+       let hash=0;const seed=remoteBroker.origin_device_id+':'+remoteBroker.local_id;
+       for(let i=0;i<seed.length;i++)hash=(Math.imul(hash,31)+seed.charCodeAt(i))|0;
+       localBrokerId=-(Math.abs(hash)%1000000000+1);
+      }
+      await db.runAsync(
+       'INSERT OR IGNORE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',
+       localBrokerId,remoteBroker.broker_uuid,remoteBroker.origin_device_id
+      );
+     }
+    }
     const order=['brokers','customers','products','exchange_rates','rate_history','remittances','exchange_transactions','account_transactions','payments','customer_ledger','transaction_items','customer_manual_ledger','broker_ledger','broker_exchange_ledger','broker_payment_ledger','expenses'];
     const refs:Record<string,Record<string,string>>={
      customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
