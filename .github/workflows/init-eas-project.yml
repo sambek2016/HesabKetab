@@ -25,6 +25,10 @@ jobs:
         with:
           node-version: 20
 
+      - name: Install app dependencies
+        working-directory: app-rn
+        run: npm install --no-audit --no-fund
+
       - name: Create or link EAS project
         working-directory: app-rn
         env:
