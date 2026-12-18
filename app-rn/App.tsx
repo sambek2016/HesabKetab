@@ -2819,7 +2819,7 @@ function AppShell() {
       if(!remittanceNotificationSnapshot.current)continue;
       let title='',body='';
       if(direction==='INCOMING'&&!previous){title='حواله دریافتی جدید';body='حواله '+(row.tracking_number||('#'+id))+' از '+(row.sender_name||'فرستنده')+' دریافت شد.';}
-      else if(direction==='INCOMING'&&previous.status!=='PAID'&&status==='PAID'){title='حواله پرداخت شد';body='حواله '+(row.tracking_number||('#'+id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.';}
+      else if(direction==='INCOMING'&&previous&&previous.status!=='PAID'&&status==='PAID'){title='حواله پرداخت شد';body='حواله '+(row.tracking_number||('#'+id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.';}
       if(title&&!pushNotificationsReady){
        try{
         let permission=await Notifications.getPermissionsAsync();
