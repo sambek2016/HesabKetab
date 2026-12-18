@@ -3059,9 +3059,9 @@ function AppShell() {
   return <View style={styles.root}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
    {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
-    screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
+    screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} brokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
-    screen==='brokers'?<BrokersScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('brokers')} onlineBrokerUuids={onlineBrokerUuids}/>:
+    screen==='brokers'?<BrokersScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('brokers')} onlineBrokerUuids={onlineBrokerUuids}/>:
     screen==='remittances'?<RemittancesScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} currentUserName={currentUserName} currentUserEmail={currentUserEmail} showManagerData={isAdmin||allowedModules.includes('remittances')} onRefreshFromCloud={syncNow||undefined}/>:
     screen==='payments'?<PaymentsScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('payments')}/>:
     screen==='expenses'?<ExpensesScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} showManagerData={isAdmin||allowedModules.includes('expenses')}/>:
@@ -3434,7 +3434,7 @@ function BrokerCashBalanceCard({brokerUuid}:{brokerUuid:string}) {
  useEffect(()=>{let active=true;const run=async()=>{setLoading(true);setError('');try{if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');const {data,error:rpcError}=await supabase.rpc('get_broker_physical_cash_balances');if(rpcError)throw rpcError;const rows=Array.isArray(data)?data.filter((x:any)=>String(x.broker_uuid)===String(brokerUuid)):[];const result=currencies.map(code=>({currency_code:code,amount:Number(rows.find((x:any)=>x.currency_code===code)?.amount)||0}));if(active)setLines(result);}catch(e:any){if(active)setError(e?.message||'دریافت بیلانس نقد ناموفق بود.');}finally{if(active)setLoading(false);}};run();return()=>{active=false;};},[brokerUuid]);
  return <Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:12,marginTop:12,borderWidth:1,borderColor:colors.outline}}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700',flex:1}}>بیلانس نقد</Text><IconButton icon={expanded?'chevron-up':'chevron-down'} size={20} iconColor={colors.text} onPress={()=>setExpanded(v=>!v)} accessibilityLabel={expanded?'جمع‌کردن بیلانس نقد':'نمایش بیلانس نقد'}/></View>{expanded&&(loading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال محاسبه…</Text>:error?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{error}</Text>:<View style={styles.balanceGrid}>{lines.map(x=><View key={x.currency_code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{x.currency_code}</Text><Text style={[styles.balanceValue,{color:x.amount<0?'#FF9B9B':x.amount>0?'#70DDB6':colors.text}]}>{money(x.amount)}</Text><Text style={styles.balanceMeaning}>نقد واقعی</Text></View>)}</View>)}</Surface>;
 }
-function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManagerData=true,onlineBrokerUuids=[]}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;showManagerData?:boolean;onlineBrokerUuids?:string[]}) {
+function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBrokerUuid=null,showManagerData=true,onlineBrokerUuids=[]}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;showManagerData?:boolean;onlineBrokerUuids?:string[]}) {
  const db=useSQLiteContext(); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
  const [balanceError,setBalanceError]=useState('');
@@ -3463,7 +3463,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
    let nextBrokers:Broker[];
    if(isEmployee&&showManagerData){
     const directory=await db.getAllAsync<{broker_uuid:string;name:string;local_broker_id:number|null}>('SELECT broker_uuid,name,local_broker_id FROM broker_directory_cache ORDER BY name COLLATE NOCASE');
-    nextBrokers=directory.map((item,index)=>({id:item.local_broker_id??-(index+1),name:item.name,phone:null,address:null,image_path:null}));
+    nextBrokers=directory.map((item,index)=>({id:item.broker_uuid===assignedBrokerUuid&&assignedBrokerId!==null?assignedBrokerId:(item.local_broker_id??-(index+1)),name:item.name,phone:null,address:null,image_path:null}));
    }else{
     nextBrokers=await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[]));
    }
@@ -3476,6 +3476,10 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
       UNION SELECT local_broker_id,broker_uuid FROM canonical_broker_links`);
     const localIdByUuid:Record<string,number>={};
     links.forEach(link=>{localIdByUuid[String(link.broker_uuid)]=Number(link.local_broker_id);});
+    // The RPC is scoped to this employee's assigned broker. Use the profile's
+    // stable assignment as the local display key even if this phone's alias cache
+    // was cleared or has not yet been rebuilt.
+    if(assignedBrokerUuid&&assignedBrokerId!==null)localIdByUuid[String(assignedBrokerUuid)]=Number(assignedBrokerId);
     const unresolved=nextBrokers.filter(b=>Number(b.id)===Number(assignedBrokerId)).filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
     if(unresolved.length)throw new Error('شناسه مرکزی بعضی صراف‌ها در این گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
     const grouped:Record<number,BrokerBalance[]>={};
@@ -3515,7 +3519,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,showManage
    setBalanceError(e?.message||'دریافت بیلانس صراف‌ها ناموفق بود.');
    console.warn('Broker balance load failed',e);
   }
- },[db,isEmployee,assignedBrokerId,showManagerData]);
+ },[db,isEmployee,assignedBrokerId,assignedBrokerUuid,showManagerData]);
  const loadEntries=useCallback(async(id:number)=>{
   setEntries(await db.getAllAsync<BrokerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
    SELECT l.id,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' kind,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') extra FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.broker_id=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=l.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
