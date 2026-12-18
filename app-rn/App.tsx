@@ -613,6 +613,20 @@ Object.assign(englishText, {
  ["دلو"]:"January–February",["حوت"]:"February–March"
 });
 
+Object.assign(englishText, {
+ ['نقد واقعی']:'Actual Cash',
+ ['ضمیمه‌کردن عکس رسید اختیاری است. روش موردنظر را انتخاب کنید.']:'Attaching a payment receipt photo is optional. Choose how to proceed.',
+ ['دوربین']:'Camera',
+ ['خلاصهٔ مصرف']:'Expense Summary',
+ ['روزانه']:'Daily',
+ ['ماهانه']:'Monthly',
+ ['تمام وقت']:'All Time',
+ ['خلاصهٔ نتیجه در این بازه']:'Summary for This Period',
+ ['تنظیم اعلان']:'Set Reminder',
+ ['کوچک‌کردن خلاصه مصرف']:'Collapse expense summary',
+ ['بازکردن خلاصه مصرف']:'Expand expense summary'
+});
+
 function tr(value:unknown,language:'fa'|'en'=activeLanguage):unknown{
  if(language!=='en'||typeof value!=='string')return value;
  const exact=englishText[value];if(exact)return exact;
@@ -636,7 +650,7 @@ function roomyContentStyle(style:any){const flat=StyleSheet.flatten(style)||{};c
 const ScrollView=React.forwardRef<any,any>((props,ref)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <RNScrollView ref={ref} {...props} style={localizedStyle(props.style,language)} contentContainerStyle={localizedStyle(roomyContentStyle(props.contentContainerStyle),language)}/>;});
 function Text(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperText {...props} style={localizedStyle(props.style,language)}>{translateNode(props.children,language)}</PaperText>;}
 function Button(props:any){const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperButton {...props} style={localizedStyle(props.style,language)} contentStyle={localizedStyle(props.contentStyle,language)} accessibilityLabel={tr(props.accessibilityLabel,language) as any}>{translateNode(props.children,language)}</PaperButton>;}
-const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperAppbar.Content {...props} title={tr(props.title,language)} titleStyle={localizedStyle(props.titleStyle,language)}/>;}};
+const Appbar={...PaperAppbar,Content:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperAppbar.Content {...props} title={tr(props.title,language)} titleStyle={localizedStyle(props.titleStyle,language)}/>;},Action:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperAppbar.Action {...props} accessibilityLabel={tr(props.accessibilityLabel,language) as any}/>;},BackAction:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperAppbar.BackAction {...props} accessibilityLabel={tr(props.accessibilityLabel,language) as any}/>;}};
 const Chip=(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperChip {...props} text={tr(props.text,language) as any}>{translateNode(props.children,language)}</PaperChip>;};
 const Dialog=Object.assign((props:React.ComponentProps<typeof PaperDialog>)=><PaperDialog {...props}/>,{
  Title:(props:any)=>{const appearance=useContext(AppearanceContext);const language=appearance?.language||'fa';return <PaperDialog.Title {...props} style={localizedStyle(props.style,language)}>{translateNode(props.children,language)}</PaperDialog.Title>;},
