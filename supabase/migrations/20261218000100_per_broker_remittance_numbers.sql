@@ -29,7 +29,7 @@ grant execute on function public.reserve_remittance_number(uuid) to authenticate
 
 create or replace function public.guard_remittance_tracking_number()
 returns trigger language plpgsql set search_path='' as $$
-declare v_number text;
+declare v_number text; v_numeric_suffix bigint;
 begin
  if new.source_table <> 'remittances' then return new; end if;
  v_number:=nullif(trim(new.payload->>'tracking_number'),'');
@@ -42,6 +42,13 @@ begin
    and fr.broker_uuid=new.broker_uuid and lower(trim(fr.payload->>'tracking_number'))=lower(v_number)
    and fr.deleted_at is null and fr.id is distinct from new.id) then
    raise exception 'Tracking number already exists for this broker: %',v_number using errcode='23505';
+ end if;
+ v_numeric_suffix:=nullif(substring(v_number from '([0-9]+)$'),'')::bigint;
+ if v_numeric_suffix is not null then
+  insert into public.remittance_number_counters(broker_uuid,last_number)
+  values(new.broker_uuid,v_numeric_suffix)
+  on conflict(broker_uuid) do update
+  set last_number=greatest(public.remittance_number_counters.last_number,excluded.last_number),updated_at=now();
  end if;
  return new;
 end; $$;
