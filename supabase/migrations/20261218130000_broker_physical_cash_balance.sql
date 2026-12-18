@@ -63,7 +63,6 @@ BEGIN
     FROM records r WHERE r.source_table='remittances'
       AND coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid) IS NOT NULL
       AND r.payload->>'direction'='INCOMING' AND r.payload->>'status'='PAID'
-      AND coalesce(nullif(r.payload->>'broker_id','')::numeric,0)>0
 
     UNION ALL
     -- Fees received in cash on unlinked outgoing remittances.
