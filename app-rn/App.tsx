@@ -3552,7 +3552,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   }
   setBrokers(brokerRows);
   setEmployeeAssignedBrokerId(effectiveAssignedId);
-  setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',effectiveAssignedId||0,effectiveAssignedId||0]:[])));
+  const loadedRemittances=await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',effectiveAssignedId||0,effectiveAssignedId||0]:[]));
+  if(notificationStatusRef.current===null)notificationStatusRef.current=new Map(loadedRemittances.map(item=>[Number(item.id),String(item.status||'')]));
+  setRows(loadedRemittances);
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
  },[db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData]);
  const openRemittanceDetails=async(r:Remittance)=>{
