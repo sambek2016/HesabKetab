@@ -5374,13 +5374,6 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="پشتیبان‌گیری و بازیابی" titleStyle={styles.appbarTitle}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40,gap:14}}>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
-    <Avatar.Icon size={58} icon="database-import-outline" style={{backgroundColor:colors.teal,alignSelf:'center'}} color="#FFFFFF"/>
-    <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>انتقال اطلاعات نسخه قدیمی Java</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:25,marginTop:8}}>فایل پشتیبان DB که از برنامه Java گرفته‌ای انتخاب کن. اطلاعات موجود حذف نمی‌شود؛ مشتریان، صرافان، حواله‌ها، دریافت‌وپرداخت‌ها، خریدوفروش ارز و دفترکل‌ها به اطلاعات فعلی اضافه می‌شوند. موارد تکراری صراف و شماره حواله دوباره وارد نمی‌شوند.</Text>
-    <Text style={{color:colors.orange,textAlign:'right',lineHeight:22,marginTop:6}}>قبل از انتقال، از برنامه جدید نیز پشتیبان بگیر. عکس‌هایی که فقط در حافظه خصوصی برنامه قدیمی بوده‌اند، داخل فایل DB نیستند.</Text>
-    <Button mode="contained" icon="database-import" loading={busy} disabled={busy} onPress={importLegacyDatabase} style={{marginTop:16}}>انتخاب فایل پشتیبان Java و انتقال</Button>
-   </Surface>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:18,borderWidth:1,borderColor:colors.outline}}>
     <Avatar.Icon size={58} icon="cloud-upload-outline" style={{backgroundColor:colors.blue,alignSelf:'center'}} color="#FFFFFF"/>
     <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>پشتیبان کامل اطلاعات و عکس‌ها</Text>
     <Text style={{color:colors.muted,textAlign:'right',lineHeight:25,marginTop:8}}>تمام جدول‌های دیتابیس، معاملات، حواله‌ها، مشتریان، صراف‌ها، تاریخچه و عکس‌های ذخیره‌شده در گوشی داخل یک فایل پشتیبان قرار می‌گیرند.</Text>
