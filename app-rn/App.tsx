@@ -3115,16 +3115,30 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
   return (
     <ScrollView ref={scrollRef} onScroll={(event:{nativeEvent:{contentOffset:{y:number}}})=>onScrollYChange(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} contentContainerStyle={styles.dashboard}>
       <Surface style={styles.hero} elevation={2}>
-        <View style={[styles.heroTop,{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}]}>
-          <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
-            <IconButton icon="cog-outline" size={25} iconColor={colors.text} onPress={()=>onOpen('settings')} accessibilityLabel={activeLanguage==='en'?'Settings':'تنظیمات'}/>
-            <Button compact mode="text" icon="logout" onPress={()=>signOut?.()} textColor={colors.secondary}>خروج</Button>
+        <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:10}}>
+          <View style={{flex:1,alignItems:'flex-end',gap:5}}>
+            <View style={{flexDirection:'row-reverse',alignItems:'center',gap:8}}>
+              <Avatar.Text size={42} label={(userName.trim().slice(0,1)||'؟').toLocaleUpperCase()} style={{backgroundColor:colors.primary}} color="#FFFFFF"/>
+              <View style={{flex:1,alignItems:'flex-end'}}>
+                <Text variant="titleMedium" style={{color:colors.text,fontWeight:'700'}}>{userName||'کاربر'}</Text>
+                <Text style={{color:colors.muted,fontSize:11}}>{isAdmin?'مدیر اصلی':'کارمند'}</Text>
+              </View>
+            </View>
+            <Chip compact icon={serverOnline?'cloud-check':'cloud-off-outline'} style={{backgroundColor:serverOnline?'#145B49':'#654B20'}} textStyle={{color:'#FFFFFF'}}>{serverOnline?'متصل به سرور':'بدون اتصال به سرور'}</Chip>
           </View>
-          <View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}>
-            <Chip compact icon={serverOnline?'cloud-check':'cloud-off-outline'} style={{backgroundColor:serverOnline?'#145B49':'#654B20'}} textStyle={{color:'#FFFFFF'}}>{serverOnline?'آنلاین':'آفلاین'}</Chip>
+          <View style={{alignItems:'center',gap:2}}>
+            <IconButton icon="cog" mode="contained" containerColor={colors.surface2} size={23} iconColor={colors.text} onPress={()=>onOpen('settings')} accessibilityLabel={activeLanguage==='en'?'Settings':'تنظیمات'}/>
+            <Text style={{fontSize:10,color:colors.muted}}>تنظیمات</Text>
+          </View>
+          <View style={{alignItems:'center',gap:2}}>
+            <IconButton icon="bell-badge-outline" mode="contained" containerColor={colors.surface2} size={23} iconColor={colors.secondary} onPress={()=>onOpen('reminders')} accessibilityLabel="اعلان‌ها"/>
+            <Text style={{fontSize:10,color:colors.muted}}>اعلان‌ها</Text>
+          </View>
+          <View style={{alignItems:'center',gap:2}}>
+            <IconButton icon="logout" mode="contained" containerColor={colors.surface2} size={23} iconColor={colors.orange} onPress={()=>Alert.alert('خروج از حساب','آیا می‌خواهید از حساب کاربری خارج شوید؟',[{text:'انصراف',style:'cancel'},{text:'خروج',style:'destructive',onPress:()=>signOut?.()}])} accessibilityLabel="خروج"/>
+            <Text style={{fontSize:10,color:colors.muted}}>خروج</Text>
           </View>
         </View>
-        <Text style={{color:colors.muted,fontSize:12,textAlign:'right',marginTop:8}}>{userName} • {isAdmin?'مدیر اصلی':'کارمند'}</Text>
       </Surface>
 
       <View style={styles.sectionHead}>
@@ -3225,7 +3239,36 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
   UNION ALL SELECT r.id+400000000,CASE WHEN r.direction='OUTGOING' THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.payment_amount END,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (مبدأ)' ELSE 'مبلغ حواله دریافتی (مقصد)' END||' • '||COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,''),r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • شهر مبدا: '||COALESCE(r.source_city,'')||' • شهر مقصد: '||COALESCE(r.destination_city,'')||' • مبلغ مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'')||' • کارمزد: '||COALESCE(r.fee,0)||' '||COALESCE(r.fee_currency_code,'')||' • وضعیت: '||COALESCE(r.status,'')||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
   UNION ALL SELECT r.id+500000000,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date,r.tracking_number,'کارمزد حواله قدیمی','کارمزد حواله: '||r.fee||' '||r.fee_currency_code||' • شماره حواله: '||r.tracking_number||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'کارمزد%')
  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
- useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]); useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
+ useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
+ const notificationStatusRef=useRef<Map<number,string>|null>(null);
+ useEffect(()=>{
+  let active=true;
+  const publish=async(title:string,body:string,data:Record<string,unknown>)=>{
+   try{
+    let permission=await Notifications.getPermissionsAsync();
+    if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
+    if(!permission.granted||!active)return;
+    if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('remittance-events',{name:'اعلان حواله‌ها',importance:Notifications.AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,250,150,250]});
+    await Notifications.scheduleNotificationAsync({content:{title,body,sound:true,data},trigger:null});
+   }catch(error){console.warn('remittance notification',error);}
+  };
+  const current=new Map<number,string>();
+  for(const row of rows){
+   const previous=notificationStatusRef.current?.get(Number(row.id));
+   current.set(Number(row.id),String(row.status||''));
+   if(!notificationStatusRef.current){
+    continue;
+   }
+   if(row.direction==='INCOMING'&&previous===undefined){
+    void publish('حواله دریافتی جدید','حواله '+(row.tracking_number||('#'+row.id))+' از '+(row.sender_name||'فرستنده')+' دریافت شد.',{tag:'remittance_received',remittance_id:row.id});
+   }else if(row.direction==='INCOMING'&&previous!=='PAID'&&row.status==='PAID'){
+    void publish('حواله پرداخت شد','حواله '+(row.tracking_number||('#'+row.id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.',{tag:'remittance_paid',remittance_id:row.id});
+   }
+  }
+  notificationStatusRef.current=current;
+  return()=>{active=false;};
+ },[rows]);
+ useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id,due_date,broker_uuid) VALUES(?,?,?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),dueDate.trim()||null,brokerUuid);setName('');setPhone('');setAddress('');setDueDate('');setAddOpen(false);await load();}finally{setSaving(false);}};
  const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditDueDate(selected.due_date||'');setEditOpen(true);};
