@@ -12,7 +12,8 @@
       "adaptiveIcon": {
         "backgroundColor": "#061a48",
         "foregroundImage": "./assets/icon.png"
-      }
+      },
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
       [
