@@ -3701,7 +3701,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(editId===null){
     if(!code){
      if(!supabase)throw new Error('برای شماره‌گذاری مستقل و مطمئن هر صراف، اتصال به سرور ضروری است.');
-     const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? UNION SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? LIMIT 1',Number(brokerId)||0,Number(brokerId)||0);
+     const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT COALESCE((SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?),(SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?)) AS broker_uuid',Number(brokerId)||0,Number(brokerId)||0);
      if(!linked?.broker_uuid)throw new Error('هویت مرکزی این صراف هنوز مشخص نیست؛ ابتدا همگام‌سازی صراف‌ها را انجام دهید.');
      const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
      if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
