@@ -3820,7 +3820,6 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      const {data:serverTransition,error:transitionError}=await supabase.from('financial_records')
       .update({payload:nextServerPayload,updated_by:currentUserId})
       .eq('id',serverRemoteId)
-      .eq('payload->>status','PENDING')
       .select('id,updated_at,payload')
       .maybeSingle();
      if(transitionError){
