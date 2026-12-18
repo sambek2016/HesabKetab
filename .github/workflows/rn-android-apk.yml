@@ -60,4 +60,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Pushes to app-rn or this workflow rebuild the Android APK.
+# Manual rebuild trigger check: 2026-12-18
