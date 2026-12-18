@@ -3733,7 +3733,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(assignedBrokerUuid){
     const directory=await db.getFirstAsync<{local_broker_id:number;name:string}>('SELECT local_broker_id,name FROM broker_directory_cache WHERE broker_uuid=? AND local_broker_id IS NOT NULL LIMIT 1',assignedBrokerUuid);
     const link=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=? ORDER BY updated_at DESC LIMIT 1',assignedBrokerUuid);
-    const localId=directory?.local_broker_id??link?.local_broker_id??null;
+    const localId=link?.local_broker_id??directory?.local_broker_id??null;
     if(localId!==null){
      effectiveAssignedId=Number(localId);
      brokerRows=[{id:effectiveAssignedId,name:directory?.name||brokerRows.find(b=>Number(b.id)===effectiveAssignedId)?.name||'صراف اختصاص‌یافته'}];
@@ -3776,8 +3776,9 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  },[db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData]);
  const openRemittanceDetails=async(r:Remittance)=>{
   let detailRow=r;
+  const receiptBrokerId=employeeAssignedBrokerId??assignedBrokerId??0;
   const isReceiptRecipient=isEmployee
-   ?(Number(r.forwarded_broker_id||0)===Number(assignedBrokerId||0)||(r.payer_party_type==='BROKER'&&Number(r.broker_id)===Number(assignedBrokerId||0)))
+   ?(Number(r.forwarded_broker_id||0)===Number(receiptBrokerId)||(r.payer_party_type==='BROKER'&&Number(r.broker_id)===Number(receiptBrokerId)))
    :r.created_by_user_id!==currentUserId&&(r.payer_party_type==='CENTER'||r.sender_party_type==='BROKER');
   if(isReceiptRecipient&&supabase){
    try{
