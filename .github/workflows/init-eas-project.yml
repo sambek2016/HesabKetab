@@ -1,6 +1,7 @@
 name: Initialize Expo EAS project
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - react-native-port
