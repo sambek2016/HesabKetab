@@ -2275,6 +2275,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(rows.length){
      await db.withTransactionAsync(async()=>{
       for(const row of rows){
+       // Manager recovery: older broker records may have NULL broker_uuid even
+       // though their stable identity is already registered in broker_account_sources.
+       // Resolve it by the exact source device + source-local ID before inbox merge.
+       if(profile.role==='admin'&&row.source_table==='brokers'&&!row.broker_uuid&&!row.deleted_at){
+        const {data:sourceAlias,error:sourceAliasError}=await supabase.from('broker_account_sources')
+         .select('broker_uuid')
+         .eq('source_device_id',row.origin_device_id)
+         .eq('source_local_id',String(row.local_id))
+         .maybeSingle();
+        if(sourceAliasError)throw new Error('بازیابی شناسه مرکزی صراف ناموفق بود: '+sourceAliasError.message);
+        if(sourceAlias?.broker_uuid)row.broker_uuid=String(sourceAlias.broker_uuid);
+       }
        await db.runAsync(
         'INSERT OR REPLACE INTO cloud_sync_inbox (remote_id,source_table,local_id,origin_device_id,payload_json,broker_id,broker_uuid,remote_updated_at,received_at,deleted_at,updated_by) VALUES (?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?,?)',
         row.id,row.source_table,row.local_id,row.origin_device_id,JSON.stringify(row.payload),row.broker_id??null,row.broker_uuid??null,row.updated_at,row.deleted_at??null,row.updated_by??null
