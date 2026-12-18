@@ -2101,7 +2101,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         }
        }
        if(table==='remittances'&&mapped.tracking_number){
-        const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE tracking_number=?',String(mapped.tracking_number));
+        const existing=await db.getFirstAsync<{id:number}>(`SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?))`,Number(mapped.broker_id)||0,String(mapped.tracking_number));
         if(existing)localId=existing.id;
        }
        if(!localId){
@@ -3698,7 +3698,19 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   setSaving(true);
   try{
    let code=tracking.trim();
-   if(!code&&editId===null){const existing=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE COALESCE(broker_id,0)=?',Number(brokerId)||0);const nums=existing.map(x=>Number((x.tracking_number.match(/(\d+)$/)||[])[1])).filter(Number.isFinite);code=String(Math.max(0,...nums)+1);}
+   if(editId===null){
+    if(!code){
+     if(!supabase)throw new Error('برای شماره‌گذاری مستقل و مطمئن هر صراف، اتصال به سرور ضروری است.');
+     const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? UNION SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? LIMIT 1',Number(brokerId)||0,Number(brokerId)||0);
+     if(!linked?.broker_uuid)throw new Error('هویت مرکزی این صراف هنوز مشخص نیست؛ ابتدا همگام‌سازی صراف‌ها را انجام دهید.');
+     const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
+     if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
+     if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور شمارهٔ حواله را برنگرداند.');
+     code=String(reserved).trim();
+    }
+    const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?)) LIMIT 1',Number(brokerId)||0,code);
+    if(duplicate)throw new Error('این شماره قبلاً برای همین صراف استفاده شده است؛ شمارهٔ دیگری وارد کنید.');
+   }
    await db.withTransactionAsync(async()=>{
     let id:number;
     if(editId!==null){
