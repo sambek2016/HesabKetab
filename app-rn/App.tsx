@@ -2909,8 +2909,10 @@ function AppShell() {
   const [currentUserId,setCurrentUserId]=useState<string|null>(null);
   const [currentUserName,setCurrentUserName]=useState('');
   const [currentUserEmail,setCurrentUserEmail]=useState('');
-  const remittanceNotificationSnapshot=useRef<Map<number,{status:string;direction:string}>|null>(null);
   const [pushNotificationsReady,setPushNotificationsReady]=useState(false);
+  // Local fallback notifications are scoped to the actual receiving side.
+  // Broker devices normally receive server push; this fallback is used only until push registration succeeds.
+  const remittanceNotificationSnapshot=useRef<Map<number,{status:string;direction:string}>|null>(null);
   useEffect(()=>{
    if(!currentUserId)return;
    let alive=true;let running=false;
@@ -2918,17 +2920,30 @@ function AppShell() {
     if(!alive||running||AppState.currentState!=='active')return;
     running=true;
     try{
-     const sql=isAdmin?'SELECT id,direction,status,tracking_number,sender_name,receiver_name FROM remittances':'SELECT id,direction,status,tracking_number,sender_name,receiver_name FROM remittances WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?';
-     const records=await db.getAllAsync<{id:number;direction:string;status:string;tracking_number:string|null;sender_name:string|null;receiver_name:string|null}>(sql,...(isAdmin?[]:[currentUserId,employeeBrokerId||0,employeeBrokerId||0]));
+     const sql=isAdmin
+      ? 'SELECT id,direction,status,tracking_number,sender_name,receiver_name,created_by_user_id,payer_party_type,sender_party_type,broker_id,forwarded_broker_id FROM remittances'
+      : 'SELECT id,direction,status,tracking_number,sender_name,receiver_name,created_by_user_id,payer_party_type,sender_party_type,broker_id,forwarded_broker_id FROM remittances WHERE direction=\'INCOMING\' AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)';
+     const records=await db.getAllAsync<{id:number;direction:string;status:string;tracking_number:string|null;sender_name:string|null;receiver_name:string|null;created_by_user_id:string|null;payer_party_type:string|null;sender_party_type:string|null;broker_id:number|null;forwarded_broker_id:number|null}>(sql,...(isAdmin?[]:[currentUserId,employeeBrokerId||0,employeeBrokerId||0]));
      const next=new Map<number,{status:string;direction:string}>();
      for(const row of records){
       const id=Number(row.id),status=String(row.status||''),direction=String(row.direction||'');
       const previous=remittanceNotificationSnapshot.current?.get(id);
       next.set(id,{status,direction});
       if(!remittanceNotificationSnapshot.current)continue;
+      const createdBy=String(row.created_by_user_id||'');
+      const employeeRecipient=!isAdmin&&createdBy!==currentUserId&&(
+       Number(row.forwarded_broker_id||0)===Number(employeeBrokerId||0)||
+       (row.payer_party_type==='BROKER'&&Number(row.broker_id||0)===Number(employeeBrokerId||0))
+      );
+      const centerRecipient=isAdmin&&createdBy!==currentUserId&&(
+       row.payer_party_type==='CENTER'||row.sender_party_type==='BROKER'
+      );
       let title='',body='';
-      if(direction==='INCOMING'&&!previous){title='حواله دریافتی جدید';body='حواله '+(row.tracking_number||('#'+id))+' از '+(row.sender_name||'فرستنده')+' دریافت شد.';}
-      else if(direction==='INCOMING'&&previous&&previous.status!=='PAID'&&status==='PAID'){title='حواله پرداخت شد';body='حواله '+(row.tracking_number||('#'+id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.';}
+      if(direction==='INCOMING'&&(employeeRecipient||centerRecipient)&&!previous){
+       title='حواله دریافتی جدید';body='حواله '+(row.tracking_number||('#'+id))+' از '+(row.sender_name||'فرستنده')+' دریافت شد.';
+      }else if(direction==='INCOMING'&&employeeRecipient&&previous&&previous.status!=='PAID'&&status==='PAID'){
+       title='حواله پرداخت شد';body='حواله '+(row.tracking_number||('#'+id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.';
+      }
       if(title&&!pushNotificationsReady){
        try{
         let permission=await Notifications.getPermissionsAsync();
