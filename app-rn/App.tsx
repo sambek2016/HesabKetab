@@ -2001,10 +2001,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         continue;
        }
       }
-      if(link&&remote.origin_device_id===deviceId&&remote.updated_by===session.user.id){
-       await db.runAsync('UPDATE cloud_sync_links SET remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',remote.remote_updated_at,table,remote.origin_device_id,remote.local_id);
-       continue;
-      }
+      // Always merge changed cloud payloads, including read receipts on rows originally created by this device.
       // Do not skip an unchanged cloud row when its linked SQLite row has been
       // deleted or cleared. The merge path below must recreate the missing row.
       let linkedLocalRecordExists=true;
