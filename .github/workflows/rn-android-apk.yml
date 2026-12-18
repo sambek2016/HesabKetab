@@ -59,3 +59,5 @@ jobs:
           path: app-rn/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+# Pushes to app-rn or this workflow rebuild the Android APK.
