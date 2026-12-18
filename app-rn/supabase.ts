@@ -1,11 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 
-// The project URL is public. Keep the publishable/anon key in an Expo public
-// environment variable; never put a service_role/secret key in the mobile app.
+// The publishable key is intended for public mobile clients. Never put a
+// service_role or secret key in this app. Expo env vars may override defaults.
 const SUPABASE_URL =
   process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://ffciifhgodnhhnuokzdt.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+const SUPABASE_PUBLISHABLE_KEY =
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? 'sb_publishable_lt9TMyxxl0hVf-BNrNrtHg_dZq4EVor';
 
 const secureStorage = {
   getItem: (key: string) => SecureStore.getItemAsync(key),
