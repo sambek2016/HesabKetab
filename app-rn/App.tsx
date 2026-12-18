@@ -2261,7 +2261,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    }catch{}
   },500);
   // Other phones' changes arrive through Supabase Realtime.
-  const realtimeChannel=supabase.channel('financial-records-sync-'+session.user.id)
+  const realtimeChannel=supabase!.channel('financial-records-sync-'+session.user.id)
    .on('postgres_changes',{event:'*',schema:'public',table:'financial_records'},()=>{void pullUpdates();})
    .subscribe();
   const fallbackTimer=setInterval(pullUpdates,30000);
@@ -2273,7 +2273,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    clearInterval(localOutboxTimer);
    clearInterval(fallbackTimer);
    appStateSub.remove();
-   void supabase.removeChannel(realtimeChannel);
+   void supabase!.removeChannel(realtimeChannel);
   };
  },[session?.user?.id,profile?.role,profile?.broker_id]);
 
