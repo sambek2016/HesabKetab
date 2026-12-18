@@ -1,0 +1,44 @@
+name: Initialize Expo EAS project
+
+on:
+  push:
+    branches:
+      - react-native-port
+    paths:
+      - ".github/workflows/init-eas-project.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  init-eas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: react-native-port
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Create or link EAS project
+        working-directory: app-rn
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@latest project:init --account sambeks-team --non-interactive
+
+      - name: Save EAS project ID to app config
+        run: |
+          if git diff --quiet -- app-rn/app.json; then
+            echo "No app.json changes detected."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app-rn/app.json
+            git commit -m "Link React Native app to Expo EAS project"
+            git push origin react-native-port
+          fi
