@@ -14,7 +14,11 @@
         "backgroundColor": "#061a48",
         "foregroundImage": "./assets/icon.png"
       },
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ]
     },
     "plugins": [
       [
@@ -32,6 +36,11 @@
       ],
       "expo-notifications"
     ],
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "extra": {
+      "eas": {
+        "projectId": "780d70cb-6890-420a-8177-5a1f7d7966a1"
+      }
+    }
   }
 }
