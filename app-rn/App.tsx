@@ -1958,7 +1958,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
        // A manager-confirmed PAID state is authoritative over stale local queued edits.
        // Do not let an old outbox item hide a completed payment from the employee.
-       const remoteTerminalRemittance=table==='remittances'&&['PAID','CANCELLED'].includes(String(payload.status||'').toUpperCase())&&(remote.updated_by!==session.user.id||remote.origin_device_id!==deviceId);
+       const remoteTerminalRemittance=table==='remittances'&&['PAID','CANCELLED'].includes(String(payload.status||'').toUpperCase());
        // A terminal server state (paid or cancelled) always wins over stale local edits.
        // This prevents an old queued payment/cancellation from overwriting the first server action.
        if(pending&&!remoteTerminalRemittance){skipped++;continue;}
