@@ -1958,9 +1958,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
        // A manager-confirmed PAID state is authoritative over stale local queued edits.
        // Do not let an old outbox item hide a completed payment from the employee.
-       const remotePaidRemittance=table==='remittances'&&payload.status==='PAID'&&remote.updated_by!==session.user.id;
-       if(pending&&!remotePaidRemittance){skipped++;continue;}
-       if(pending&&remotePaidRemittance)await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
+       const remoteTerminalRemittance=table==='remittances'&&['PAID','CANCELLED'].includes(String(payload.status||'').toUpperCase())&&(remote.updated_by!==session.user.id||remote.origin_device_id!==deviceId);
+       // A terminal server state (paid or cancelled) always wins over stale local edits.
+       // This prevents an old queued payment/cancellation from overwriting the first server action.
+       if(pending&&!remoteTerminalRemittance){skipped++;continue;}
+       if(pending&&remoteTerminalRemittance)await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
       }
       const mapped={...payload};
       if(['customers','expenses'].includes(table)&&remote.broker_uuid)mapped.broker_uuid=remote.broker_uuid;
@@ -2238,20 +2240,40 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(!supabase||!session?.user?.id||!profile)return;
   let active=true;
   let running=false;
+  let rerunRequested=false;
+  let lastLocalOutboxAttempt=0;
   const pullUpdates=async()=>{
-   if(!active||running||syncPassLock.current||AppState.currentState!=='active')return;
+   if(!active||AppState.currentState!=='active')return;
+   if(running||syncPassLock.current){rerunRequested=true;return;}
    running=true;syncPassLock.current=true;setSyncBusy(true);
-   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;syncPassLock.current=false;setSyncBusy(false);}
+   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;syncPassLock.current=false;setSyncBusy(false);if(rerunRequested&&active&&AppState.currentState==='active'){rerunRequested=false;void pullUpdates();}}
   };
   pullUpdates();
-  const timer=setInterval(pullUpdates,30000);
+  // Upload local SQLite outbox changes promptly instead of waiting for the old 30s timer.
+  const localOutboxTimer=setInterval(async()=>{
+   if(!active||running||syncPassLock.current||AppState.currentState!=='active')return;
+   try{
+    const pending=await db.getFirstAsync<{n:number}>('SELECT COUNT(*) AS n FROM cloud_sync_outbox');
+    if(Number(pending?.n||0)>0&&Date.now()-lastLocalOutboxAttempt>=2000){
+     lastLocalOutboxAttempt=Date.now();
+     void pullUpdates();
+    }
+   }catch{}
+  },500);
+  // Other phones' changes arrive through Supabase Realtime.
+  const realtimeChannel=supabase.channel('financial-records-sync-'+session.user.id)
+   .on('postgres_changes',{event:'*',schema:'public',table:'financial_records'},()=>{void pullUpdates();})
+   .subscribe();
+  const fallbackTimer=setInterval(pullUpdates,30000);
   const appStateSub=AppState.addEventListener('change',state=>{
    if(state==='active')pullUpdates();
   });
   return()=>{
    active=false;
-   clearInterval(timer);
+   clearInterval(localOutboxTimer);
+   clearInterval(fallbackTimer);
    appStateSub.remove();
+   void supabase.removeChannel(realtimeChannel);
   };
  },[session?.user?.id,profile?.role,profile?.broker_id]);
 
