@@ -3748,6 +3748,30 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   setBrokers(brokerRows);
   setEmployeeAssignedBrokerId(effectiveAssignedId);
   const loadedRemittances=await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',effectiveAssignedId||0,effectiveAssignedId||0]:[]));
+  // WhatsApp-style read receipts: opening the remittance inbox marks eligible
+  // incoming remittances as read. The server validates the actual recipient.
+  if(supabase&&currentUserId){
+   for(let i=0;i<loadedRemittances.length;i++){
+    const item=loadedRemittances[i];
+    if(item.read_at||item.created_by_user_id===currentUserId)continue;
+    const assignedId=effectiveAssignedId??assignedBrokerId??null;
+    const employeeRecipient=isEmployee&&assignedId!==null&&Number(assignedId)>0&&(
+     (Number(item.forwarded_broker_id||0)>0&&Number(item.forwarded_broker_id)===Number(assignedId))||
+     (item.payer_party_type==='BROKER'&&Number(item.broker_id)===Number(assignedId))
+    );
+    const centerRecipient=!isEmployee&&(item.payer_party_type==='CENTER'||item.sender_party_type==='BROKER');
+    if(!employeeRecipient&&!centerRecipient)continue;
+    try{
+     const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(item.id));
+     if(!link?.remote_id)continue;
+     const {data,error}=await supabase.rpc('mark_remittance_receipt',{p_record_id:link.remote_id,p_seen:true});
+     if(error||!data?.read_at)continue;
+     item.delivered_at=data.delivered_at?String(data.delivered_at):item.delivered_at;
+     item.read_at=String(data.read_at);
+     await db.runAsync('UPDATE remittances SET delivered_at=?,read_at=? WHERE id=?',item.delivered_at,item.read_at,item.id);
+    }catch(error){console.warn('Remittance read receipt failed',error);}
+   }
+  }
   setRows(loadedRemittances);
   const syncedLinks=await db.getAllAsync<{local_id:string}>("SELECT local_id FROM cloud_sync_links WHERE source_table='remittances' AND remote_id IS NOT NULL");
   const syncedMap:Record<string,boolean>={};syncedLinks.forEach(link=>{syncedMap[String(link.local_id)]=true;});setSyncedRemittanceIds(syncedMap);
@@ -3766,6 +3790,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      if(!error&&data?.delivered_at){
       detailRow={...r,delivered_at:String(data.delivered_at),read_at:data.read_at?String(data.read_at):r.read_at};
       await db.runAsync('UPDATE remittances SET delivered_at=?,read_at=? WHERE id=?',detailRow.delivered_at,detailRow.read_at,r.id);
+      setRows(prev=>prev.map(item=>Number(item.id)===Number(r.id)?{...item,delivered_at:detailRow.delivered_at,read_at:detailRow.read_at}:item));
      }
     }
    }catch(e){console.warn('Remittance read receipt failed',e);}
