@@ -2799,6 +2799,46 @@ function AppShell() {
   const [currentUserId,setCurrentUserId]=useState<string|null>(null);
   const [currentUserName,setCurrentUserName]=useState('');
   const [currentUserEmail,setCurrentUserEmail]=useState('');
+  const remittanceNotificationSnapshot=useRef<Map<number,{status:string;direction:string}>|null>(null);
+  useEffect(()=>{
+   if(!currentUserId)return;
+   let alive=true;let running=false;
+   const checkEvents=async()=>{
+    if(!alive||running||AppState.currentState!=='active')return;
+    running=true;
+    try{
+     const sql=isAdmin?'SELECT id,direction,status,tracking_number,sender_name,receiver_name FROM remittances':'SELECT id,direction,status,tracking_number,sender_name,receiver_name FROM remittances WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?';
+     const records=await db.getAllAsync<{id:number;direction:string;status:string;tracking_number:string|null;sender_name:string|null;receiver_name:string|null}>(sql,...(isAdmin?[]:[currentUserId,employeeBrokerId||0,employeeBrokerId||0]));
+     const next=new Map<number,{status:string;direction:string}>();
+     for(const row of records){
+      const id=Number(row.id),status=String(row.status||''),direction=String(row.direction||'');
+      const previous=remittanceNotificationSnapshot.current?.get(id);
+      next.set(id,{status,direction});
+      if(!remittanceNotificationSnapshot.current)continue;
+      let title='',body='';
+      if(direction==='INCOMING'&&!previous){title='حواله دریافتی جدید';body='حواله '+(row.tracking_number||('#'+id))+' از '+(row.sender_name||'فرستنده')+' دریافت شد.';}
+      else if(direction==='INCOMING'&&previous.status!=='PAID'&&status==='PAID'){title='حواله پرداخت شد';body='حواله '+(row.tracking_number||('#'+id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.';}
+      if(title){
+       try{
+        let permission=await Notifications.getPermissionsAsync();
+        if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
+        if(permission.granted){
+         if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('remittance-events',{name:'اعلان حواله‌ها',importance:Notifications.AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,250,150,250]});
+         await Notifications.scheduleNotificationAsync({content:{title,body,sound:true,data:{tag:'remittance_event',remittance_id:id}},trigger:null});
+        }
+       }catch(error){console.warn('remittance notification',error);}
+      }
+     }
+     remittanceNotificationSnapshot.current=next;
+    }catch(error){console.warn('remittance notification polling',error);}
+    finally{running=false;}
+   };
+   void checkEvents();
+   const timer=setInterval(checkEvents,12000);
+   const sub=AppState.addEventListener('change',state=>{if(state==='active')void checkEvents();});
+   return()=>{alive=false;clearInterval(timer);sub.remove();remittanceNotificationSnapshot.current=null;};
+  },[db,currentUserId,isAdmin,employeeBrokerId]);
+
   const [allowedModules,setAllowedModules]=useState<ModuleKey[]>([]);
   useEffect(()=>{
    if(!supabase||!currentUserId){setServerOnline(false);setOnlineBrokerUuids([]);return;}
@@ -3240,34 +3280,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
   UNION ALL SELECT r.id+500000000,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date,r.tracking_number,'کارمزد حواله قدیمی','کارمزد حواله: '||r.fee||' '||r.fee_currency_code||' • شماره حواله: '||r.tracking_number||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'کارمزد%')
  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
- const notificationStatusRef=useRef<Map<number,string>|null>(null);
- useEffect(()=>{
-  let active=true;
-  const publish=async(title:string,body:string,data:Record<string,unknown>)=>{
-   try{
-    let permission=await Notifications.getPermissionsAsync();
-    if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
-    if(!permission.granted||!active)return;
-    if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('remittance-events',{name:'اعلان حواله‌ها',importance:Notifications.AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,250,150,250]});
-    await Notifications.scheduleNotificationAsync({content:{title,body,sound:true,data},trigger:null});
-   }catch(error){console.warn('remittance notification',error);}
-  };
-  const current=new Map<number,string>();
-  for(const row of rows){
-   const previous=notificationStatusRef.current?.get(Number(row.id));
-   current.set(Number(row.id),String(row.status||''));
-   if(!notificationStatusRef.current){
-    continue;
-   }
-   if(row.direction==='INCOMING'&&previous===undefined){
-    void publish('حواله دریافتی جدید','حواله '+(row.tracking_number||('#'+row.id))+' از '+(row.sender_name||'فرستنده')+' دریافت شد.',{tag:'remittance_received',remittance_id:row.id});
-   }else if(row.direction==='INCOMING'&&previous!=='PAID'&&row.status==='PAID'){
-    void publish('حواله پرداخت شد','حواله '+(row.tracking_number||('#'+row.id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.',{tag:'remittance_paid',remittance_id:row.id});
-   }
-  }
-  notificationStatusRef.current=current;
-  return()=>{active=false;};
- },[rows]);
+
  useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id,due_date,broker_uuid) VALUES(?,?,?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),dueDate.trim()||null,brokerUuid);setName('');setPhone('');setAddress('');setDueDate('');setAddOpen(false);await load();}finally{setSaving(false);}};
@@ -3553,7 +3566,6 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   setBrokers(brokerRows);
   setEmployeeAssignedBrokerId(effectiveAssignedId);
   const loadedRemittances=await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',effectiveAssignedId||0,effectiveAssignedId||0]:[]));
-  if(notificationStatusRef.current===null)notificationStatusRef.current=new Map(loadedRemittances.map(item=>[Number(item.id),String(item.status||'')]));
   setRows(loadedRemittances);
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
  },[db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData]);
