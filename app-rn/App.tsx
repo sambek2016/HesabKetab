@@ -2005,7 +2005,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        await db.runAsync('UPDATE cloud_sync_links SET remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',remote.remote_updated_at,table,remote.origin_device_id,remote.local_id);
        continue;
       }
-      if(link&&link.remote_updated_at===remote.remote_updated_at){if(table==='remittances')await acknowledgeRemittanceDelivery(remote.remote_id,payload,remote.broker_uuid);continue;}
+      // Do not skip an unchanged cloud row when its linked SQLite row has been
+      // deleted or cleared. The merge path below must recreate the missing row.
+      let linkedLocalRecordExists=true;
+      if(link){
+       const linkedRecord=await db.getFirstAsync<Record<string,any>>('SELECT '+key+' FROM '+table+' WHERE '+key+'=?',link.local_id);
+       linkedLocalRecordExists=!!linkedRecord;
+      }
+      if(link&&linkedLocalRecordExists&&link.remote_updated_at===remote.remote_updated_at){if(table==='remittances')await acknowledgeRemittanceDelivery(remote.remote_id,payload,remote.broker_uuid);continue;}
       if(link){
        const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
        // A manager-confirmed PAID state is authoritative over stale local queued edits.
