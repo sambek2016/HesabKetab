@@ -8,6 +8,7 @@ import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { decode as decodeBase64 } from 'base64-arraybuffer';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as SecureStore from 'expo-secure-store';
@@ -2800,6 +2801,7 @@ function AppShell() {
   const [currentUserName,setCurrentUserName]=useState('');
   const [currentUserEmail,setCurrentUserEmail]=useState('');
   const remittanceNotificationSnapshot=useRef<Map<number,{status:string;direction:string}>|null>(null);
+  const [pushNotificationsReady,setPushNotificationsReady]=useState(false);
   useEffect(()=>{
    if(!currentUserId)return;
    let alive=true;let running=false;
@@ -2818,7 +2820,7 @@ function AppShell() {
       let title='',body='';
       if(direction==='INCOMING'&&!previous){title='حواله دریافتی جدید';body='حواله '+(row.tracking_number||('#'+id))+' از '+(row.sender_name||'فرستنده')+' دریافت شد.';}
       else if(direction==='INCOMING'&&previous.status!=='PAID'&&status==='PAID'){title='حواله پرداخت شد';body='حواله '+(row.tracking_number||('#'+id))+' به '+(row.receiver_name||'گیرنده')+' پرداخت شد.';}
-      if(title){
+      if(title&&!pushNotificationsReady){
        try{
         let permission=await Notifications.getPermissionsAsync();
         if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
@@ -2837,7 +2839,41 @@ function AppShell() {
    const timer=setInterval(checkEvents,12000);
    const sub=AppState.addEventListener('change',state=>{if(state==='active')void checkEvents();});
    return()=>{alive=false;clearInterval(timer);sub.remove();remittanceNotificationSnapshot.current=null;};
-  },[db,currentUserId,isAdmin,employeeBrokerId]);
+  },[db,currentUserId,isAdmin,employeeBrokerId,pushNotificationsReady]);
+
+
+  // Register this approved employee device for broker-scoped remote notifications.
+  useEffect(()=>{
+   if(!supabase||!currentUserId||!employeeBrokerUuid){setPushNotificationsReady(false);return;}
+   let alive=true;
+   const registerPushDevice=async()=>{
+    try{
+     let permission=await Notifications.getPermissionsAsync();
+     if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
+     if(!permission.granted)return;
+     if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('remittance-events',{name:'اعلان حواله‌ها',importance:Notifications.AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,250,150,250]});
+     const {data:approvedDevice,error:deviceError}=await supabase!.from('user_devices').select('id').eq('user_id',currentUserId).eq('status','approved').limit(1).maybeSingle();
+     if(deviceError)throw deviceError;
+     if(!approvedDevice)return;
+     const projectId=Constants.expoConfig?.extra?.eas?.projectId||(Constants as any).easConfig?.projectId;
+     if(!projectId){console.warn('Push notifications need an Expo EAS project ID and Android FCM credentials.');return;}
+     const expoPushToken=(await Notifications.getExpoPushTokenAsync({projectId})).data;
+     if(!alive)return;
+     const {error}=await supabase!.from('push_devices').upsert({
+      user_id:currentUserId,
+      broker_uuid:employeeBrokerUuid,
+      expo_push_token:expoPushToken,
+      platform:Platform.OS==='ios'?'ios':'android',
+      active:true,
+      updated_at:new Date().toISOString()
+     },{onConflict:'expo_push_token'});
+     if(error)throw error;
+     if(alive)setPushNotificationsReady(true);
+    }catch(error){console.warn('remote push registration failed',error);}
+   };
+   void registerPushDevice();
+   return()=>{alive=false;setPushNotificationsReady(false);};
+  },[currentUserId,employeeBrokerUuid]);
 
   const [allowedModules,setAllowedModules]=useState<ModuleKey[]>([]);
   useEffect(()=>{
