@@ -624,7 +624,26 @@ Object.assign(englishText, {
  ['خلاصهٔ نتیجه در این بازه']:'Summary for This Period',
  ['تنظیم اعلان']:'Set Reminder',
  ['کوچک‌کردن خلاصه مصرف']:'Collapse expense summary',
- ['بازکردن خلاصه مصرف']:'Expand expense summary'
+ ['بازکردن خلاصه مصرف']:'Expand expense summary',
+ ['تنظیمات قفل و PIN']:'PIN & Lock Settings',
+ ['وضعیت قفل PIN: ']: 'PIN lock status: ',
+ ['قفل خودکار هنگام خارج‌شدن از برنامه: ']: 'Auto-lock when leaving the app: ',
+ ['فعال']:'Enabled',
+ ['خاموش']:'Disabled',
+ ['خاموش‌کردن قفل خودکار']:'Disable Auto-Lock',
+ ['فعال‌کردن قفل خودکار']:'Enable Auto-Lock',
+ ['تنظیم قفل خودکار ذخیره شد.']:'Auto-lock setting saved.',
+ ['رمز فعلی']:'Current PIN',
+ ['رمز جدید (۴ تا ۸ رقم)']:'New PIN (4–8 digits)',
+ ['تکرار رمز جدید']:'Confirm New PIN',
+ ['قفل برنامه فعال شد.']:'App locked.',
+ ['خواندن تنظیمات قفل ممکن نشد.']:'Could not load lock settings.',
+ ['خاموش‌کردن قفل انجام نشد.']:'Could not disable the lock.',
+ ['فعال‌سازی قفل انجام نشد.']:'Could not enable the lock.',
+ ['قفل برنامه']:'App Lock',
+ ['رمز امنیتی']:'Security PIN',
+ ['رمز نادرست است. ']:'Incorrect PIN. ',
+ [' فرصت باقی مانده.']:' attempts remaining.'
 });
 
 function tr(value:unknown,language:'fa'|'en'=activeLanguage):unknown{
