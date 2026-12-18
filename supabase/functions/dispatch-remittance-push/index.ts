@@ -29,24 +29,37 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: event, error: eventError } = await admin
       .from("remittance_push_outbox")
-      .select("id, broker_uuid, event_type, tracking_number, amount, currency_code, created_at, sent_at")
+      .select("id, broker_uuid, event_type, tracking_number, amount, currency_code, sent_at")
       .eq("id", eventId)
       .maybeSingle();
     if (eventError) throw eventError;
     if (!event) return Response.json({ ok: true, ignored: true }, { headers: corsHeaders });
     if (event.sent_at) return Response.json({ ok: true, duplicate: true }, { headers: corsHeaders });
 
-    const { data: devices, error: devicesError } = await admin
+    const { data: candidates, error: devicesError } = await admin
       .from("push_devices")
-      .select("id, expo_push_token")
+      .select("id, user_id, device_id, expo_push_token")
       .eq("broker_uuid", event.broker_uuid)
       .eq("active", true);
     if (devicesError) throw devicesError;
 
+    const userIds = [...new Set((candidates ?? []).map((d) => d.user_id))];
+    const deviceIds = [...new Set((candidates ?? []).map((d) => d.device_id))];
+    const [{ data: profiles, error: profilesError }, { data: approvedDevices, error: approvalsError }] = await Promise.all([
+      userIds.length ? admin.from("user_profiles").select("user_id").in("user_id", userIds).eq("active", true).eq("assigned_broker_uuid", event.broker_uuid) : Promise.resolve({ data: [], error: null }),
+      deviceIds.length ? admin.from("user_devices").select("id").in("id", deviceIds).eq("status", "approved") : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (profilesError) throw profilesError;
+    if (approvalsError) throw approvalsError;
+
+    const activeUsers = new Set((profiles ?? []).map((p) => p.user_id));
+    const approvedIds = new Set((approvedDevices ?? []).map((d) => d.id));
+    const recipients = (candidates ?? []).filter((d) => activeUsers.has(d.user_id) && approvedIds.has(d.device_id));
+
     const title = event.event_type === "incoming_paid" ? "حواله پرداخت شد" : "حواله دریافتی جدید";
     const tracking = event.tracking_number ? `شماره حواله: ${event.tracking_number}` : "یک حواله دریافتی ثبت شد.";
     const amount = event.amount != null ? `مبلغ: ${event.amount} ${event.currency_code ?? ""}` : "";
-    const messages = (devices ?? []).map((device) => ({
+    const messages = recipients.map((device) => ({
       to: device.expo_push_token,
       title,
       body: [tracking, amount].filter(Boolean).join(" — "),
