@@ -3699,6 +3699,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [customerPickerScope,setCustomerPickerScope]=useState<'center'|'broker'>('center');
  const [saving,setSaving]=useState(false);
  const [refreshingCloud,setRefreshingCloud]=useState(false);
+ const [initialCloudLoadDone,setInitialCloudLoadDone]=useState(false);
  const [editId,setEditId]=useState<number|null>(null);
  const [addBrokerOpen,setAddBrokerOpen]=useState(false);
  const [brokerFee,setBrokerFee]=useState('0');
@@ -3790,7 +3791,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(!synced)throw new Error('همگام‌سازی با سرور کامل نشد. پیام خطای همگام‌سازی را بررسی کنید.');
    await load();
   }catch(e:any){Alert.alert('به‌روزرسانی ناموفق',e?.message||'دریافت اطلاعات از سرور انجام نشد.');}
-  finally{setRefreshingCloud(false);}
+  finally{setRefreshingCloud(false);setInitialCloudLoadDone(true);}
  };
  // After app data is cleared, unpaid items may still be visible from the server RPC
  // while the main remittance list is empty locally. Pull and merge cloud records
@@ -4117,7 +4118,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="حواله‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={refreshFromServer} disabled={refreshingCloud} color={refreshingCloud?colors.muted:colors.secondary}/>{(!isEmployee||!!employeeAssignedBrokerId)&&<Appbar.Action icon="plus" onPress={()=>{reset();setDialog(true);}} iconColor={colors.text}/>}</Appbar.Header>
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
-   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>openRemittanceDetails(r)}><Card.Content style={{gap:8}}>
+   <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?(!initialCloudLoadDone?<Surface style={styles.empty}><Text style={styles.emptyText}>در حال دریافت حواله‌ها از سرور...</Text></Surface>:<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>):filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>openRemittanceDetails(r)}><Card.Content style={{gap:8}}>
     <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}{r.created_by_user_id===currentUserId&&syncedRemittanceIds[String(r.id)]?<Text style={{color:r.read_at?'#2196D2':'#8B929A',fontWeight:'800'}}> {r.read_at?'✓✓':r.delivered_at?'✓✓':'✓'}</Text>:null}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
