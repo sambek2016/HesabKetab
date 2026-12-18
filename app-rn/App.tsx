@@ -2163,7 +2163,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         }else{
          const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',String(mapped.name||''));
          if(existing){
-          const {data:sourceAlias,error:sourceAliasError}=await supabase.from('broker_account_sources').select('broker_uuid').eq('source_device_id',deviceId).eq('source_local_id',String(existing.id)).maybeSingle();
+          const {data:sourceAlias,error:sourceAliasError}=await syncClient.from('broker_account_sources').select('broker_uuid').eq('source_device_id',deviceId).eq('source_local_id',String(existing.id)).maybeSingle();
           if(sourceAliasError)throw new Error('بررسی هویت صراف محلی ناموفق بود: '+sourceAliasError.message);
           if(sourceAlias?.broker_uuid!==remote.broker_uuid){skipped++;continue;}
           localId=existing.id;
@@ -2251,6 +2251,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   };
   const syncFromCloud=async()=>{
   if(!supabase||!session?.user?.id||!profile)return;
+  const syncClient=supabase;
   setSyncBusy(true);setSyncMessage('');
   try{
    const pageSize=500;
