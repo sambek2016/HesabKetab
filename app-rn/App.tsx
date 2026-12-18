@@ -3750,7 +3750,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
 
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
-  }catch(e){console.warn(e);}finally{setSaving(false);}
+  }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{setSaving(false);}
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   try {
