@@ -1,0 +1,63 @@
+name: Build React Native Android APK
+
+on:
+  push:
+    branches:
+      - react-native-port
+    paths:
+      - "app-rn/**"
+      - ".github/workflows/rn-android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: react-native-port
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        working-directory: app-rn
+        run: npm install --no-audit --no-fund
+
+      - name: Generate Android icon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          rsvg-convert -w 1024 -h 1024 app-rn/assets/icon.svg > app-rn/assets/icon.png
+
+      - name: Generate Android project
+        working-directory: app-rn
+        env:
+          CI: "1"
+        run: npx expo prebuild --platform android --clean
+
+      - name: Build release APK
+        working-directory: app-rn/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hesabketab-android-apk
+          path: app-rn/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+# Pushes to app-rn or this workflow rebuild the Android APK.
