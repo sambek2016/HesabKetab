@@ -3539,6 +3539,10 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
       UNION SELECT local_broker_id,broker_uuid FROM canonical_broker_links`);
     const localIdByUuid:Record<string,number>={};
     links.forEach(link=>{localIdByUuid[String(link.broker_uuid)]=Number(link.local_broker_id);});
+    // Include directory-only brokers too: they use the same stable negative
+    // display IDs as nextBrokers when no local broker row exists.
+    const directoryLinks=await db.getAllAsync<{broker_uuid:string;local_broker_id:number|null}>('SELECT broker_uuid,local_broker_id FROM broker_directory_cache ORDER BY name COLLATE NOCASE');
+    directoryLinks.forEach((item,index)=>{localIdByUuid[String(item.broker_uuid)]=item.local_broker_id===null?-(index+1):Number(item.local_broker_id);});
     // The RPC is scoped to this employee's assigned broker. Use the profile's
     // stable assignment as the local display key even if this phone's alias cache
     // was cleared or has not yet been rebuilt.
