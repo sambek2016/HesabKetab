@@ -4440,6 +4440,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [centerCash,setCenterCash]=useState<BalanceLine[]>([]);
  const [personalCash,setPersonalCash]=useState<BalanceLine[]>([]);
  const [personalCashError,setPersonalCashError]=useState('');
+ const [brokerExpenseRows,setBrokerExpenseRows]=useState<BalanceLine[]>([]);
  const [expenseRows,setExpenseRows]=useState<BalanceLine[]>([]);
  const [customerRows,setCustomerRows]=useState<PartyBalance[]>([]);
  const [brokerRows,setBrokerRows]=useState<PartyBalance[]>([]);
@@ -4553,6 +4554,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       return {currency_code:code,amount:remote?Number(remote.amount)||0:0};
      });
      setPersonalCash(personalRows);
+     const brokerExpenseTotals=await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses WHERE broker_uuid=? GROUP BY currency_code ORDER BY currency_code',String(linked.broker_uuid));
+     setBrokerExpenseRows(brokerExpenseTotals);
     }catch(e){
      setPersonalCash([]);
      setPersonalCashError(e instanceof Error?e.message:'دریافت بیلانس صراف ناموفق بود.');
@@ -4729,7 +4732,10 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نقدینه صراف تعیین‌شده</Text><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
      {personalExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی نقدی صراف اختصاص‌یافته به این کارمند، به تفکیک ارز.</Text>
      {!!personalCashError&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{personalCashError}</Text>}
-     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'کسری نقدینه':v>0?'موجودی نقدینه':'موجودی صفر'}</Text></Surface>;})}</View></>}
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'کسری نقدینه':v>0?'موجودی نقدینه':'موجودی صفر'}</Text></Surface>;})}</View>
+     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginTop:14}}>مصارف همین صراف (کسرشده از نقدینه)</Text>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(brokerExpenseRows,code);return <Surface key={'broker-expense-'+code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={styles.balanceValue}>{money(v)}</Text><Text style={styles.balanceMeaning}>مجموع مصارف</Text></Surface>;})}</View>
+     {!brokerExpenseRows.some(x=>Number(x.amount)!==0)&&<Text style={{color:colors.muted,textAlign:'right'}}>برای این صراف مصرفی ثبت نشده است.</Text>}</>}
     </Surface>
    </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
