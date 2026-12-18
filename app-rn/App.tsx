@@ -1025,6 +1025,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if (!remittanceColumns.some(c => c.name === 'sender_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN sender_party_name TEXT');
   if (!remittanceColumns.some(c => c.name === 'payer_party_type')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_type TEXT');
   if (!remittanceColumns.some(c => c.name === 'payer_party_name')) await db.execAsync('ALTER TABLE remittances ADD COLUMN payer_party_name TEXT');
+  if (!remittanceColumns.some(c => c.name === 'delivered_at')) await db.execAsync('ALTER TABLE remittances ADD COLUMN delivered_at TEXT');
+  if (!remittanceColumns.some(c => c.name === 'read_at')) await db.execAsync('ALTER TABLE remittances ADD COLUMN read_at TEXT');
   // Older installs enforced tracking_number globally. Rebuild only when that legacy constraint exists,
   // preserving all columns, row IDs, indexes and audit triggers while moving uniqueness to broker scope.
   const remittanceIndexes = await db.getAllAsync<{name:string;unique:number}>('PRAGMA index_list(\'remittances\')');
@@ -1964,6 +1966,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      broker_payment_ledger:{broker_id:'brokers',payment_id:'payments'}
     };
     let merged=0,skipped=0,updated=0;
+    const acknowledgeRemittanceDelivery=async(remoteId:string,payload:Record<string,any>,brokerUuid:string|null)=>{
+     if(payload.delivered_at)return;
+     const createdBy=String(payload.created_by_user_id||'');
+     const employeeRecipient=profile.role==='employee'&&!!profile.assigned_broker_uuid&&createdBy!==session.user.id&&
+      (String(payload.forwarded_broker_uuid||'')===String(profile.assigned_broker_uuid)||(!payload.forwarded_broker_uuid&&brokerUuid===profile.assigned_broker_uuid&&payload.payer_party_type==='BROKER'));
+     const centerRecipient=profile.role==='admin'&&createdBy!==session.user.id&&
+      (payload.payer_party_type==='CENTER'||payload.sender_party_type==='BROKER');
+     if(!employeeRecipient&&!centerRecipient)return;
+     try{const {error}=await supabase.rpc('mark_remittance_receipt',{p_record_id:remoteId,p_seen:false});if(error)console.warn('Remittance delivery receipt failed',error.message);}
+     catch(error){console.warn('Remittance delivery receipt failed',error);}
+    };
     for(const table of order){
      const records=await db.getAllAsync<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;remote_updated_at:string|null;deleted_at:string|null;broker_id:number|null;broker_uuid:string|null;updated_by:string|null}>(
       'SELECT remote_id,local_id,origin_device_id,payload_json,remote_updated_at,deleted_at,broker_id,broker_uuid,updated_by FROM cloud_sync_inbox WHERE source_table=? ORDER BY received_at ASC',table
@@ -1990,7 +2003,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        await db.runAsync('UPDATE cloud_sync_links SET remote_updated_at=? WHERE source_table=? AND origin_device_id=? AND remote_local_id=?',remote.remote_updated_at,table,remote.origin_device_id,remote.local_id);
        continue;
       }
-      if(link&&link.remote_updated_at===remote.remote_updated_at)continue;
+      if(link&&link.remote_updated_at===remote.remote_updated_at){if(table==='remittances')await acknowledgeRemittanceDelivery(remote.remote_id,payload,remote.broker_uuid);continue;}
       if(link){
        const pending=await db.getFirstAsync<{local_id:string}>('SELECT local_id FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,link.local_id);
        // A manager-confirmed PAID state is authoritative over stale local queued edits.
@@ -2169,6 +2182,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,?,?)',
        table,String(localId),remote.local_id,remote.origin_device_id,remote.remote_id,remote.remote_updated_at
       );
+      if(table==='remittances')await acknowledgeRemittanceDelivery(remote.remote_id,payload,remote.broker_uuid);
       await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',table,String(localId));
      }
     }
@@ -3615,10 +3629,11 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
 }
 
 
-type Remittance = { id:number; manager_payer_broker_id?:number|null; manager_payer_name?:string|null; tracking_number:string; direction:string; sender_party_type:string|null; sender_party_name:string|null; payer_party_type:string|null; payer_party_name:string|null; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; broker_fee:number; broker_fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null };
+type Remittance = { id:number; manager_payer_broker_id?:number|null; manager_payer_name?:string|null; tracking_number:string; direction:string; sender_party_type:string|null; sender_party_name:string|null; payer_party_type:string|null; payer_party_name:string|null; sender_name:string; receiver_name:string; destination_country:string|null; destination_city:string|null; source_city:string|null; amount:number; currency_code:string; payment_amount:number; payment_currency_code:string; exchange_rate:number; fee:number; fee_currency_code:string; broker_fee:number; broker_fee_currency_code:string; sender_customer_id:number; receiver_customer_id:number; broker_id:number; forwarded_broker_id:number; status:string; date:string; due_date:string|null; note:string|null; image_path:string|null; receiver_id_image_path:string|null; created_by_user_id:string|null; created_by_name:string|null; paid_by_user_id:string|null; paid_by_name:string|null; paid_by_email:string|null; cancelled_by_user_id:string|null; cancelled_by_name:string|null; cancelled_by_email:string|null; cancelled_by_role:string|null; created_at:string|null; paid_at:string|null; delivered_at:string|null; read_at:string|null };
 function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBrokerUuid=null,currentUserId=null,currentUserName='',currentUserEmail='',showManagerData=true,onRefreshFromCloud}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;currentUserId?:string|null;currentUserName?:string;currentUserEmail?:string;showManagerData?:boolean;onRefreshFromCloud?:()=>Promise<boolean>}) {
  const db=useSQLiteContext();
  const [rows,setRows]=useState<Remittance[]>([]);
+ const [syncedRemittanceIds,setSyncedRemittanceIds]=useState<Record<string,boolean>>({});
  const [customers,setCustomers]=useState<{id:number;name:string;owner_user_id:string|null}[]>([]);
  const [customerOwnerUserId,setCustomerOwnerUserId]=useState<string|null>(null);
  const [customerOwnerResolved,setCustomerOwnerResolved]=useState(false);
@@ -3680,15 +3695,33 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   setEmployeeAssignedBrokerId(effectiveAssignedId);
   const loadedRemittances=await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',effectiveAssignedId||0,effectiveAssignedId||0]:[]));
   setRows(loadedRemittances);
+  const syncedLinks=await db.getAllAsync<{local_id:string}>("SELECT local_id FROM cloud_sync_links WHERE source_table='remittances' AND remote_id IS NOT NULL");
+  const syncedMap:Record<string,boolean>={};syncedLinks.forEach(link=>{syncedMap[String(link.local_id)]=true;});setSyncedRemittanceIds(syncedMap);
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
  },[db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData]);
  const openRemittanceDetails=async(r:Remittance)=>{
+  let detailRow=r;
+  const isReceiptRecipient=isEmployee
+   ?(Number(r.forwarded_broker_id||0)===Number(assignedBrokerId||0)||(r.payer_party_type==='BROKER'&&Number(r.broker_id)===Number(assignedBrokerId||0)))
+   :r.created_by_user_id!==currentUserId&&(r.payer_party_type==='CENTER'||r.sender_party_type==='BROKER');
+  if(isReceiptRecipient&&supabase){
+   try{
+    const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+    if(link?.remote_id){
+     const {data,error}=await supabase.rpc('mark_remittance_receipt',{p_record_id:link.remote_id,p_seen:true});
+     if(!error&&data?.delivered_at){
+      detailRow={...r,delivered_at:String(data.delivered_at),read_at:data.read_at?String(data.read_at):r.read_at};
+      await db.runAsync('UPDATE remittances SET delivered_at=?,read_at=? WHERE id=?',detailRow.delivered_at,detailRow.read_at,r.id);
+     }
+    }
+   }catch(e){console.warn('Remittance read receipt failed',e);}
+  }
   const signPath=async(path:string|null|undefined)=>{
    if(!path||! /^(receipts|receiver-ids)\//.test(path)||!supabase)return path||null;
    try{const {data,error}=await supabase.storage.from('remittance-receipts').createSignedUrl(path,3600);return error?null:data.signedUrl;}catch{return null;}
   };
   const managerOverride=!isEmployee?await db.getFirstAsync<{payer_broker_id:number;payer_broker_name:string}>('SELECT payer_broker_id,payer_broker_name FROM manager_remittance_overrides WHERE remittance_id=?',r.id):null;
-  setSelectedRemittance({...r,manager_payer_broker_id:managerOverride?.payer_broker_id??null,manager_payer_name:managerOverride?.payer_broker_name??null,image_path:await signPath(r.image_path),receiver_id_image_path:await signPath(r.receiver_id_image_path)});
+  setSelectedRemittance({...detailRow,manager_payer_broker_id:managerOverride?.payer_broker_id??null,manager_payer_name:managerOverride?.payer_broker_name??null,image_path:await signPath(detailRow.image_path),receiver_id_image_path:await signPath(detailRow.receiver_id_image_path)});
  };
  const uploadRemittanceMedia=async(r:Remittance,uri:string,ext:string,folder:'receipts'|'receiver-ids')=>{
   if(!supabase)throw new Error('اتصال سرور برقرار نیست.');
@@ -4051,7 +4084,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>:filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>openRemittanceDetails(r)}><Card.Content style={{gap:8}}>
-    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
+    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}{r.created_by_user_id===currentUserId&&syncedRemittanceIds[String(r.id)]?<Text style={{color:r.read_at?'#2196D2':'#8B929A',fontWeight:'800'}}> {r.read_at?'✓✓':r.delivered_at?'✓✓':'✓'}</Text>:null}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
      <Text style={styles.customerMeta}>کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
