@@ -3808,6 +3808,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      const nextServerPayload:Record<string,any>={
       ...serverPayload,
       status,
+      ...(typeof r.image_path==='string'&&r.image_path.startsWith('receipts/')?{image_path:r.image_path}:{}),
       ...(status==='PAID'?{
        paid_by_user_id:currentUserId,paid_by_name:transitionName,paid_by_email:isEmployee?transitionEmail:null,paid_at:nowIso,
        cancelled_by_user_id:null,cancelled_by_name:null,cancelled_by_email:null,cancelled_by_role:null
@@ -3870,7 +3871,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(status==='PAID'&&r.image_path&&remoteRecord?.payload?.image_path!==r.image_path)throw new Error('مسیر عکس رسید هنوز در سرور ثبت نشده است؛ دوباره تلاش کنید.');
   }
   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
-  }catch(e:any){Alert.alert('پرداخت/تغییر وضعیت ناموفق بود',e?.message||'ثبت پرداخت در گوشی یا سرور ناموفق شد. اتصال اینترنت و دسترسی کارمند را بررسی کنید.');console.warn('Remittance status update failed',e);}
+  }catch(e:any){try{await load();}catch{}Alert.alert('پرداخت/تغییر وضعیت ناموفق بود',e?.message||'ثبت پرداخت در گوشی یا سرور ناموفق شد. اتصال اینترنت و دسترسی کارمند را بررسی کنید.');console.warn('Remittance status update failed',e);}
  };
  const requestPayment=(r:Remittance)=>{
   if(r.status!=='PENDING')return;
