@@ -1967,14 +1967,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
     let merged=0,skipped=0,updated=0;
     const acknowledgeRemittanceDelivery=async(remoteId:string,payload:Record<string,any>,brokerUuid:string|null)=>{
-     if(payload.delivered_at)return;
+     const client=supabase;
+     const activeUserId=session?.user?.id||'';
+     if(!client||!activeUserId||payload.delivered_at)return;
      const createdBy=String(payload.created_by_user_id||'');
-     const employeeRecipient=profile.role==='employee'&&!!profile.assigned_broker_uuid&&createdBy!==session.user.id&&
+     const employeeRecipient=profile.role==='employee'&&!!profile.assigned_broker_uuid&&createdBy!==activeUserId&&
       (String(payload.forwarded_broker_uuid||'')===String(profile.assigned_broker_uuid)||(!payload.forwarded_broker_uuid&&brokerUuid===profile.assigned_broker_uuid&&payload.payer_party_type==='BROKER'));
-     const centerRecipient=profile.role==='admin'&&createdBy!==session.user.id&&
+     const centerRecipient=profile.role==='admin'&&createdBy!==activeUserId&&
       (payload.payer_party_type==='CENTER'||payload.sender_party_type==='BROKER');
      if(!employeeRecipient&&!centerRecipient)return;
-     try{const {error}=await supabase.rpc('mark_remittance_receipt',{p_record_id:remoteId,p_seen:false});if(error)console.warn('Remittance delivery receipt failed',error.message);}
+     try{const {error}=await client.rpc('mark_remittance_receipt',{p_record_id:remoteId,p_seen:false});if(error)console.warn('Remittance delivery receipt failed',error.message);}
      catch(error){console.warn('Remittance delivery receipt failed',error);}
     };
     for(const table of order){
