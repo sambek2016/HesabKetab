@@ -2852,7 +2852,9 @@ function AppShell() {
      if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
      if(!permission.granted)return;
      if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('remittance-events',{name:'اعلان حواله‌ها',importance:Notifications.AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,250,150,250]});
-     const {data:approvedDevice,error:deviceError}=await supabase!.from('user_devices').select('id').eq('user_id',currentUserId).eq('status','approved').limit(1).maybeSingle();
+     const deviceFingerprint=await SecureStore.getItemAsync('hesab-ketab-sync-device-v1');
+     if(!deviceFingerprint)return;
+     const {data:approvedDevice,error:deviceError}=await supabase!.from('user_devices').select('id').eq('user_id',currentUserId).eq('device_fingerprint',deviceFingerprint).eq('status','approved').maybeSingle();
      if(deviceError)throw deviceError;
      if(!approvedDevice)return;
      const projectId=Constants.expoConfig?.extra?.eas?.projectId||(Constants as any).easConfig?.projectId;
@@ -2861,6 +2863,7 @@ function AppShell() {
      if(!alive)return;
      const {error}=await supabase!.from('push_devices').upsert({
       user_id:currentUserId,
+      device_id:approvedDevice.id,
       broker_uuid:employeeBrokerUuid,
       expo_push_token:expoPushToken,
       platform:Platform.OS==='ios'?'ios':'android',
