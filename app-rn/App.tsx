@@ -2129,9 +2129,21 @@ function AuthGate({ children }: { children: React.ReactNode }) {
        }
        await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,remote.broker_uuid,deviceId);
        merged++;
-      }else if(link){       const sets=Object.keys(values).filter(k=>k!==key);
-       if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
-       updated++;      }else{
+      }else if(link){
+       // A local table row may have been cleared while its cloud identity link survived.
+       // Recreate that row at the linked local ID instead of silently updating zero rows.
+       values[key]=table==='exchange_rates'?String(localId):Number(localId);
+       const localRecord=await db.getFirstAsync<Record<string,any>>('SELECT '+key+' FROM '+table+' WHERE '+key+'=?',localId);
+       const sets=Object.keys(values).filter(k=>k!==key);
+       if(localRecord){
+        if(sets.length)await db.runAsync('UPDATE '+table+' SET '+sets.map(k=>k+'=?').join(',')+' WHERE '+key+'=?',...sets.map(k=>values[k]),localId);
+        updated++;
+       }else{
+        const insertCols=Object.keys(values);
+        await db.runAsync('INSERT INTO '+table+' ('+insertCols.join(',')+') VALUES ('+insertCols.map(()=>'?').join(',')+')',...insertCols.map(k=>values[k]));
+        merged++;
+       }
+      }else{
        if(table==='brokers'){
         if(!remote.broker_uuid){skipped++;continue;}
         const canonicalLinks=await db.getAllAsync<{local_broker_id:number}>(
