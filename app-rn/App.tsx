@@ -3752,6 +3752,29 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(r.status===status)return;
   const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',r.id);
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
+  // Check the authoritative server state before changing local status or ledger rows.
+  if(status==='PAID'||status==='CANCELLED'){
+   if(!supabase)throw new Error('برای پرداخت یا لغو حواله، اتصال مستقیم به سرور ضروری است.');
+   let serverLink=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+   if(!serverLink?.remote_id){
+    if(!onRefreshFromCloud)throw new Error('حواله هنوز در سرور ثبت نشده است؛ ابتدا همگام‌سازی انجام شود.');
+    const synced=await onRefreshFromCloud();
+    if(!synced)throw new Error('دریافت وضعیت حواله از سرور ناموفق بود؛ عملیات انجام نشد.');
+    serverLink=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+   }
+   if(!serverLink?.remote_id)throw new Error('شناسهٔ حواله در سرور پیدا نشد؛ عملیات انجام نشد.');
+   const {data:serverRow,error:serverError}=await supabase.from('financial_records').select('payload').eq('id',serverLink.remote_id).maybeSingle();
+   if(serverError)throw new Error('بررسی وضعیت حواله در سرور ناموفق بود: '+serverError.message);
+   const serverStatus=String(serverRow?.payload?.status||'').toUpperCase();
+   if(serverStatus!=='PENDING'){
+    await load();
+    Alert.alert('عملیات انجام نشد',serverStatus==='PAID'?'این حواله قبلاً در سرور پرداخت شده است؛ لغو یا پرداخت دوباره مجاز نیست.':serverStatus==='CANCELLED'?'این حواله قبلاً در سرور لغو شده است؛ پرداخت انجام نمی‌شود.':'وضعیت حواله در سرور قابل تأیید نیست.');
+    return;
+   }
+   const localAfterCheck=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',r.id);
+   if(!localAfterCheck||localAfterCheck.status!=='PENDING'){await load();Alert.alert('اطلاعات تازه شد','وضعیت حواله در گوشی تغییر کرده است؛ دوباره بررسی کن.');return;}
+  }
+
   if(isEmployee){
    if(status==='PAID'){
     const assignedUuid=assignedBrokerUuid?String(assignedBrokerUuid):null;
@@ -3787,18 +3810,16 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   });
   await load();
   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
-  if(onRefreshFromCloud){
+  if(status==='PAID'||status==='CANCELLED'){
+   if(!onRefreshFromCloud)throw new Error('تأیید نهایی سرور در دسترس نیست.');
    const synced=await onRefreshFromCloud();
-   if(isEmployee&&status==='PAID'){
-    if(!synced)throw new Error('پرداخت در سرور تأیید نشد؛ اتصال را بررسی کنید و دوباره تلاش کنید.');
-    const queued=await db.getFirstAsync<{local_id:string}>("SELECT local_id FROM cloud_sync_outbox WHERE source_table='remittances' AND local_id=? LIMIT 1",String(r.id));
-    if(queued)throw new Error('پرداخت هنوز در صف همگام‌سازی است؛ اتصال را بررسی کنید و دوباره تلاش کنید.');
-    const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
-    if(!link?.remote_id)throw new Error('شناسهٔ مرکزی حواله پیدا نشد؛ پرداخت در سرور تأیید نشد.');
-    const {data:remoteRecord,error:remoteError}=await supabase!.from('financial_records').select('payload').eq('id',link.remote_id).maybeSingle();
-    if(remoteError)throw new Error('بررسی پرداخت در سرور ناموفق بود: '+remoteError.message);
-    if(remoteRecord?.payload?.status!=='PAID'||(r.image_path&&remoteRecord.payload.image_path!==r.image_path))throw new Error('وضعیت پرداخت یا مسیر عکس هنوز در سرور ثبت نشده است؛ دوباره تلاش کنید.');
-   }
+   if(!synced)throw new Error('تغییر در سرور تأیید نشد؛ وضعیت اصلی دوباره دریافت می‌شود.');
+   const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
+   if(!link?.remote_id)throw new Error('شناسهٔ مرکزی حواله پیدا نشد؛ تغییر در سرور تأیید نشد.');
+   const {data:remoteRecord,error:remoteError}=await supabase!.from('financial_records').select('payload').eq('id',link.remote_id).maybeSingle();
+   if(remoteError)throw new Error('بررسی نهایی حواله در سرور ناموفق بود: '+remoteError.message);
+   if(String(remoteRecord?.payload?.status||'').toUpperCase()!==status)throw new Error(status==='PAID'?'سرور این پرداخت را نپذیرفت؛ اگر حواله لغو شده باشد، پرداخت انجام نمی‌شود.':'سرور این لغو را نپذیرفت؛ اگر حواله پرداخت شده باشد، لغو انجام نمی‌شود.');
+   if(status==='PAID'&&r.image_path&&remoteRecord?.payload?.image_path!==r.image_path)throw new Error('مسیر عکس رسید هنوز در سرور ثبت نشده است؛ دوباره تلاش کنید.');
   }
   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
   }catch(e:any){Alert.alert('پرداخت/تغییر وضعیت ناموفق بود',e?.message||'ثبت پرداخت در گوشی یا سرور ناموفق شد. اتصال اینترنت و دسترسی کارمند را بررسی کنید.');console.warn('Remittance status update failed',e);}
