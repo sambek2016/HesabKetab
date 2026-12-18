@@ -2842,9 +2842,9 @@ function AppShell() {
   },[db,currentUserId,isAdmin,employeeBrokerId,pushNotificationsReady]);
 
 
-  // Register this approved employee device for broker-scoped remote notifications.
+  // Register every approved device: employees for their broker, admins globally.
   useEffect(()=>{
-   if(!supabase||!currentUserId||!employeeBrokerUuid){setPushNotificationsReady(false);return;}
+   if(!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid)){setPushNotificationsReady(false);return;}
    let alive=true;
    const registerPushDevice=async()=>{
     try{
@@ -2864,7 +2864,7 @@ function AppShell() {
      const {error}=await supabase!.from('push_devices').upsert({
       user_id:currentUserId,
       device_id:approvedDevice.id,
-      broker_uuid:employeeBrokerUuid,
+      broker_uuid:isAdmin?null:employeeBrokerUuid,
       expo_push_token:expoPushToken,
       platform:Platform.OS==='ios'?'ios':'android',
       active:true,
@@ -2876,7 +2876,7 @@ function AppShell() {
    };
    void registerPushDevice();
    return()=>{alive=false;setPushNotificationsReady(false);};
-  },[currentUserId,employeeBrokerUuid]);
+  },[currentUserId,employeeBrokerUuid,isAdmin]);
   useEffect(()=>{
    const response=Notifications.addNotificationResponseReceivedListener(()=>{
     setScreen('remittances');
