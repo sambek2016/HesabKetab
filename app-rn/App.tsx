@@ -1357,7 +1357,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(current?.broker_uuid)continue;
      const norm=(s:string)=>s.trim().replace(/\s+/g,' ').toLocaleLowerCase();
      const same=central.filter((x:any)=>norm(x.name)===norm(local.name));
-     const {data:alias,error:aliasError}=await supabase.from('broker_account_sources').select('broker_uuid').eq('source_device_id',deviceId).eq('source_local_id',String(local.id)).maybeSingle();
+     const {data:alias,error:aliasError}=await supabase!.from('broker_account_sources').select('broker_uuid').eq('source_device_id',deviceId).eq('source_local_id',String(local.id)).maybeSingle();
      if(aliasError)throw new Error('خواندن اتصال قبلی صراف «'+local.name+'» ناموفق بود: '+aliasError.message);
      const exact=same.filter((x:any)=>x.source_device_id===deviceId&&String(x.source_local_id)===String(local.id));
      let canonical=(alias?.broker_uuid?central.find((x:any)=>x.id===alias.broker_uuid):null)||(exact.length===1?exact[0]:(same.length===1?same[0]:null));
@@ -2160,7 +2160,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         }else{
          const existing=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE',String(mapped.name||''));
          if(existing){
-          const {data:sourceAlias,error:sourceAliasError}=await syncClient.from('broker_account_sources').select('broker_uuid').eq('source_device_id',remote.origin_device_id).eq('source_local_id',String(remote.local_id)).maybeSingle();
+          const {data:sourceAlias,error:sourceAliasError}=await supabase!.from('broker_account_sources').select('broker_uuid').eq('source_device_id',remote.origin_device_id).eq('source_local_id',String(remote.local_id)).maybeSingle();
           if(sourceAliasError)throw new Error('بررسی هویت صراف محلی ناموفق بود: '+sourceAliasError.message);
           if(sourceAlias?.broker_uuid!==remote.broker_uuid){skipped++;continue;}
           localId=existing.id;
