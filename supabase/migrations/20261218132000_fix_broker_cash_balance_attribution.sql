@@ -41,11 +41,11 @@ BEGIN
       AND r.payload->>'direction'='OUTGOING' AND r.payload->>'status' IN ('PENDING','PAID')
       AND coalesce(nullif(r.payload->>'sender_customer_id','')::numeric,0)<=0 AND coalesce(r.payload->>'sender_party_type','BROKER')='BROKER'
     UNION ALL
-    SELECT coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid,payer.assigned_broker_uuid) AS broker_uuid,
+    SELECT coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid) AS broker_uuid,
       r.payload->>'payment_currency_code' AS currency_code,-coalesce(nullif(r.payload->>'payment_amount','')::numeric,0) AS amount
-    FROM records r LEFT JOIN public.user_profiles payer ON payer.user_id=nullif(r.payload->>'paid_by_user_id','')::uuid AND payer.active=true
+    FROM records r
     WHERE r.source_table='remittances'
-      AND coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid,payer.assigned_broker_uuid) IS NOT NULL
+      AND coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid) IS NOT NULL
       AND r.payload->>'direction'='INCOMING' AND r.payload->>'status'='PAID'
     UNION ALL
     SELECT coalesce(r.broker_uuid,creator.assigned_broker_uuid) AS broker_uuid,r.payload->>'fee_currency_code' AS currency_code,
