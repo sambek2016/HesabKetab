@@ -2178,15 +2178,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(rows.length<pageSize)break;
     offset+=pageSize;
    }
-   if(profile.role==='employee'&&(profile.allowed_modules||[]).includes('brokers')){
+   if(profile.role==='employee'&&((profile.allowed_modules||[]).includes('brokers')||(profile.allowed_modules||[]).includes('remittances'))){
     const {data:directoryRows,error:directoryError}=await supabase.from('broker_accounts').select('id,name,source_device_id').eq('active',true).order('name');
     if(directoryError)throw new Error('دریافت فهرست صراف‌های مدیر ناموفق بود: '+directoryError.message);
     await db.runAsync('DELETE FROM broker_directory_cache');
     for(const item of directoryRows||[]){
      const mapped=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',item.id);
      let localId:number;
-     if(item.id===profile.assigned_broker_uuid)localId=Number(profile.broker_id);
-     else if(mapped)localId=Number(mapped.local_broker_id);
+     if(mapped)localId=Number(mapped.local_broker_id);
      else{let hash=0;for(let i=0;i<item.id.length;i++)hash=(Math.imul(hash,31)+item.id.charCodeAt(i))|0;localId=-(Math.abs(hash)%1000000000+1);await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'manager-directory');}
      await db.runAsync('INSERT OR REPLACE INTO broker_directory_cache(broker_uuid,name,local_broker_id) VALUES(?,?,?)',item.id,item.name,localId);
     }
@@ -3466,16 +3465,22 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const currencies=['USD','AFN','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const load=useCallback(async()=>{
-  const brokerRows=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name');
-  setBrokers(brokerRows);
+  let brokerRows=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name');
   let effectiveAssignedId:number|null=null;
   if(isEmployee){
    if(assignedBrokerUuid){
+    const directory=await db.getFirstAsync<{local_broker_id:number;name:string}>('SELECT local_broker_id,name FROM broker_directory_cache WHERE broker_uuid=? AND local_broker_id IS NOT NULL LIMIT 1',assignedBrokerUuid);
     const link=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=? ORDER BY updated_at DESC LIMIT 1',assignedBrokerUuid);
-    if(link&&brokerRows.some(b=>Number(b.id)===Number(link.local_broker_id)))effectiveAssignedId=Number(link.local_broker_id);
+    const localId=directory?.local_broker_id??link?.local_broker_id??null;
+    if(localId!==null){
+     effectiveAssignedId=Number(localId);
+     brokerRows=[{id:effectiveAssignedId,name:directory?.name||brokerRows.find(b=>Number(b.id)===effectiveAssignedId)?.name||'صراف اختصاص‌یافته'}];
+    }
    }
    if(effectiveAssignedId===null&&assignedBrokerId!==null&&assignedBrokerId!==undefined&&brokerRows.some(b=>Number(b.id)===Number(assignedBrokerId)))effectiveAssignedId=Number(assignedBrokerId);
+   if(effectiveAssignedId===null)brokerRows=[];
   }
+  setBrokers(brokerRows);
   setEmployeeAssignedBrokerId(effectiveAssignedId);
   setRows(await db.getAllAsync<Remittance>('SELECT * FROM remittances '+(isEmployee?'WHERE created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?':'')+' ORDER BY COALESCE(created_at,date || \' 00:00:00\') DESC,id DESC',...(isEmployee?[currentUserId||'',effectiveAssignedId||0,effectiveAssignedId||0]:[])));
   setCustomers(await db.getAllAsync<{id:number;name:string;owner_user_id:string|null}>('SELECT id,name,owner_user_id FROM customers '+(isEmployee&&!showManagerData?'WHERE owner_user_id=? ':'')+'ORDER BY name',...(isEmployee&&!showManagerData?[currentUserId||'']:[])));
