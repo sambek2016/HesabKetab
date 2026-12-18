@@ -3,13 +3,13 @@
     "name": "حساب کتاب",
     "slug": "hesab-ketab-rn",
     "owner": "sambeks-team",
-    "version": "1.0.46",
+    "version": "1.0.47",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
       "package": "com.example.hesabketab.rn",
-      "versionCode": 48,
+      "versionCode": 49,
       "adaptiveIcon": {
         "backgroundColor": "#061a48",
         "foregroundImage": "./assets/icon.png"
