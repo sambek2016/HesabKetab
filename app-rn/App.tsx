@@ -2101,7 +2101,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         }
        }
        if(table==='remittances'&&mapped.tracking_number){
-        const existing=await db.getFirstAsync<{id:number}>(`SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?))`,Number(mapped.broker_id)||0,String(mapped.tracking_number));
+        const linkedBroker=remote.broker_uuid?await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=? LIMIT 1',remote.broker_uuid):null;
+        const matchBrokerId=linkedBroker?.local_broker_id??(Number(mapped.broker_id)||0);
+        const existing=await db.getFirstAsync<{id:number}>(`SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?))`,matchBrokerId,String(mapped.tracking_number));
         if(existing)localId=existing.id;
        }
        if(!localId){
