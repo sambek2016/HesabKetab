@@ -4208,6 +4208,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      <Text style={styles.customerMeta}>مبلغ مبدأ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
       <Text style={styles.customerMeta}>مبلغ پرداختی مقصد: {selectedRemittance?money(selectedRemittance.payment_amount||selectedRemittance.amount)+' '+(selectedRemittance.payment_currency_code||selectedRemittance.currency_code):''}</Text>
       <Text style={styles.customerMeta}>کارمزد: {selectedRemittance?money(selectedRemittance.fee||0)+' '+selectedRemittance.fee_currency_code:''}</Text>
+      {!!selectedRemittance&&Number(selectedRemittance.broker_fee||0)>0&&<Text style={styles.customerMeta}>کارمزد صراف: {money(selectedRemittance.broker_fee)} {selectedRemittance.broker_fee_currency_code||selectedRemittance.currency_code}</Text>}
      <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?dateBoth(selectedRemittance.date):''}</Text>
      <Text style={styles.customerMeta}>یادداشت: {selectedRemittance?.note||'ندارد'}</Text>
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
