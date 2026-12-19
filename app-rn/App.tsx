@@ -2951,7 +2951,7 @@ function AppShell() {
 
   // Register approved devices for server-side remittance event notifications.
   useEffect(()=>{
-   if(!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid)){setPushNotificationsReady(false);return;}
+   if(!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid))return;
    let alive=true;
    const registerPushDevice=async()=>{
     try{
@@ -2978,11 +2978,11 @@ function AppShell() {
       updated_at:new Date().toISOString()
      },{onConflict:'expo_push_token'});
      if(error)throw error;
-     if(alive)setPushNotificationsReady(true);
+
     }catch(error){console.warn('remote push registration failed',error);}
    };
    void registerPushDevice();
-   return()=>{alive=false;setPushNotificationsReady(false);};
+   return()=>{alive=false;};
   },[currentUserId,employeeBrokerUuid,isAdmin]);
   useEffect(()=>{
    const response=Notifications.addNotificationResponseReceivedListener(()=>{
