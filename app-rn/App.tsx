@@ -4177,7 +4177,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}{r.created_by_user_id===currentUserId&&syncedRemittanceIds[String(r.id)]?<Text style={{color:r.read_at?'#34B7F1':'#8B929A',fontWeight:'800'}}> {r.read_at?'✓✓':r.delivered_at?'✓✓':'✓'}</Text>:null}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
-     <Text style={styles.customerMeta}>کارمزد: {money(r.fee||0)} {r.fee_currency_code}</Text>
+     <Text style={styles.customerMeta}>کارمزد حواله: {money(r.fee||0)} {r.fee_currency_code}</Text>
+     <Text style={styles.customerMeta}>کارمزد صراف: {money(r.broker_fee||0)} {r.broker_fee_currency_code||r.currency_code}</Text>
     
     {!!(r.destination_city||r.source_city)&&<Text style={styles.customerMeta}>مبدأ: {r.source_city||'—'}  |  شهر مقصد: {r.destination_city||'—'}</Text>}
     {!!r.note&&<Text style={styles.customerMeta}>{r.note}</Text>}
@@ -4208,7 +4209,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      <Text style={styles.customerMeta}>مبلغ مبدأ: {selectedRemittance?money(selectedRemittance.amount)+' '+selectedRemittance.currency_code:''}</Text>
       <Text style={styles.customerMeta}>مبلغ پرداختی مقصد: {selectedRemittance?money(selectedRemittance.payment_amount||selectedRemittance.amount)+' '+(selectedRemittance.payment_currency_code||selectedRemittance.currency_code):''}</Text>
       <Text style={styles.customerMeta}>کارمزد: {selectedRemittance?money(selectedRemittance.fee||0)+' '+selectedRemittance.fee_currency_code:''}</Text>
-      {!!selectedRemittance&&Number(selectedRemittance.broker_fee||0)>0&&<Text style={styles.customerMeta}>کارمزد صراف: {money(selectedRemittance.broker_fee)} {selectedRemittance.broker_fee_currency_code||selectedRemittance.currency_code}</Text>}
+      <Text style={styles.customerMeta}>کارمزد صراف: {selectedRemittance?money(selectedRemittance.broker_fee||0)+' '+(selectedRemittance.broker_fee_currency_code||selectedRemittance.currency_code):''}</Text>
      <Text style={styles.customerMeta}>تاریخ: {selectedRemittance?dateBoth(selectedRemittance.date):''}</Text>
      <Text style={styles.customerMeta}>یادداشت: {selectedRemittance?.note||'ندارد'}</Text>
      <Text style={styles.customerMeta}>عکس رسید: {selectedRemittance?.image_path?'ضمیمه شده':'ندارد'}</Text>
