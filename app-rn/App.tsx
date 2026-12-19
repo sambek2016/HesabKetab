@@ -3193,7 +3193,7 @@ function AboutScreen({onBack}:{onBack:()=>void}) {
     <Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>• همگام‌سازی اطلاعات با سرور برای دسترسی هماهنگ به اطلاعات</Text>
     <Divider />
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>اطلاعات برنامه</Text>
-    <Text style={{color:colors.muted,textAlign:'right'}}>نسخه برنامه: 1.0.0</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>نسخه برنامه: {Constants.expoConfig?.version||'نامشخص'}</Text>
     <Text style={{color:colors.muted,textAlign:'right'}}>فناوری: React Native و Expo</Text>
     <Divider />
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>سازنده</Text>
