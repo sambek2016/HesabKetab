@@ -36,6 +36,25 @@ let activeLanguage:'fa'|'en'='fa';
 const lightPalette={background:'#F2F5F9',surface:'#FFFFFF',surface2:'#E8EEF5',primary:'#1769AA',secondary:'#087E8B',text:'#172435',muted:'#536579',outline:'#C6D1DD'};
 const darkPalette={background:'#071426',surface:'#102541',surface2:'#142F50',primary:'#35A7FF',secondary:'#63D6E8',text:'#F4F8FF',muted:'#A9BDD5',outline:'#294B70'};
 function useAppearance(){const v=useContext(AppearanceContext);if(!v)throw new Error('تنظیمات ظاهر در دسترس نیست');return v;}
+function SectionInfoTitle({title,description}:{title:string;description:string}){
+ const [visible,setVisible]=useState(false);
+ const {mode}=useAppearance();
+ const colors=mode==='dark'?darkPalette:lightPalette;
+ return <>
+  <View style={{flexDirection:'row-reverse',alignItems:'center',alignSelf:'stretch',gap:2}}>
+   <PaperText variant="titleMedium" style={{color:colors.text,textAlign:'right',flexShrink:1,fontWeight:'700'}}>{title}</PaperText>
+   <IconButton icon="information-outline" size={19} iconColor={colors.primary} onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
+  </View>
+  <Portal>
+   <PaperDialog visible={visible} onDismiss={()=>setVisible(false)} style={{backgroundColor:colors.surface}}>
+    <PaperDialog.Title style={{color:colors.text,textAlign:'right'}}>{title}</PaperDialog.Title>
+    <PaperDialog.Content><PaperText style={{color:colors.text,textAlign:'right',lineHeight:24}}>{description}</PaperText></PaperDialog.Content>
+    <PaperDialog.Actions><PaperButton onPress={()=>setVisible(false)}>فهمیدم</PaperButton></PaperDialog.Actions>
+   </PaperDialog>
+  </Portal>
+ </>;
+}
+
 const englishText:Record<string,string>={
 ['انتقال اطلاعات نسخه قدیمی Java']:'Import data from the old Java app',
 ['فایل پشتیبان DB که از برنامه Java گرفته‌ای انتخاب کن. اطلاعات موجود حذف نمی‌شود؛ مشتریان، صرافان، حواله‌ها، دریافت‌وپرداخت‌ها، خریدوفروش ارز و دفترکل‌ها به اطلاعات فعلی اضافه می‌شوند. موارد تکراری صراف و شماره حواله دوباره وارد نمی‌شوند.']:'Select the DB backup exported from the Java app. Existing data will not be deleted. Customers, brokers, remittances, payments, exchange transactions and ledgers will be added to the current data. Duplicate brokers and remittance numbers will not be imported again.',
@@ -3351,8 +3370,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
-              <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
-              <Text variant="bodySmall" style={styles.menuHint}>{item.description}</Text>
+              <SectionInfoTitle title={item.title} description={item.description}/> 
             </Card.Content>
           </Card>
         ))}
