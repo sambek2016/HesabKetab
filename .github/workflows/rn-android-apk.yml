@@ -1,12 +1,6 @@
 name: Build React Native Android APK
 
 on:
-  push:
-    branches:
-      - react-native-port
-    paths:
-      - "app-rn/**"
-      - ".github/workflows/rn-android-apk.yml"
   workflow_dispatch:
 
 permissions:
