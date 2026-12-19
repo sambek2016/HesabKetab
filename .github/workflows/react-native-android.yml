@@ -95,6 +95,17 @@ jobs:
       - name: Build standalone release APK (embed JavaScript bundle)
         working-directory: app-rn/android
         run: ./gradlew assembleRelease
+      - name: Verify APK version metadata
+        working-directory: app-rn/android
+        run: |
+          set -euo pipefail
+          SDK_BUILD_TOOLS="$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          AAPT="$ANDROID_HOME/build-tools/$SDK_BUILD_TOOLS/aapt"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          EXPECTED_VERSION="$(node -p "require('../app.json').expo.version")"
+          EXPECTED_CODE="$(node -p "require('../app.json').expo.android.versionCode")"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "versionCode='$EXPECTED_CODE' versionName='$EXPECTED_VERSION'"
       - name: Verify APK signed with Android debug key
         working-directory: app-rn/android
         run: |
