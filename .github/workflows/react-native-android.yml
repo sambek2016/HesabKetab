@@ -4,10 +4,9 @@ on:
   push:
     branches: [react-native-port]
     paths:
-      - 'app-rn/**'
-      - 'supabase/migrations/**'
+      - 'app-rn/app.json'
       - 'app-rn/package.json'
-      - '.github/workflows/react-native-android.yml'
+      - 'supabase/migrations/**'
   workflow_dispatch:
 
 permissions:
