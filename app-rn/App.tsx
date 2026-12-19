@@ -1871,6 +1871,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
     let saved:{id:string;updated_at:string}|null=null;
     let saveError:any=null;
+    let savedRemoteLocalId=record.local_id;
+    let savedOriginDeviceId=record.origin_device_id;
     if(profile.role==='employee'&&link){
      // ON CONFLICT still fires BEFORE INSERT triggers. Updating an existing row
      // directly is required for employee payment/cancellation identity guards.
@@ -1883,11 +1885,38 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       .select('id,updated_at').single();
      saved=result.data;saveError=result.error;
     }
+    // A legacy manager copy can be queued as a new row even though the same
+    // remittance was already created by the broker device. Reconcile only when
+    // the creator and identifying details match; otherwise keep the conflict
+    // visible instead of merging two genuinely different remittances.
+    if(saveError&&item.source_table==='remittances'&&/Tracking number already exists for this broker/i.test(String(saveError.message||''))){
+     const tracking=String(syncPayload.tracking_number||row.tracking_number||'').trim();
+     if(tracking&&recordBrokerUuid){
+      const {data:duplicate,error:duplicateLookupError}=await supabase.from('financial_records')
+       .select('id,local_id,origin_device_id,created_by,updated_at,payload')
+       .eq('source_table','remittances').eq('broker_uuid',recordBrokerUuid)
+       .eq('payload->>tracking_number',tracking).is('deleted_at',null).maybeSingle();
+      if(duplicateLookupError)throw duplicateLookupError;
+      if(duplicate){
+       const existingPayload=(duplicate.payload&&typeof duplicate.payload==='object')?duplicate.payload:{};
+       const sameCreator=String(existingPayload.created_by_user_id||duplicate.created_by||'')===String(row.created_by_user_id||recordCreator||'');
+       const sameFields=['direction','sender_name','receiver_name','amount','currency_code','date'].every(
+        field=>String(existingPayload[field]??'').trim().toLowerCase()===String(syncPayload[field]??row[field]??'').trim().toLowerCase()
+       );
+       if(sameCreator&&sameFields){
+        saved={id:duplicate.id,updated_at:duplicate.updated_at};
+        savedRemoteLocalId=String(duplicate.local_id);
+        savedOriginDeviceId=String(duplicate.origin_device_id);
+        saveError=null;
+       }
+      }
+     }
+    }
     if(saveError)throw saveError;
     if(!saved)throw new Error('سرور رکورد همگام‌سازی‌شده را برنگرداند.');
     await db.runAsync(
      'INSERT OR REPLACE INTO cloud_sync_links(source_table,local_id,remote_local_id,origin_device_id,remote_id,remote_updated_at) VALUES(?,?,?,?,?,?)',
-     item.source_table,item.local_id,record.local_id,record.origin_device_id,saved.id,saved.updated_at
+     item.source_table,item.local_id,savedRemoteLocalId,savedOriginDeviceId,saved.id,saved.updated_at
     );
     await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);
     }catch(error:any){
@@ -2175,7 +2204,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         if(existing)localId=existing.id;
        }
        if(!localId){
-        const insertCols=Object.keys(values).filter(k=>table==='exchange_rates'||k!==key);
+        // Numeric SQLite IDs are local to each device. Never reuse a foreign
+        // device's primary key when importing a new cloud record; allocate a
+        // local ID and preserve the cross-device identity in cloud_sync_links.
+        const insertCols=Object.keys(values).filter(k=>table==='exchange_rates'||remote.origin_device_id===deviceId||k!==key);
         if(!insertCols.length){skipped++;continue;}
         const result=await db.runAsync('INSERT INTO '+table+' ('+insertCols.join(',')+') VALUES ('+insertCols.map(()=>'?').join(',')+')',...insertCols.map(k=>values[k]));
         localId=table==='exchange_rates'?String(values.currency_code):result.lastInsertRowId;
