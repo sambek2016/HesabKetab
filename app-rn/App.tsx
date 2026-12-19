@@ -2148,8 +2148,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(table==='brokers'&&profile.role==='employee'){
        if(!remote.broker_uuid||(remote.broker_uuid!==profile.assigned_broker_uuid&&!(profile.allowed_modules||[]).includes('brokers'))){skipped++;continue;}
        const brokerLink=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',remote.broker_uuid);
-       if(remote.broker_uuid===profile.assigned_broker_uuid)localId=Number(profile.broker_id);
-       else if(brokerLink)localId=Number(brokerLink.local_broker_id);
+       if(remote.broker_uuid===profile.assigned_broker_uuid){
+        localId=Number(profile.broker_id);
+        // A prior directory-only sync may have created a negative alias for
+        // this same broker. Keep exactly one mapping for the assigned broker.
+        await db.runAsync('DELETE FROM canonical_broker_links WHERE broker_uuid=? AND local_broker_id<>?',remote.broker_uuid,localId);
+       }else if(brokerLink)localId=Number(brokerLink.local_broker_id);
        else{let hash=0;for(let i=0;i<remote.broker_uuid.length;i++)hash=(Math.imul(hash,31)+remote.broker_uuid.charCodeAt(i))|0;localId=-(Math.abs(hash)%1000000000+1);await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,remote.broker_uuid,'manager-directory');}
        values[key]=localId;
        const existingBroker=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE id=?',localId);
@@ -2335,9 +2339,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if(directoryError)throw new Error('دریافت فهرست صراف‌های مدیر ناموفق بود: '+directoryError.message);
     await db.runAsync('DELETE FROM broker_directory_cache');
     for(const item of directoryRows||[]){
-     const mapped=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',item.id);
+     const mapped=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=? ORDER BY updated_at DESC LIMIT 1',item.id);
+     const assignedLocalId=profile.role==='employee'&&String(item.id)===String(profile.assigned_broker_uuid)&&Number(profile.broker_id)>0?Number(profile.broker_id):null;
      let localId:number;
-     if(mapped)localId=Number(mapped.local_broker_id);
+     if(assignedLocalId!==null){
+      localId=assignedLocalId;
+      await db.runAsync('DELETE FROM canonical_broker_links WHERE broker_uuid=? AND local_broker_id<>?',item.id,localId);
+      await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'manager-directory');
+     }else if(mapped)localId=Number(mapped.local_broker_id);
      else{let hash=0;for(let i=0;i<item.id.length;i++)hash=(Math.imul(hash,31)+item.id.charCodeAt(i))|0;localId=-(Math.abs(hash)%1000000000+1);await db.runAsync('INSERT OR REPLACE INTO canonical_broker_links(local_broker_id,broker_uuid,source_device_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)',localId,item.id,'manager-directory');}
      await db.runAsync('INSERT OR REPLACE INTO broker_directory_cache(broker_uuid,name,local_broker_id) VALUES(?,?,?)',item.id,item.name,localId);
     }
@@ -3765,7 +3774,10 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(assignedBrokerUuid){
     const directory=await db.getFirstAsync<{local_broker_id:number;name:string}>('SELECT local_broker_id,name FROM broker_directory_cache WHERE broker_uuid=? AND local_broker_id IS NOT NULL LIMIT 1',assignedBrokerUuid);
     const link=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=? ORDER BY updated_at DESC LIMIT 1',assignedBrokerUuid);
-    const localId=link?.local_broker_id??directory?.local_broker_id??null;
+    const profileLocalId=Number(assignedBrokerId||0);
+    // The employee profile's assigned broker_id is the canonical local row ID
+    // used when importing this broker. Prefer it over any stale directory alias.
+    const localId=profileLocalId>0?profileLocalId:(link?.local_broker_id??directory?.local_broker_id??null);
     if(localId!==null){
      effectiveAssignedId=Number(localId);
      brokerRows=[{id:effectiveAssignedId,name:directory?.name||brokerRows.find(b=>Number(b.id)===effectiveAssignedId)?.name||'صراف اختصاص‌یافته'}];
