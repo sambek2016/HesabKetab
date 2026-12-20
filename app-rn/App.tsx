@@ -2039,7 +2039,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(!client||!activeUserId||payload.delivered_at)return;
      const createdBy=String(payload.created_by_user_id||'');
      const employeeRecipient=profile.role==='employee'&&!!profile.assigned_broker_uuid&&createdBy!==activeUserId&&
-      (String(payload.forwarded_broker_uuid||brokerUuid||'')===String(profile.assigned_broker_uuid));
+      (String(payload.forwarded_broker_uuid||'')===String(profile.assigned_broker_uuid)||String(brokerUuid||'')===String(profile.assigned_broker_uuid));
      const centerRecipient=profile.role==='admin'&&createdBy!==activeUserId&&
       (payload.payer_party_type==='CENTER'||payload.sender_party_type==='BROKER');
      if(!employeeRecipient&&!centerRecipient)return;
