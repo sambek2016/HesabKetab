@@ -3410,9 +3410,9 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
         }),...(allowedModules.includes('pinSettings')?[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'}]:[]),...(allowedModules.includes('support')?[{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنما و دریافت کمک'}]:[])]).map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
-              <View style={{alignItems:'center',justifyContent:'center',width:'100%',gap:5}}>
+              <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',gap:6}}>
+                <View style={{flex:1,alignItems:'flex-end',minWidth:0}}><SectionInfoTitle title={item.title} description={item.description}/></View>
                 <View style={styles.iconBubble}><Icon source={item.icon} size={23} color="#FFFFFF" /></View>
-                <View style={{width:'100%',alignItems:'center'}}><SectionInfoTitle title={item.title} description={item.description}/></View>
               </View>
             </Card.Content>
           </Card>
@@ -5844,12 +5844,12 @@ const buildStyles=()=>({
   sectionHead: { marginTop: 20, marginBottom: 14, alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 10, gap: 3, borderRightWidth: 4, borderRightColor: colors.secondary, backgroundColor: colors.surface2, borderRadius: 12 },
   sectionTitle: { color: colors.text, fontSize: 20, fontWeight: '800' },
   sectionCaption: { color: colors.muted, marginTop: 3 },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'flex-start', rowGap: 8, columnGap: 8 },
-  menuCard: { width: '31.5%', minHeight: 78, borderRadius: 13, borderWidth: 1, borderColor: '#FFFFFF88', overflow: 'hidden', elevation: 2 },
-  menuContent: { minHeight: 76, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 5 },
-  iconBubble: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#FFFFFF12', borderWidth: 1, borderColor: '#FFFFFFB8', alignItems: 'center', justifyContent: 'center', elevation: 2, shadowColor: '#FFFFFF', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
-  menuTitle: { color: '#FFFFFF', textAlign: 'center', marginTop: 0, fontWeight: '700', fontSize: 11 },
-  menuHint: { color: '#FFFFFFE0', textAlign: 'center', marginTop: 2, lineHeight: 15, fontSize: 10 },
+  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, columnGap: 0 },
+  menuCard: { width: '48.5%', minHeight: 62, borderRadius: 13, borderWidth: 1, borderColor: '#FFFFFF88', overflow: 'hidden', elevation: 2 },
+  menuContent: { minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 6 },
+  iconBubble: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF12', borderWidth: 1, borderColor: '#FFFFFFB8', alignItems: 'center', justifyContent: 'center', elevation: 2, shadowColor: '#FFFFFF', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
+  menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 0, fontWeight: '700', fontSize: 12 },
+  menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 2, lineHeight: 14, fontSize: 10 },
   footer: { color: '#7894B5', textAlign: 'center', marginTop: 25 },
   screen: { flex: 1, backgroundColor: colors.background },
   appbar: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.outline, elevation: 2 },
