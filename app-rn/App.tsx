@@ -3642,7 +3642,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
        <Text style={styles.detailSectionTitle}>بیلانس</Text>
        <Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/>
       </View>
-      <View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.customerMeta}>این بیلانس، معاملات حساب صراف با مرکز را نشان می‌دهد؛ نقد واقعی در بخش «بیلانس نقد» جداگانه محاسبه می‌شود.</Text><DescriptionInfoButton title="بیلانس حساب صراف" description="این بیلانس گردش‌ها و معاملات حساب صراف با مرکز را نشان می‌دهد. پول نقد موجود در دست صراف در بخش بیلانس نقد جداگانه محاسبه می‌شود."/></View>
+      <View style={{flexDirection:'row-reverse',alignItems:'center'}}><DescriptionInfoButton title="بیلانس حساب صراف" description="این بیلانس گردش‌ها و معاملات حساب صراف با مرکز را نشان می‌دهد. پول نقد موجود در دست صراف در بخش بیلانس نقد جداگانه محاسبه می‌شود."/></View>
       {balancesExpanded&&(balanceError?<Text style={styles.customerMeta}>{balanceError}</Text>:<View style={styles.balanceGrid}>{['USD','AFN','PKR','IRR','TRY','SAR'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;const ourDebt=Math.max(0,v);const ourClaim=Math.max(0,-v);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:6}}><Text style={styles.balanceMeaning}>بدهی ما</Text><Text style={[styles.balanceValue,{color:ourDebt>0?'#FF9B9B':colors.text}]}>{money(ourDebt)}</Text></View><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:4}}><Text style={styles.balanceMeaning}>طلب ما</Text><Text style={[styles.balanceValue,{color:ourClaim>0?'#70DDB6':colors.text}]}>{money(ourClaim)}</Text></View></Surface>;})}</View>)}
       
      </>}
@@ -5142,7 +5142,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     </Surface>}
     <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس نقد</Text><DescriptionInfoButton title="بیلانس نقد" description="موجودی نقد ثبت‌شده را به تفکیک ارز نشان می‌دهد. حواله‌های پرداخت‌نشده در این محاسبه شامل نمی‌شوند."/></View><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
-     {personalExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی نقد واقعی صراف به تفکیک ارز؛ معاملات حساب با مرکز در بخش «بیلانس» جداگانه نمایش داده می‌شود.</Text>
+     {personalExpanded&&<><>
      {!!personalCashError&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{personalCashError}</Text>}
      <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'کسری نقدینه':v>0?'موجودی نقد':'صفر'}</Text></Surface>;})}</View>
      <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginTop:14}}>مصارف همین صراف (کسرشده از نقدینه)</Text>
@@ -5156,11 +5156,10 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    </Surface>}
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
-     
+     <View style={{flexDirection:'row-reverse',alignItems:'center',gap:4}}><Text style={{color:colors.text,fontWeight:'800'}}>حواله‌های پرداخت‌نشده</Text><DescriptionInfoButton title="حواله‌های پرداخت‌نشده" description="این حواله‌ها هنوز پرداخت نشده‌اند و در بیلانس نقدینه حساب نمی‌شوند. پس از ثبت پرداخت، از این فهرست خارج شده و اثرشان در بیلانس ثبت‌شده محاسبه می‌شود."/></View>
      <View style={{flexDirection:'row-reverse',alignItems:'center',gap:4}}><Chip compact>{pendingRemittances.length} حواله</Chip><Appbar.Action icon={pendingRemittancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setPendingRemittancesExpanded(v=>!v)} iconColor={colors.text}/></View>
     </View>
     {pendingRemittancesExpanded&&<>
-     <View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.customerMeta}>این حواله‌ها هنوز پرداخت نشده‌اند و در بیلانس نقدینه حساب نمی‌شوند. پس از ثبت پرداخت، از این فهرست خارج شده و اثرشان در بیلانس ثبت‌شده محاسبه می‌شود.</Text><DescriptionInfoButton title="حواله‌های پرداخت‌نشده" description="این حواله‌ها هنوز پرداخت نشده‌اند و در بیلانس نقدینه حساب نمی‌شوند. پس از ثبت پرداخت، اثرشان در بیلانس ثبت‌شده محاسبه می‌شود."/></View>
      {pendingRemittancesError?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{pendingRemittancesError}</Text>:pendingRemittances.length===0?<Text style={styles.customerMeta}>حوالهٔ پرداخت‌نشده‌ای وجود ندارد.</Text>:pendingRemittances.map(r=><View key={String(r.remittance_id)} style={{backgroundColor:colors.surface2,borderRadius:12,padding:11,marginTop:6,gap:4}}>
       <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'700',textAlign:'right'}}>حواله #{r.tracking_number||r.remittance_id}</Text><Text style={{color:colors.secondary,fontWeight:'700'}}>{money(Number(r.amount)||0)} {r.currency_code}</Text></View>
       <Text style={styles.customerMeta}>{r.direction==='OUTGOING'?'ارسالی':'دریافتی'} • {r.sender_name||'—'} ← {r.receiver_name||'—'}</Text>
