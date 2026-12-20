@@ -2599,9 +2599,9 @@ function SecurityGate({children}:{children:React.ReactNode}) {
 
 function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:ModuleKey;title:string;icon:string;description:string}[];onBack:()=>void;onOpen:(key:ModuleKey)=>void}) {
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={title} titleStyle={styles.appbarTitle}/></Appbar.Header>
-  <ScrollView contentContainerStyle={{padding:16,gap:12}}>
-   {items.map(item=><Card key={item.key} style={[styles.entryCard,{borderWidth:1,borderColor:colors.outline}]} onPress={()=>onOpen(item.key)}><Card.Content style={{flexDirection:I18nManager.isRTL?'row-reverse':'row',alignItems:'center',gap:12}}>
+  <Appbar.Header style={[styles.appbar,{height:50}]}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={title} titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{paddingHorizontal:14,paddingTop:6,paddingBottom:14,gap:9}}>
+   {items.map(item=><Card key={item.key} style={[styles.entryCard,{borderWidth:1,borderColor:colors.outline,marginBottom:0}]} onPress={()=>onOpen(item.key)}><Card.Content style={{flexDirection:I18nManager.isRTL?'row-reverse':'row',alignItems:'center',gap:12,paddingVertical:8}}>
     <Avatar.Icon size={44} icon={item.icon} style={{backgroundColor:colors.blue}} color="#FFFFFF"/>
     <View style={{flex:1,alignItems:'flex-end',gap:3}}><Text style={styles.customerName}>{item.title}</Text></View>
     <DescriptionInfoButton title={item.title} description={item.description}/>
