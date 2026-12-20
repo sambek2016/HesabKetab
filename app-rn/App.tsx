@@ -42,8 +42,20 @@ function SectionInfoTitle({title}:{title:string;description:string}){
  </View>;
 }
 
-function DescriptionInfoButton(_props:{title:string;description:string}){
- return null;
+function DescriptionInfoButton({title,description}:{title:string;description:string}){
+ const [visible,setVisible]=useState(false);
+ const {mode}=useAppearance();
+ const dialogColors=mode==='dark'?darkPalette:lightPalette;
+ return <>
+  <IconButton icon="information-outline" size={19} iconColor={dialogColors.secondary} onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
+  <Portal>
+   <PaperDialog visible={visible} onDismiss={()=>setVisible(false)} style={{backgroundColor:dialogColors.surface}}>
+    <PaperDialog.Title style={{color:dialogColors.text,textAlign:'right'}}>{title}</PaperDialog.Title>
+    <PaperDialog.Content><PaperText style={{color:dialogColors.text,textAlign:'right',lineHeight:25}}>{description}</PaperText></PaperDialog.Content>
+    <PaperDialog.Actions><PaperButton onPress={()=>setVisible(false)}>فهمیدم</PaperButton></PaperDialog.Actions>
+   </PaperDialog>
+  </Portal>
+ </>;
 }
 
 const englishText:Record<string,string>={
@@ -5144,13 +5156,13 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      {!brokerExpenseRows.some(x=>Number(x.amount)!==0)&&<Text style={{color:colors.muted,textAlign:'right'}}>برای این صراف مصرفی ثبت نشده است.</Text>}</>}
     </Surface>
    </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
-    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
-    {managerBalanceExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند.</Text>
+    <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><DescriptionInfoButton title="بیلانس مدیر • نقدینهٔ خالص" description="بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند."/></View><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
+    {managerBalanceExpanded&&<>
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
    </Surface>}
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
-     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>حواله‌های پرداخت‌نشده</Text>
+     
      <View style={{flexDirection:'row-reverse',alignItems:'center',gap:4}}><Chip compact>{pendingRemittances.length} حواله</Chip><Appbar.Action icon={pendingRemittancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setPendingRemittancesExpanded(v=>!v)} iconColor={colors.text}/></View>
     </View>
     {pendingRemittancesExpanded&&<>
