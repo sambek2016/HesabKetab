@@ -58,6 +58,22 @@ function SectionInfoTitle({title,description}:{title:string;description:string})
  </>;
 }
 
+function DescriptionInfoButton({title,description}:{title:string;description:string}){
+ const [visible,setVisible]=useState(false);
+ const {mode}=useAppearance();
+ const dialogColors=mode==='dark'?darkPalette:lightPalette;
+ return <>
+  <IconButton icon="information-outline" size={20} iconColor={colors.secondary} onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
+  <Portal>
+   <PaperDialog visible={visible} onDismiss={()=>setVisible(false)} style={{backgroundColor:dialogColors.surface}}>
+    <PaperDialog.Title style={{color:dialogColors.text,textAlign:'right'}}>{title}</PaperDialog.Title>
+    <PaperDialog.Content><PaperText style={{color:dialogColors.text,textAlign:'right',lineHeight:25}}>{description}</PaperText></PaperDialog.Content>
+    <PaperDialog.Actions><PaperButton onPress={()=>setVisible(false)}>فهمیدم</PaperButton></PaperDialog.Actions>
+   </PaperDialog>
+  </Portal>
+ </>;
+}
+
 const englishText:Record<string,string>={
 ['انتقال اطلاعات نسخه قدیمی Java']:'Import data from the old Java app',
 ['فایل پشتیبان DB که از برنامه Java گرفته‌ای انتخاب کن. اطلاعات موجود حذف نمی‌شود؛ مشتریان، صرافان، حواله‌ها، دریافت‌وپرداخت‌ها، خریدوفروش ارز و دفترکل‌ها به اطلاعات فعلی اضافه می‌شوند. موارد تکراری صراف و شماره حواله دوباره وارد نمی‌شوند.']:'Select the DB backup exported from the Java app. Existing data will not be deleted. Customers, brokers, remittances, payments, exchange transactions and ledgers will be added to the current data. Duplicate brokers and remittance numbers will not be imported again.',
@@ -2594,7 +2610,8 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
    {items.map(item=><Card key={item.key} style={[styles.entryCard,{borderWidth:1,borderColor:colors.outline}]} onPress={()=>onOpen(item.key)}><Card.Content style={{flexDirection:I18nManager.isRTL?'row-reverse':'row',alignItems:'center',gap:12}}>
     <Avatar.Icon size={44} icon={item.icon} style={{backgroundColor:colors.blue}} color="#FFFFFF"/>
-    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{item.title}</Text><Text style={styles.customerMeta}>{item.description}</Text></View>
+    <View style={{flex:1,alignItems:'flex-end',gap:3}}><Text style={styles.customerName}>{item.title}</Text><Text numberOfLines={2} style={styles.customerMeta}>{item.description}</Text></View>
+    <DescriptionInfoButton title={item.title} description={item.description}/>
     <Icon source="chevron-left" size={22} color={colors.muted}/>
    </Card.Content></Card>)}
   </ScrollView>
@@ -3355,6 +3372,10 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
             <IconButton icon="logout" mode="contained" containerColor={colors.surface2} size={23} iconColor={colors.orange} onPress={()=>Alert.alert('خروج از حساب','آیا می‌خواهید از حساب کاربری خارج شوید؟',[{text:'انصراف',style:'cancel'},{text:'خروج',style:'destructive',onPress:()=>signOut?.()}])} accessibilityLabel="خروج"/>
             <Text style={{fontSize:10,color:colors.muted}}>خروج</Text>
           </View>
+        </View>
+        <View style={{marginTop:14,paddingTop:13,borderTopWidth:1,borderTopColor:colors.outline,gap:4}}>
+          <Text style={{color:colors.text,textAlign:'right',fontSize:18,fontWeight:'800'}}>خوش آمدید</Text>
+          <Text style={{color:colors.muted,textAlign:'right',fontSize:12,lineHeight:19}}>مدیریت ساده و منظم حساب‌ها، حواله‌ها و معاملات شما</Text>
         </View>
       </Surface>
 
@@ -5792,8 +5813,8 @@ function PlaceholderScreen({ item, onBack }: { item: typeof menuItems[number]; o
 const buildStyles=()=>({
   root: { flex: 1, backgroundColor: colors.background },
   loading: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  dashboard: { padding: 16, paddingBottom: 42, gap: 10 },
-  hero: { backgroundColor: colors.surface, borderRadius: 24, padding: 19, borderWidth: 1, borderColor: colors.outline, elevation: 3 },
+  dashboard: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 48, gap: 8 },
+  hero: { backgroundColor: colors.surface, borderRadius: 26, padding: 18, borderWidth: 1, borderColor: colors.outline, elevation: 4 },
   heroTop: { flexDirection: I18nManager.isRTL?'row-reverse':'row', justifyContent: 'space-between', alignItems: 'center' },
   logo: { backgroundColor: colors.primary },
   chip: { backgroundColor: '#1B4168' },
@@ -5802,12 +5823,12 @@ const buildStyles=()=>({
   heroSubtitle: { color: colors.muted, textAlign: 'right', marginTop: 5 },
   heroLine: { height: 1, backgroundColor: colors.outline, marginVertical: 14 },
   heroFoot: { color: colors.secondary, textAlign: 'right' },
-  sectionHead: { marginTop: 24, marginBottom: 15, alignItems: 'flex-end' },
+  sectionHead: { marginTop: 17, marginBottom: 12, alignItems: 'flex-end', paddingHorizontal: 3, gap: 2 },
   sectionTitle: { color: colors.text },
   sectionCaption: { color: colors.muted, marginTop: 3 },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 15, columnGap: 0 },
-  menuCard: { width: '48.2%', minHeight: 166, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF55', overflow: 'hidden', elevation: 4 },
-  menuContent: { minHeight: 166, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 13, gap: 10 },
+  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 11, columnGap: 0 },
+  menuCard: { width: '48.5%', minHeight: 148, borderRadius: 20, borderWidth: 1, borderColor: '#FFFFFF55', overflow: 'hidden', elevation: 3 },
+  menuContent: { minHeight: 148, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 12, gap: 7 },
   iconBubble: { width: 44, height: 44, borderRadius: 15, backgroundColor: '#FFFFFF24', borderWidth: 1, borderColor: '#FFFFFF30', alignItems: 'center', justifyContent: 'center' },
   menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 9, fontWeight: '700' },
   menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 4, lineHeight: 19, fontSize: 11.5 },
