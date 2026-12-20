@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
     const userIds = [...new Set((candidates ?? []).map((d) => d.user_id))];
     const deviceIds = [...new Set((candidates ?? []).map((d) => d.device_id))];
     const [{ data: profiles, error: profilesError }, { data: approvedDevices, error: approvalsError }] = await Promise.all([
-      userIds.length ? admin.from("user_profiles").select("user_id").in("user_id", userIds).eq("active", true).eq("assigned_broker_uuid", event.broker_uuid) : Promise.resolve({ data: [], error: null }),
+      userIds.length ? admin.from("user_profiles").select("user_id").in("user_id", userIds).eq("active", true).eq("role", "employee").eq("assigned_broker_uuid", event.broker_uuid) : Promise.resolve({ data: [], error: null }),
       deviceIds.length ? admin.from("user_devices").select("id").in("id", deviceIds).eq("status", "approved") : Promise.resolve({ data: [], error: null }),
     ]);
     if (profilesError) throw profilesError;
