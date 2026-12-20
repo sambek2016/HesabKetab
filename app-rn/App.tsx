@@ -3413,7 +3413,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
             <Card.Content style={styles.menuContent}>
               <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',gap:6}}>
                 <View style={{flex:1,alignItems:'flex-end',minWidth:0}}><PaperText variant="titleMedium" style={{color:'#FFFFFF',textAlign:'right',flexShrink:1,fontWeight:'800'}}>{item.title}</PaperText></View>
-                <View style={styles.iconBubble}><Icon source={item.icon} size={23} color="#FFFFFF" /></View>
+                <View style={styles.iconBubble}><Icon source={item.icon} size={32} color="#FFFFFF" /></View>
               </View>
             </Card.Content>
           </Card>
@@ -5846,10 +5846,10 @@ const buildStyles=()=>({
   sectionHead: { marginTop: 20, marginBottom: 14, alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 10, gap: 3, borderRightWidth: 4, borderRightColor: colors.secondary, backgroundColor: colors.surface2, borderRadius: 12 },
   sectionTitle: { color: colors.text, fontSize: 20, fontWeight: '800' },
   sectionCaption: { color: colors.muted, marginTop: 3 },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, columnGap: 0 },
-  menuCard: { width: '48.5%', minHeight: 62, borderRadius: 13, borderWidth: 1, borderColor: '#FFFFFF88', overflow: 'hidden', elevation: 2 },
-  menuContent: { minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 6 },
-  iconBubble: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF12', borderWidth: 1, borderColor: '#FFFFFFB8', alignItems: 'center', justifyContent: 'center', elevation: 2, shadowColor: '#FFFFFF', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
+  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, columnGap: 0 },
+  menuCard: { width: '48.5%', minHeight: 94, borderRadius: 16, borderWidth: 1, borderColor: '#FFFFFF88', overflow: 'hidden', elevation: 2 },
+  menuContent: { minHeight: 92, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 9 },
+  iconBubble: { width: 52, height: 52, borderRadius: 16, backgroundColor: '#FFFFFF12', borderWidth: 1, borderColor: '#FFFFFFB8', alignItems: 'center', justifyContent: 'center', elevation: 2, shadowColor: '#FFFFFF', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
   menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 0, fontWeight: '900', fontSize: 15, lineHeight: 21 },
   menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 2, lineHeight: 14, fontSize: 10 },
   footer: { color: '#7894B5', textAlign: 'center', marginTop: 25 },
