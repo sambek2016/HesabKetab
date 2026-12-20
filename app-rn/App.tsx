@@ -2382,7 +2382,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
-   setSyncMessage(activeLanguage==='en'?'Successfully received '+received+' new changes from the server.':'دریافت '+received+' تغییر جدید از سرور موفق بود.');
+    setSyncMessage('');
    return true;
   }catch(e:any){
    if(isNetworkUnavailable(e))setOfflineMode(true);
@@ -2400,7 +2400,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const pullUpdates=async()=>{
    if(!active||AppState.currentState!=='active')return;
    if(running||syncPassLock.current){rerunRequested=true;return;}
-   running=true;syncPassLock.current=true;setSyncBusy(true);
+   running=true;syncPassLock.current=true;setSyncBusy(true);setSyncMessage('');
    try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;syncPassLock.current=false;setSyncBusy(false);if(rerunRequested&&active&&AppState.currentState==='active'){rerunRequested=false;void pullUpdates();}}
   };
   pullUpdates();
@@ -2434,8 +2434,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
  const syncNow=async():Promise<boolean>=>{
   if(!supabase||!session?.user?.id||!profile||syncPassLock.current){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
-  syncPassLock.current=true;setSyncBusy(true);setSyncMessage('همگام‌سازی با سرور در حال انجام است…');
-  try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(!result.pullSucceeded||!result.mergeSucceeded)return false;setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('اطلاعات سرور دریافت و در گوشی به‌روزرسانی شد؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);return true;}setSyncMessage('دریافت و ارسال اطلاعات با سرور با موفقیت انجام شد.');return true;}
+  syncPassLock.current=true;setSyncBusy(true);setSyncMessage('');
+  try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(!result.pullSucceeded||!result.mergeSucceeded)return false;setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('اطلاعات سرور دریافت و در گوشی به‌روزرسانی شد؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);return true;}setSyncMessage('');return true;}
   catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{syncPassLock.current=false;setSyncBusy(false);}
  };
@@ -2474,7 +2474,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  </View>;
  return <CloudSyncContext.Provider value={syncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   {offlineMode&&<View style={{backgroundColor:'#7A4B13',paddingHorizontal:14,paddingVertical:8,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:'#FFFFFF',fontSize:12,flex:1}}>حالت آفلاین؛ اطلاعات محلی فعال است. {pendingCount>0?'تغییرات در صف ارسال: '+pendingCount:''}</Text><Button compact textColor="#FFFFFF" onPress={()=>{void syncNow();}}>تلاش برای اتصال</Button></View>}
-  {(syncBusy||!!syncMessage)&&<View style={{backgroundColor:'#26384B',paddingHorizontal:14,paddingVertical:8}}><Text style={{color:'#FFFFFF',fontSize:12,textAlign:'right',lineHeight:20}}>{syncBusy?'همگام‌سازی با سرور در حال انجام است…':syncMessage}</Text>{!syncBusy&&<Button compact textColor="#FFFFFF" onPress={()=>setSyncMessage('')}>بستن</Button>}</View>}
+  {!!syncMessage&&!syncBusy&&<View style={{backgroundColor:'#8B2525',paddingHorizontal:14,paddingVertical:8}}><Text style={{color:'#FFFFFF',fontSize:12,textAlign:'right',lineHeight:20}}>{syncMessage}</Text><Button compact textColor="#FFFFFF" onPress={()=>setSyncMessage('')}>بستن</Button></View>}
   <View style={{flex:1,minWidth:0}}>{children}</View>
  </View></AuthActionsContext.Provider></CloudSyncContext.Provider>;
 }
