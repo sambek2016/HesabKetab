@@ -3761,13 +3761,11 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    for(let i=0;i<loadedRemittances.length;i++){
     const item=loadedRemittances[i];
     if(item.read_at||item.created_by_user_id===currentUserId)continue;
-    const assignedId=effectiveAssignedId??assignedBrokerId??null;
-    const employeeRecipient=isEmployee&&assignedId!==null&&Number(assignedId)>0&&(
-     (Number(item.forwarded_broker_id||0)>0&&Number(item.forwarded_broker_id)===Number(assignedId))||
-     Number(item.broker_id)===Number(assignedId)
-    );
+    // The server is the authority for recipient identity. Do not gate employee
+    // receipts on local broker IDs: manager-created rows can use a different
+    // local alias even when their canonical broker UUID belongs to this employee.
     const centerRecipient=!isEmployee&&(item.payer_party_type==='CENTER'||item.sender_party_type==='BROKER');
-    if(!employeeRecipient&&!centerRecipient)continue;
+    if(!isEmployee&&!centerRecipient)continue;
     try{
      const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(item.id));
      if(!link?.remote_id)continue;
@@ -3786,10 +3784,11 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  },[db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData]);
  const openRemittanceDetails=async(r:Remittance)=>{
   let detailRow=r;
-  const receiptBrokerId=employeeAssignedBrokerId??assignedBrokerId??0;
-  const isReceiptRecipient=isEmployee
-   ?(Number(r.forwarded_broker_id||0)===Number(receiptBrokerId)||Number(r.broker_id)===Number(receiptBrokerId))
-   :r.created_by_user_id!==currentUserId&&(r.payer_party_type==='CENTER'||r.sender_party_type==='BROKER');
+  // Let the server validate employee recipient identity by canonical broker UUID.
+  // Local numeric broker IDs are not reliable across manager/employee devices.
+  const isReceiptRecipient=r.created_by_user_id!==currentUserId&&(
+   isEmployee||(r.payer_party_type==='CENTER'||r.sender_party_type==='BROKER')
+  );
   if(isReceiptRecipient&&supabase){
    try{
     const link=await db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
