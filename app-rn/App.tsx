@@ -36,9 +36,10 @@ let activeLanguage:'fa'|'en'='fa';
 const lightPalette={background:'#F2F5F9',surface:'#FFFFFF',surface2:'#E8EEF5',primary:'#1769AA',secondary:'#087E8B',text:'#172435',muted:'#536579',outline:'#C6D1DD'};
 const darkPalette={background:'#071426',surface:'#102541',surface2:'#142F50',primary:'#35A7FF',secondary:'#63D6E8',text:'#F4F8FF',muted:'#A9BDD5',outline:'#294B70'};
 function useAppearance(){const v=useContext(AppearanceContext);if(!v)throw new Error('تنظیمات ظاهر در دسترس نیست');return v;}
-function SectionInfoTitle({title}:{title:string;description:string}){
- return <View style={{alignSelf:'stretch'}}>
+function SectionInfoTitle({title,description}:{title:string;description:string}){
+ return <View style={{alignSelf:'stretch',flexDirection:'row-reverse',alignItems:'center',gap:2}}>
   <PaperText variant="titleMedium" style={{color:'#FFFFFF',textAlign:'right',flexShrink:1,fontWeight:'800'}}>{title}</PaperText>
+  <DescriptionInfoButton title={title} description={description}/>
  </View>;
 }
 
@@ -2602,7 +2603,7 @@ function GroupScreen({title,items,onBack,onOpen}:{title:string;items:{key:Module
   <ScrollView contentContainerStyle={{padding:16,gap:12}}>
    {items.map(item=><Card key={item.key} style={[styles.entryCard,{borderWidth:1,borderColor:colors.outline}]} onPress={()=>onOpen(item.key)}><Card.Content style={{flexDirection:I18nManager.isRTL?'row-reverse':'row',alignItems:'center',gap:12}}>
     <Avatar.Icon size={44} icon={item.icon} style={{backgroundColor:colors.blue}} color="#FFFFFF"/>
-    <View style={{flex:1,alignItems:'flex-end',gap:3}}><Text style={styles.customerName}>{item.title}</Text><Text numberOfLines={2} style={styles.customerMeta}>{item.description}</Text></View>
+    <View style={{flex:1,alignItems:'flex-end',gap:3}}><Text style={styles.customerName}>{item.title}</Text></View>
     <DescriptionInfoButton title={item.title} description={item.description}/>
     <Icon source="chevron-left" size={22} color={colors.muted}/>
    </Card.Content></Card>)}
