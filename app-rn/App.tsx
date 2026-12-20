@@ -2980,26 +2980,47 @@ function AppShell() {
   const [currentUserEmail,setCurrentUserEmail]=useState('');
 
 
-  // Register approved devices for server-side remittance event notifications.
+  // Push v2: a fresh Android channel avoids stale channel settings from older APKs.
   useEffect(()=>{
    if(!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid))return;
    let alive=true;
+   let registering=false;
+   let retryTimer: ReturnType<typeof setInterval>|undefined;
    const registerPushDevice=async()=>{
+    if(!alive||registering)return;
+    registering=true;
     try{
      let permission=await Notifications.getPermissionsAsync();
      if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
      if(!permission.granted)return;
-     if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('remittance-events',{name:'اعلان حواله‌ها',importance:Notifications.AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,250,150,250]});
+     if(Platform.OS==='android'){
+      await Notifications.setNotificationChannelAsync('remittance-events-v2',{
+       name:'اعلان‌های حواله',
+       description:'اعلان ثبت و پرداخت حواله‌ها',
+       importance:Notifications.AndroidImportance.MAX,
+       sound:'default',
+       vibrationPattern:[0,250,150,250],
+       enableVibrate:true,
+       showBadge:true,
+      });
+     }
      const deviceFingerprint=await SecureStore.getItemAsync('hesab-ketab-sync-device-v1');
      if(!deviceFingerprint)return;
-     const {data:approvedDevice,error:deviceError}=await supabase!.from('user_devices').select('id').eq('user_id',currentUserId).eq('device_fingerprint',deviceFingerprint).eq('status','approved').maybeSingle();
-     if(deviceError)throw deviceError;
+     let approvedDevice:{id:string}|null=null;
+     for(let attempt=0;attempt<4&&alive&&!approvedDevice;attempt++){
+      const {data,error}=await supabase!.from('user_devices').select('id')
+       .eq('user_id',currentUserId).eq('device_fingerprint',deviceFingerprint)
+       .eq('status','approved').maybeSingle();
+      if(error)throw error;
+      approvedDevice=data;
+      if(!approvedDevice&&attempt<3)await new Promise(resolve=>setTimeout(resolve,1500));
+     }
      if(!approvedDevice)return;
      const projectId=Constants.expoConfig?.extra?.eas?.projectId||(Constants as any).easConfig?.projectId;
-     if(!projectId){console.warn('Push notifications need an Expo EAS project ID and Android FCM credentials.');return;}
+     if(!projectId)throw new Error('شناسه پروژه اعلان تنظیم نشده است.');
      const expoPushToken=(await Notifications.getExpoPushTokenAsync({projectId})).data;
      if(!alive)return;
-     const {error}=await supabase!.from('push_devices').upsert({
+     const {error:saveError}=await supabase!.from('push_devices').upsert({
       user_id:currentUserId,
       device_id:approvedDevice.id,
       broker_uuid:isAdmin?null:employeeBrokerUuid,
@@ -3008,21 +3029,33 @@ function AppShell() {
       active:true,
       updated_at:new Date().toISOString()
      },{onConflict:'expo_push_token'});
-     if(error)throw error;
-
-    }catch(error){console.warn('remote push registration failed',error);}
+     if(saveError)throw saveError;
+     console.info('Push v2 device registered',Platform.OS,isAdmin?'admin':'employee');
+    }catch(error){console.warn('Push v2 registration failed',error);}
+    finally{registering=false;}
    };
    void registerPushDevice();
-   return()=>{alive=false;};
+   const appStateSubscription=AppState.addEventListener('change',state=>{
+    if(state==='active')void registerPushDevice();
+   });
+   retryTimer=setInterval(()=>void registerPushDevice(),60000);
+   return()=>{
+    alive=false;
+    appStateSubscription.remove();
+    if(retryTimer)clearInterval(retryTimer);
+   };
   },[currentUserId,employeeBrokerUuid,isAdmin]);
   useEffect(()=>{
+   const received=Notifications.addNotificationReceivedListener(notification=>{
+    console.info('Push v2 received',notification.request.content.data?.eventType??'event');
+   });
    const response=Notifications.addNotificationResponseReceivedListener(()=>{
     setScreen('remittances');
    });
-   void Notifications.getLastNotificationResponseAsync().then((last)=>{
+   void Notifications.getLastNotificationResponseAsync().then(last=>{
     if(last?.notification?.request?.content?.data?.eventType)setScreen('remittances');
    }).catch(()=>{});
-   return()=>response.remove();
+   return()=>{received.remove();response.remove();};
   },[]);
 
   const [allowedModules,setAllowedModules]=useState<ModuleKey[]>([]);
