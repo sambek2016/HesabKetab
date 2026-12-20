@@ -3357,16 +3357,8 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
             <Text style={{fontSize:10,color:colors.muted}}>خروج</Text>
           </View>
         </View>
-        <View style={{marginTop:14,paddingTop:13,borderTopWidth:1,borderTopColor:colors.outline,gap:4}}>
-          <Text style={{color:colors.text,textAlign:'right',fontSize:18,fontWeight:'800'}}>خوش آمدید</Text>
-          <Text style={{color:colors.muted,textAlign:'right',fontSize:12,lineHeight:19}}>مدیریت ساده و منظم حساب‌ها، حواله‌ها و معاملات شما</Text>
-        </View>
       </Surface>
 
-      <View style={styles.sectionHead}>
-        <Text variant="titleLarge" style={styles.sectionTitle}>بخش‌های مالی</Text>
-        <Text variant="bodySmall" style={styles.sectionCaption}>برای ورود، یک بخش را انتخاب کنید</Text>
-      </View>
       <View style={styles.grid}>
         {(isAdmin?menuItems.filter(item=>item.key!=='settings'):[...menuItems.filter(item=>{
           if(['inbox','devices','employees','settings'].includes(item.key))return false;
@@ -3377,7 +3369,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
         }),...(allowedModules.includes('pinSettings')?[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'}]:[]),...(allowedModules.includes('support')?[{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنما و دریافت کمک'}]:[])]).map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
-              <View style={styles.iconBubble}><Icon source={item.icon} size={27} color="#FFFFFF" /></View>
+              <View style={styles.iconBubble}><Icon source={item.icon} size={22} color="#FFFFFF" /></View>
               <SectionInfoTitle title={item.title} description={item.description}/> 
             </Card.Content>
           </Card>
@@ -5813,7 +5805,7 @@ const buildStyles=()=>({
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 11, columnGap: 0 },
   menuCard: { width: '48.5%', minHeight: 154, borderRadius: 23, borderWidth: 1.5, borderColor: '#FFFFFF88', overflow: 'hidden', elevation: 5 },
   menuContent: { minHeight: 154, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, gap: 9 },
-  iconBubble: { width: 50, height: 50, borderRadius: 17, backgroundColor: '#FFFFFF30', borderWidth: 1, borderColor: '#FFFFFF55', alignItems: 'center', justifyContent: 'center' },
+  iconBubble: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#FFFFFF30', borderWidth: 1, borderColor: '#FFFFFF55', alignItems: 'center', justifyContent: 'center' },
   menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 9, fontWeight: '700' },
   menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 4, lineHeight: 19, fontSize: 11.5 },
   footer: { color: '#7894B5', textAlign: 'center', marginTop: 25 },
