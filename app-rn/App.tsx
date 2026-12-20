@@ -5805,7 +5805,7 @@ const buildStyles=()=>({
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 11, columnGap: 0 },
   menuCard: { width: '48.5%', minHeight: 154, borderRadius: 23, borderWidth: 1.5, borderColor: '#FFFFFF88', overflow: 'hidden', elevation: 5 },
   menuContent: { minHeight: 154, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, gap: 9 },
-  iconBubble: { width: 66, height: 66, borderRadius: 23, backgroundColor: '#FFFFFF24', borderWidth: 2, borderColor: '#FFFFFF88', alignItems: 'center', justifyContent: 'center', elevation: 2 },
+  iconBubble: { width: 66, height: 66, borderRadius: 23, backgroundColor: '#FFFFFF12', borderWidth: 1.5, borderColor: '#FFFFFFB8', alignItems: 'center', justifyContent: 'center', elevation: 5, shadowColor: '#FFFFFF', shadowOpacity: 0.18, shadowRadius: 9, shadowOffset: { width: 0, height: 2 } },
   menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 9, fontWeight: '700' },
   menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 4, lineHeight: 19, fontSize: 11.5 },
   footer: { color: '#7894B5', textAlign: 'center', marginTop: 25 },
