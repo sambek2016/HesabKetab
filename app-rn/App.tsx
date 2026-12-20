@@ -3681,10 +3681,9 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
      {(!isEmployee||showManagerData||selected.id===assignedBrokerId)&&<>
       <Divider style={styles.detailDivider}/>
       <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
-       <Text style={styles.detailSectionTitle}>بیلانس</Text>
+       <View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.detailSectionTitle}>بیلانس</Text><DescriptionInfoButton title="بیلانس حساب صراف" description="این بیلانس گردش‌ها و معاملات حساب صراف با مرکز را نشان می‌دهد. پول نقد موجود در دست صراف در بخش بیلانس نقد جداگانه محاسبه می‌شود."/></View>
        <Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/>
       </View>
-      <View style={{flexDirection:'row-reverse',alignItems:'center'}}><DescriptionInfoButton title="بیلانس حساب صراف" description="این بیلانس گردش‌ها و معاملات حساب صراف با مرکز را نشان می‌دهد. پول نقد موجود در دست صراف در بخش بیلانس نقد جداگانه محاسبه می‌شود."/></View>
       {balancesExpanded&&(balanceError?<Text style={styles.customerMeta}>{balanceError}</Text>:<View style={styles.balanceGrid}>{['USD','AFN','PKR','IRR','TRY','SAR'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;const ourDebt=Math.max(0,v);const ourClaim=Math.max(0,-v);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:6}}><Text style={styles.balanceMeaning}>بدهی ما</Text><Text style={[styles.balanceValue,{color:ourDebt>0?'#FF9B9B':colors.text}]}>{money(ourDebt)}</Text></View><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:4}}><Text style={styles.balanceMeaning}>طلب ما</Text><Text style={[styles.balanceValue,{color:ourClaim>0?'#70DDB6':colors.text}]}>{money(ourClaim)}</Text></View></Surface>;})}</View>)}
       
      </>}
