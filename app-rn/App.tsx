@@ -46,7 +46,6 @@ function SectionInfoTitle({title,description}:{title:string;description:string})
     <PaperText variant="titleMedium" style={{color:'#FFFFFF',textAlign:'right',flexShrink:1,fontWeight:'800'}}>{title}</PaperText>
     <IconButton icon="information-outline" size={19} iconColor="#FFFFFF" onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
    </View>
-   <PaperText numberOfLines={2} style={{color:'#FFFFFFE8',textAlign:'right',fontSize:11.5,lineHeight:18}}>{description}</PaperText>
   </View>
   <Portal>
    <PaperDialog visible={visible} onDismiss={()=>setVisible(false)} style={{backgroundColor:colors.surface}}>
