@@ -2020,7 +2020,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      if(!client||!activeUserId||payload.delivered_at)return;
      const createdBy=String(payload.created_by_user_id||'');
      const employeeRecipient=profile.role==='employee'&&!!profile.assigned_broker_uuid&&createdBy!==activeUserId&&
-      (String(payload.forwarded_broker_uuid||'')===String(profile.assigned_broker_uuid)||(!payload.forwarded_broker_uuid&&brokerUuid===profile.assigned_broker_uuid&&payload.payer_party_type==='BROKER'));
+      (String(payload.forwarded_broker_uuid||brokerUuid||'')===String(profile.assigned_broker_uuid));
      const centerRecipient=profile.role==='admin'&&createdBy!==activeUserId&&
       (payload.payer_party_type==='CENTER'||payload.sender_party_type==='BROKER');
      if(!employeeRecipient&&!centerRecipient)return;
@@ -3761,7 +3761,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const assignedId=effectiveAssignedId??assignedBrokerId??null;
     const employeeRecipient=isEmployee&&assignedId!==null&&Number(assignedId)>0&&(
      (Number(item.forwarded_broker_id||0)>0&&Number(item.forwarded_broker_id)===Number(assignedId))||
-     (item.payer_party_type==='BROKER'&&Number(item.broker_id)===Number(assignedId))
+     Number(item.broker_id)===Number(assignedId)
     );
     const centerRecipient=!isEmployee&&(item.payer_party_type==='CENTER'||item.sender_party_type==='BROKER');
     if(!employeeRecipient&&!centerRecipient)continue;
@@ -3785,7 +3785,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   let detailRow=r;
   const receiptBrokerId=employeeAssignedBrokerId??assignedBrokerId??0;
   const isReceiptRecipient=isEmployee
-   ?(Number(r.forwarded_broker_id||0)===Number(receiptBrokerId)||(r.payer_party_type==='BROKER'&&Number(r.broker_id)===Number(receiptBrokerId)))
+   ?(Number(r.forwarded_broker_id||0)===Number(receiptBrokerId)||Number(r.broker_id)===Number(receiptBrokerId))
    :r.created_by_user_id!==currentUserId&&(r.payer_party_type==='CENTER'||r.sender_party_type==='BROKER');
   if(isReceiptRecipient&&supabase){
    try{
@@ -4226,7 +4226,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     <Dialog.Actions style={{flexWrap:'wrap'}}>
      <Button disabled={paymentReceiptBusy} onPress={()=>setPaymentReceiptTarget(null)}>انصراف</Button>
      <Button disabled={paymentReceiptBusy} onPress={()=>{const target=paymentReceiptTarget;setPaymentReceiptTarget(null);if(target)void changeStatus(target,'PAID');}}>بدون عکس؛ پرداخت</Button>
-     {!isEmployee&&<><Button icon="camera" disabled={paymentReceiptBusy} onPress={()=>{const target=paymentReceiptTarget;setPaymentReceiptTarget(null);if(target)void selectPaymentReceipt(target,'camera');}}>دوربین</Button>
+     {<><Button icon="camera" disabled={paymentReceiptBusy} onPress={()=>{const target=paymentReceiptTarget;setPaymentReceiptTarget(null);if(target)void selectPaymentReceipt(target,'camera');}}>دوربین</Button>
      <Button icon="image-plus" disabled={paymentReceiptBusy} onPress={()=>{const target=paymentReceiptTarget;setPaymentReceiptTarget(null);if(target)void selectPaymentReceipt(target,'gallery');}}>انتخاب از گالری</Button></>}
     </Dialog.Actions>
    </Dialog>
