@@ -2037,13 +2037,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const acknowledgeRemittanceDelivery=async(remoteId:string,payload:Record<string,any>,brokerUuid:string|null)=>{
      const client=supabase;
      const activeUserId=session?.user?.id||'';
-     if(!client||!activeUserId||payload.delivered_at)return;
      const createdBy=String(payload.created_by_user_id||'');
-     const employeeRecipient=profile.role==='employee'&&!!profile.assigned_broker_uuid&&createdBy!==activeUserId&&
-      (String(payload.forwarded_broker_uuid||'')===String(profile.assigned_broker_uuid)||String(brokerUuid||'')===String(profile.assigned_broker_uuid));
-     const centerRecipient=profile.role==='admin'&&createdBy!==activeUserId&&
-      (payload.payer_party_type==='CENTER'||payload.sender_party_type==='BROKER');
-     if(!employeeRecipient&&!centerRecipient)return;
+     // Do not decide receipt eligibility from cached client profile fields or a
+     // possibly stale delivered_at value. The database RPC is authoritative:
+     // it validates the authenticated employee and assigned broker UUID.
+     if(!client||!activeUserId||!remoteId||createdBy===activeUserId)return;
      try{const {error}=await client.rpc('mark_remittance_receipt',{p_record_id:remoteId,p_seen:false});if(error)console.warn('Remittance delivery receipt failed',error.message);}
      catch(error){console.warn('Remittance delivery receipt failed',error);}
     };
