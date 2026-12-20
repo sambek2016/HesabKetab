@@ -1818,7 +1818,15 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     if(item.source_table==='remittances'&&profile.role==='admin'&&Number(row.forwarded_broker_id||0)>0){
      const forwardedCanonical=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.forwarded_broker_id));
-     if(forwardedCanonical?.broker_uuid)payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
+     // Never publish a forwarded remittance without the canonical broker identity.
+     // The employee-side database guard authorizes payment by forwarded_broker_uuid,
+     // not by the device-local forwarded_broker_id.
+     if(!forwardedCanonical?.broker_uuid){
+      deferredItems++;
+      if(!firstDeferred)firstDeferred='شناسه مرکزی صراف دریافت‌کننده حواله هنوز مشخص نیست؛ حواله تا تکمیل ارتباط صراف ارسال نمی‌شود.';
+      continue;
+     }
+     payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
     }
     if(missingParent){deferredItems++;if(!firstDeferred)firstDeferred='رکورد وابسته هنوز در سرور ثبت نشده است؛ ابتدا باید رکورد اصلی ارسال شود.';continue;}
     let canonicalBrokerId=item.source_table==='brokers'?Number(row.id):Number(row.broker_id)||0;
