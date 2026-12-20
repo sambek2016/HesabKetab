@@ -5007,7 +5007,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       return {currency_code:code,amount:remote?Number(remote.amount)||0:0};
      });
      setPersonalCash(personalRows);
-     const brokerExpenseTotals=await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses WHERE owner_user_id=? GROUP BY currency_code ORDER BY currency_code',currentUserId||'');
+     const brokerExpenseTotals=await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses WHERE broker_uuid=? OR (owner_user_id=? AND broker_uuid IS NULL) GROUP BY currency_code ORDER BY currency_code',linked.broker_uuid,currentUserId||'');
      setBrokerExpenseRows(brokerExpenseTotals);
     }catch(e){
      setPersonalCash([]);
