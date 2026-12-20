@@ -3665,19 +3665,21 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>{if(brokerPage){setBrokerPage(null);}else if(selected){setSelected(null);}else onBack();}} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?((!isEmployee||showManagerData||selected.id===assignedBrokerId)?<ExportMenu title="دفتر حساب صراف" fileBase={'دفتر-حساب-صراف-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس','توضیحات'],...entries.slice().reverse().map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||''])] }/>:null):<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{!isEmployee&&<><Appbar.Action icon="handshake-outline" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);}} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/></>}</>}</Appbar.Header>
   {selected ? (
    <ScrollView contentContainerStyle={styles.customerDetail}>
-    <Surface style={styles.detailHero}>
-     {selected.image_path?<Avatar.Image size={88} source={{uri:selected.image_path}}/>:<Avatar.Text size={88} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}
-     <View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><View style={{width:9,height:9,borderRadius:5,backgroundColor:selectedBrokerUuid&&onlineBrokerUuids.includes(selectedBrokerUuid)?'#22C55E':'#64748B'}}/><Text style={styles.customerMeta}>{selectedBrokerUuid&&onlineBrokerUuids.includes(selectedBrokerUuid)?'صراف آنلاین':'صراف آفلاین'}</Text></View>
-     {!isEmployee&&<>
-      <Button compact icon="camera" onPress={setBrokerPhoto}>تغییر عکس پروفایل</Button>
-      <View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',justifyContent:'center'}}>
-       <Button compact icon="pencil" onPress={openBrokerEdit}>ویرایش صراف</Button>
-       <Button compact icon="delete" textColor="#FF9B9B" onPress={deleteBroker}>حذف صراف</Button>
+    <Surface style={[styles.detailHero,{padding:12,borderRadius:18}]}>
+     <View style={{width:'100%',flexDirection:'row-reverse',alignItems:'center',gap:9}}>
+      {selected.image_path?<Avatar.Image size={54} source={{uri:selected.image_path}}/>:<Avatar.Text size={54} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}
+      <View style={{flex:1,alignItems:'flex-end',gap:2}}>
+       <Text variant="titleMedium" style={[styles.detailName,{marginTop:0,fontWeight:'800'}]}>{selected.name}</Text>
+       {!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}
+       <View style={{flexDirection:'row-reverse',alignItems:'center',gap:5}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:selectedBrokerUuid&&onlineBrokerUuids.includes(selectedBrokerUuid)?'#22C55E':'#64748B'}}/><Text style={styles.customerMeta}>{selectedBrokerUuid&&onlineBrokerUuids.includes(selectedBrokerUuid)?'آنلاین':'آفلاین'}</Text></View>
       </View>
-     </>}
-     <Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>
-     {!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}
-     {!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}
+      {!isEmployee&&<View style={{flexDirection:'row',alignItems:'center',gap:0}}>
+       <IconButton icon="camera" size={19} onPress={setBrokerPhoto} accessibilityLabel="تغییر عکس صراف"/>
+       <IconButton icon="pencil" size={19} onPress={openBrokerEdit} accessibilityLabel="ویرایش صراف"/>
+       <IconButton icon="delete-outline" size={19} iconColor="#FF7777" onPress={deleteBroker} accessibilityLabel="حذف صراف"/>
+      </View>}
+     </View>
+     {!!selected.address&&<Text style={[styles.customerMeta,{alignSelf:'stretch',marginTop:5}]}>{selected.address}</Text>}
      {(!isEmployee||showManagerData||selected.id===assignedBrokerId)&&<>
       <Divider style={styles.detailDivider}/>
       <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
@@ -5860,11 +5862,11 @@ const buildStyles=()=>({
   customerSummary: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 16, padding: 12, borderRadius: 16, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.outline },
   summaryTitle: { color: colors.text },  countChip: { backgroundColor: '#183C60' },
   countText: { color: '#A8DFFF' },
-  customerList: { paddingHorizontal: 3, paddingBottom: 110, gap: 15 },
-  customerDetail: { padding: 20, paddingBottom: 44, gap: 8 },
-  detailHero: { backgroundColor: colors.surface, borderRadius: 26, padding: 24, alignItems: 'center', borderWidth: 1.5, borderColor: colors.primary, elevation: 3 },
+  customerList: { paddingHorizontal: 3, paddingBottom: 110, gap: 8 },
+  customerDetail: { padding: 12, paddingBottom: 36, gap: 7 },
+  detailHero: { backgroundColor: colors.surface, borderRadius: 18, padding: 12, alignItems: 'center', borderWidth: 1.5, borderColor: colors.primary, elevation: 2 },
   detailName: { color: colors.text, marginTop: 10 },
-  detailDivider: { width: '100%', marginVertical: 20, backgroundColor: colors.outline },
+  detailDivider: { width: '100%', marginVertical: 9, backgroundColor: colors.outline },
   detailSectionTitle: { color: colors.text, alignSelf: 'flex-end', marginBottom: 16, marginTop: 8 },
   balanceGrid: { width: '100%', flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 13 },
   balanceTile: { width: '48.5%', minHeight: 82, backgroundColor: colors.surface2, borderRadius: 19, padding: 15, alignItems: 'flex-end', justifyContent: 'center', borderWidth: 1, borderColor: colors.outline, elevation: 1 },  balanceCurrency: { color: colors.muted, fontSize: 12, fontWeight: '700' },
@@ -5876,8 +5878,8 @@ const buildStyles=()=>({
   entryAmount: { fontWeight: '700', fontSize: 14 },
   entryKinds: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 10, marginVertical: 13 },
   currencyChoices: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 9, marginVertical: 12 },
-  customerCard: { backgroundColor: colors.surface, borderRadius: 22, borderWidth: 1.25, borderColor: colors.outline, elevation: 2 },
-  customerRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
+  customerCard: { backgroundColor: colors.surface, borderRadius: 15, borderWidth: 1, borderColor: colors.outline, elevation: 1 },
+  customerRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 10 },
   customerAvatar: { backgroundColor: '#1C5683' },
   customerInfo: { flex: 1, alignItems: 'flex-end' },
   customerName: { color: colors.text, textAlign: 'right', fontWeight: '700', fontSize: 15 },
