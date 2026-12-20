@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
       body: [tracking, amount].filter(Boolean).join(" — "),
       sound: "default",
       priority: "high",
-      channelId: "remittance-events",
+      channelId: "remittance-events-v2",
       data: { eventId: event.id, eventType: event.event_type, trackingNumber: event.tracking_number },
     }));
 
