@@ -36,41 +36,14 @@ let activeLanguage:'fa'|'en'='fa';
 const lightPalette={background:'#F2F5F9',surface:'#FFFFFF',surface2:'#E8EEF5',primary:'#1769AA',secondary:'#087E8B',text:'#172435',muted:'#536579',outline:'#C6D1DD'};
 const darkPalette={background:'#071426',surface:'#102541',surface2:'#142F50',primary:'#35A7FF',secondary:'#63D6E8',text:'#F4F8FF',muted:'#A9BDD5',outline:'#294B70'};
 function useAppearance(){const v=useContext(AppearanceContext);if(!v)throw new Error('تنظیمات ظاهر در دسترس نیست');return v;}
-function SectionInfoTitle({title,description}:{title:string;description:string}){
- const [visible,setVisible]=useState(false);
- const {mode}=useAppearance();
- const colors=mode==='dark'?darkPalette:lightPalette;
- return <>
-  <View style={{alignSelf:'stretch',gap:2}}>
-   <View style={{flexDirection:'row-reverse',alignItems:'center',gap:2}}>
-    <PaperText variant="titleMedium" style={{color:'#FFFFFF',textAlign:'right',flexShrink:1,fontWeight:'800'}}>{title}</PaperText>
-    <IconButton icon="information-outline" size={19} iconColor="#FFFFFF" onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
-   </View>
-  </View>
-  <Portal>
-   <PaperDialog visible={visible} onDismiss={()=>setVisible(false)} style={{backgroundColor:colors.surface}}>
-    <PaperDialog.Title style={{color:colors.text,textAlign:'right'}}>{title}</PaperDialog.Title>
-    <PaperDialog.Content><PaperText style={{color:colors.text,textAlign:'right',lineHeight:24}}>{description}</PaperText></PaperDialog.Content>
-    <PaperDialog.Actions><PaperButton onPress={()=>setVisible(false)}>فهمیدم</PaperButton></PaperDialog.Actions>
-   </PaperDialog>
-  </Portal>
- </>;
+function SectionInfoTitle({title}:{title:string;description:string}){
+ return <View style={{alignSelf:'stretch'}}>
+  <PaperText variant="titleMedium" style={{color:'#FFFFFF',textAlign:'right',flexShrink:1,fontWeight:'800'}}>{title}</PaperText>
+ </View>;
 }
 
-function DescriptionInfoButton({title,description}:{title:string;description:string}){
- const [visible,setVisible]=useState(false);
- const {mode}=useAppearance();
- const dialogColors=mode==='dark'?darkPalette:lightPalette;
- return <>
-  <IconButton icon="information-outline" size={20} iconColor={colors.secondary} onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
-  <Portal>
-   <PaperDialog visible={visible} onDismiss={()=>setVisible(false)} style={{backgroundColor:dialogColors.surface}}>
-    <PaperDialog.Title style={{color:dialogColors.text,textAlign:'right'}}>{title}</PaperDialog.Title>
-    <PaperDialog.Content><PaperText style={{color:dialogColors.text,textAlign:'right',lineHeight:25}}>{description}</PaperText></PaperDialog.Content>
-    <PaperDialog.Actions><PaperButton onPress={()=>setVisible(false)}>فهمیدم</PaperButton></PaperDialog.Actions>
-   </PaperDialog>
-  </Portal>
- </>;
+function DescriptionInfoButton(_props:{title:string;description:string}){
+ return null;
 }
 
 const englishText:Record<string,string>={
