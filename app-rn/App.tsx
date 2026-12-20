@@ -5150,7 +5150,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     </Surface>}
     <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس نقد</Text><DescriptionInfoButton title="بیلانس نقد" description="موجودی نقد ثبت‌شده را به تفکیک ارز نشان می‌دهد. حواله‌های پرداخت‌نشده در این محاسبه شامل نمی‌شوند."/></View><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
-     {personalExpanded&&<><>
+     {personalExpanded&&<>
      {!!personalCashError&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{personalCashError}</Text>}
      <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'کسری نقدینه':v>0?'موجودی نقد':'صفر'}</Text></Surface>;})}</View>
      <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginTop:14}}>مصارف همین صراف (کسرشده از نقدینه)</Text>
