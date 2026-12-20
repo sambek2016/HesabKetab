@@ -3412,7 +3412,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
               <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',gap:6}}>
-                <View style={{flex:1,alignItems:'flex-end',minWidth:0}}><SectionInfoTitle title={item.title} description={item.description}/></View>
+                <View style={{flex:1,alignItems:'flex-end',minWidth:0}}><PaperText variant="titleMedium" style={{color:'#FFFFFF',textAlign:'right',flexShrink:1,fontWeight:'800'}}>{item.title}</PaperText></View>
                 <View style={styles.iconBubble}><Icon source={item.icon} size={23} color="#FFFFFF" /></View>
               </View>
             </Card.Content>
