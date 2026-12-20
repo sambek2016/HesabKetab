@@ -3369,8 +3369,10 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
         }),...(allowedModules.includes('pinSettings')?[{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',color:colors.blue,description:'تغییر رمز و قفل برنامه'}]:[]),...(allowedModules.includes('support')?[{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',color:colors.green,description:'راهنما و دریافت کمک'}]:[])]).map(item => (
           <Card key={item.key} mode="contained" style={[styles.menuCard, { backgroundColor: item.color }]} onPress={() => onOpen(item.key)}>
             <Card.Content style={styles.menuContent}>
-              <View style={styles.iconBubble}><Icon source={item.icon} size={34} color="#FFFFFF" /></View>
-              <SectionInfoTitle title={item.title} description={item.description}/> 
+              <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',gap:8}}>
+                <View style={{flex:1,alignItems:'flex-end'}}><SectionInfoTitle title={item.title} description={item.description}/></View>
+                <View style={styles.iconBubble}><Icon source={item.icon} size={34} color="#FFFFFF" /></View>
+              </View>
             </Card.Content>
           </Card>
         ))}
@@ -5804,7 +5806,7 @@ const buildStyles=()=>({
   sectionCaption: { color: colors.muted, marginTop: 3 },
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 11, columnGap: 0 },
   menuCard: { width: '48.5%', minHeight: 154, borderRadius: 23, borderWidth: 1.5, borderColor: '#FFFFFF88', overflow: 'hidden', elevation: 5 },
-  menuContent: { minHeight: 154, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, gap: 9 },
+  menuContent: { minHeight: 112, alignItems: 'stretch', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 12, gap: 8 },
   iconBubble: { width: 66, height: 66, borderRadius: 23, backgroundColor: '#FFFFFF12', borderWidth: 1.5, borderColor: '#FFFFFFB8', alignItems: 'center', justifyContent: 'center', elevation: 5, shadowColor: '#FFFFFF', shadowOpacity: 0.18, shadowRadius: 9, shadowOffset: { width: 0, height: 2 } },
   menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 9, fontWeight: '700' },
   menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 4, lineHeight: 19, fontSize: 11.5 },
