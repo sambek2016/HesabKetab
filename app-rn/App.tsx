@@ -41,9 +41,12 @@ function SectionInfoTitle({title,description}:{title:string;description:string})
  const {mode}=useAppearance();
  const colors=mode==='dark'?darkPalette:lightPalette;
  return <>
-  <View style={{flexDirection:'row-reverse',alignItems:'center',alignSelf:'stretch',gap:2}}>
-   <PaperText variant="titleMedium" style={{color:colors.text,textAlign:'right',flexShrink:1,fontWeight:'700'}}>{title}</PaperText>
-   <IconButton icon="information-outline" size={19} iconColor={colors.primary} onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
+  <View style={{alignSelf:'stretch',gap:2}}>
+   <View style={{flexDirection:'row-reverse',alignItems:'center',gap:2}}>
+    <PaperText variant="titleMedium" style={{color:'#FFFFFF',textAlign:'right',flexShrink:1,fontWeight:'800'}}>{title}</PaperText>
+    <IconButton icon="information-outline" size={19} iconColor="#FFFFFF" onPress={()=>setVisible(true)} accessibilityLabel="نمایش توضیحات"/>
+   </View>
+   <PaperText numberOfLines={2} style={{color:'#FFFFFFE8',textAlign:'right',fontSize:11.5,lineHeight:18}}>{description}</PaperText>
   </View>
   <Portal>
    <PaperDialog visible={visible} onDismiss={()=>setVisible(false)} style={{backgroundColor:colors.surface}}>
@@ -5804,8 +5807,8 @@ const buildStyles=()=>({
   sectionTitle: { color: colors.text },
   sectionCaption: { color: colors.muted, marginTop: 3 },
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 15, columnGap: 0 },
-  menuCard: { width: '48.2%', borderRadius: 20, borderWidth: 1, borderColor: '#FFFFFF35', overflow: 'hidden', elevation: 3 },
-  menuContent: { minHeight: 148, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 17, paddingHorizontal: 15 },
+  menuCard: { width: '48.2%', minHeight: 166, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF55', overflow: 'hidden', elevation: 4 },
+  menuContent: { minHeight: 166, alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 13, gap: 10 },
   iconBubble: { width: 44, height: 44, borderRadius: 15, backgroundColor: '#FFFFFF24', borderWidth: 1, borderColor: '#FFFFFF30', alignItems: 'center', justifyContent: 'center' },
   menuTitle: { color: '#FFFFFF', textAlign: 'right', marginTop: 9, fontWeight: '700' },
   menuHint: { color: '#FFFFFFE0', textAlign: 'right', marginTop: 4, lineHeight: 19, fontSize: 11.5 },
