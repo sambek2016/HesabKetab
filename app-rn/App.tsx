@@ -861,6 +861,13 @@ async function initializeDatabase(db: SQLiteDatabase) {
       UNIQUE(source_type,source_id,currency_code)
     );
     CREATE INDEX IF NOT EXISTS idx_local_cash_movements_date ON local_cash_movements(scope_type,broker_id,currency_code,movement_date);
+    CREATE TABLE IF NOT EXISTS local_cash_attributions (
+      source_type TEXT NOT NULL CHECK(source_type IN ('payment','expense')),
+      source_id INTEGER NOT NULL,
+      payment_method TEXT NOT NULL CHECK(payment_method IN ('CASH','ACCOUNT','UNSPECIFIED')),
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(source_type,source_id)
+    );
     CREATE TABLE IF NOT EXISTS cloud_sync_inbox (
       remote_id TEXT PRIMARY KEY,
       source_table TEXT NOT NULL,
@@ -4750,6 +4757,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [paymentTypeFilter,setPaymentTypeFilter]=useState<'ALL'|'RECEIVE'|'PAY'>('ALL');
   const [employeeScope,setEmployeeScope]=useState<'mine'|'center'>('mine');
   const [kind, setKind] = useState<'RECEIVE' | 'PAY'>('RECEIVE');
+  const [paymentMethod,setPaymentMethod]=useState<'CASH'|'ACCOUNT'|'UNSPECIFIED'>('UNSPECIFIED');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('AFN');
   const [customerId, setCustomerId] = useState<number | null>(null);
@@ -4779,10 +4787,19 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         if(editingPaymentId!==null){
           await db.runAsync('UPDATE payments SET customer_id=?,type=?,amount=?,currency_code=?,broker_id=?,date=?,note=? WHERE id=?',customerId,kind,n,currency,brokerId,date,note.trim()||null,editingPaymentId);
           await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',editingPaymentId);
+          if(isLocalOnlyMode){
+            await db.runAsync('DELETE FROM local_cash_movements WHERE source_type=\'payment\' AND source_id=?',editingPaymentId);
+            await db.runAsync('INSERT INTO local_cash_attributions(source_type,source_id,payment_method) VALUES(\'payment\',?,?) ON CONFLICT(source_type,source_id) DO UPDATE SET payment_method=excluded.payment_method,updated_at=CURRENT_TIMESTAMP',editingPaymentId,paymentMethod);
+            if(paymentMethod==='CASH') await db.runAsync('INSERT INTO local_cash_movements(scope_type,broker_id,source_type,source_id,currency_code,amount,movement_date,description) VALUES(\'center\',0,\'payment\',?,?,?,?,?)',editingPaymentId,currency,kind==='RECEIVE'?n:-n,date,kind==='RECEIVE'?'دریافت نقدی':'پرداخت نقدی');
+          }
           if(brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,editingPaymentId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
         }else{
           const result=await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(?,NULL,?,?,?,?,?,?)',customerId,kind,n,currency,brokerId,date,note.trim()||null);
           if (brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,result.lastInsertRowId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+          if(isLocalOnlyMode){
+            await db.runAsync('INSERT INTO local_cash_attributions(source_type,source_id,payment_method) VALUES(\'payment\',?,?)',result.lastInsertRowId,paymentMethod);
+            if(paymentMethod==='CASH') await db.runAsync('INSERT INTO local_cash_movements(scope_type,broker_id,source_type,source_id,currency_code,amount,movement_date,description) VALUES(\'center\',0,\'payment\',?,?,?,?,?)',result.lastInsertRowId,currency,kind==='RECEIVE'?n:-n,date,kind==='RECEIVE'?'دریافت نقدی':'پرداخت نقدی');
+          }
         }
       });
       setOpen(false); setEditingPaymentId(null); setAmount(''); setNote(''); setCustomerId(null); setBrokerId(0); setDate(today()); await load();
@@ -4790,9 +4807,9 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       Alert.alert('خطا','ثبت یا ویرایش دریافت/پرداخت ناموفق بود: '+(e?.message||'خطای نامشخص'));
     } finally { setSaving(false); }
   };
-  const start = () => { setEditingPaymentId(null);setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote(''); setOpen(true); };
-  const editPayment=(p:PaymentRow)=>{setEditingPaymentId(p.id);setKind(p.type as 'RECEIVE'|'PAY');setAmount(String(p.amount));setCurrency(p.currency_code);setCustomerId(p.customer_id);setBrokerId(p.broker_id||0);setDate(p.date);setNote(p.note||'');setSelectedPayment(null);setOpen(true);};
-  const deletePayment=(p:PaymentRow)=>Alert.alert('حذف گردش','آیا از حذف این دریافت/پرداخت مطمئن هستید؟ این عمل قابل برگشت نیست.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.withTransactionAsync(async()=>{await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',p.id);await db.runAsync('DELETE FROM payments WHERE id=?',p.id);});setSelectedPayment(null);await load();}}]);
+  const start = () => { setEditingPaymentId(null);setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote('');setPaymentMethod('UNSPECIFIED'); setOpen(true); };
+  const editPayment=async(p:PaymentRow)=>{setEditingPaymentId(p.id);setKind(p.type as 'RECEIVE'|'PAY');setAmount(String(p.amount));setCurrency(p.currency_code);setCustomerId(p.customer_id);setBrokerId(p.broker_id||0);setDate(p.date);setNote(p.note||'');if(isLocalOnlyMode){const a=await db.getFirstAsync<{payment_method:string}>('SELECT payment_method FROM local_cash_attributions WHERE source_type=\'payment\' AND source_id=?',p.id);setPaymentMethod((a?.payment_method as 'CASH'|'ACCOUNT'|'UNSPECIFIED')||'UNSPECIFIED');}else setPaymentMethod('UNSPECIFIED');setSelectedPayment(null);setOpen(true);};
+  const deletePayment=(p:PaymentRow)=>Alert.alert('حذف گردش','آیا از حذف این دریافت/پرداخت مطمئن هستید؟ این عمل قابل برگشت نیست.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.withTransactionAsync(async()=>{await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',p.id);await db.runAsync('DELETE FROM payments WHERE id=?',p.id);if(isLocalOnlyMode){await db.runAsync('DELETE FROM local_cash_movements WHERE source_type=\'payment\' AND source_id=?',p.id);await db.runAsync('DELETE FROM local_cash_attributions WHERE source_type=\'payment\' AND source_id=?',p.id);}});setSelectedPayment(null);await load();}}]);
   const filteredPayments=rows.filter(p=>(paymentTypeFilter==='ALL'||p.type===paymentTypeFilter)&&[p.customer_name||'',p.broker_name||'',p.note||'',p.currency_code,p.date,p.type==='RECEIVE'?'دریافت':'پرداخت',String(p.amount)].join(' ').toLowerCase().includes(paymentQuery.trim().toLowerCase()));
   return <View style={styles.screen}>
     <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/>{isEmployee&&<Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/>}</Appbar.Header>
@@ -4827,6 +4844,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       <Dialog.ScrollArea style={{maxHeight:500}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10}}>
         <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
         <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+        {isLocalOnlyMode&&<Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>روش تسویهٔ فیزیکی</Text><Text style={styles.customerMeta}>فقط گزینهٔ نقدی وارد دفتر نقدینه می‌شود؛ موارد قدیمی تا زمان تعیین روش، نامشخص می‌مانند.</Text><View style={styles.currencyChoices}><Chip selected={paymentMethod==='CASH'} onPress={()=>setPaymentMethod('CASH')}>نقدی</Chip><Chip selected={paymentMethod==='ACCOUNT'} onPress={()=>setPaymentMethod('ACCOUNT')}>حسابی</Chip><Chip selected={paymentMethod==='UNSPECIFIED'} onPress={()=>setPaymentMethod('UNSPECIFIED')}>نامشخص</Chip></View></Surface>}
         <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
         <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
          <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست مشتریان</Text>
@@ -4868,6 +4886,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  const [note,setNote]=useState('');
  const [saving,setSaving]=useState(false);
  const [editingId,setEditingId]=useState<number|null>(null);
+ const [expensePaymentMethod,setExpensePaymentMethod]=useState<'CASH'|'ACCOUNT'|'UNSPECIFIED'>('UNSPECIFIED');
  const load=useCallback(async()=>{
   let admins=managerUserIds;
   if(isEmployee&&showManagerData&&supabase){
@@ -4895,10 +4914,10 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
  });
  const periodTotals=Array.from(periodExpenses.reduce((map,x)=>{map.set(x.currency_code,(map.get(x.currency_code)||0)+Number(x.amount||0));return map;},new Map<string,number>()).entries()).sort((a,b)=>a[0].localeCompare(b[0]));
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- const startEdit=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');setOpen(true);};
- const resetForm=()=>{setEditingId(null);setCategory('');setAmount('');setNote('');setDate(today());setCurrency('AFN');};
- const deleteExpense=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;Alert.alert('حذف مصرف','آیا از حذف این مصرف مطمئن هستید؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM expenses WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[x.id,currentUserId||'']:[x.id]));await load();}}]);};
- const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!isValidLocalDate(date.trim())){Alert.alert('تاریخ نامعتبر','تاریخ مصرف را به شکل درست YYYY-MM-DD وارد کنید.');return;}if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id,broker_uuid) VALUES(?,?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),brokerUuid);}resetForm();setOpen(false);await load();}catch(e){Alert.alert('خطا در ذخیره مصرف',e instanceof Error?e.message:'ذخیره‌سازی مصرف انجام نشد.');}finally{setSaving(false);}};
+ const startEdit=async(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;setEditingId(x.id);setCategory(x.category);setAmount(String(x.amount));setCurrency(x.currency_code);setDate(x.date);setNote(x.note||'');if(isLocalOnlyMode){const a=await db.getFirstAsync<{payment_method:string}>('SELECT payment_method FROM local_cash_attributions WHERE source_type=\'expense\' AND source_id=?',x.id);setExpensePaymentMethod((a?.payment_method as 'CASH'|'ACCOUNT'|'UNSPECIFIED')||'UNSPECIFIED');}else setExpensePaymentMethod('UNSPECIFIED');setOpen(true);};
+ const resetForm=()=>{setEditingId(null);setCategory('');setAmount('');setNote('');setDate(today());setCurrency('AFN');setExpensePaymentMethod('UNSPECIFIED');};
+ const deleteExpense=(x:ExpenseRow)=>{if(isEmployee&&x.owner_user_id!==currentUserId)return;Alert.alert('حذف مصرف','آیا از حذف این مصرف مطمئن هستید؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.withTransactionAsync(async()=>{await db.runAsync('DELETE FROM expenses WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[x.id,currentUserId||'']:[x.id]));if(isLocalOnlyMode){await db.runAsync('DELETE FROM local_cash_movements WHERE source_type=\'expense\' AND source_id=?',x.id);await db.runAsync('DELETE FROM local_cash_attributions WHERE source_type=\'expense\' AND source_id=?',x.id);}});await load();}}]);};
+ const save=async()=>{const n=Number(amount.replace(/,/g,''));if(!isValidLocalDate(date.trim())){Alert.alert('تاریخ نامعتبر','تاریخ مصرف را به شکل درست YYYY-MM-DD وارد کنید.');return;}if(!category.trim()||!Number.isFinite(n)||n<=0||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{await db.withTransactionAsync(async()=>{let expenseId=editingId;if(editingId!==null){await db.runAsync('UPDATE expenses SET category=?,amount=?,currency_code=?,date=?,note=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[category.trim(),n,currency,date,note.trim()||null,editingId,currentUserId]:[category.trim(),n,currency,date,note.trim()||null,editingId]));}else{const result=await db.runAsync('INSERT INTO expenses(category,amount,currency_code,date,note,owner_user_id,broker_uuid) VALUES(?,?,?,?,?,?,?)',category.trim(),n,currency,date,note.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),brokerUuid);expenseId=result.lastInsertRowId;}if(isLocalOnlyMode&&expenseId!==null){await db.runAsync('DELETE FROM local_cash_movements WHERE source_type=\'expense\' AND source_id=?',expenseId);await db.runAsync('INSERT INTO local_cash_attributions(source_type,source_id,payment_method) VALUES(\'expense\',?,?) ON CONFLICT(source_type,source_id) DO UPDATE SET payment_method=excluded.payment_method,updated_at=CURRENT_TIMESTAMP',expenseId,expensePaymentMethod);if(expensePaymentMethod==='CASH'&&!isEmployee&&!ownerFilterUserId&&!brokerUuid)await db.runAsync('INSERT INTO local_cash_movements(scope_type,broker_id,source_type,source_id,currency_code,amount,movement_date,description) VALUES(\'center\',0,\'expense\',?,?,?,?,?)',expenseId,currency,-n,date,'مصرف نقدی مرکز: '+category.trim());}});resetForm();setOpen(false);await load();}catch(e){Alert.alert('خطا در ذخیره مصرف',e instanceof Error?e.message:'ذخیره‌سازی مصرف انجام نشد.');}finally{setSaving(false);}};
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title={isEmployee?(expenseScope==='mine'?'مصارف من':'مصارف مرکز'):'مصارف'} titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}>
@@ -4934,6 +4953,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
   <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editingId!==null?'ویرایش مصرف':'ثبت مصرف جدید'}</Dialog.Title><Dialog.Content>
    <TextInput mode="outlined" label="نوع مصرف (مثلاً کرایه، برق، معاش) *" value={category} onChangeText={setCategory} style={styles.formInput}/>
    <TextInput mode="outlined" label="مبلغ *" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
+   {isLocalOnlyMode&&<Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>روش پرداخت مصرف</Text><Text style={styles.customerMeta}>مصرف فقط وقتی از نقدینهٔ مرکز کم می‌شود که نقدی انتخاب شود و مصرف متعلق به مرکز باشد.</Text><View style={styles.currencyChoices}><Chip selected={expensePaymentMethod==='CASH'} onPress={()=>setExpensePaymentMethod('CASH')}>نقدی</Chip><Chip selected={expensePaymentMethod==='ACCOUNT'} onPress={()=>setExpensePaymentMethod('ACCOUNT')}>حسابی</Chip><Chip selected={expensePaymentMethod==='UNSPECIFIED'} onPress={()=>setExpensePaymentMethod('UNSPECIFIED')}>نامشخص</Chip></View></Surface>}
    <Text style={styles.customerMeta}>نوع ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
    <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
    <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
