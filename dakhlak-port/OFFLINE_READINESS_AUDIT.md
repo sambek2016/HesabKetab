@@ -112,3 +112,5 @@ Branch: `dakhlak-conversion`
 - Offline center cash estimate tightened after payment-method attribution: it now sums only `local_cash_movements` explicitly recorded for the center. It no longer infers physical cash from every payment, expense, or remittance row. Until remittance settlement and opening balances are classified/available locally, this remains a partial movement estimate, not a complete cash balance.
 
 - Payment and expense history now displays the locally stored settlement attribution (`نقدی` / `حسابی` / `نامشخص`); legacy rows without a choice remain visibly unspecified. Broker-to-broker account transfers use a NULL remittance reference and remain account-only; they do not create physical-cash movements.
+
+- Local-only remittance records can be created and reviewed, but terminal `PAID` / `CANCELLED` transitions are not offered offline because they require authoritative server confirmation and concurrency protection. The UI now explains this instead of presenting an action that would inevitably fail.
