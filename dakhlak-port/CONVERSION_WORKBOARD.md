@@ -271,3 +271,13 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - This means the earlier preservation fix prevents accidental deletion/double-credit, but does not guarantee amount consistency when editing the underlying forwarded remittance.
 - Safe correction needs explicit product semantics: either disallow editing principal/currency of an already-forwarded pending remittance (require unforward, edit, re-forward), or update the forwarded principal ledger row atomically and define what happens to the separately negotiated forwarded commission. Do not silently overwrite forwarded commission from `broker_fee`; they are distinct fields/workflows.
 - No code or database changes made. Branch-only audit note; requires focused regression test before implementation.
+
+### Remittance terminal transition: server/local atomicity audit (2026-12-22)
+
+- Traced `changeStatus` from authoritative server status check through terminal update and local bookkeeping.
+- Verified order: client updates the remote `financial_records.payload.status` first; only after server success does it enter a local SQLite transaction to update remittance status and create/delete customer/broker ledger rows. It then removes the remittance outbox item and advances the sync link timestamp.
+- Failure window: if the remote status update succeeds but the subsequent local SQLite transaction fails (process interruption, storage error, constraint failure), the server is already terminal while local ledger side effects may not have been applied. The catch path reloads the list, but source inspection does not establish that the missing ledger postings are reconstructed idempotently from the remote terminal record.
+- Impact can include missing incoming payout broker-ledger debit, missing outgoing broker commission credit, or missing customer-ledger postings after PAID; cancellation may similarly leave stale pending ledger rows if the local cleanup transaction fails.
+- This is a distributed transaction boundary, not a proven routine failure. It needs an explicit recovery/reconciliation mechanism: after pulling a terminal remittance, verify required ledger rows by remittance ID + semantic role and idempotently repair missing rows; ensure cancellation removes only remittance-origin rows and preserves unrelated forwarded obligations according to defined rules. Add fault-injection tests for local transaction failure after remote success, app restart, and subsequent sync.
+- Do not move the server transition after local writes without retaining server-side concurrency protection; the current server-first ordering correctly protects concurrent pay/cancel attempts.
+- No code or database changes made; no production data accessed or changed; no APK built.
