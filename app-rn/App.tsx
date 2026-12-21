@@ -3546,8 +3546,8 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  const saveCustomerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=customers.find(x=>x.id===transferFrom),to=customers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',to.id,transferCurrency,n,'انتقال از '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال مشتری به مشتری ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
  const [selectedEntry,setSelectedEntry]=useState<CustomerEntry|null>(null); const [saving,setSaving]=useState(false);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(selected){setSelected(null);return true;}return false;});return()=>sub.remove();},[selected]);
- const uploadCustomerPhoto=async(customerId:number,uri:string,ext:string)=>{if(!supabase)throw new Error('اتصال سرور برقرار نیست.');const link=await db.getFirstAsync<{remote_id:string}>('SELECT remote_id FROM cloud_sync_links WHERE source_table=\'customers\' AND local_id=?',String(customerId));if(!link?.remote_id)throw new Error('شناسه مرکزی مشتری پیدا نشد؛ یک بار همگام‌سازی را اجرا کنید.');const response=await fetch(uri);if(!response.ok)throw new Error('خواندن فایل عکس ناموفق بود.');const body=await response.arrayBuffer();const cleanExt=ext.toLowerCase()==='jpeg'?'jpg':ext.toLowerCase();const mime=cleanExt==='png'?'image/png':cleanExt==='webp'?'image/webp':'image/jpeg';const path='customers/'+link.remote_id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+cleanExt;const {error}=await supabase.storage.from('customer-photos').upload(path,body,{contentType:mime,upsert:false});if(error)throw error;return path;};
- const setCustomerPhoto=async()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||asset.uri.split('?')[0].split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';if(syncNow)await syncNow();const path=await uploadCustomerPhoto(selected.id,asset.uri,ext);await db.runAsync('UPDATE customers SET image_path=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[path,selected.id,currentUserId]:[path,selected.id]));await syncNow?.();const {data,error}=await supabase!.storage.from('customer-photos').createSignedUrl(path,3600);if(error)throw error;setSelected({...selected,image_path:data.signedUrl});await load();Alert.alert('ثبت شد','عکس پروفایل مشتری در سرور ذخیره شد و با دستگاه‌های مجاز همگام می‌شود.');}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}};
+ const uploadCustomerPhoto=async(customerId:number,uri:string,ext:string)=>{if(isLocalOnlyMode)return storeLocalMedia(uri,'customers',ext);if(!supabase)throw new Error('اتصال سرور برقرار نیست.');const link=await db.getFirstAsync<{remote_id:string}>('SELECT remote_id FROM cloud_sync_links WHERE source_table=\'customers\' AND local_id=?',String(customerId));if(!link?.remote_id)throw new Error('شناسه مرکزی مشتری پیدا نشد؛ یک بار همگام‌سازی را اجرا کنید.');const response=await fetch(uri);if(!response.ok)throw new Error('خواندن فایل عکس ناموفق بود.');const body=await response.arrayBuffer();const cleanExt=ext.toLowerCase()==='jpeg'?'jpg':ext.toLowerCase();const mime=cleanExt==='png'?'image/png':cleanExt==='webp'?'image/webp':'image/jpeg';const path='customers/'+link.remote_id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+cleanExt;const {error}=await supabase.storage.from('customer-photos').upload(path,body,{contentType:mime,upsert:false});if(error)throw error;return path;};
+ const setCustomerPhoto=async()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||asset.uri.split('?')[0].split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';if(syncNow)await syncNow();const path=await uploadCustomerPhoto(selected.id,asset.uri,ext);await db.runAsync('UPDATE customers SET image_path=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[path,selected.id,currentUserId]:[path,selected.id]));if(isLocalOnlyMode){setSelected({...selected,image_path:path});await load();Alert.alert('ثبت شد','عکس پروفایل فقط روی همین گوشی ذخیره شد.');return;}await syncNow?.();const {data,error}=await supabase!.storage.from('customer-photos').createSignedUrl(path,3600);if(error)throw error;setSelected({...selected,image_path:data.signedUrl});await load();Alert.alert('ثبت شد','عکس پروفایل مشتری در سرور ذخیره شد و با دستگاه‌های مجاز همگام می‌شود.');}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}};
  const load=useCallback(async()=>{
   // اصلاح مانده حواله‌های ورودی قدیمی: مشتری گیرنده باید مبلغ و ارز پرداختی مقصد را بگیرد.
   await db.runAsync(`UPDATE customer_ledger SET currency_code=(SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id), amount=(SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id), description='مبلغ حواله دریافتی (مقصد)' WHERE description LIKE 'مبلغ حواله دریافتی%' AND remittance_id IN (SELECT id FROM remittances WHERE direction='INCOMING' AND payment_amount>0) AND customer_id IN (SELECT receiver_customer_id FROM remittances WHERE id=customer_ledger.remittance_id) AND (?=0 OR customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)) AND (currency_code IS NOT (SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id) OR amount IS NOT (SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id) OR description IS NOT 'مبلغ حواله دریافتی (مقصد)')`,isEmployee?1:0,currentUserId||'');
@@ -3935,6 +3935,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   setSelectedRemittance({...detailRow,manager_payer_broker_id:managerOverride?.payer_broker_id??null,manager_payer_name:managerOverride?.payer_broker_name??null,image_path:await signPath(detailRow.image_path),receiver_id_image_path:await signPath(detailRow.receiver_id_image_path)});
  };
  const uploadRemittanceMedia=async(r:Remittance,uri:string,ext:string,folder:'receipts'|'receiver-ids')=>{
+  if(isLocalOnlyMode)return storeLocalMedia(uri,folder,ext);
   if(!supabase)throw new Error('اتصال سرور برقرار نیست.');
   const linkQuery=()=>db.getFirstAsync<{remote_id:string}>("SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",String(r.id));
   // Reuse the stable server ID when the remittance is already synced. An unrelated
@@ -4243,7 +4244,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receipts');
    await db.runAsync('UPDATE remittances SET image_path=? WHERE id=?',remotePath,r.id);
-   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس ذخیره شد، اما ثبت مسیر عکس در سرور کامل نشد؛ دوباره تازه‌سازی کن.');
+   if(!isLocalOnlyMode&&(!onRefreshFromCloud||!(await onRefreshFromCloud())))throw new Error('عکس ذخیره شد، اما ثبت مسیر عکس در سرور کامل نشد؛ دوباره تازه‌سازی کن.');
    await load();
   }catch(e){Alert.alert('خطا در ضمیمه‌کردن عکس',e instanceof Error?e.message:'دسترسی به کمره یا گالری ممکن نشد.');}
  };
@@ -4254,7 +4255,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    const asset=result.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';
    const remotePath=await uploadRemittanceMedia(r,asset.uri,ext,'receiver-ids');
    await db.runAsync('UPDATE remittances SET receiver_id_image_path=? WHERE id=?',remotePath,r.id);
-   if(!onRefreshFromCloud||!(await onRefreshFromCloud()))throw new Error('عکس تذکره آپلود شد، اما همگام‌سازی آن با سرور کامل نشد.');
+   if(!isLocalOnlyMode&&(!onRefreshFromCloud||!(await onRefreshFromCloud())))throw new Error('عکس تذکره آپلود شد، اما همگام‌سازی آن با سرور کامل نشد.');
    await load();const updated=await db.getFirstAsync<Remittance>('SELECT * FROM remittances WHERE id=?',r.id);if(updated)await openRemittanceDetails(updated);
   }catch(e){Alert.alert('خطا در ثبت عکس تذکره',e instanceof Error?e.message:'عکس ذخیره نشد.');}
  };
@@ -5714,6 +5715,17 @@ type BackupFile = { originalPath:string; fileName:string; base64:string };
 type BackupPayload = { format:string; version:number; createdAt:string; tables:Record<string,Record<string,unknown>[]>; files?:BackupFile[] };
 const isMediaPathColumn=(name:string)=>/(image|photo|receipt|avatar).*path|path.*(image|photo|receipt|avatar)/i.test(name);
 function safeMediaExtension(path:string){const ext=path.split('?')[0].split('.').pop()?.replace(/[^a-zA-Z0-9]/g,'').slice(0,8);return ext||'jpg';}
+async function storeLocalMedia(uri:string,folder:string,extension:string){
+ const root=FileSystem.documentDirectory||FileSystem.cacheDirectory;
+ if(!root)throw new Error('فضای ذخیره‌سازی محلی در دسترس نیست.');
+ const ext=safeMediaExtension('image.'+extension.toLowerCase().replace(/^jpeg$/,'jpg'));
+ if(!['jpg','png','webp'].includes(ext))throw new Error('فرمت عکس پشتیبانی نمی‌شود؛ JPG، PNG یا WEBP انتخاب کنید.');
+ const directory=root+'local-media/'+folder+'/';
+ await FileSystem.makeDirectoryAsync(directory,{intermediates:true});
+ const destination=directory+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+ await FileSystem.copyAsync({from:uri,to:destination});
+ return destination;
+}
 
 function BackupScreen({ onBack }: { onBack: () => void }) {
  const db=useSQLiteContext();
