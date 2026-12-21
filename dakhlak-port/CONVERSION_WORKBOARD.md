@@ -261,3 +261,13 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Export gap confirmed: on-screen activity rows carry a `details` field (counter-currency amount/rate/note for trades; party/tracking/status/fee for remittances; account/note for payments), but the PDF/XLSX export mapping writes only date, category, currency, and amount. Therefore exported reports lose material transaction context available on screen. This is a presentation/export completeness issue, not evidence of incorrect ledger balances.
 - The screen also exposes broker-fee and employee-net summaries separately; the activity export does not include these summary sections or the FX-profit summary. Confirm desired report/export parity before implementing changes.
 - No source code or database changes made. No production access, no APK build. CI not applicable to this read-only audit.
+
+### Forwarded remittance edit consistency gap (2026-12-22)
+
+- Follow-up source trace found a concrete issue beyond row-preservation:
+  - Manager can edit a forwarded remittance while it is still PENDING (the edit guard checks status, not whether `forwarded_broker_id` is set).
+  - The edit path updates the remittance principal amount/currency and then deletes only base broker-ledger rows, deliberately preserving forwarded broker principal and forwarded broker fee rows.
+  - Those preserved forwarded rows are not recalculated/replaced in the edit path. The forwarded principal ledger row can therefore retain the old amount/currency after the underlying remittance amount or currency is edited. The forwarded fee row can likewise remain unchanged if its independently configured forwarding commission is intended to change, although current edit UI does not expose that forwarding commission as a separate field.
+- This means the earlier preservation fix prevents accidental deletion/double-credit, but does not guarantee amount consistency when editing the underlying forwarded remittance.
+- Safe correction needs explicit product semantics: either disallow editing principal/currency of an already-forwarded pending remittance (require unforward, edit, re-forward), or update the forwarded principal ledger row atomically and define what happens to the separately negotiated forwarded commission. Do not silently overwrite forwarded commission from `broker_fee`; they are distinct fields/workflows.
+- No code or database changes made. Branch-only audit note; requires focused regression test before implementation.
