@@ -84,3 +84,11 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Fixed broker daily closing to call the same `get_broker_physical_cash_balances()` RPC used by the broker physical-cash screen and select the row by canonical broker UUID and currency. It now fails visibly on RPC/shape errors rather than silently using an incomplete local sum. Commit: 11af67dfe991d009ccad532b17a909779b55cde6.
 - Center daily closing remains based on `get_center_cash_balance()`; no production schema/RLS/function/data changes were made. This code change only changes the client-side source of broker closing balance.
 - Still requires runtime verification with approved admin/employee accounts, multiple currencies, offline pending outbox records, and actual counted cash. No live data was accessed or modified as part of this source audit.
+
+
+### Offline center-cash accuracy guard (2026-12-21)
+
+- The online center balance uses `get_center_cash_balance()`, whose current migration includes server-side `daily_cash_openings`. The offline fallback instead recomputes from locally cached payments, exchange trades, remittances and expenses; it cannot read server-only opening balances and cannot include other devices' not-yet-downloaded changes.
+- This means the offline fallback is useful as a local movement estimate, but it must not be presented as the authoritative physical cash balance. Added an explicit amber warning to the manager and employee center-balance panels while the app is offline. The warning identifies omitted server opening balances and activity from other devices. Online mode clears the warning and continues to use the server RPC.
+- Commit: 0fddf6e79d6bcd9fd2a6c8eb55af64c36be93ad6. No schema, RLS, production data, or server function changed.
+- Remaining: consider a deliberate server-snapshot cache with freshness/version metadata if reliable offline physical-cash display is required; do not simply add a local opening row or combine remote totals with local outbox sums, because that can double count movements.
