@@ -413,3 +413,13 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - CI run `50886414405`: TypeScript passed after adding explicit non-null Supabase guards on the server-only branches of opening/closing handlers. Accounting tests then exposed one obsolete assertion that still expected local opening/closing to be disabled; the new local cash count functionality had intentionally enabled them.
 - Updated that regression test in commit `58210f9` to assert local persistence and the explicit no-fabricated-balance warning. Added backup/restore coverage assertion in `83a60c3` (generic SQLite-table backup/restore includes `local_cash_counts`).
 - Latest run for `58210f9`: `50886588866`; queued/running at the time of this update. No final pass claimed yet.
+
+
+### Local physical-cash movement slice: center exchange trades
+
+- Added `local_cash_movements` to SQLite. In local-only mode, saving a center exchange trade writes two signed cash legs: BUY adds the foreign currency and subtracts the counter currency; SELL subtracts the foreign currency and adds the counter currency.
+- Editing a trade deletes and recreates its linked movement rows in the same SQLite transaction. Broker-linked trades are deliberately excluded from center physical cash; their broker ledger is not proof that cash physically changed hands at the center.
+- These rows are local-only and excluded from cloud upload. The generic SQLite backup/restore includes this table.
+- Regression assertions added in commit `8409567`; source implementation commit `5a561c6`.
+- This is not yet a full cashbook. Remittance status/settlement, customer/broker payments, expenses, broker physical cash, cash transfers, and cash-in-hand movements still need explicit, reviewed cash-vs-credit attribution. Do not calculate a full system closing balance or variance from the current partial movement set.
+- CI run `50886588866` was cancelled during dependency installation; its job was successfully re-run, but no final result has yet been observed for the latest source/test commits. No pass is claimed.
