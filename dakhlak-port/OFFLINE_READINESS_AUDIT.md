@@ -123,3 +123,12 @@ Branch: `dakhlak-conversion`
 - Corrected the offline center-cash estimate to use the **latest** locally counted opening for each currency as its baseline, then add only center-scoped, explicitly classified movements on or after that date. Using the earliest opening would carry forward a stale baseline after a later daily opening count and could overstate or understate the current estimate.
 - The estimate remains partial: unclassified remittance settlements, server-only balances, and other unimplemented cash sources are excluded. It is not an authoritative cash balance or a counted closing.
 - Added a regression assertion requiring descending opening-date selection. Latest source commit at this note: `f9ff5a8`; CI result must be checked separately.
+
+
+### آفلاین‌سازی ثبت نهایی حواله (2026-12-22)
+
+- در حالت محلی مستقل، حوالهٔ در انتظار اکنون می‌تواند به‌صورت آفلاین «پرداخت‌شده» یا «لغوشده» ثبت شود؛ وضعیت و ثبت‌های حسابداری مرتبط در یک تراکنش SQLite ذخیره می‌شوند.
+- ثبت پرداخت حوالهٔ خروجی، کارمزد صراف را در دفتر صراف ثبت می‌کند؛ ثبت پرداخت حوالهٔ ورودی، بدهی/پرداخت به گیرنده را در دفتر صراف مطابق منطق موجود ثبت می‌کند. تکرار ثبت با کنترل رکورد موجود جلوگیری می‌شود.
+- این تغییر **هیچ گردش نقدی صندوق ایجاد نمی‌کند** و پیام تأیید روشن می‌گوید پرداخت‌شده‌بودن حواله به‌تنهایی اثبات پرداخت نقدی نیست. رسید تصویری در حالت محلی در حافظهٔ دستگاه ذخیره می‌شود.
+- لغو محلی گردش‌های وابسته به حواله را حذف می‌کند. در حالت سرور، مسیر قبلیِ تأیید سرور و کنترل رقابت دست‌نخورده باقی مانده است.
+- تست رگرسیون برای مسیر محلی، تراکنش، ثبت دفتر و عدم ایجاد گردش نقدی اضافه شد. اجرای CI این تغییر باید جداگانه تأیید شود.
