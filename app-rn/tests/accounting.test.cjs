@@ -220,12 +220,14 @@ test('server-only admin and support destinations are hidden in standalone mode',
  assert.ok(app.includes("...(!isLocalOnlyMode&&isAdmin?[{key:'devices'"),'device administration must be hidden');
 });
 
-test('server-only cash opening and closing cannot be saved in standalone mode',()=>{
+test('local-only cash opening and counted closing are saved locally, not blocked',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
- assert.ok(app.includes('disabled={isLocalOnlyMode||openingBusy||openingRegistered||!openingAmount.trim()}'),'local opening balance save must be disabled');
- assert.ok(app.includes('disabled={isLocalOnlyMode||closingBusy||!closingCounted.trim()}'),'local daily close save must be disabled');
- assert.ok(app.includes('دفتر محلی مستقل ندارد')&&app.includes('به دفتر نقد محلی منتقل نشده است'),'screen must explain that local physical-cash opening/closing is not implemented');
+ assert.ok(app.includes('disabled={openingBusy||openingRegistered||!openingAmount.trim()}'),'opening save must be available in local-only mode');
+ assert.ok(app.includes('disabled={closingBusy||!closingCounted.trim()}'),'counted closing save must be available in local-only mode');
+ assert.ok(app.includes("'OPENING',amount,'افتتاحیهٔ محلی'"),'opening must be persisted to the local cash count table');
+ assert.ok(app.includes("'CLOSING',counted,closingNote.trim()||null"),'counted closing must be persisted locally');
+ assert.ok(app.includes('بیلانس سیستمی و اختلاف تا تکمیل دفتر گردش نقد محاسبه نمی‌شوند'),'the UI must not present a fabricated system balance or variance');
 });
 
 
