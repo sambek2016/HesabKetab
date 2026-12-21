@@ -323,3 +323,14 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Reconciliation must remain a local-only operation and must not re-run the server status RPC. It should compare each expected semantic posting tuple against all local rows, including broker/customer identity, currency, signed amount, and date; it must handle exact duplicates and conflicting legacy rows explicitly rather than assuming that one matching description means the posting is correct.
 - The code currently exposes no verified runtime/fault-injection test harness for this cross-table sync lifecycle. No repair code was added because row-role identity, conflict resolution for already-present incorrect rows, and employee-vs-manager write authority need focused tests before changing financial behavior.
 - No schema or production changes, no live data access, and no APK build.
+
+
+### Terminal posting semantics cross-check against local status handler (2026-12-22)
+
+- Re-read the full `changeStatus` transaction and the remittance-create ledger writer to distinguish base postings from terminal-only postings.
+- Base postings are created when a remittance is first saved (while PENDING): outgoing customer principal/fee debits when a sender customer is linked, incoming recipient-customer credit when a receiver customer is linked, and outgoing broker principal debit when `broker_id > 0`.
+- The PENDING -> PAID transition does **not** create customer principal/fee rows. It adds only (a) outgoing broker commission credit when `broker_fee > 0`, using `forwarded_broker_id || broker_id`, and (b) incoming broker payout debit, using `forwarded_broker_id || broker_id` and payment currency/amount.
+- PENDING -> CANCELLED deletes all `customer_ledger` and `broker_ledger` rows with that remittance ID. The local handler also contains a CANCELLED -> PENDING restoration branch that recreates base postings, although ordinary server transition policy is terminal.
+- Consequence for repair design: a PAID reconciliation pass must validate both the base PENDING-origin postings and the PAID-only broker settlement/commission postings. A CANCELLED pass should enforce absence of all remittance-scoped customer/broker postings. It must not manufacture customer rows merely because status is PAID; customer rows are based on linked party and remittance creation semantics.
+- Existing PAID guards check commission/settlement descriptions for existence only; they do not validate broker ID, currency, signed amount, or date. The settlement check uses a broad description prefix. These are not safe semantic identities for repair.
+- No code changes. Source-only audit; no live database, production server, or APK touched.
