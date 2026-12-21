@@ -5959,6 +5959,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
    <Button mode="contained" onPress={save} loading={saving} disabled={saving||!cart.length} style={{marginTop:18}}>ثبت نهایی فاکتور</Button>
    <Divider style={{marginVertical:22}}/>
    <Text style={{color:colors.text,fontSize:18,textAlign:'right',marginBottom:10}}>فاکتورهای ثبت‌شده (۵۰ مورد اخیر)</Text>
+   <View style={{alignItems:'flex-start',marginBottom:8}}><ExportMenu title="فاکتورهای فروش" fileBase="فاکتورهای-فروش" rows={[['شماره','مشتری','تاریخ','تعداد اقلام','مجموع AFN','دریافتی AFN','باقی‌مانده AFN','یادداشت'],...history.map(item=>[String(item.id),item.customer_name||'مشتری حذف‌شده',item.date,String(item.item_count),String(item.total_amount),String(item.paid_amount),String(Math.max(0,Number(item.total_amount)-Number(item.paid_amount))),item.note||''])]}/></View>
    {history.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>هنوز فاکتوری ثبت نشده است.</Text>:history.map(item=><Card key={item.id} onPress={()=>setSelectedInvoiceId(item.id)} style={{backgroundColor:colors.surface,marginBottom:9}}><Card.Content>
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>فاکتور شماره {item.id} • {item.customer_name||'مشتری حذف‌شده'}</Text>
     <Text style={{color:colors.muted,textAlign:'right',marginTop:5}}>{item.date} • {item.item_count} قلم کالا</Text>
