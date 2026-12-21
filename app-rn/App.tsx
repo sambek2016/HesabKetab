@@ -15,7 +15,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { runBidirectionalSync } from './sync-orchestrator';
-import { calculateWeightedFxProfit, calculateDailySystemClosing, calculateCounterAmount } from './accounting';
+import { calculateWeightedFxProfit, calculateDailySystemClosing, calculateCounterAmount, auditRemittanceTerminalPostings } from './accounting';
 import { useFonts } from 'expo-font';
 import { Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold } from '@expo-google-fonts/vazirmatn';
 import { SQLiteProvider, useSQLiteContext, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
@@ -2317,7 +2317,31 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       );
      }
     }
-    setSyncMessage(activeLanguage==='en'?'Merge complete: '+merged+' new records, '+updated+' updates. '+skipped+' records remain in the inbox because of missing links, local changes, or active dependencies.':'ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
+    // Read-only remittance terminal audit runs only after every inbox table
+    // and tombstone has been merged, so independently synced ledger rows have arrived.
+    let remittanceAuditIssues=0;
+    const paidRemittances=await db.getAllAsync<{
+     id:number;status:string;direction:string;broker_id:number;forwarded_broker_id:number|null;
+     broker_fee:number;broker_fee_currency_code:string|null;currency_code:string;
+     payment_amount:number;payment_currency_code:string|null;amount:number;date:string;
+    }>("SELECT id,status,direction,broker_id,forwarded_broker_id,broker_fee,broker_fee_currency_code,currency_code,payment_amount,payment_currency_code,amount,date FROM remittances WHERE status='PAID' AND direction IN ('OUTGOING','INCOMING')");
+    const terminalLedgerRows=await db.getAllAsync<{
+     remittance_id:number;broker_id:number;currency_code:string;amount:number;description:string;date:string;
+    }>("SELECT remittance_id,broker_id,currency_code,amount,description,date FROM broker_ledger WHERE remittance_id IN (SELECT id FROM remittances WHERE status='PAID' AND direction IN ('OUTGOING','INCOMING'))");
+    const ledgerByRemittance=new Map<number,Array<{broker_id:number;currency_code:string;amount:number;description:string;date:string}>>();
+    for(const row of terminalLedgerRows){
+     const list=ledgerByRemittance.get(Number(row.remittance_id))||[];
+     list.push({broker_id:Number(row.broker_id),currency_code:String(row.currency_code),amount:Number(row.amount),description:String(row.description),date:String(row.date)});
+     ledgerByRemittance.set(Number(row.remittance_id),list);
+    }
+    for(const remittance of paidRemittances){
+     const audit=auditRemittanceTerminalPostings({...remittance,actual:ledgerByRemittance.get(Number(remittance.id))||[]});
+     remittanceAuditIssues+=audit.missing.length+audit.mismatched.length+audit.duplicates.length;
+    }
+    const auditNotice=remittanceAuditIssues
+     ?(activeLanguage==='en'?' Remittance ledger audit found '+remittanceAuditIssues+' possible issue(s); no financial rows were changed.':' بررسی دفتر حواله‌ها '+remittanceAuditIssues+' مورد احتمالی را یافت؛ هیچ گردش مالی تغییر نکرد.')
+     :'';
+    setSyncMessage((activeLanguage==='en'?'Merge complete: '+merged+' new records, '+updated+' updates. '+skipped+' records remain in the inbox because of missing links, local changes, or active dependencies.':'ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.')+auditNotice);
     return true;
    }catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
    finally{setSyncBusy(false);}
