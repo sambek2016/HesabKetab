@@ -423,3 +423,6 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Regression assertions added in commit `8409567`; source implementation commit `5a561c6`.
 - This is not yet a full cashbook. Remittance status/settlement, customer/broker payments, expenses, broker physical cash, cash transfers, and cash-in-hand movements still need explicit, reviewed cash-vs-credit attribution. Do not calculate a full system closing balance or variance from the current partial movement set.
 - CI run `50886588866` was cancelled during dependency installation; its job was successfully re-run, but no final result has yet been observed for the latest source/test commits. No pass is claimed.
+
+
+- CI follow-up: run `50887068540` completed with TypeScript passing and 31/32 accounting tests passing. The only failure was a brittle static assertion that did not account for escaped SQL quotes; implementation was unchanged and the assertion was made robust in commit `fe45f90`. New CI run `50887548284` is in progress; do not mark the cash-movement slice verified until it passes.
