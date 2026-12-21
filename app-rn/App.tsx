@@ -4350,12 +4350,16 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
 }
 
 type ExchangeRate = { currency_code: string; currency_name: string; buy_rate: number; sell_rate: number };
+type RateHistoryEntry={id:number;buy_rate:number;sell_rate:number;recorded_at:string};
 type ExchangeTrade = { id: number; direction: string; currency_code: string; counter_currency_code:string; foreign_amount: number; exchange_rate: number; afn_amount: number; customer_id: number | null; date: string; note: string | null; customer_name?: string|null; broker_name?: string|null };
 type ExchangeParty = { id: number; name: string };
 
 function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
   const [rates, setRates] = useState<ExchangeRate[]>([]);
+  const [rateHistoryCurrency,setRateHistoryCurrency]=useState<ExchangeRate|null>(null);
+  const [rateHistoryRows,setRateHistoryRows]=useState<RateHistoryEntry[]>([]);
+  const [rateHistoryLoading,setRateHistoryLoading]=useState(false);
   const [trades, setTrades] = useState<ExchangeTrade[]>([]);
   const [selectedTrade, setSelectedTrade] = useState<ExchangeTrade|null>(null);
   const [tradeQuery,setTradeQuery]=useState('');
@@ -4422,6 +4426,12 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     const r = rates[0]; setExchangeRate(r ? String(r.buy_rate) : '');
     setTradeOpen(true);
   };
+  const openRateHistory=async(rate:ExchangeRate)=>{
+    setRateHistoryCurrency(rate);setRateHistoryRows([]);setRateHistoryLoading(true);
+    try{const rows=await db.getAllAsync<RateHistoryEntry>('SELECT id,buy_rate,sell_rate,recorded_at FROM rate_history WHERE currency_code=? ORDER BY id DESC LIMIT 30',rate.currency_code);setRateHistoryRows(rows);}
+    catch(error:any){Alert.alert('تاریخچه نرخ بارگذاری نشد',error?.message||'خطای ناشناخته');}
+    finally{setRateHistoryLoading(false);}
+  };
   const saveRate = async () => {
     if(isEmployee)return;
     const code = rateCode.trim().toUpperCase();
@@ -4485,7 +4495,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نرخ‌های ارز در برابر افغانی</Text>
         <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>{isEmployee?'مشاهده نرخ‌های ثبت‌شده خرید و فروش.':'نرخ خرید و فروش را ثبت و به‌روزرسانی کنید.'}</Text>        {rates.length === 0 ? <Text style={{color:colors.muted,textAlign:'center',marginVertical:18}}>هنوز نرخی ثبت نشده است.</Text> : rates.map(r=><View key={r.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:11,borderBottomWidth:1,borderBottomColor:colors.outline}}>
           <View style={{alignItems:'flex-end',flex:1}}><Text style={{color:colors.text,fontWeight:'700'}}>{r.currency_code} • {r.currency_name}</Text><Text style={{color:colors.muted,fontSize:12,marginTop:3}}>خرید: {money(r.buy_rate)} افغانی  |  فروش: {money(r.sell_rate)} افغانی</Text></View>
-          <View style={{flexDirection:'row-reverse',gap:4}}>{!isEmployee&&<><Button compact onPress={()=>{setRateCode(r.currency_code);setRateName(r.currency_name);setBuyRate(String(r.buy_rate));setSellRate(String(r.sell_rate));setRateOpen(true);}}>ویرایش</Button><Button compact textColor="#FF9B9B" onPress={()=>Alert.alert('حذف ارز', 'آیا ارز '+r.currency_code+' از فهرست نرخ‌ها حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM exchange_rates WHERE currency_code=?',r.currency_code);await db.runAsync('DELETE FROM rate_history WHERE currency_code=?',r.currency_code);await load();}}])}>حذف</Button></>}</View>
+          <View style={{flexDirection:'row-reverse',gap:4}}><Button compact onPress={()=>void openRateHistory(r)}>تاریخچه</Button>{!isEmployee&&<><Button compact onPress={()=>{setRateCode(r.currency_code);setRateName(r.currency_name);setBuyRate(String(r.buy_rate));setSellRate(String(r.sell_rate));setRateOpen(true);}}>ویرایش</Button><Button compact textColor="#FF9B9B" onPress={()=>Alert.alert('حذف ارز', 'آیا ارز '+r.currency_code+' از فهرست نرخ‌ها حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM exchange_rates WHERE currency_code=?',r.currency_code);await db.runAsync('DELETE FROM rate_history WHERE currency_code=?',r.currency_code);await load();}}])}>حذف</Button></>}</View>
         </View>)}
         {!isEmployee&&<Button mode="outlined" icon="plus" onPress={()=>{setRateCode('');setRateName('');setBuyRate('');setSellRate('');setRateOpen(true);}} style={{marginTop:12}}>ثبت نرخ جدید</Button>}
       </Surface>
@@ -4502,6 +4512,16 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     </ScrollView>
     <FAB icon="plus" label="ثبت معامله" style={styles.fab} color="#fff" onPress={openTrade}/>
     <Portal>
+      <Dialog visible={rateHistoryCurrency!==null} onDismiss={()=>setRateHistoryCurrency(null)} style={styles.dialog}>
+        <Dialog.Title style={styles.dialogTitle}>تاریخچه نرخ {rateHistoryCurrency?.currency_code||''}</Dialog.Title>
+        <Dialog.Content>
+          {rateHistoryLoading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال بارگذاری…</Text>:rateHistoryRows.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>تاریخچه‌ای برای این ارز ثبت نشده است.</Text>:rateHistoryRows.map(row=><View key={row.id} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
+            <Text style={{color:colors.text,textAlign:'right'}}>{row.recorded_at}</Text>
+            <Text style={{color:colors.muted,textAlign:'right',marginTop:3}}>خرید: {money(row.buy_rate)} افغانی • فروش: {money(row.sell_rate)} افغانی</Text>
+          </View>)}
+        </Dialog.Content>
+        <Dialog.Actions><Button onPress={()=>setRateHistoryCurrency(null)}>بستن</Button></Dialog.Actions>
+      </Dialog>
       <Dialog visible={selectedTrade!==null} onDismiss={()=>setSelectedTrade(null)} style={styles.dialog}>
         <Dialog.Title style={styles.dialogTitle}>جزئیات معامله ارز</Dialog.Title>
         <Dialog.Content>
