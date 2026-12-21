@@ -373,3 +373,6 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Re-inspected `20261218130000_broker_physical_cash_balance.sql`. Its cash-payment branch currently adds `RECEIVE` and subtracts `PAY`, while the app's broker ledger writer records `RECEIVE` as negative and `PAY` as positive. The physical-cash RPC sign is therefore reversed for broker cash payments.
 - This requires a new Supabase migration to replace the RPC, followed by a test query against a non-production database. The Supabase CLI is not installed in this environment (`supabase: command not found`), and repository constraints prohibit hand-authoring a migration file or changing production. No migration or server change was made.
 - This item remains open until the Supabase CLI migration workflow is available and the correction can be tested on a non-production branch/database.
+
+
+- CI follow-up: the React Native checks run for `bc3d18d` was later cancelled (not passed); no test execution result is available. The subsequent documentation-only commit did not return a workflow run.
