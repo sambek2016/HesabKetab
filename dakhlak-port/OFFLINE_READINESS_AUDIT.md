@@ -47,3 +47,13 @@ Branch: `dakhlak-conversion`
 - Inspect the application root/auth gate and database initialization order to ensure a fresh install can enter local-only mode without network access.
 - Add focused local database migration and accounting tests for every exchange workflow before changing financial behavior.
 - Run typecheck and accounting tests in CI; device airplane-mode validation remains outstanding until performed on a device.
+
+## Application root / first-launch authentication inspection
+
+- `AuthGate` restores a cached Supabase session and cached server profile. If neither exists, the app renders the email/password sign-in screen; sign-in calls `supabase.auth.signInWithPassword`. The current flow therefore cannot launch a brand-new installation as a standalone local owner.
+- Even with a cached session, offline entry requires a cached active `user_profiles` record and a cached device approval matching the current device fingerprint. This is appropriate for the existing multi-user server product, but it is not the requested standalone local-first experience.
+- The app automatically starts bidirectional sync while a valid profile/session is active, and the CloudSync context exposes manual sync. A local-only mode must disable both the automatic sync effect and the context action; merely setting an `offlineMode` banner is insufficient.
+- `app-rn/supabase.ts` currently creates a client by default from built-in public project URL/key unless environment overrides are supplied. For the offline conversion build, add an explicit compile-time local-only switch that prevents client creation, rather than relying on an unset `.env` or on airplane mode. This must be isolated to `dakhlak-conversion` and must not alter production configuration.
+- Safe next code change: implement a compile-time `EXPO_PUBLIC_LOCAL_ONLY=true` guard in the Supabase client module, then add a local-owner startup path in `AuthGate` that creates a device-local identity/profile with manager-like local permissions but a distinct `local_only` marker. Every server sync entry point must refuse to run for that marker. No local-only identity may be uploaded or presented as a Supabase-authenticated account.
+- Do not implement a local-only manager by simply faking a Supabase session or by bypassing the existing employee device checks. Local-only mode is a distinct single-device profile, and employee roles remain unavailable until the later server phase.
+- This design was recorded only; no app source changes or device tests were made in this inspection.
