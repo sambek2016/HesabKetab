@@ -64,3 +64,14 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Offline writes remain queued safely and are not discarded on sync rejection.
 - Every implemented screen has a verified data mapping and role-specific test coverage.
 - No APK build is triggered before the user requests it.
+
+
+### Broker settlement and exchange-ledger audit (2026-12-21)
+
+- Verified the broker statement and balance queries combine three distinct sources by currency: remittance ledger (excluding pending/cancelled remittances), two-leg exchange ledger, and broker payment ledger. Legacy fallback rows are included only when a corresponding ledger row does not exist, preventing ordinary duplicate counting.
+- Verified exchange trade posting signs in the local ledger: BUY posts positive source currency and negative counter currency; SELL posts negative source currency and positive counter currency. Broker payments use the complementary convention: RECEIVE from a broker is negative for the broker balance, PAY to a broker is positive. This is internally consistent with the current ledger convention, but still needs comparison with Dakhlak's original statement semantics before declaring full parity.
+- Editing an exchange trade runs in a SQLite transaction: it updates the parent trade, deletes its old broker-exchange legs, and recreates the two legs using the edited amounts/rate/date. SQLite sync triggers enqueue the affected parent and ledger rows. No user-facing hard-delete action for exchange trades was found in this screen.
+- Broker statement rows are sorted newest-first for display; the running balance window is calculated chronologically per currency, so each row's balance-after is chronological even though the list is reverse chronological.
+- Cross-currency conversion helper and tests were inspected. The displayed convention is AFN per source unit when the counter is AFN, otherwise source units per one counter unit; the conversion helper and weighted-profit calculation invert/divide consistently for cross-currency pairs. Existing accounting tests cover AFN and cross-currency examples.
+- Remaining limitation: broker balances may be server-authoritative when remote rows exist; do not change local/server merge semantics without proving how pending local outbox deltas are represented, as naïvely adding both sides can double-count synced movements.
+- Validation: GitHub Actions run 50874540192 for commit 86e06aafee7321611c308b08cae92096e76eabff completed successfully. This validates the configured CI workflow only, not live multi-device accounting or Dakhlak parity.
