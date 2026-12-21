@@ -139,3 +139,11 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - CI run 50876232224 for branch HEAD `970ef166c8f17050b3f0dd4f6478a802bcf73d1d` completed successfully. Both configured steps, TypeScript check and accounting tests, passed. This workflow has no PostgreSQL integration or device-level sync tests, so the new SQL attribution case remains unverified by automated database fixtures.
 - No production Supabase changes, APK build, or main-branch changes were made.
 - Remaining verification: account-vs-physical cash semantics in Dakhlak, SQL regression fixtures for forwarded incoming remittances and remittance fee ownership, broker/customer statement reconciliation across multiple devices, and runtime validation of edit/reversal sync under delayed/offline uploads.
+
+### Forwarded-payout migration integrity check (2026-12-21)
+
+- Compared `20261221120000_center_cash_excludes_forwarded_incoming_remittances.sql` byte-for-byte with the latest prior definition in `0056_center_cash_excludes_employee_and_broker_activity.sql` after removing the three-line forwarded-broker predicate/comment. The remaining function text is identical; the change is limited to one predicate in the PAID INCOMING payout deduction.
+- Confirmed the copied function retains `SECURITY DEFINER` and an empty `search_path`, matching the original function's security attributes. The migration contains no explicit GRANT/REVOKE statements and does not alter tables, policies, auth, or data.
+- Repository tree inspection found no `supabase/tests` or pgTAP test directory. Therefore no executable SQL regression test harness is currently present in this branch; do not claim the SQL function has been integration-tested. The migration remains branch-only and is not deployed.
+- Current CI for branch HEAD `122f28d91a9c1d89bd33f4575f39b2c3c17f23d7` completed successfully (workflow run `50876742636`). This is the configured React Native checks workflow, not a database migration test.
+- Remaining cash-attribution scenarios still require a disposable/local Postgres environment or a deliberately established SQL test harness: center-paid incoming, forwarded-broker-paid incoming, non-forwarded broker-paid incoming, and PENDING/CANCELLED records across currencies. Fee-recipient semantics also remain unresolved; do not change them by assumption.
