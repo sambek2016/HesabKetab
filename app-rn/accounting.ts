@@ -100,12 +100,10 @@ export function auditRemittanceTerminalPostings(input:{
  for(const item of expected){
   const sameRole=input.actual.filter(row=>row.description===item.description);
   const exact=sameRole.filter(row=>row.broker_id===item.broker_id&&row.currency_code===item.currency_code&&Number(row.amount)===item.amount&&row.date===item.date);
-  if(exact.length===0){
-   if(sameRole.length===0)audit.missing.push(item);
-   else audit.mismatched.push({expected:item,actual:sameRole});
-  }else if(exact.length>1){
-   audit.duplicates.push({expected:item,actual:exact});
-  }
+  if(exact.length===0&&sameRole.length===0)audit.missing.push(item);
+  const nonExact=sameRole.filter(row=>!exact.includes(row));
+  if(nonExact.length)audit.mismatched.push({expected:item,actual:nonExact});
+  if(exact.length>1)audit.duplicates.push({expected:item,actual:exact});
  }
  return audit;
 }
