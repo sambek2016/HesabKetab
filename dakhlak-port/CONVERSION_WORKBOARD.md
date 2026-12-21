@@ -118,3 +118,12 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Fixed the full-table upload path in `app-rn/App.tsx`: if a forwarded recipient has no canonical broker UUID, the row is now deferred (counted as waiting) rather than uploaded with incomplete recipient identity. Once the broker mapping exists, the next sync can upload the complete record. No change to server authorization or financial amounts.
 - Confirmed the separate center-vs-forwarded-broker incoming payout attribution overlap remains unresolved in server SQL (center RPC deducts all paid incoming remittances; broker physical cash RPC deducts forwarded incoming remittances from the forwarded broker). This requires a carefully scoped future server migration and regression tests; not changed here.
 - No production Supabase schema, function, RLS, or data changed. No APK built.
+
+
+### Forwarded incoming payout center-cash correction (branch only, 2026-12-21)
+
+- Applied the narrowly scoped correction to the checked-in center cash RPC definition: paid INCOMING remittances with a non-empty canonical `forwarded_broker_uuid` are excluded from the center payout deduction. The broker physical-cash RPC already deducts that payout from the forwarded broker, so this removes the confirmed double deduction for current canonical forwarded records.
+- Added a new migration file `supabase/migrations/20261221120000_center_cash_excludes_forwarded_incoming_remittances.sql` on `dakhlak-conversion` only. It replaces the existing center RPC while preserving its authorization, currency set, opening balances, and other cash-flow clauses. **It has not been deployed.**
+- Aligned the offline center cash estimate to exclude paid incoming rows with a local `forwarded_broker_id`; it remains explicitly an estimate and still omits server-only openings/other devices' movements.
+- Scope is deliberately limited to rows with canonical `forwarded_broker_uuid`. Legacy forwarded rows missing that UUID need separate reconciliation; no unsafe inference from device-local integer IDs was added.
+- No production Supabase schema, function, RLS, or live data changed. No APK built. Regression validation and CI are pending.
