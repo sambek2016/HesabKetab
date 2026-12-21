@@ -1025,6 +1025,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
     if (table === 'customers' && !columns.some(c => c.name === 'due_date')) await db.execAsync('ALTER TABLE customers ADD COLUMN due_date TEXT');
     if (table === 'customers' && !columns.some(c => c.name === 'broker_uuid')) await db.execAsync('ALTER TABLE customers ADD COLUMN broker_uuid TEXT');
   }
+  const productColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(products)');
+  if (!productColumns.some(c => c.name === 'unit')) await db.execAsync("ALTER TABLE products ADD COLUMN unit TEXT NOT NULL DEFAULT 'عدد'");
   const expenseColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(expenses)');
   if (!expenseColumns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE expenses ADD COLUMN owner_user_id TEXT');
   if (!expenseColumns.some(c => c.name === 'broker_uuid')) await db.execAsync('ALTER TABLE expenses ADD COLUMN broker_uuid TEXT');
@@ -5991,7 +5993,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  </View>;
 }
 
-type ProductRow={id:number;name:string;barcode:string|null;quantity:number;purchase_price:number;sale_price:number};
+type ProductRow={id:number;name:string;barcode:string|null;quantity:number;purchase_price:number;sale_price:number;unit:string};
 function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ProductRow[]>([]);
@@ -6000,19 +6002,20 @@ function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const [editingId,setEditingId]=useState<number|null>(null);
  const [name,setName]=useState('');
  const [barcode,setBarcode]=useState('');
+ const [unit,setUnit]=useState('عدد');
  const [quantity,setQuantity]=useState('0');
  const [purchasePrice,setPurchasePrice]=useState('0');
  const [salePrice,setSalePrice]=useState('0');
  const [saving,setSaving]=useState(false);
  const load=useCallback(async()=>{
-  setRows(await db.getAllAsync<ProductRow>('SELECT id,name,barcode,quantity,purchase_price,sale_price FROM products ORDER BY name COLLATE NOCASE,id DESC'));
+  setRows(await db.getAllAsync<ProductRow>('SELECT id,name,barcode,quantity,purchase_price,sale_price,unit FROM products ORDER BY name COLLATE NOCASE,id DESC'));
  },[db]);
  useEffect(()=>{void load();},[load]);
- const reset=()=>{setEditingId(null);setName('');setBarcode('');setQuantity('0');setPurchasePrice('0');setSalePrice('0');};
+ const reset=()=>{setEditingId(null);setName('');setBarcode('');setUnit('عدد');setQuantity('0');setPurchasePrice('0');setSalePrice('0');};
  const openNew=()=>{reset();setDialog(true);};
- const openEdit=(item:ProductRow)=>{setEditingId(item.id);setName(item.name);setBarcode(item.barcode||'');setQuantity(String(item.quantity??0));setPurchasePrice(String(item.purchase_price??0));setSalePrice(String(item.sale_price??0));setDialog(true);};
+ const openEdit=(item:ProductRow)=>{setEditingId(item.id);setName(item.name);setBarcode(item.barcode||'');setUnit(item.unit||'عدد');setQuantity(String(item.quantity??0));setPurchasePrice(String(item.purchase_price??0));setSalePrice(String(item.sale_price??0));setDialog(true);};
  const save=async()=>{
-  const n=name.trim(),q=Number(quantity.replace(/,/g,'')),buy=Number(purchasePrice.replace(/,/g,'')),sell=Number(salePrice.replace(/,/g,''));
+  const n=name.trim(),u=unit.trim()||'عدد',q=Number(quantity.replace(/,/g,'')),buy=Number(purchasePrice.replace(/,/g,'')),sell=Number(salePrice.replace(/,/g,''));
   if(!n){Alert.alert('نام کالا لازم است','نام کالا را وارد کنید.');return;}
   if(![q,buy,sell].every(Number.isFinite)||q<0||buy<0||sell<0){Alert.alert('مقدار نامعتبر','موجودی و قیمت‌ها باید عدد معتبر و صفر یا بیشتر باشند.');return;}
   if(!isAdmin){Alert.alert('دسترسی محدود','مدیریت کالاها فقط برای مدیر مجاز است.');onBack();return;}
@@ -6023,9 +6026,9 @@ function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
   setSaving(true);
   try{
    if(editingId===null){
-    await db.runAsync('INSERT INTO products(name,barcode,quantity,purchase_price,sale_price) VALUES(?,?,?,?,?)',n,barcode.trim()||null,q,buy,sell);
+    await db.runAsync('INSERT INTO products(name,barcode,quantity,purchase_price,sale_price,unit) VALUES(?,?,?,?,?,?)',n,barcode.trim()||null,q,buy,sell,u);
    }else{
-    await db.runAsync('UPDATE products SET name=?,barcode=?,quantity=?,purchase_price=?,sale_price=? WHERE id=?',n,barcode.trim()||null,q,buy,sell,editingId);
+    await db.runAsync('UPDATE products SET name=?,barcode=?,quantity=?,purchase_price=?,sale_price=?,unit=? WHERE id=?',n,barcode.trim()||null,q,buy,sell,u,editingId);
    }
    setDialog(false);reset();await load();
   }catch(error){Alert.alert('ذخیره کالا ناموفق بود',error instanceof Error?error.message:'خطای نامشخص');}
@@ -6063,7 +6066,7 @@ function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:8}}>
      <View style={{flex:1,gap:3}}>
       <PaperText variant="titleMedium" style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.name}</PaperText>
-      <PaperText style={{color:colors.muted,textAlign:'right',fontSize:12}}>بارکد: {item.barcode||'—'}  |  موجودی: {money(item.quantity)}</PaperText>
+      <PaperText style={{color:colors.muted,textAlign:'right',fontSize:12}}>بارکد: {item.barcode||'—'}  |  موجودی: {money(item.quantity)} {item.unit||'عدد'}</PaperText>
      </View>
      <PaperButton compact mode="outlined" onPress={()=>openEdit(item)}>ویرایش</PaperButton>
     </View>
@@ -6081,6 +6084,7 @@ function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
      <ScrollView contentContainerStyle={{paddingHorizontal:20,paddingBottom:8,gap:8}}>
       <PaperTextInput label="نام کالا" value={name} onChangeText={setName} mode="outlined" textAlign="right"/>
       <PaperTextInput label="بارکد (اختیاری)" value={barcode} onChangeText={setBarcode} mode="outlined" textAlign="right"/>
+      <PaperTextInput label="واحد کالا (مثلاً عدد، کیلوگرام، متر، بسته)" value={unit} onChangeText={setUnit} mode="outlined" textAlign="right"/>
       <PaperTextInput label="موجودی" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" mode="outlined"/>
       <PaperTextInput label="قیمت خرید" value={purchasePrice} onChangeText={setPurchasePrice} keyboardType="decimal-pad" mode="outlined"/>
       <PaperTextInput label="قیمت فروش" value={salePrice} onChangeText={setSalePrice} keyboardType="decimal-pad" mode="outlined"/>
