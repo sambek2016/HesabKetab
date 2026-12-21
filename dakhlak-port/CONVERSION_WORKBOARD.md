@@ -167,3 +167,13 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Reviewed migration `0050_allow_forwarded_remittance_payment.sql`: the employee-side forwarded payment policy and trigger permit the assigned forwarded broker to change only payment status and payer identity for a manager-created pending remittance. They do not allow edits to remittance amount, broker assignment, or forwarding identity during that payment transition.
 - CI run `50877630203` passed for the edit-preservation source guard and path correction (TypeScript and accounting tests successful). CI run `50877795118` for the latest commission-lookup guard reached successful TypeScript and accounting-test steps; final job completion was still processing at the time of this note.
 - No production database, schema, RLS, or Edge Function was changed. No APK was built.
+
+### Exchange-house financial report audit (2026-12-21)
+
+- Read the report query and presentation in `ReportsScreen`, plus `calculateWeightedFxProfit()`.
+- The activity detail is a categorized movement list: payments, exchange trade turnover, remittances, and expenses. It should not be interpreted as a single additive total or cash-on-hand; trade turnover and payment movements are distinct views of activity.
+- The report deliberately separates (a) paid remittance fee income, (b) weighted-average realized FX result by source/counter-currency pair, (c) general expenses, (d) broker fee allocations, and (e) employee fee/expense attribution. The summary explicitly avoids summing different currencies and keeps FX result separate from fee income/expenses.
+- `calculateWeightedFxProfit()` processes trades through the report end date to establish inventory cost basis, then recognizes realized result only for sales within the selected period. It tracks inventory independently per currency pair, uses the UI rate convention (AFN per source unit for AFN pairs; inverse for cross pairs), and excludes sales beyond recorded inventory from realized profit while showing unmatched quantity separately.
+- The displayed “fee after expenses” is remittance fee income less general expenses, not a consolidated net profit after broker commissions or FX profit. Broker fee allocations and FX results are displayed separately. No claim of overall net profit should be made from this figure.
+- No report arithmetic change was made: the current labels and sections keep these categories separate, and changing fee ownership or netting broker commission requires confirmed accounting policy and scenario-based tests.
+- No live data was queried or modified. This was a read-only code audit.
