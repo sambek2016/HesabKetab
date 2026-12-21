@@ -1027,6 +1027,8 @@ async function initializeDatabase(db: SQLiteDatabase) {
   }
   const productColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(products)');
   if (!productColumns.some(c => c.name === 'unit')) await db.execAsync("ALTER TABLE products ADD COLUMN unit TEXT NOT NULL DEFAULT 'عدد'");
+  const transactionItemColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(transaction_items)');
+  if (!transactionItemColumns.some(c => c.name === 'unit_snapshot')) await db.execAsync("ALTER TABLE transaction_items ADD COLUMN unit_snapshot TEXT NOT NULL DEFAULT 'عدد'");
   const expenseColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(expenses)');
   if (!expenseColumns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE expenses ADD COLUMN owner_user_id TEXT');
   if (!expenseColumns.some(c => c.name === 'broker_uuid')) await db.execAsync('ALTER TABLE expenses ADD COLUMN broker_uuid TEXT');
@@ -5847,11 +5849,11 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
 }
 
 
-type InvoiceProduct={id:number;name:string;barcode:string|null;quantity:number;sale_price:number};
+type InvoiceProduct={id:number;name:string;barcode:string|null;quantity:number;sale_price:number;unit:string};
 type InvoiceCustomer={id:number;name:string};
-type InvoiceCartLine={productId:number;name:string;quantity:number;price:number;available:number};
+type InvoiceCartLine={productId:number;name:string;unit:string;quantity:number;price:number;available:number};
 type InvoiceHistoryRow={id:number;customer_name:string|null;total_amount:number;paid_amount:number;date:string;note:string|null;item_count:number};
-type InvoiceLineDetail={id:number;product_name:string|null;quantity:number;price:number;total:number};
+type InvoiceLineDetail={id:number;product_name:string|null;unit:string;quantity:number;price:number;total:number};
 function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const db=useSQLiteContext();
  const [products,setProducts]=useState<InvoiceProduct[]>([]);
@@ -5874,7 +5876,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const [saving,setSaving]=useState(false);
  const load=useCallback(async()=>{
   const [p,c,h]=await Promise.all([
-   db.getAllAsync<InvoiceProduct>('SELECT id,name,barcode,quantity,sale_price FROM products ORDER BY name COLLATE NOCASE'),
+   db.getAllAsync<InvoiceProduct>('SELECT id,name,barcode,quantity,sale_price,unit FROM products ORDER BY name COLLATE NOCASE'),
    db.getAllAsync<InvoiceCustomer>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE'),
    db.getAllAsync<InvoiceHistoryRow>(`SELECT t.id,c.name customer_name,t.total_amount,t.paid_amount,t.date,t.note,(SELECT COUNT(*) FROM transaction_items i WHERE i.transaction_id=t.id) item_count FROM account_transactions t LEFT JOIN customers c ON c.id=t.customer_id WHERE t.type='SALE' ORDER BY t.id DESC LIMIT 50`)
   ]);
@@ -5886,7 +5888,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
   let active=true;
   if(selectedInvoiceId===null){setInvoiceLines([]);return;}
   setInvoiceLinesLoading(true);
-  db.getAllAsync<InvoiceLineDetail>('SELECT i.id,p.name product_name,i.quantity,i.price,i.total FROM transaction_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.transaction_id=? ORDER BY i.id',selectedInvoiceId)
+  db.getAllAsync<InvoiceLineDetail>('SELECT i.id,p.name product_name,COALESCE(NULLIF(i.unit_snapshot,''),p.unit,'عدد') unit,i.quantity,i.price,i.total FROM transaction_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.transaction_id=? ORDER BY i.id',selectedInvoiceId)
    .then(rows=>{if(active)setInvoiceLines(rows);})
    .catch(error=>{if(active)Alert.alert('بارگذاری جزئیات ناموفق بود',error instanceof Error?error.message:'خطای ناشناخته');})
    .finally(()=>{if(active)setInvoiceLinesLoading(false);});
@@ -5897,7 +5899,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
   if(!selectedInvoice)return;
   if(invoiceLinesLoading){Alert.alert('کمی صبر کنید','اقلام فاکتور هنوز بارگذاری نشده‌اند.');return;}
   const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));
-  const rows=invoiceLines.map(line=>'<tr><td>'+esc(line.product_name||'کالای حذف‌شده')+'</td><td>'+esc(line.quantity)+'</td><td>'+esc(Number(line.price).toLocaleString('en-US'))+'</td><td>'+esc(Number(line.total).toLocaleString('en-US'))+'</td></tr>').join('');
+  const rows=invoiceLines.map(line=>'<tr><td>'+esc(line.product_name||'کالای حذف‌شده')+'</td><td>'+esc(line.quantity)+' '+esc(line.unit||'عدد')+'</td><td>'+esc(Number(line.price).toLocaleString('en-US'))+'</td><td>'+esc(Number(line.total).toLocaleString('en-US'))+'</td></tr>').join('');
   const remaining=Math.max(0,Number(selectedInvoice.total_amount)-Number(selectedInvoice.paid_amount));
   const html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#172435}h1{text-align:center;font-size:22px}p{line-height:1.8}.meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #bbb;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #aaa;padding:9px;text-align:center}th{background:#edf2f7}.totals{margin-top:20px;border-top:1px solid #aaa;padding-top:12px}.note{margin-top:12px}</style></head><body><h1>فاکتور فروش</h1><div class="meta"><span>شماره: '+esc(selectedInvoice.id)+'</span><span>تاریخ: '+esc(selectedInvoice.date)+'</span><span>مشتری: '+esc(selectedInvoice.customer_name||'مشتری حذف‌شده')+'</span></div><table><thead><tr><th>کالا</th><th>تعداد</th><th>قیمت واحد (AFN)</th><th>جمع (AFN)</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><p>مجموع: <b>'+esc(Number(selectedInvoice.total_amount).toLocaleString('en-US'))+' AFN</b></p><p>دریافتی: '+esc(Number(selectedInvoice.paid_amount).toLocaleString('en-US'))+' AFN</p><p>باقی‌مانده: '+esc(remaining.toLocaleString('en-US'))+' AFN</p></div>'+(selectedInvoice.note?'<p class="note">یادداشت: '+esc(selectedInvoice.note)+'</p>':'')+'</body></html>';
   try{await Print.printAsync({html});}catch(error){Alert.alert('چاپ فاکتور ناموفق بود',error instanceof Error?error.message:'خطای ناشناخته');}
@@ -5911,7 +5913,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
   if(!selectedProduct||!Number.isFinite(q)||q<=0||!Number.isFinite(p)||p<0){Alert.alert('اطلاعات کالا','کالا، تعداد و قیمت معتبر را انتخاب کنید.');return;}
   const already=cart.filter(x=>x.productId===selectedProduct.id).reduce((n,x)=>n+x.quantity,0);
   if(already+q>selectedProduct.quantity){Alert.alert('موجودی کافی نیست','تعداد درخواستی از موجودی فعلی کالا بیشتر است.');return;}
-  setCart(prev=>[...prev,{productId:selectedProduct.id,name:selectedProduct.name,quantity:q,price:p,available:selectedProduct.quantity}]);
+  setCart(prev=>[...prev,{productId:selectedProduct.id,name:selectedProduct.name,unit:selectedProduct.unit||'عدد',quantity:q,price:p,available:selectedProduct.quantity}]);
   setProductId(null);setProductQuery('');setQuantity('1');setPrice('');
  };
  const save=async()=>{
@@ -5928,7 +5930,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
     for(const line of cart){
      const stock=await db.runAsync('UPDATE products SET quantity=quantity-? WHERE id=? AND quantity>=?',line.quantity,line.productId,line.quantity);
      if(stock.changes!==1)throw new Error('موجودی کالای «'+line.name+'» تغییر کرده یا کافی نیست؛ فاکتور ثبت نشد.');
-     await db.runAsync('INSERT INTO transaction_items(transaction_id,product_id,quantity,price,total) VALUES(?,?,?,?,?)',invoiceId,line.productId,line.quantity,line.price,line.quantity*line.price);
+     await db.runAsync('INSERT INTO transaction_items(transaction_id,product_id,quantity,price,total,unit_snapshot) VALUES(?,?,?,?,?,?)',invoiceId,line.productId,line.quantity,line.price,line.quantity*line.price,line.unit);
     }
     await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',customerId,'AFN',-total,'فاکتور فروش شماره '+invoiceId,date);
     if(paidValue>0)await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,date,note) VALUES(?,?,?,?,?,?,?)',customerId,invoiceId,'RECEIVE',paidValue,'AFN',date,'پرداخت فاکتور فروش شماره '+invoiceId);
@@ -5949,7 +5951,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
    {selectedProduct&&<><TextInput mode="outlined" label="تعداد" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" style={{marginTop:10}}/><TextInput mode="outlined" label="قیمت فروش هر واحد (AFN)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" style={{marginTop:10}}/><Button mode="contained" onPress={addLine} style={{marginTop:10}}>افزودن به فاکتور</Button></>}
    <Divider style={{marginVertical:18}}/>
    <Text style={{color:colors.text,fontSize:18,textAlign:'right',marginBottom:10}}>اقلام فاکتور</Text>
-   {cart.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>هنوز کالایی اضافه نشده است.</Text>:cart.map((line,index)=><Card key={index} style={{backgroundColor:colors.surface,marginBottom:8}}><Card.Content><Text style={{color:colors.text,textAlign:'right'}}>{line.name}</Text><Text style={{color:colors.muted,textAlign:'right'}}>{line.quantity} × {line.price.toLocaleString('en-US')} AFN = {(line.quantity*line.price).toLocaleString('en-US')} AFN</Text><Button compact textColor="#FF7777" onPress={()=>setCart(prev=>prev.filter((_,i)=>i!==index))}>حذف از فاکتور</Button></Card.Content></Card>)}
+   {cart.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>هنوز کالایی اضافه نشده است.</Text>:cart.map((line,index)=><Card key={index} style={{backgroundColor:colors.surface,marginBottom:8}}><Card.Content><Text style={{color:colors.text,textAlign:'right'}}>{line.name}</Text><Text style={{color:colors.muted,textAlign:'right'}}>{line.quantity} {line.unit} × {line.price.toLocaleString('en-US')} AFN = {(line.quantity*line.price).toLocaleString('en-US')} AFN</Text><Button compact textColor="#FF7777" onPress={()=>setCart(prev=>prev.filter((_,i)=>i!==index))}>حذف از فاکتور</Button></Card.Content></Card>)}
    <Text style={{color:colors.text,fontSize:18,textAlign:'right',marginTop:14}}>مجموع: {total.toLocaleString('en-US')} AFN</Text>
    <TextInput mode="outlined" label="مبلغ دریافت‌شده (AFN)" value={paid} onChangeText={setPaid} keyboardType="decimal-pad" style={{marginTop:12}}/>
    <TextInput mode="outlined" label="یادداشت (اختیاری)" value={note} onChangeText={setNote} style={{marginTop:10}}/>
@@ -5981,7 +5983,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
      <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:8}}>اقلام فاکتور</Text>
      {invoiceLinesLoading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال بارگذاری اقلام…</Text>:invoiceLines.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>قلمی برای این فاکتور ثبت نشده است.</Text>:invoiceLines.map(line=><View key={line.id} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
       <Text style={{color:colors.text,textAlign:'right',fontWeight:'600'}}>{line.product_name||'کالای حذف‌شده'}</Text>
-      <Text style={{color:colors.muted,textAlign:'right',marginTop:3}}>{Number(line.quantity).toLocaleString('en-US')} × {Number(line.price).toLocaleString('en-US')} AFN</Text>
+      <Text style={{color:colors.muted,textAlign:'right',marginTop:3}}>{Number(line.quantity).toLocaleString('en-US')} {line.unit||'عدد'} × {Number(line.price).toLocaleString('en-US')} AFN</Text>
       <Text style={{color:colors.text,textAlign:'right'}}>جمع قلم: {Number(line.total).toLocaleString('en-US')} AFN</Text>
      </View>)}
     </Dialog.Content>
