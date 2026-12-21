@@ -310,3 +310,16 @@ test('offline payment and expense attribution adds only explicitly cash-tagged c
  assert.ok(app.includes('DELETE FROM local_cash_attributions WHERE source_type=')&&app.includes('source_id=?'),'deleting a payment removes its local attribution');
  assert.ok(app.includes('DELETE FROM local_cash_attributions WHERE source_type=')&&app.includes('source_id=?'),'deleting an expense removes its local attribution');
 });
+
+
+test('offline center cash estimate reads classified local movements instead of inferring all payments and expenses',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('// Only explicitly classified, locally recorded physical-cash movements are included.');
+ assert.ok(start>=0,'offline estimate must document its restricted source');
+ const end=app.indexOf('cashRows.push({currency_code:code,amount:Number(row?.amount)||0});',start);
+ assert.ok(end>start,'offline estimate must append the movement total');
+ const block=app.slice(start,end);
+ assert.ok(block.includes("FROM local_cash_movements WHERE scope_type='center'"),'offline estimate must sum center local cash movements');
+ assert.ok(!block.includes('FROM payments')&&!block.includes('FROM expenses')&&!block.includes('FROM remittances'),'unclassified payments, expenses and remittances must not be inferred as cash');
+});
