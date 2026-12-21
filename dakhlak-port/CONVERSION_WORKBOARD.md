@@ -426,3 +426,6 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 
 
 - CI follow-up: run `50887068540` completed with TypeScript passing and 31/32 accounting tests passing. The only failure was a brittle static assertion that did not account for escaped SQL quotes; implementation was unchanged and the assertion was made robust in commit `fe45f90`. New CI run `50887548284` is in progress; do not mark the cash-movement slice verified until it passes.
+
+
+- Offline center cash estimate tightened after payment-method attribution: it now sums only `local_cash_movements` explicitly recorded for the center. It no longer infers physical cash from every payment, expense, or remittance row. Until remittance settlement and opening balances are classified/available locally, this remains a partial movement estimate, not a complete cash balance.
