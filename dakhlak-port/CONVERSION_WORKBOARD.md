@@ -40,6 +40,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 
 ## Exchange-house parity audit (current code inspection)
 - Existing React Native exchange screen supports currency buy/sell rates, rate history, buy/sell trades, customer or broker association, trade search/filter/detail/edit, and export. Employee access is scoped to owned customers / assigned broker with a center-vs-own view; rate editing is manager-only.
+- Added an exchange-turnover summary grouped by currency pair, showing gross buy and sell quantities on both sides of each pair. It explicitly labels the values as recorded trade turnover, not cash-on-hand or available balance. Commit: 028aac8fc64f37b0b64cb822d6f4ef063b8a8dc6.
 - Local SQLite already has exchange_rates, rate_history, exchange_transactions, broker_exchange_ledger, broker_payment_ledger, customer_ledger, remittances, and payments.
 - The inspected exchange schema currently stores trade counter-currency and amount but does not show a dedicated per-currency cash account, opening/closing cash balance, or reconciliation table. These must be validated against Dakhlak workflows and HesabKetab server contracts before implementation; do not derive a cash balance by simply summing unrelated customer/broker/remittance records.
 - Broker exchange entries are written as two currency legs for a trade. Verify their sign convention, payment settlement behavior, edit/delete reversal behavior, and sync mapping before treating them as a complete broker statement.
