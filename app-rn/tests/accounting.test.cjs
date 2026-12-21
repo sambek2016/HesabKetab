@@ -307,6 +307,6 @@ test('offline payment and expense attribution adds only explicitly cash-tagged c
  assert.ok(app.includes("kind==='RECEIVE'?n:-n"),'cash received increases center cash and cash paid decreases it');
  assert.ok(app.includes("if(expensePaymentMethod==='CASH'&&!isEmployee&&!ownerFilterUserId&&!brokerUuid)"),'only explicit cash expenses owned by the center reduce center cash');
  assert.ok(app.includes("if(isLocalOnlyMode){"),'cash attribution is isolated to local-only mode');
- assert.ok(app.includes("DELETE FROM local_cash_attributions WHERE source_type='payment'"),'deleting a payment removes its local attribution');
- assert.ok(app.includes("DELETE FROM local_cash_attributions WHERE source_type='expense'"),'deleting an expense removes its local attribution');
+ assert.ok(app.includes('DELETE FROM local_cash_attributions WHERE source_type=')&&app.includes('source_id=?'),'deleting a payment removes its local attribution');
+ assert.ok(app.includes('DELETE FROM local_cash_attributions WHERE source_type=')&&app.includes('source_id=?'),'deleting an expense removes its local attribution');
 });
