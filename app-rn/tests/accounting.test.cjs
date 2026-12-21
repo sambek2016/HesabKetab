@@ -315,12 +315,14 @@ test('offline payment and expense attribution adds only explicitly cash-tagged c
 test('offline center cash estimate reads classified local movements instead of inferring all payments and expenses',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
- const start=app.indexOf('// Only explicitly classified, locally recorded physical-cash movements are included.');
+ const start=app.indexOf('// Start from the earliest locally counted opening amount, then add only');
  assert.ok(start>=0,'offline estimate must document its restricted source');
  const end=app.indexOf('cashRows.push({currency_code:code,amount:Number(row?.amount)||0});',start);
  assert.ok(end>start,'offline estimate must append the movement total');
  const block=app.slice(start,end);
- assert.ok(block.includes("FROM local_cash_movements WHERE scope_type='center'"),'offline estimate must sum center local cash movements');
+ assert.ok(block.includes("FROM local_cash_movements m")&&block.includes("m.scope_type='center'"),'offline estimate must sum center local cash movements');
+ assert.ok(block.includes('SELECT amount,record_date FROM local_cash_counts')&&block.includes('SELECT amount FROM opening'),'offline estimate must include the locally counted opening amount');
+ assert.ok(block.includes("m.movement_date>=COALESCE((SELECT record_date FROM opening),'0000-00-00')"),'only movements on or after the opening date may affect the estimate');
  assert.ok(!block.includes('FROM payments')&&!block.includes('FROM expenses')&&!block.includes('FROM remittances'),'unclassified payments, expenses and remittances must not be inferred as cash');
 });
 
