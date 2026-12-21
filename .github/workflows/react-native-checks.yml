@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - react-native-port
+      - dakhlak-conversion
   pull_request:
     branches:
       - react-native-port
