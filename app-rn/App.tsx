@@ -4942,6 +4942,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
  const [cash,setCash]=useState<BalanceLine[]>([]);
+ const [cashIsLocalEstimate,setCashIsLocalEstimate]=useState(false);
  const [pendingRemittances,setPendingRemittances]=useState<PendingBalanceRemittance[]>([]);
  const [pendingRemittancesError,setPendingRemittancesError]=useState('');
  const [pendingRemittancesExpanded,setPendingRemittancesExpanded]=useState(false);
@@ -5017,6 +5018,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   try {
    let cashRows:BalanceLine[]=[];
    if(supabase){
+    setCashIsLocalEstimate(false);
     const {data:pendingData,error:pendingError}=await supabase.rpc('get_pending_balance_remittances');
     if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
     else {const rows=Array.isArray(pendingData)?pendingData:[];let ownRows=rows;if(isEmployee){const linked=assignedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1',assignedBrokerId,assignedBrokerId):null;const brokerUuid=linked?.broker_uuid||null;ownRows=ownRows.filter((item:any)=>(brokerUuid&&String(item.forwarded_broker_uuid||item.broker_uuid||'')===String(brokerUuid))||Number(item.forwarded_broker_id||item.broker_id||0)===(assignedBrokerId||-1));}setPendingRemittances(ownRows);setPendingRemittancesError('');}
@@ -5029,6 +5031,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      return {currency_code:code,amount:Number(remote.amount)||0};
     });
    }else{
+    // Offline fallback sums local movements only; it cannot include server-only opening balances.
+    setCashIsLocalEstimate(true);
     const localPending=await db.getAllAsync<PendingBalanceRemittance>(`SELECT id remittance_id,tracking_number,date,direction,CASE WHEN amount>0 THEN amount ELSE payment_amount END amount,CASE WHEN amount>0 THEN currency_code ELSE payment_currency_code END currency_code,sender_name,receiver_name,payer_party_name,payer_party_type,NULL forwarded_broker_uuid,broker_id,COALESCE(forwarded_broker_id,0) forwarded_broker_id FROM remittances WHERE status='PENDING' ORDER BY date DESC,id DESC`);
     const ownPending=localPending.filter((item:any)=>isEmployee?(String(item.payer_party_type||'').toUpperCase()==='BROKER'&&(Number(item.broker_id||0)===(assignedBrokerId||-1)||Number(item.forwarded_broker_id||0)===(assignedBrokerId||-1))):String(item.payer_party_type||'').toUpperCase()==='CENTER');
     setPendingRemittances(ownPending);setPendingRemittancesError('');
@@ -5231,7 +5235,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    {isEmployee?<View style={{gap:12}}>
     {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مرکز</Text><Appbar.Action icon={centerExpanded?'chevron-up':'chevron-down'} onPress={()=>setCenterExpanded(v=>!v)} iconColor={colors.text}/></View>
-     {centerExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.</Text>
+     {centerExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.</Text>{cashIsLocalEstimate&&<Text style={{color:'#E5A84B',textAlign:'right'}}>نمایش آفلاین و تقریبی است؛ افتتاحیهٔ ثبت‌شده در سرور و تغییرات دستگاه‌های دیگر در این رقم نیست.</Text>}
      <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
     </Surface>}
     <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
@@ -5246,6 +5250,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><DescriptionInfoButton title="بیلانس مدیر • نقدینهٔ خالص" description="بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند."/></View><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
     {managerBalanceExpanded&&<>
+    {cashIsLocalEstimate&&<Text style={{color:'#E5A84B',textAlign:'right'}}>نمایش آفلاین و تقریبی است؛ افتتاحیهٔ ثبت‌شده در سرور و تغییرات همگام‌نشدهٔ دستگاه‌های دیگر در این رقم نیست. پس از اتصال، بیلانس سرور را تازه‌سازی کنید.</Text>}
     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
    </Surface>}
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
