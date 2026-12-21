@@ -435,3 +435,10 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Local-only remittance records can be created and reviewed, but terminal `PAID` / `CANCELLED` transitions are not offered offline because they require authoritative server confirmation and concurrency protection. The UI now explains this instead of presenting an action that would inevitably fail.
 
 - Refinement: the offline center cash estimate now starts with the earliest locally recorded opening count (when present) and adds only explicitly classified local cash movements dated on/after that opening. Server-only opening balances and unclassified remittance settlements remain excluded; this is still not a fully reconciled cash balance.
+
+
+### Latest local opening baseline correction (2026-12-22)
+
+- Offline center-cash estimate now uses the **latest** local opening count per currency as its baseline, then adds only center-scoped, explicitly classified cash movements dated on/after that opening. This prevents a stale earliest opening from being carried forward after a newer daily count.
+- This remains a partial estimate, not authoritative cash or full reconciliation; remittance settlement and other cash sources are still excluded until their physical-cash semantics are verified.
+- Regression assertion added for descending opening-date selection. Source/test commits: `59c3ce1`, `f9ff5a8`; check CI before claiming validation.
