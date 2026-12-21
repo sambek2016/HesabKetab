@@ -3996,13 +3996,23 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    let code=tracking.trim();
    if(editId===null){
     if(!code){
-     if(!supabase)throw new Error('برای شماره‌گذاری مستقل و مطمئن هر صراف، اتصال به سرور ضروری است.');
-     const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT COALESCE((SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?),(SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?)) AS broker_uuid',Number(brokerId)||0,Number(brokerId)||0);
-     if(!linked?.broker_uuid)throw new Error('هویت مرکزی این صراف هنوز مشخص نیست؛ ابتدا همگام‌سازی صراف‌ها را انجام دهید.');
-     const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
-     if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
-     if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور شمارهٔ حواله را برنگرداند.');
-     code=String(reserved).trim();
+     if(isLocalOnlyMode){
+      const localBrokerId=Number(brokerId)||0;
+      const prefix='LOCAL-'+localBrokerId+'-';
+      const existingNumbers=await db.getAllAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE COALESCE(broker_id,0)=? AND tracking_number LIKE ?',localBrokerId,prefix+'%');
+      const used=new Set(existingNumbers.map(item=>String(item.tracking_number)));
+      let sequence=1;
+      while(used.has(prefix+String(sequence).padStart(6,'0')))sequence++;
+      code=prefix+String(sequence).padStart(6,'0');
+     }else{
+      if(!supabase)throw new Error('برای شماره‌گذاری مستقل و مطمئن هر صراف، اتصال به سرور ضروری است.');
+      const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT COALESCE((SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?),(SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?)) AS broker_uuid',Number(brokerId)||0,Number(brokerId)||0);
+      if(!linked?.broker_uuid)throw new Error('هویت مرکزی این صراف هنوز مشخص نیست؛ ابتدا همگام‌سازی صراف‌ها را انجام دهید.');
+      const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
+      if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
+      if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور شمارهٔ حواله را برنگرداند.');
+      code=String(reserved).trim();
+     }
     }
     const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?)) LIMIT 1',Number(brokerId)||0,code);
     if(duplicate)throw new Error('این شماره قبلاً برای همین صراف استفاده شده است؛ شمارهٔ دیگری وارد کنید.');
