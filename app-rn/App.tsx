@@ -13,7 +13,7 @@ import { decode as decodeBase64 } from 'base64-arraybuffer';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase, isSupabaseConfigured, isLocalOnlyMode } from './supabase';
 import { runBidirectionalSync } from './sync-orchestrator';
 import { calculateWeightedFxProfit, calculateDailySystemClosing, calculateCounterAmount, auditRemittanceTerminalPostings } from './accounting';
 import { useFonts } from 'expo-font';
@@ -1239,6 +1239,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   let alive=true;
   const restore=async()=>{
    try{
+    if(isLocalOnlyMode){
+     setSession({user:{id:'local-only-owner',email:'local@device.invalid'},offline:true,localOnly:true});
+     setProfile({display_name:'مدیر محلی',role:'admin',active:true,broker_id:null,assigned_broker_uuid:null,allowed_modules:[]});
+     setDeviceState('approved');setDeviceMessage('حالت محلی مستقل؛ اطلاعات فقط روی همین گوشی ذخیره می‌شود.');setOfflineMode(true);
+     return;
+    }
     const raw=await SecureStore.getItemAsync(CACHED_SESSION_KEY),cached=raw?JSON.parse(raw):null;
     if(supabase){
      try{
@@ -1265,6 +1271,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  },[]);
  useEffect(()=>{
   if(!session?.user?.id){setProfile(null);return;}
+  if(session.localOnly){setProfile({display_name:'مدیر محلی',role:'admin',active:true,broker_id:null,assigned_broker_uuid:null,allowed_modules:[]});setOfflineMode(true);setLoading(false);return;}
   let alive=true;setLoading(true);
   const loadProfile=async()=>{
    try{
@@ -1293,6 +1300,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  },[session]);
  useEffect(()=>{
   if(!session?.user?.id||!profile){setDeviceState('checking');return;}
+  if(session.localOnly){setDeviceState('approved');setDeviceMessage('حالت محلی مستقل؛ نیازی به تأیید سرور نیست.');return;}
   let alive=true;setDeviceState('checking');setDeviceMessage('');
   (async()=>{
    try{
@@ -2515,7 +2523,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   void refreshPending();const timer=setInterval(refreshPending,5000);
   return()=>{active=false;clearInterval(timer);};
  },[db,profile?.role,profile?.broker_id]);
- const signOut=async()=>{try{if(supabase&&session?.user?.id)await supabase.from('push_devices').update({active:false,updated_at:new Date().toISOString()}).eq('user_id',session.user.id);if(supabase)await supabase.auth.signOut({scope:'local'});}catch{}await SecureStore.deleteItemAsync(CACHED_SESSION_KEY);await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);setPassword('');setProfile(null);setSession(null);setOfflineMode(false);};
+ const signOut=async()=>{if(isLocalOnlyMode){setSyncMessage('حالت محلی فعال است؛ برای حفظ دسترسی محلی از حساب خارج نمی‌شوید.');return;}try{if(supabase&&session?.user?.id)await supabase.from('push_devices').update({active:false,updated_at:new Date().toISOString()}).eq('user_id',session.user.id);if(supabase)await supabase.auth.signOut({scope:'local'});}catch{}await SecureStore.deleteItemAsync(CACHED_SESSION_KEY);await SecureStore.deleteItemAsync(CACHED_PROFILE_KEY);await SecureStore.deleteItemAsync(CACHED_DEVICE_APPROVAL_KEY);setPassword('');setProfile(null);setSession(null);setOfflineMode(false);};
  if(loading)return <View style={styles.loading}><Text style={{color:colors.text}}>در حال بررسی حساب کاربری…</Text></View>;
  if(!session){
   return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:colors.background,justifyContent:'center',padding:22}}>
@@ -2541,8 +2549,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   {!!deviceMessage&&<Text style={{color:deviceState==='error'?'#FF9B9B':colors.muted,textAlign:'center',lineHeight:24}}>{deviceMessage}</Text>}
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
- return <CloudSyncContext.Provider value={syncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
-  {offlineMode&&<View style={{backgroundColor:'#7A4B13',paddingHorizontal:14,paddingVertical:8,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:'#FFFFFF',fontSize:12,flex:1}}>حالت آفلاین؛ اطلاعات محلی فعال است. {pendingCount>0?'تغییرات در صف ارسال: '+pendingCount:''}</Text><Button compact textColor="#FFFFFF" onPress={()=>{void syncNow();}}>تلاش برای اتصال</Button></View>}
+ return <CloudSyncContext.Provider value={isLocalOnlyMode?null:syncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
+  {isLocalOnlyMode&&<View style={{backgroundColor:'#245B48',paddingHorizontal:14,paddingVertical:9}}><Text style={{color:'#FFFFFF',fontSize:12,textAlign:'center'}}>نسخهٔ محلی مستقل؛ اطلاعات فقط روی همین گوشی ذخیره می‌شود و هیچ همگام‌سازی سروری انجام نمی‌گیرد.</Text></View>}
+  {!isLocalOnlyMode&&offlineMode&&<View style={{backgroundColor:'#7A4B13',paddingHorizontal:14,paddingVertical:8,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:'#FFFFFF',fontSize:12,flex:1}}>حالت آفلاین؛ اطلاعات محلی فعال است. {pendingCount>0?'تغییرات در صف ارسال: '+pendingCount:''}</Text><Button compact textColor="#FFFFFF" onPress={()=>{void syncNow();}}>تلاش برای اتصال</Button></View>}
   {!!syncMessage&&!syncBusy&&<View style={{backgroundColor:'#8B2525',paddingHorizontal:14,paddingVertical:8}}><Text style={{color:'#FFFFFF',fontSize:12,textAlign:'right',lineHeight:20}}>{syncMessage}</Text><Button compact textColor="#FFFFFF" onPress={()=>setSyncMessage('')}>بستن</Button></View>}
   <View style={{flex:1,minWidth:0}}>{children}</View>
  </View></AuthActionsContext.Provider></CloudSyncContext.Provider>;
