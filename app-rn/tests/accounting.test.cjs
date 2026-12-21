@@ -296,3 +296,17 @@ test('local cash movement ledger records both currency legs for center exchange 
  assert.ok(app.includes("const counterMovement=direction==='BUY'?-counterAmount:counterAmount"),'BUY subtracts and SELL adds the counter currency leg');
  assert.ok(app.includes('if(brokerId===null){'),'broker-account trades must not be mistaken for center physical cash movements');
 });
+
+
+test('offline payment and expense attribution adds only explicitly cash-tagged center movements',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes('CREATE TABLE IF NOT EXISTS local_cash_attributions'),'local-only attribution table must exist');
+ assert.ok(app.includes("payment_method IN ('CASH','ACCOUNT','UNSPECIFIED')"),'legacy and undecided records must remain explicitly unspecified');
+ assert.ok(app.includes("if(paymentMethod==='CASH')"),'payments enter physical cash only when explicitly marked cash');
+ assert.ok(app.includes("kind==='RECEIVE'?n:-n"),'cash received increases center cash and cash paid decreases it');
+ assert.ok(app.includes("if(expensePaymentMethod==='CASH'&&!isEmployee&&!ownerFilterUserId&&!brokerUuid)"),'only explicit cash expenses owned by the center reduce center cash');
+ assert.ok(app.includes("if(isLocalOnlyMode){"),'cash attribution is isolated to local-only mode');
+ assert.ok(app.includes("DELETE FROM local_cash_attributions WHERE source_type='payment'"),'deleting a payment removes its local attribution');
+ assert.ok(app.includes("DELETE FROM local_cash_attributions WHERE source_type='expense'"),'deleting an expense removes its local attribution');
+});
