@@ -313,3 +313,13 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Do not add a global unique index on `remittance_id`: multiple legitimate postings per remittance already exist (customer principal and fee; forwarded broker principal and fee; base broker remittance and settlement/commission rows). Any uniqueness mechanism must encode posting role and remain compatible with legacy data.
 - CANCELLED currently deletes all customer and broker ledger rows for that remittance ID, which intentionally removes forwarded principal/fee as well as base rows. Reconciliation must preserve this scope and must not delete unrelated rows with other remittance IDs.
 - No code/schema changes made. Source inspection only; no live data accessed.
+
+
+### Post-merge reconciliation placement audit (2026-12-22)
+
+- Inspected the complete local cloud-inbox merge ordering in `app-rn/App.tsx`: parent `remittances` are merged before `customer_ledger` and `broker_ledger`; the order continues through the other ledger tables before merge completion.
+- For terminal remittances, the merge code updates/recreates the linked `remittances` row from the authoritative payload, but does not invoke `changeStatus` bookkeeping or a remittance-ledger repair helper. The unchanged-row fast path also skips remittance bookkeeping after delivery acknowledgement.
+- This establishes the safe insertion point for a future repair pass: **after all inbox tables and tombstones have been merged**, not immediately after the remittance parent row. Running earlier could create a derived posting before its independently synced ledger row arrives, causing duplicates when that ledger row is merged later.
+- Reconciliation must remain a local-only operation and must not re-run the server status RPC. It should compare each expected semantic posting tuple against all local rows, including broker/customer identity, currency, signed amount, and date; it must handle exact duplicates and conflicting legacy rows explicitly rather than assuming that one matching description means the posting is correct.
+- The code currently exposes no verified runtime/fault-injection test harness for this cross-table sync lifecycle. No repair code was added because row-role identity, conflict resolution for already-present incorrect rows, and employee-vs-manager write authority need focused tests before changing financial behavior.
+- No schema or production changes, no live data access, and no APK build.
