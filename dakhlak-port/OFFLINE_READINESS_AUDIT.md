@@ -68,3 +68,12 @@ Branch: `dakhlak-conversion`
 - Source commits: `7193f5b` (client guard), `979c701` (local owner startup and sync isolation), `3fecfa6` (env example), `23859f6` (local-only default).
 - Static repository readback confirms the import, local identity, and null sync provider are present. GitHub Actions run `50884659021` was observed in progress for the local-only-default commit at audit time; no passing result is claimed yet. Runs for the intermediate commits were cancelled by newer pushes.
 - Not yet validated: clean-install first launch, persistence after restart, all screen interactions with no network, and full TypeScript/runtime behavior on a device. No APK built. No Supabase branch, production access, server change, or charge occurred.
+
+
+## Local shell and cash-close safety follow-up
+
+- `AppShell` independently resolves the current user/profile from Supabase or cached SecureStore values; it does not consume the AuthGate's in-memory profile. Added an explicit local-only identity path there so the standalone owner is consistently recognized as the local manager in the main navigation and local CRUD screens.
+- Removed server-only destinations from local-only navigation: cloud inbox, support tickets, employee management, and device management are not offered in standalone mode. Local backup, PIN, appearance, local activity, reports, reminders, and exchange workflows remain accessible.
+- Daily cash opening/closing still has no verified local schema or reconciliation semantics. In local-only mode, its save controls are now disabled and a warning explains that no local cash opening/closing ledger exists yet; the screen must not imply that zero or a movement estimate is an actual counted close.
+- Commit `2ee0390` adds AppShell local owner identity and hides remote-only destinations. Commit `4c63dde` disables server-only cash opening/closing controls in local mode.
+- No claim of passing tests or device validation. No server, production data, Supabase branch, or APK changes.
