@@ -56,3 +56,47 @@ Do not clone the current app into another package or change its app identity yet
 - No Supabase schema, RLS, Auth, Edge Function or production data was changed by this audit.
 - No Dakhlak server host, key, auth route or backup endpoint is used.
 - No APK was built.
+
+
+## Verified product / invoice data model
+
+The existing SQLite schema defines:
+
+```sql
+products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  barcode TEXT,
+  quantity REAL DEFAULT 0,
+  purchase_price REAL DEFAULT 0,
+  sale_price REAL DEFAULT 0
+)
+
+account_transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  customer_id INTEGER,
+  total_amount REAL NOT NULL,
+  paid_amount REAL DEFAULT 0,
+  date TEXT NOT NULL,
+  note TEXT
+)
+
+transaction_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  transaction_id INTEGER NOT NULL,
+  product_id INTEGER NOT NULL,
+  quantity REAL NOT NULL,
+  price REAL NOT NULL,
+  total REAL NOT NULL
+)
+```
+
+All three tables are included in the sync table registry. The sync relation map also resolves `transaction_items.transaction_id → account_transactions` and `transaction_items.product_id → products`. Employee upload filtering ties transactions and their items to the employee-owned customer (or permits an unassigned transaction where the current policy allows it). These existing rules must be retained.
+
+The inspected module-key union and screen dispatcher do not contain a dedicated products or invoice screen. Therefore, product/invoice support is currently a data-and-sync foundation, not a verified user-facing workflow. No code was changed in this audit step.
+
+## Priority for the next code milestone
+
+Implement a manager-only product catalogue screen first (list, search, create, edit, archive/delete policy), using the existing `products` table and its outbox sync. Then implement invoice create/detail/history using `account_transactions` and `transaction_items`, with customer ownership checks and payment integration. Do not add categories or units columns/tables until the Dakhlak workflow and field semantics are confirmed.
