@@ -100,6 +100,12 @@ test('counter-currency conversion follows the displayed rate convention for AFN 
 const fs=require('node:fs');
 const path=require('node:path');
 
+test('editing a forwarded pending remittance preserves its forwarded broker ledger entries',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'App.tsx'),'utf8');
+ assert.ok(app.includes("DELETE FROM broker_ledger WHERE remittance_id=? AND description NOT LIKE 'حواله پاس‌شده به صراف%' AND description NOT LIKE 'کارمزد صراف حواله پاس‌شده%'"),'editing must remove stale base remittance rows without deleting forwarded broker principal/fee entries');
+});
+
 test('forwarded incoming payouts are excluded from center cash exactly once in the migration',()=>{
  const root=path.resolve(__dirname,'../..');
  const original=fs.readFileSync(path.join(root,'supabase/migrations/0056_center_cash_excludes_employee_and_broker_activity.sql'),'utf8');
