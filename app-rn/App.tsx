@@ -5888,7 +5888,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
   let active=true;
   if(selectedInvoiceId===null){setInvoiceLines([]);return;}
   setInvoiceLinesLoading(true);
-  db.getAllAsync<InvoiceLineDetail>('SELECT i.id,p.name product_name,COALESCE(NULLIF(i.unit_snapshot,''),p.unit,'عدد') unit,i.quantity,i.price,i.total FROM transaction_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.transaction_id=? ORDER BY i.id',selectedInvoiceId)
+  db.getAllAsync<InvoiceLineDetail>(`SELECT i.id,p.name product_name,COALESCE(NULLIF(i.unit_snapshot,''),p.unit,'عدد') unit,i.quantity,i.price,i.total FROM transaction_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.transaction_id=? ORDER BY i.id`,selectedInvoiceId)
    .then(rows=>{if(active)setInvoiceLines(rows);})
    .catch(error=>{if(active)Alert.alert('بارگذاری جزئیات ناموفق بود',error instanceof Error?error.message:'خطای ناشناخته');})
    .finally(()=>{if(active)setInvoiceLinesLoading(false);});
