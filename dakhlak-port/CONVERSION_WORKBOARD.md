@@ -429,3 +429,5 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 
 
 - Offline center cash estimate tightened after payment-method attribution: it now sums only `local_cash_movements` explicitly recorded for the center. It no longer infers physical cash from every payment, expense, or remittance row. Until remittance settlement and opening balances are classified/available locally, this remains a partial movement estimate, not a complete cash balance.
+
+- Payment and expense history now displays the locally stored settlement attribution (`نقدی` / `حسابی` / `نامشخص`); legacy rows without a choice remain visibly unspecified. Broker-to-broker account transfers use a NULL remittance reference and remain account-only; they do not create physical-cash movements.
