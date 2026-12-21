@@ -5180,13 +5180,13 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     const ownPending=localPending.filter((item:any)=>isEmployee?(String(item.payer_party_type||'').toUpperCase()==='BROKER'&&(Number(item.broker_id||0)===(assignedBrokerId||-1)||Number(item.forwarded_broker_id||0)===(assignedBrokerId||-1))):String(item.payer_party_type||'').toUpperCase()==='CENTER');
     setPendingRemittances(ownPending);setPendingRemittancesError('');
     for(const code of currencies){
-     // Start from the earliest locally counted opening amount, then add only
+     // Use the latest locally counted opening as the current baseline, then add only
      // explicitly classified physical-cash movements recorded on/after that date.
      // Server-only opening balances and unclassified remittance settlements remain excluded.
      const row=await db.getFirstAsync<BalanceLine>(`WITH opening AS (
       SELECT amount,record_date FROM local_cash_counts
       WHERE scope_type='center' AND broker_id=0 AND currency_code=? AND record_type='OPENING'
-      ORDER BY record_date LIMIT 1
+      ORDER BY record_date DESC LIMIT 1
      )
      SELECT COALESCE((SELECT amount FROM opening),0)+COALESCE((
       SELECT SUM(m.amount) FROM local_cash_movements m
