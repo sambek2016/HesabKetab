@@ -197,3 +197,11 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - The admin broker screen then uses server balances as authoritative per broker (server arrays overwrite the local grouped arrays), so a synced transfer can appear in the local statement but be absent from the server-authoritative account-balance summary. This is separate from physical cash: transfer ledger rows should not automatically enter the physical-cash RPC without confirmed cash semantics.
 - **High-priority issue found; not fixed or deployed.** A reviewed server migration should explicitly treat the documented zero sentinel as a non-remittance broker-ledger row (while retaining the origin-device matching and pending/cancelled-remittance protections), with regression tests for both transfer legs, normal remittance rows, and local/server balance reconciliation.
 - No live Supabase data was read or changed. Existing settlement and physical-cash RPC definitions were inspected from repository migrations only.
+
+### Customer multi-currency balance and exchange-ledger audit (2026-12-21)
+
+- Reviewed the customer balance summary, customer statement, and broker/center party balance queries.
+- Customer balances combine manual ledger, canonical customer ledger, the two currency legs of customer-linked exchange trades, customer payments, and legacy remittance/fee fallbacks. Exchange trades are read directly as two legs; no duplicate customer-ledger trade posting was found in the inspected save path.
+- Remittance fallback rows are guarded by `NOT EXISTS` checks against the corresponding canonical customer-ledger principal/fee descriptions, preventing a canonical row and a legacy computed row from being added together. Cancelled remittances are excluded.
+- Buy/sell sign presentation is consistent across the balance summary and customer statement: BUY reduces the customer's source currency and increases the counter currency; SELL increases the source currency and reduces the counter currency. Cross-currency legs use `counter_currency_code`, with legacy NULL treated as AFN.
+- This was a read-only source audit. No customer ledger data was backfilled or changed. Remaining validation is runtime SQLite coverage for mixed-currency customer trade edits/deletes, remittance canonical-vs-legacy rows, and cross-device sync ID collisions.
