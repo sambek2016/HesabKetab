@@ -274,3 +274,12 @@ test('local cash counts reject invalid dates and negative physical amounts',()=>
  assert.ok(app.includes("isLocalOnlyMode&&(!isValidLocalDate(closingDate)||amount<0)"),'local opening must reject invalid date and negative cash');
  assert.ok(app.includes("(isLocalOnlyMode&&counted<0)"),'local closing must reject negative counted cash');
 });
+
+
+test('local cash count data is included in full offline backup and restore',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("const tableRows=await db.getAllAsync<{name:string}>(\"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name\")"),'backup must enumerate all local SQLite tables, including the cash count ledger');
+ assert.ok(app.includes("tables[table]=rows"),'backup must serialize each discovered table');
+ assert.ok(app.includes("const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)"),'restore must import the local cash count table when present in a compatible backup');
+});
