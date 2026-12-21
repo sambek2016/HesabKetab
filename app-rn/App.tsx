@@ -5000,18 +5000,16 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    if(!item)throw new Error('موجودی فعلی این ارز از صفحه بیلانس دریافت نشد.');
    return Number(item.amount)||0;
   }
-  const openingQuery=supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type','broker').eq('currency_code',closingCurrency);
   const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);
   if(!link?.broker_uuid)throw new Error('شناسه مرکزی صراف پیدا نشد.');
-  const openingResult=await openingQuery.eq('broker_uuid',link.broker_uuid).maybeSingle();if(openingResult.error)throw openingResult.error;
-  openingBase=Number(openingResult.data?.opening_balance||0);
-  const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE(SUM(amount),0) amount FROM (
-   SELECT bl.amount FROM broker_ledger bl WHERE bl.broker_id=? AND bl.currency_code=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
-   UNION ALL SELECT amount FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
-   UNION ALL SELECT amount FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
-   UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END amount FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
-  ) AS balance_rows`,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency);
-  return openingBase+Number(row?.amount||0);
+  // Use the same server-authoritative physical-cash calculation shown in the balance screen.
+  // A local ledger sum omits customer-linked cash payments and broker expenses, and may
+  // disagree with the server after offline sync or remittance attribution.
+  const {data,error}=await supabase.rpc('get_broker_physical_cash_balances');
+  if(error)throw error;
+  if(!Array.isArray(data))throw new Error('پاسخ بیلانس نقد صراف معتبر نیست.');
+  const item=data.find((x:any)=>String(x.broker_uuid)===String(link.broker_uuid)&&x.currency_code===closingCurrency);
+  return Number(item?.amount)||0;
  },[db,closingCurrency]);
 
  const load=useCallback(async()=>{
