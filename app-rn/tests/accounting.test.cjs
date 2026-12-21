@@ -125,3 +125,39 @@ test('forwarded incoming payouts are excluded from center cash exactly once in t
  assert.match(migration,/SECURITY DEFINER/i);
  assert.match(migration,/SET search_path TO ''/i);
 });
+
+
+const {auditRemittanceTerminalPostings}=require('../.test-build/accounting.js');
+const paidOutgoing={
+ status:'PAID',direction:'OUTGOING',broker_id:7,broker_fee:3,
+ broker_fee_currency_code:'USD',currency_code:'AFN',payment_amount:0,
+ payment_currency_code:'AFN',amount:100,date:'2026-12-22',actual:[]
+};
+test('paid outgoing remittance audit identifies missing commission without inventing base postings',()=>{
+ const audit=auditRemittanceTerminalPostings(paidOutgoing);
+ assert.deepEqual(audit.missing,[{broker_id:7,currency_code:'USD',amount:3,description:'کارمزد صراف حواله ارسالی',date:'2026-12-22'}]);
+ assert.deepEqual(audit.mismatched,[]);
+ assert.deepEqual(audit.duplicates,[]);
+});
+test('paid incoming remittance audit expects a negative payout on forwarded broker in payout currency',()=>{
+ const audit=auditRemittanceTerminalPostings({
+  ...paidOutgoing,status:'PAID',direction:'INCOMING',broker_id:4,forwarded_broker_id:9,
+  broker_fee:0,payment_amount:850,payment_currency_code:'PKR',currency_code:'USD',amount:10
+ });
+ assert.deepEqual(audit.missing,[{broker_id:9,currency_code:'PKR',amount:-850,description:'پرداخت حواله دریافتی به گیرنده',date:'2026-12-22'}]);
+});
+test('terminal posting audit distinguishes wrong semantic values from missing and duplicate rows',()=>{
+ const expected={broker_id:7,currency_code:'USD',amount:3,description:'کارمزد صراف حواله ارسالی',date:'2026-12-22'};
+ const mismatch=auditRemittanceTerminalPostings({...paidOutgoing,actual:[{...expected,amount:30}]});
+ assert.equal(mismatch.missing.length,0);
+ assert.equal(mismatch.mismatched.length,1);
+ const duplicate=auditRemittanceTerminalPostings({...paidOutgoing,actual:[expected,{...expected}]});
+ assert.equal(duplicate.duplicates.length,1);
+ assert.equal(duplicate.duplicates[0].actual.length,2);
+});
+test('pending and cancelled remittances do not expect paid-only postings',()=>{
+ for(const status of ['PENDING','CANCELLED']){
+  const audit=auditRemittanceTerminalPostings({...paidOutgoing,status});
+  assert.deepEqual(audit,{missing:[],mismatched:[],duplicates:[]});
+ }
+});
