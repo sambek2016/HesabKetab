@@ -250,3 +250,14 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Existing unresolved fee-attribution concern remains relevant to daily close: center cash RPC currently counts every paid remittance fee, while broker physical cash RPC does not attribute customer-originated outgoing fees to a broker. This may make center/broker cash ownership inconsistent; intended fee recipient still needs confirmation before changing SQL.
 - Runtime scenarios still required: first-day opening, next-day carry-forward after both positive and negative count differences, editing an existing close, two currencies on same date, manager center close, broker close, and employee close after offline activity sync. No live data or production schema was accessed.
 - No code changes, no database changes, no APK build. This audit is source-based, not an end-to-end validation.
+
+### Financial report scope and export audit (2026-12-22)
+
+- Read-only review of `ReportsScreen` date validation, employee scoping, calculations, and export:
+  - Date range rejects malformed dates and start-after-end; quick filters cover today, current month, and all dates.
+  - Activity report unions payments, exchange trades, non-cancelled remittances, and expenses. Separate summaries calculate fees/expenses, broker remittance-fee ledger credits, employee fee/expense totals, and weighted FX profit.
+  - Employee filters are applied separately to each source. Exchange trades are included through owned customers, assigned broker exchange legs, or center trades when manager data is enabled. Remittances include creator, assigned broker, forwarded broker, and eligible center-originated rows. Expenses are scoped by owner.
+  - Weighted FX profit uses all qualifying trades through the report end date (not just the visible interval) so opening inventory/cost basis can carry into the selected interval; this is intentional for weighted inventory accounting.
+- Export gap confirmed: on-screen activity rows carry a `details` field (counter-currency amount/rate/note for trades; party/tracking/status/fee for remittances; account/note for payments), but the PDF/XLSX export mapping writes only date, category, currency, and amount. Therefore exported reports lose material transaction context available on screen. This is a presentation/export completeness issue, not evidence of incorrect ledger balances.
+- The screen also exposes broker-fee and employee-net summaries separately; the activity export does not include these summary sections or the FX-profit summary. Confirm desired report/export parity before implementing changes.
+- No source code or database changes made. No production access, no APK build. CI not applicable to this read-only audit.
