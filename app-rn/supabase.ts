@@ -14,7 +14,8 @@ const secureStorage = {
   removeItem: (key: string) => SecureStore.deleteItemAsync(key),
 };
 
-export const isLocalOnlyMode = process.env.EXPO_PUBLIC_LOCAL_ONLY === 'true';
+// Default to standalone mode on this conversion branch. A later approved server phase must set EXPO_PUBLIC_LOCAL_ONLY=false.
+export const isLocalOnlyMode = process.env.EXPO_PUBLIC_LOCAL_ONLY !== 'false';
 
 export const supabase: SupabaseClient | null = !isLocalOnlyMode && SUPABASE_PUBLISHABLE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
