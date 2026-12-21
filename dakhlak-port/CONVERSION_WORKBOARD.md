@@ -238,3 +238,15 @@ The compiled Dakhlak package exposes references to these feature groups. A route
   - Exchange trades are edited transactionally. The parent trade is updated, old broker exchange legs are removed, and replacement legs are inserted together; customer-linked trades use the parent trade's two currency legs in customer balance calculation. No user-facing hard-delete action for exchange trades was found in the inspected screen; details expose view/edit only.
 - No new confirmed defect was established in this narrow source review. Important remaining validation: verify manager rate changes reach employee devices through the actual inbox/RLS path; verify employee offline trade upload and manager merge preserve both currency legs and canonical customer/broker relations; verify editing a broker trade into a customer-linked trade (and vice versa) does not leave stale broker legs after outbox sync. These require runtime multi-device tests and cannot be inferred from source alone.
 - No code or database changes were made; no production data/schema/RLS/auth touched; no APK built.
+
+### Daily cash opening/closing lifecycle audit (2026-12-22)
+
+- Read-only source review of the daily cash screen:
+  - Opening balances are stored server-side in `daily_cash_openings`, scoped by center/broker and currency; the UI rejects a second opening for the same scope/currency.
+  - Daily close reads the latest earlier close for the same scope/currency. A new day's displayed opening carries forward the previous *counted* closing; the first day uses the registered opening balance.
+  - Saving a close recomputes the server-authoritative current book balance (`get_center_cash_balance` or `get_broker_physical_cash_balances`) and applies the prior system-vs-counted difference using `calculateDailySystemClosing`. It then upserts the close row for the date/scope/currency.
+  - Broker daily close uses the same physical-cash RPC as the broker cash balance screen, not merely the local ledger sum. This avoids treating local ledger-only movements as the authoritative closing balance.
+  - The screen also displays a separate daily movement figure calculated from local SQLite rows. That figure is informational and may differ from server-authoritative movement when remote/offline changes have not synchronized; it must not be mistaken for the closing balance.
+- Existing unresolved fee-attribution concern remains relevant to daily close: center cash RPC currently counts every paid remittance fee, while broker physical cash RPC does not attribute customer-originated outgoing fees to a broker. This may make center/broker cash ownership inconsistent; intended fee recipient still needs confirmation before changing SQL.
+- Runtime scenarios still required: first-day opening, next-day carry-forward after both positive and negative count differences, editing an existing close, two currencies on same date, manager center close, broker close, and employee close after offline activity sync. No live data or production schema was accessed.
+- No code changes, no database changes, no APK build. This audit is source-based, not an end-to-end validation.
