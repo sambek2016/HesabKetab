@@ -6027,6 +6027,7 @@ function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  };
  const filtered=rows.filter(x=>[x.name,x.barcode||'',String(x.quantity),String(x.sale_price)].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
  const money=(v:number)=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:2});
+ const inventorySummary=rows.reduce((total,item)=>({units:total.units+Number(item.quantity||0),purchaseValue:total.purchaseValue+Number(item.quantity||0)*Number(item.purchase_price||0),saleValue:total.saleValue+Number(item.quantity||0)*Number(item.sale_price||0),zeroStock:total.zeroStock+(Number(item.quantity||0)===0?1:0)}),{units:0,purchaseValue:0,saleValue:0,zeroStock:0});
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}>
    <Appbar.BackAction onPress={onBack} iconColor={colors.text}/>
@@ -6038,6 +6039,18 @@ function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
     <PaperText variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>فهرست کالاها</PaperText>
     <PaperText style={{color:colors.muted,textAlign:'right',lineHeight:23}}>نام، بارکد، موجودی و قیمت خرید و فروش کالاها را مدیریت کنید. تغییرات پس از ذخیره در صف همگام‌سازی حساب‌کتاب قرار می‌گیرد.</PaperText>
     <PaperButton mode="contained" icon="plus" onPress={openNew}>ثبت کالای جدید</PaperButton>
+   </Surface>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,gap:9}}>
+    <PaperText variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>خلاصه موجودی انبار</PaperText>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+     <View style={{flex:1,minWidth:125,gap:3}}><PaperText style={{color:colors.muted,textAlign:'right',fontSize:12}}>تعداد انواع کالا</PaperText><PaperText variant="titleLarge" style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{money(rows.length)}</PaperText></View>
+     <View style={{flex:1,minWidth:125,gap:3}}><PaperText style={{color:colors.muted,textAlign:'right',fontSize:12}}>مجموع تعداد موجود</PaperText><PaperText variant="titleLarge" style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{money(inventorySummary.units)}</PaperText></View>
+    </View>
+    <Divider/>
+    <PaperText style={{color:colors.muted,textAlign:'right'}}>ارزش خرید موجودی: <PaperText style={{color:colors.text,fontWeight:'700'}}>{money(inventorySummary.purchaseValue)}</PaperText></PaperText>
+    <PaperText style={{color:colors.muted,textAlign:'right'}}>ارزش فروش بالقوه موجودی: <PaperText style={{color:colors.secondary,fontWeight:'700'}}>{money(inventorySummary.saleValue)}</PaperText></PaperText>
+    <PaperText style={{color:inventorySummary.zeroStock?colors.secondary:colors.muted,textAlign:'right'}}>کالاهای بدون موجودی: {money(inventorySummary.zeroStock)}</PaperText>
+    <PaperText style={{color:colors.muted,textAlign:'right',fontSize:11}}>این ارقام از قیمت‌های فعلی کالاها محاسبه می‌شوند و گزارش سود تحقق‌یافته نیستند.</PaperText>
    </Surface>
    <PaperSearchbar value={query} onChangeText={setQuery} placeholder="جستجو بر اساس نام یا بارکد" style={{backgroundColor:colors.surface}}/>
    {filtered.length===0?<Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:20,borderWidth:1,borderColor:colors.outline}}><PaperText style={{color:colors.muted,textAlign:'center'}}>{query?'نتیجه‌ای پیدا نشد.':'هنوز کالایی ثبت نشده است.'}</PaperText></Surface>:filtered.map(item=><Surface key={item.id} style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,gap:8}}>
