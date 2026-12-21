@@ -182,3 +182,14 @@ test('cloud merge runs the read-only terminal audit after tombstone processing',
  assert.ok(mergeStart>=0&&tombstoneLoop>mergeStart&&auditCall>tombstoneLoop&&mergeSuccess>auditCall,'audit must run after the complete table/tombstone merge and before merge success');
  assert.ok(app.includes('no financial rows were changed')||app.includes('هیچ گردش مالی تغییر نکرد'),'audit warning must explicitly state that it does not mutate ledger rows');
 });
+
+
+test('broker transfers use NULL remittance identity and legacy zero rows are migrated and requeued',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes('remittance_id INTEGER,currency_code TEXT NOT NULL'),'rebuilt broker ledger must allow standalone rows');
+ assert.ok(app.includes('NULLIF(remittance_id,0)'),'legacy transfer sentinel must be converted to NULL');
+ assert.ok(app.includes('WHERE remittance_id=0'),'legacy standalone rows must be identified');
+ assert.ok(app.includes("VALUES(?,NULL,?,?,?,?)"),'new transfer legs must use NULL remittance_id');
+ assert.ok(app.includes("VALUES('broker_ledger',?,'upsert',?,CURRENT_TIMESTAMP)"),'converted transfer legs must be queued for cloud upload');
+});
