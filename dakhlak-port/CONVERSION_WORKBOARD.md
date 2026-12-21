@@ -23,7 +23,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 | Currencies | Reuse existing HesabKetab currency model/settings where present | Needs mapping |
 | Exchanges | Map to existing exchange/remittance workflows only after field/permission review | Needs mapping |
 | Journals | Map to supported financial record types; preserve audit identity | Needs mapping |
-| Products | Manager-only React Native catalogue on existing `products` table; create/edit/search; existing SQLite outbox sync | UI implemented; barcode uniqueness and manager-only enforcement added; CI checks passed for the preceding product commit; device validation pending |
+| Products | Manager-only React Native catalogue on existing `products` table; create/edit/search; existing SQLite outbox sync | UI implemented with barcode uniqueness and manager-only enforcement; read-only stock summary now shows product count, total units, purchase-value estimate, potential sale value and zero-stock count; device and sync validation pending |
 | Invoices | React Native sales invoice uses `account_transactions`, `transaction_items`, stock decrement, `customer_manual_ledger` receivable and linked `payments` receipt | Initial sales flow, read-only list of 50 most recent sales invoices, and read-only invoice detail dialog (line item, quantity, unit price, line total) and printable sales invoice document implemented on conversion branch; CI, device and end-to-end sync validation pending. Invoice edit, purchase invoices, and non-AFN currencies remain open |
 | Transfers | Map to remittance/transfer records with broker ownership and RLS intact | Needs mapping |
 | Categories | Reuse existing category definitions where present | Needs mapping |
