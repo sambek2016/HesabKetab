@@ -4112,6 +4112,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    await db.withTransactionAsync(async()=>{
     await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_by_email=NULL,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_email=NULL,cancelled_by_role=? WHERE id=?',
      status,status==='PAID'?(currentUserId||'local-only-owner'):null,status==='PAID'?(currentUserName||'مدیر محلی'):null,status==='PAID'?nowIso:null,status==='CANCELLED'?(currentUserId||'local-only-owner'):null,status==='CANCELLED'?'مدیر محلی':null,status==='CANCELLED'?'admin':null,r.id);
+    await db.runAsync('INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES(?,?,?,?)','remittances',status==='PAID'?'پرداخت آفلاین':'لغو آفلاین',String(r.id),'نمبر: '+String(r.tracking_number||r.id)+' | وضعیت قبلی: PENDING | وضعیت جدید: '+status+' | ثبت حسابداری محلی؛ بدون فرض گردش نقدی');
     if(status==='PAID'&&r.direction==='OUTGOING'&&Number(r.broker_fee||0)>0){
      const commissionBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
      const exists=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description='کارمزد صراف حواله ارسالی' LIMIT 1",r.id);
