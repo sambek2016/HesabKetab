@@ -406,3 +406,10 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - The local count table is not added to sync/outbox allow-lists and will not upload in a future server connection by accident. A later server phase needs an explicit reviewed migration and mapping if the user chooses to synchronize these records.
 - Source commit `5bd2fb6`; regression assertions added in `4cd7639`. GitHub Actions run `50885979221` was queued at the time of this note; no pass is claimed yet.
 - Remaining before a complete cashbook: explicit local cash movement register, tested attribution of each exchange/remittance/payment/expense to center or broker physical cash, system balance calculation, counted-vs-system variance, date rollover rules, and device-level testing. Until then, local opening/closing records are a counted-cash log only, not full reconciliation.
+
+
+### CI follow-up for local cash count ledger
+
+- CI run `50886414405`: TypeScript passed after adding explicit non-null Supabase guards on the server-only branches of opening/closing handlers. Accounting tests then exposed one obsolete assertion that still expected local opening/closing to be disabled; the new local cash count functionality had intentionally enabled them.
+- Updated that regression test in commit `58210f9` to assert local persistence and the explicit no-fabricated-balance warning. Added backup/restore coverage assertion in `83a60c3` (generic SQLite-table backup/restore includes `local_cash_counts`).
+- Latest run for `58210f9`: `50886588866`; queued/running at the time of this update. No final pass claimed yet.
