@@ -254,3 +254,15 @@ test('standalone home navigation defers retail products and invoices',()=>{
  assert.ok(app.includes("(!isLocalOnlyMode||!['products','invoices'].includes(item.key))"),'local home must expose exchange-house modules only');
  assert.ok(app.includes("{isLocalOnlyMode?'مدیر محلی':isAdmin?'مدیر اصلی':'کارمند'}"),'local identity must be labelled as a local manager');
 });
+
+
+test('local cash opening and counted daily closing persist on-device without server RPCs',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes('CREATE TABLE IF NOT EXISTS local_cash_counts'),'local cash count table must be created in SQLite initialization');
+ assert.ok(app.includes("record_type TEXT NOT NULL CHECK(record_type IN ('OPENING','CLOSING'))"),'opening and closing records must be distinguished');
+ assert.ok(app.includes("'OPENING',amount,'افتتاحیهٔ محلی'"),'local opening must be stored in SQLite');
+ assert.ok(app.includes("'CLOSING',counted,closingNote.trim()||null"),'counted close must be stored in SQLite');
+ assert.ok(app.includes('if(isLocalOnlyMode){\n   try{\n    const scopeType='),'local close history must load from SQLite without Supabase');
+ assert.ok(app.includes("NULL system_closing,amount counted_closing,NULL difference"),'local count history must not fabricate a system balance or difference');
+});
