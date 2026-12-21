@@ -834,6 +834,19 @@ function makePaperTheme(mode:'dark'|'light'='dark') {
 async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS local_cash_counts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scope_type TEXT NOT NULL CHECK(scope_type IN ('center','broker')),
+      broker_id INTEGER NOT NULL DEFAULT 0,
+      currency_code TEXT NOT NULL,
+      record_date TEXT NOT NULL,
+      record_type TEXT NOT NULL CHECK(record_type IN ('OPENING','CLOSING')),
+      amount REAL NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(scope_type,broker_id,currency_code,record_date,record_type)
+    );
+    CREATE INDEX IF NOT EXISTS idx_local_cash_counts_history ON local_cash_counts(scope_type,broker_id,currency_code,record_date DESC);
     CREATE TABLE IF NOT EXISTS cloud_sync_inbox (
       remote_id TEXT PRIMARY KEY,
       source_table TEXT NOT NULL,
@@ -5074,7 +5087,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [closingNote,setClosingNote]=useState('');
  const [closingBusy,setClosingBusy]=useState(false);
  const [closingSaved,setClosingSaved]=useState(false);
- const [closingHistory,setClosingHistory]=useState<{id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number;counted_closing:number;difference:number;note:string|null}[]>([]);
+ const [closingHistory,setClosingHistory]=useState<{id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number|null;counted_closing:number;difference:number|null;note:string|null}[]>([]);
  const closingLoadSeq=useRef(0);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
@@ -5228,8 +5241,20 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   }
  };
  const loadClosing=useCallback(async()=>{
-  if(!supabase)return;
   const requestId=++closingLoadSeq.current;
+  if(isLocalOnlyMode){
+   try{
+    const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
+    const brokerId=scopeType==='broker'?(isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId):0;
+    const opening=await db.getFirstAsync<{amount:number}>('SELECT amount FROM local_cash_counts WHERE scope_type=? AND broker_id=? AND currency_code=? AND record_type=\'OPENING\' ORDER BY record_date LIMIT 1',scopeType,brokerId,closingCurrency);
+    const current=await db.getFirstAsync<{id:number;amount:number;note:string|null}>('SELECT id,amount,note FROM local_cash_counts WHERE scope_type=? AND broker_id=? AND currency_code=? AND record_date=? AND record_type=\'CLOSING\'',scopeType,brokerId,closingCurrency,closingDate);
+    const history=await db.getAllAsync<{id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number|null;counted_closing:number;difference:number|null;note:string|null}>('SELECT id,record_date close_date,currency_code,COALESCE((SELECT amount FROM local_cash_counts o WHERE o.scope_type=c.scope_type AND o.broker_id=c.broker_id AND o.currency_code=c.currency_code AND o.record_type=\'OPENING\' ORDER BY o.record_date LIMIT 1),0) opening_balance,NULL system_closing,amount counted_closing,NULL difference,note FROM local_cash_counts c WHERE scope_type=? AND broker_id=? AND currency_code=? AND record_type=\'CLOSING\' ORDER BY record_date DESC LIMIT 30',scopeType,brokerId,closingCurrency);
+    if(requestId!==closingLoadSeq.current)return;
+    setOpeningRegistered(!!opening);setOpeningAmount(opening?String(opening.amount):'');setClosingOpening(opening?String(opening.amount):'');setClosingOpeningLocked(true);setClosingOpeningAdjustment(null);setClosingSaved(!!current);setClosingCounted(current?String(current.amount):'');setClosingNote(current?.note||'');setClosingSystem(0);setClosingMovement(0);setClosingHistory(history);
+   }catch(e){console.warn('local cash count load',e);}
+   return;
+  }
+  if(!supabase)return;
   setOpeningRegistered(false);setOpeningAmount('');setClosingSaved(false);setClosingHistory([]);setClosingSystem(0);setClosingOpening('');setClosingCounted('');
   try{
    const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
@@ -5257,7 +5282,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let historyQuery=supabase.from('daily_cash_closings').select('id,close_date,currency_code,opening_balance,system_closing,counted_closing,difference,note').eq('scope_type',scopeType).eq('currency_code',closingCurrency).order('close_date',{ascending:false}).limit(30);
    historyQuery=brokerUuid?historyQuery.eq('broker_uuid',brokerUuid):historyQuery.is('broker_uuid',null);
    const history=await historyQuery; if(history.error)throw history.error;
-   setClosingHistory((history.data||[]) as {id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number;counted_closing:number;difference:number;note:string|null}[]);
+   setClosingHistory((history.data||[]) as {id:number;close_date:string;currency_code:string;opening_balance:number;system_closing:number|null;counted_closing:number;difference:number|null;note:string|null}[]);
    let movement=0;
    if(scopeType==='broker'){
     const bid=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
@@ -5277,11 +5302,17 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  useEffect(()=>{let active=true;if(!isEmployee){(async()=>{try{const options=await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM brokers ORDER BY name');if(active)setClosingBrokerOptions(options);}catch{}})();}return()=>{active=false;};},[db,isEmployee]);
  useEffect(()=>{loadClosing();},[loadClosing]);
  const saveOpeningBalance=async()=>{
-  if(!supabase||openingBusy||openingRegistered)return;
+  if((!supabase&&!isLocalOnlyMode)||openingBusy||openingRegistered)return;
   const amount=Number(openingAmount.replace(/,/g,''));if(!openingAmount.trim()||!Number.isFinite(amount)){Alert.alert('اطلاعات ناقص','مبلغ افتتاحیه را وارد کنید.');return;}
   setOpeningBusy(true);
   try{
-   const scopeType=isEmployee||closingBrokerId>0?'broker':'center';let brokerUuid:string|null=null;
+   const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
+   if(isLocalOnlyMode){
+    const brokerId=scopeType==='broker'?(isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId):0;
+    await db.runAsync('INSERT INTO local_cash_counts(scope_type,broker_id,currency_code,record_date,record_type,amount,note) VALUES(?,?,?,?,?,?,?)',scopeType,brokerId,closingCurrency,closingDate,'OPENING',amount,'افتتاحیهٔ محلی');
+    await loadClosing();setOpeningRegistered(true);setOpeningAmount(String(amount));Alert.alert('ثبت شد','موجودی افتتاحیه فقط روی همین گوشی ثبت شد.');return;
+   }
+   let brokerUuid:string|null=null;
    if(scopeType==='broker'){const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);brokerUuid=link?.broker_uuid||null;if(!brokerUuid)throw new Error('شناسه مرکزی صراف پیدا نشد؛ ابتدا همگام‌سازی کنید.');}
    const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)throw new Error('نشست کاربری معتبر نیست.');
    let q=supabase.from('daily_cash_openings').select('id').eq('scope_type',scopeType).eq('currency_code',closingCurrency);q=brokerUuid?q.eq('broker_uuid',brokerUuid):q.is('broker_uuid',null);
@@ -5291,13 +5322,18 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   }catch(e){Alert.alert('خطا',e instanceof Error?e.message:'ثبت افتتاحیه انجام نشد.');}finally{setOpeningBusy(false);}
  };
  const saveDailyClosing=async()=>{
-  if(!supabase||closingBusy)return;
+  if((!supabase&&!isLocalOnlyMode)||closingBusy)return;
   const opening=Number(closingOpening.replace(/,/g,''))||0,counted=Number(closingCounted.replace(/,/g,''));
   if(!openingRegistered){Alert.alert('افتتاحیه ثبت نشده','ابتدا بیلانس افتتاحیه را در بخش مستقل ثبت کنید.');return;}
   if(!isValidLocalDate(closingDate)||!closingCounted.trim()||!Number.isFinite(counted)){Alert.alert('اطلاعات ناقص','تاریخ معتبر و موجودی شمارش‌شده را درست وارد کنید.');return;}
   setClosingBusy(true);
   try{
    const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
+   if(isLocalOnlyMode){
+    const brokerId=scopeType==='broker'?(isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId):0;
+    await db.runAsync('INSERT INTO local_cash_counts(scope_type,broker_id,currency_code,record_date,record_type,amount,note) VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope_type,broker_id,currency_code,record_date,record_type) DO UPDATE SET amount=excluded.amount,note=excluded.note',scopeType,brokerId,closingCurrency,closingDate,'CLOSING',counted,closingNote.trim()||null);
+    setClosingSaved(true);await loadClosing();Alert.alert('ثبت شد','موجودی شمارش‌شده و اختتامیه فقط روی همین گوشی ذخیره شد. بیلانس سیستمی و اختلاف محاسبه نشده‌اند.');return;
+   }
    let brokerUuid:string|null=null;
    if(scopeType==='broker'){const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);brokerUuid=link?.broker_uuid||null;if(!brokerUuid)throw new Error('شناسه مرکزی صراف پیدا نشد؛ ابتدا همگام‌سازی کنید.');}
    const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)throw new Error('نشست کاربری معتبر نیست.');
@@ -5358,15 +5394,15 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <Appbar.Action icon={openingExpanded?'chevron-up':'chevron-down'} onPress={()=>setOpeningExpanded(v=>!v)} iconColor={colors.text} accessibilityLabel={openingExpanded?'کوچک‌کردن بخش افتتاحیه':'بازکردن بخش افتتاحیه'}/>
     </View>
     {openingExpanded&&<>
-    {isLocalOnlyMode&&<Text style={{color:colors.orange,textAlign:'right',lineHeight:23}}>ثبت افتتاحیهٔ نقدینه در این نسخه هنوز دفتر محلی مستقل ندارد؛ این بخش تا تکمیل آن غیرفعال است. رقم بیلانس معاملات را به‌جای پول نقد واقعی وارد نکنید.</Text>}
+    {isLocalOnlyMode&&<Text style={{color:colors.orange,textAlign:'right',lineHeight:23}}>ثبت افتتاحیه به‌صورت محلی ذخیره می‌شود؛ این ثبت، موجودی شمارش‌شدهٔ واقعی را نشان می‌دهد و با بیلانس حساب مشتری یا صراف یکی نیست.</Text>}
     <Text style={styles.customerMeta}>افتتاحیه فقط یک‌بار برای هر حساب و ارز ثبت می‌شود. موجودی واقعی را در پایان روز وارد کنید.</Text>
     {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={'opening-'+x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
     {isEmployee&&<Text style={styles.customerMeta}>حساب صراف تعیین‌شده</Text>}
     <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={'opening-'+code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
     <Text style={styles.customerMeta}>حساب انتخاب‌شده: {isEmployee?'صراف تعیین‌شده':closingBrokerId===0?'مرکز':closingBrokerOptions.find(x=>x.id===closingBrokerId)?.name||'صراف'} • {closingCurrency}</Text>
-    <TextInput mode="outlined" label="مبلغ بیلانس افتتاحیه" value={openingAmount} onChangeText={setOpeningAmount} keyboardType="decimal-pad" editable={!isLocalOnlyMode&&!openingRegistered} style={styles.formInput}/>
+    <TextInput mode="outlined" label="مبلغ بیلانس افتتاحیه" value={openingAmount} onChangeText={setOpeningAmount} keyboardType="decimal-pad" editable={!openingRegistered} style={styles.formInput}/>
     {openingRegistered&&<Text style={{color:colors.secondary,textAlign:'right'}}>افتتاحیه این حساب و ارز قبلاً ثبت شده و قابل ثبت مجدد نیست.</Text>}
-    <Button mode="contained" icon="content-save" loading={openingBusy} disabled={isLocalOnlyMode||openingBusy||openingRegistered||!openingAmount.trim()} onPress={saveOpeningBalance}>ثبت افتتاحیه</Button>
+    <Button mode="contained" icon="content-save" loading={openingBusy} disabled={openingBusy||openingRegistered||!openingAmount.trim()} onPress={saveOpeningBalance}>ثبت افتتاحیه</Button>
     </>}
    </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:14}}>
@@ -5375,8 +5411,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <Appbar.Action icon={closingExpanded?'chevron-up':'chevron-down'} onPress={()=>setClosingExpanded(v=>!v)} iconColor={colors.text} accessibilityLabel={closingExpanded?'کوچک‌کردن بستن حساب روزانه':'بازکردن بستن حساب روزانه'}/>
     </View>
     {closingExpanded&&<>
-     {isLocalOnlyMode&&<Text style={{color:colors.orange,textAlign:'right',lineHeight:23}}>بستن حساب روزانه در این نسخه غیرفعال است؛ سابقهٔ افتتاحیه/اختتامیه هنوز به دفتر نقد محلی منتقل نشده است. هیچ رقم صفر یا تخمینی را اختتامیهٔ واقعی تلقی نکنید.</Text>}
-     <Text style={[styles.customerMeta,{marginTop:4}]}>بیلانس افتتاحیه، اختتامیهٔ سیستم و موجودی واقعی را ثبت کنید؛ اختلاف خودکار محاسبه و در سرور ذخیره می‌شود.</Text>
+     {isLocalOnlyMode&&<Text style={{color:colors.orange,textAlign:'right',lineHeight:23}}>ثبت اختتامیهٔ محلی فعال است؛ فقط موجودی واقعی شمارش‌شده ذخیره می‌شود. بیلانس سیستمی و اختلاف فعلاً محاسبه نمی‌شوند.</Text>}
+     <Text style={[styles.customerMeta,{marginTop:4}]}>{isLocalOnlyMode?'افتتاحیه و موجودی شمارش‌شده روی همین گوشی ثبت می‌شوند؛ بیلانس سیستمی و اختلاف تا تکمیل دفتر گردش نقد محاسبه نمی‌شوند.':'بیلانس افتتاحیه، اختتامیهٔ سیستم و موجودی واقعی را ثبت کنید؛ اختلاف خودکار محاسبه و در سرور ذخیره می‌شود.'}</Text>
      {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginTop:10}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
      {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
      <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
@@ -5386,13 +5422,13 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف با موجودی فعلی: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
      <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
-     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={isLocalOnlyMode||closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
+     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
      <Divider style={{marginVertical:12,backgroundColor:colors.outline}}/>
      <Text variant="titleSmall" style={{color:colors.text,textAlign:'right',marginBottom:8}}>نتیجه بستن حساب‌های روزانه</Text>
      {closingHistory.length===0?<Text style={styles.customerMeta}>هنوز بستن حسابی برای این حساب و ارز ثبت نشده است.</Text>:closingHistory.map(item=><View key={item.id} style={{backgroundColor:colors.surface2,borderRadius:10,padding:10,marginBottom:8}}>
       <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.close_date} • {item.currency_code}</Text>
-      <Text style={styles.customerMeta}>افتتاحیه: {Number(item.opening_balance||0).toLocaleString('en-US')}  |  اختتامیه سیستم: {Number(item.system_closing||0).toLocaleString('en-US')}</Text>
-      <Text style={styles.customerMeta}>موجودی واقعی: {Number(item.counted_closing||0).toLocaleString('en-US')}  |  تفاوت: {Number(item.difference||0).toLocaleString('en-US')} {item.currency_code}</Text>
+      <Text style={styles.customerMeta}>افتتاحیه: {Number(item.opening_balance||0).toLocaleString('en-US')}  |  اختتامیه سیستم: {item.system_closing===null?'محاسبه نشده':Number(item.system_closing||0).toLocaleString('en-US')}</Text>
+      <Text style={styles.customerMeta}>موجودی واقعی: {Number(item.counted_closing||0).toLocaleString('en-US')}  |  تفاوت: {item.difference===null?'محاسبه نشده':Number(item.difference||0).toLocaleString('en-US')+' '+item.currency_code}</Text>
       {Number(item.difference||0)!==0?<Text style={styles.customerMeta}>تعدیل افتتاحیه روز بعد: {Number(item.difference)<0?'کسر':'افزایش'} {Math.abs(Number(item.difference)).toLocaleString('en-US',{maximumFractionDigits:2})} {item.currency_code}</Text>:null}
       {item.note?<Text style={styles.customerMeta}>یادداشت: {item.note}</Text>:null}
      </View>)}
