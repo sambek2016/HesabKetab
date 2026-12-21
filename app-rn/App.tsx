@@ -5822,10 +5822,12 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
 type InvoiceProduct={id:number;name:string;barcode:string|null;quantity:number;sale_price:number};
 type InvoiceCustomer={id:number;name:string};
 type InvoiceCartLine={productId:number;name:string;quantity:number;price:number;available:number};
+type InvoiceHistoryRow={id:number;customer_name:string|null;total_amount:number;paid_amount:number;date:string;note:string|null;item_count:number};
 function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const db=useSQLiteContext();
  const [products,setProducts]=useState<InvoiceProduct[]>([]);
  const [customers,setCustomers]=useState<InvoiceCustomer[]>([]);
+ const [history,setHistory]=useState<InvoiceHistoryRow[]>([]);
  const [customerId,setCustomerId]=useState<number|null>(null);
  const [productId,setProductId]=useState<number|null>(null);
  const [quantity,setQuantity]=useState('1');
@@ -5839,11 +5841,12 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const [productPicker,setProductPicker]=useState(false);
  const [saving,setSaving]=useState(false);
  const load=useCallback(async()=>{
-  const [p,c]=await Promise.all([
+  const [p,c,h]=await Promise.all([
    db.getAllAsync<InvoiceProduct>('SELECT id,name,barcode,quantity,sale_price FROM products ORDER BY name COLLATE NOCASE'),
-   db.getAllAsync<InvoiceCustomer>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE')
+   db.getAllAsync<InvoiceCustomer>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE'),
+   db.getAllAsync<InvoiceHistoryRow>(`SELECT t.id,c.name customer_name,t.total_amount,t.paid_amount,t.date,t.note,(SELECT COUNT(*) FROM transaction_items i WHERE i.transaction_id=t.id) item_count FROM account_transactions t LEFT JOIN customers c ON c.id=t.customer_id WHERE t.type='SALE' ORDER BY t.id DESC LIMIT 50`)
   ]);
-  setProducts(p);setCustomers(c);
+  setProducts(p);setCustomers(c);setHistory(h);
  },[db]);
  useEffect(()=>{void load();},[load]);
  const selectedProduct=products.find(p=>p.id===productId)||null;
@@ -5899,6 +5902,15 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
    <TextInput mode="outlined" label="یادداشت (اختیاری)" value={note} onChangeText={setNote} style={{marginTop:10}}/>
    <Text style={{color:colors.muted,textAlign:'right',marginTop:8}}>باقی‌مانده: {Math.max(0,total-(Number(paid.replace(/,/g,''))||0)).toLocaleString('en-US')} AFN</Text>
    <Button mode="contained" onPress={save} loading={saving} disabled={saving||!cart.length} style={{marginTop:18}}>ثبت نهایی فاکتور</Button>
+   <Divider style={{marginVertical:22}}/>
+   <Text style={{color:colors.text,fontSize:18,textAlign:'right',marginBottom:10}}>فاکتورهای ثبت‌شده (۵۰ مورد اخیر)</Text>
+   {history.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>هنوز فاکتوری ثبت نشده است.</Text>:history.map(item=><Card key={item.id} style={{backgroundColor:colors.surface,marginBottom:9}}><Card.Content>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>فاکتور شماره {item.id} • {item.customer_name||'مشتری حذف‌شده'}</Text>
+    <Text style={{color:colors.muted,textAlign:'right',marginTop:5}}>{item.date} • {item.item_count} قلم کالا</Text>
+    <Text style={{color:colors.text,textAlign:'right',marginTop:5}}>مجموع: {Number(item.total_amount).toLocaleString('en-US')} AFN</Text>
+    <Text style={{color:colors.muted,textAlign:'right'}}>دریافت: {Number(item.paid_amount).toLocaleString('en-US')} AFN • باقی‌مانده: {Math.max(0,Number(item.total_amount)-Number(item.paid_amount)).toLocaleString('en-US')} AFN</Text>
+    {!!item.note&&<Text style={{color:colors.muted,textAlign:'right'}}>یادداشت: {item.note}</Text>}
+   </Card.Content></Card>)}
   </ScrollView>
   <Portal>
    <Dialog visible={customerPicker} onDismiss={()=>setCustomerPicker(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتخاب مشتری</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="جستجوی مشتری" value={customerQuery} onChangeText={setCustomerQuery}/><ScrollView style={{maxHeight:320}}>{customers.filter(c=>c.name.toLowerCase().includes(customerQuery.toLowerCase())).map(c=><Button key={c.id} onPress={()=>{setCustomerId(c.id);setCustomerPicker(false);}}>{c.name}</Button>)}</ScrollView></Dialog.Content><Dialog.Actions><Button onPress={()=>setCustomerPicker(false)}>بستن</Button></Dialog.Actions></Dialog>
