@@ -5179,14 +5179,10 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     const ownPending=localPending.filter((item:any)=>isEmployee?(String(item.payer_party_type||'').toUpperCase()==='BROKER'&&(Number(item.broker_id||0)===(assignedBrokerId||-1)||Number(item.forwarded_broker_id||0)===(assignedBrokerId||-1))):String(item.payer_party_type||'').toUpperCase()==='CENTER');
     setPendingRemittances(ownPending);setPendingRemittancesError('');
     for(const code of currencies){
-     const row=await db.getFirstAsync<BalanceLine>(`SELECT
-      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND COALESCE(broker_id,0)<=0),0)
-      + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL))),0)
-      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
-      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' AND COALESCE(forwarded_broker_id,0)<=0 THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
-      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
-      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND owner_user_id IS NULL AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code,code);
-     cashRows.push({currency_code:code,amount:row?.amount||0});
+     // Only explicitly classified, locally recorded physical-cash movements are included.
+     // Remittance settlement and server opening balances are intentionally excluded until audited.
+     const row=await db.getFirstAsync<BalanceLine>(`SELECT COALESCE(SUM(amount),0) amount FROM local_cash_movements WHERE scope_type='center' AND broker_id=0 AND currency_code=?`,code);
+     cashRows.push({currency_code:code,amount:Number(row?.amount)||0});
     }
    }
    setCash(cashRows);
