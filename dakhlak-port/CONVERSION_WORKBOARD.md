@@ -334,3 +334,13 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Consequence for repair design: a PAID reconciliation pass must validate both the base PENDING-origin postings and the PAID-only broker settlement/commission postings. A CANCELLED pass should enforce absence of all remittance-scoped customer/broker postings. It must not manufacture customer rows merely because status is PAID; customer rows are based on linked party and remittance creation semantics.
 - Existing PAID guards check commission/settlement descriptions for existence only; they do not validate broker ID, currency, signed amount, or date. The settlement check uses a broad description prefix. These are not safe semantic identities for repair.
 - No code changes. Source-only audit; no live database, production server, or APK touched.
+
+
+### Remittance creation atomicity check (2026-12-22)
+
+- Confirmed the create/edit save path wraps the remittance parent write and its initial customer/broker ledger postings in the same `db.withTransactionAsync` block.
+- For a newly created outgoing remittance, that transaction writes the sender-customer principal debit and optional fee debit (when linked), plus the broker principal debit (when a broker is linked). For incoming, it writes the recipient-customer payout credit when linked.
+- Therefore, under SQLite transaction semantics, a failure during initial creation should roll back the parent and these base postings together. The separate server-first terminal-status transaction does not include those already-committed base postings.
+- This narrows the previously documented terminal-transition failure: when remote PAID succeeds but the local terminal transaction fails, the most direct missing side effects are the PAID-only outgoing broker commission credit or incoming broker payout debit, while the pre-existing base postings should remain. This is a likely failure mode, not a reproduced runtime incident.
+- Reconciliation still needs a separate path for independently observed legacy/inconsistent rows; do not conflate that broader repair with terminal transition recovery.
+- No code changes, tests, schema changes, live data access, deployment, or APK build.
