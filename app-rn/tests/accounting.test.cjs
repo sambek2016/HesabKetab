@@ -266,3 +266,11 @@ test('local cash opening and counted daily closing persist on-device without ser
  assert.ok(app.includes('if(isLocalOnlyMode){\n   try{\n    const scopeType='),'local close history must load from SQLite without Supabase');
  assert.ok(app.includes("NULL system_closing,amount counted_closing,NULL difference"),'local count history must not fabricate a system balance or difference');
 });
+
+
+test('local cash counts reject invalid dates and negative physical amounts',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("isLocalOnlyMode&&(!isValidLocalDate(closingDate)||amount<0)"),'local opening must reject invalid date and negative cash');
+ assert.ok(app.includes("(isLocalOnlyMode&&counted<0)"),'local closing must reject negative counted cash');
+});
