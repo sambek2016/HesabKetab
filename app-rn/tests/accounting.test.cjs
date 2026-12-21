@@ -100,6 +100,13 @@ test('counter-currency conversion follows the displayed rate convention for AFN 
 const fs=require('node:fs');
 const path=require('node:path');
 
+test('editing a forwarded remittance reads only the original remittance commission, not forwarded broker fee',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("description='کارمزد صراف حواله ارسالی' LIMIT 1"),'edit form must read only the original remittance commission');
+ assert.ok(!app.includes("description LIKE 'کارمزد صراف حواله%' LIMIT 1"),'edit form must not treat forwarded broker commission as original commission');
+});
+
 test('editing a forwarded pending remittance preserves its forwarded broker ledger entries',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
