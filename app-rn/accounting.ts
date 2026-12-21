@@ -54,3 +54,58 @@ export function calculateDailySystemClosing(currentBookBalance:number,previousSy
  if(!Number.isFinite(previousSystem)||!Number.isFinite(previousCounted))return current;
  return previousCounted+(current-previousSystem);
 }
+
+
+export type RemittanceLedgerPosting = {
+ broker_id:number;
+ currency_code:string;
+ amount:number;
+ description:string;
+ date:string;
+};
+export type RemittancePostingAudit = {
+ missing:RemittanceLedgerPosting[];
+ mismatched:Array<{expected:RemittanceLedgerPosting; actual:RemittanceLedgerPosting[]}>;
+ duplicates:Array<{expected:RemittanceLedgerPosting; actual:RemittanceLedgerPosting[]}>;
+};
+
+/**
+ * Compare only PAID-only broker postings. This is deliberately a read-only
+ * audit: callers must resolve conflicts before writing financial ledger rows.
+ */
+export function auditRemittanceTerminalPostings(input:{
+ status:string;
+ direction:string;
+ broker_id:number;
+ forwarded_broker_id?:number|null;
+ broker_fee:number;
+ broker_fee_currency_code?:string|null;
+ currency_code:string;
+ payment_amount:number;
+ payment_currency_code?:string|null;
+ amount:number;
+ date:string;
+ actual:RemittanceLedgerPosting[];
+}):RemittancePostingAudit {
+ const expected:RemittanceLedgerPosting[]=[];
+ const brokerId=Number(input.forwarded_broker_id||input.broker_id||0);
+ if(input.status==='PAID'&&input.direction==='OUTGOING'&&brokerId>0&&Number(input.broker_fee)>0){
+  expected.push({broker_id:brokerId,currency_code:input.broker_fee_currency_code||input.currency_code,amount:Number(input.broker_fee),description:'کارمزد صراف حواله ارسالی',date:input.date});
+ }
+ if(input.status==='PAID'&&input.direction==='INCOMING'&&brokerId>0){
+  const amount=Number(input.payment_amount)>0?Number(input.payment_amount):Number(input.amount);
+  if(amount>0)expected.push({broker_id:brokerId,currency_code:input.payment_currency_code||input.currency_code,amount:-amount,description:'پرداخت حواله دریافتی به گیرنده',date:input.date});
+ }
+ const audit:RemittancePostingAudit={missing:[],mismatched:[],duplicates:[]};
+ for(const item of expected){
+  const sameRole=input.actual.filter(row=>row.description===item.description);
+  const exact=sameRole.filter(row=>row.broker_id===item.broker_id&&row.currency_code===item.currency_code&&Number(row.amount)===item.amount&&row.date===item.date);
+  if(exact.length===0){
+   if(sameRole.length===0)audit.missing.push(item);
+   else audit.mismatched.push({expected:item,actual:sameRole});
+  }else if(exact.length>1){
+   audit.duplicates.push({expected:item,actual:exact});
+  }
+ }
+ return audit;
+}
