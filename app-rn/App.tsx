@@ -3464,7 +3464,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
               <Avatar.Text size={42} label={(userName.trim().slice(0,1)||'؟').toLocaleUpperCase()} style={{backgroundColor:colors.primary}} color="#FFFFFF"/>
               <View style={{flex:1,alignItems:'flex-end'}}>
                 <Text variant="titleMedium" style={{color:colors.text,fontWeight:'700'}}>{userName||'کاربر'}</Text>
-                <Text style={{color:colors.muted,fontSize:11}}>{isAdmin?'مدیر اصلی':'کارمند'}</Text>
+                <Text style={{color:colors.muted,fontSize:11}}>{isLocalOnlyMode?'مدیر محلی':isAdmin?'مدیر اصلی':'کارمند'}</Text>
               </View>
             </View>
             <Chip compact icon={serverOnline?'cloud-check':'cloud-off-outline'} style={{backgroundColor:serverOnline?'#145B49':'#654B20'}} textStyle={{color:'#FFFFFF'}}>{serverOnline?'متصل به سرور':'بدون اتصال به سرور'}</Chip>
@@ -3477,15 +3477,15 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
             <IconButton icon="bell-badge-outline" mode="contained" containerColor={colors.surface2} size={23} iconColor={colors.secondary} onPress={()=>onOpen('reminders')} accessibilityLabel="اعلان‌ها"/>
             <Text style={{fontSize:10,color:colors.muted}}>اعلان‌ها</Text>
           </View>
-          <View style={{alignItems:'center',gap:2}}>
+          {!isLocalOnlyMode&&<View style={{alignItems:'center',gap:2}}>
             <IconButton icon="logout" mode="contained" containerColor={colors.surface2} size={23} iconColor={colors.orange} onPress={()=>Alert.alert('خروج از حساب','آیا می‌خواهید از حساب کاربری خارج شوید؟',[{text:'انصراف',style:'cancel'},{text:'خروج',style:'destructive',onPress:()=>signOut?.()}])} accessibilityLabel="خروج"/>
             <Text style={{fontSize:10,color:colors.muted}}>خروج</Text>
-          </View>
+          </View>}
         </View>
       </Surface>
 
       <View style={styles.grid}>
-        {(isAdmin?menuItems.filter(item=>item.key!=='settings'):[...menuItems.filter(item=>{
+        {(isAdmin?menuItems.filter(item=>item.key!=='settings'&&(!isLocalOnlyMode||!['products','invoices'].includes(item.key))):[...menuItems.filter(item=>{
           if(['inbox','devices','employees','settings'].includes(item.key))return false;
           if(item.key==='parties')return allowedModules.some(key=>['parties','customers','brokers'].includes(key));
           if(item.key==='reportCenter')return allowedModules.some(key=>['reportCenter','reports','activity','reminders'].includes(key));
