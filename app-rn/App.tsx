@@ -1119,6 +1119,41 @@ async function initializeDatabase(db: SQLiteDatabase) {
   if(!inboxColumns.some(c=>c.name==='broker_uuid'))await db.execAsync('ALTER TABLE cloud_sync_inbox ADD COLUMN broker_uuid TEXT');
   const outboxColumns=await db.getAllAsync<{name:string}>('PRAGMA table_info(cloud_sync_outbox)');
   if(!outboxColumns.some(c=>c.name==='broker_id'))await db.execAsync('ALTER TABLE cloud_sync_outbox ADD COLUMN broker_id INTEGER');
+  // Broker transfers are standalone ledger movements, not remittance postings.
+  // The server balance RPC includes generic broker-ledger rows only when their
+  // remittance_id is NULL/empty; legacy code used 0, which silently excluded them.
+  const brokerLedgerInfo=await db.getAllAsync<{name:string;notnull:number}>('PRAGMA table_info(broker_ledger)');
+  const remittanceColumn=brokerLedgerInfo.find(column=>column.name==='remittance_id');
+  if(remittanceColumn){
+   const legacyTransfers=await db.getAllAsync<{id:number;broker_id:number}>(
+    'SELECT id,broker_id FROM broker_ledger WHERE remittance_id=0'
+   );
+   if(Number(remittanceColumn.notnull)===1){
+    await db.withTransactionAsync(async()=>{
+     await db.execAsync('DROP TABLE IF EXISTS broker_ledger_nullable_migration');
+     await db.execAsync(`CREATE TABLE broker_ledger_nullable_migration(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,broker_id INTEGER NOT NULL,
+      remittance_id INTEGER,currency_code TEXT NOT NULL,amount REAL NOT NULL,
+      description TEXT,date TEXT NOT NULL
+     )`);
+     await db.execAsync('INSERT INTO broker_ledger_nullable_migration(id,broker_id,remittance_id,currency_code,amount,description,date) SELECT id,broker_id,NULLIF(remittance_id,0),currency_code,amount,description,date FROM broker_ledger');
+     await db.execAsync('DROP TABLE broker_ledger');
+     await db.execAsync('ALTER TABLE broker_ledger_nullable_migration RENAME TO broker_ledger');
+     await db.execAsync('CREATE INDEX IF NOT EXISTS idx_broker_ledger ON broker_ledger(broker_id,currency_code)');
+    });
+   }else if(legacyTransfers.length){
+    await db.runAsync('UPDATE broker_ledger SET remittance_id=NULL WHERE remittance_id=0');
+   }
+   // Re-queue the converted standalone transfers so their cloud payload also
+   // carries NULL instead of the old sentinel value 0.
+   for(const transfer of legacyTransfers){
+    await db.runAsync(
+     "INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,broker_id,changed_at) VALUES('broker_ledger',?,'upsert',?,CURRENT_TIMESTAMP)",
+     String(transfer.id),Number(transfer.broker_id)
+    );
+   }
+  }
+
   for (const [table,key] of syncTables) {
     const hasBroker=['remittances','payments','broker_ledger','broker_exchange_ledger','broker_payment_ledger'].includes(table);
     const oldBroker=hasBroker?'CAST(OLD.broker_id AS INTEGER)':'NULL';
@@ -3592,7 +3627,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
  const [entries,setEntries]=useState<BrokerEntry[]>([]);
  const [transferOpen,setTransferOpen]=useState(false);
  const [transferFrom,setTransferFrom]=useState(0); const [transferTo,setTransferTo]=useState(0); const [transferAmount,setTransferAmount]=useState(''); const [transferCurrency,setTransferCurrency]=useState('AFN'); const [transferNote,setTransferNote]=useState(''); const [transferSaving,setTransferSaving]=useState(false);
- const saveBrokerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=brokers.find(x=>x.id===transferFrom),to=brokers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به صراف '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',to.id,transferCurrency,n,'انتقال از صراف '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال صراف به صراف ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
+ const saveBrokerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=brokers.find(x=>x.id===transferFrom),to=brokers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به صراف '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',to.id,transferCurrency,n,'انتقال از صراف '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال صراف به صراف ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
 
  const [selectedEntry,setSelectedEntry]=useState<BrokerEntry|null>(null);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(brokerPage){setBrokerPage(null);return true;}if(selected){setSelected(null);return true;}return false;});return()=>sub.remove();},[brokerPage,selected]);
