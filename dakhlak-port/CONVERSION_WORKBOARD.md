@@ -214,3 +214,11 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Forwarded remittance rows are likewise deferred if the recipient has no canonical broker mapping; the full-table admin upload path adds `forwarded_broker_uuid` only after resolving that mapping. This prevents server authorization from receiving an incomplete forwarded-recipient identity.
 - No new defect was confirmed in these paths by source inspection. Remaining runtime cases: employee pays a forwarded incoming remittance while offline/online; verify the remittance status and broker-ledger outbox row upload in either order; verify parent-link deferral and retry; verify the resulting broker physical cash and center cash each move exactly once. These require approved test accounts and a non-production Supabase test environment.
 - Read-only audit only. No app code, production database, schema, RLS, auth, or financial data changed.
+
+
+### Sync reliability and latest branch validation (2026-12-21)
+
+- Re-read `app-rn/sync-orchestrator.ts` and its tests. The orchestrator deliberately catches an upload/outbox failure and still attempts the server pull and local merge; if the pull fails, it skips merge. Tests cover upload failure with successful pull/merge, failed pull without merge, and the normal success path.
+- This is a useful availability guarantee, but it does not prove that a specific deferred financial row is eventually retried, that parent/child ordering is correct across devices, or that an outbox item is removed only after server acceptance. Those remain integration/runtime checks for broker payments, transfers, and forwarded remittances.
+- Verified GitHub Actions for branch HEAD `7d71bbc0929c0284bac85172ec4bcd0a9bf6fcf2`: run `50879674364` completed successfully. The TypeScript check and accounting tests both passed. This validates the configured checks only; there is no PostgreSQL integration, device-level sync, or Dakhlak parity suite in that workflow.
+- No source code or database behavior was changed in this follow-up. The two high-priority server accounting issues recorded above (broker physical-cash payment signs and zero-sentinel broker transfers) remain unresolved and require the Supabase CLI migration workflow plus focused database tests. No production changes or APK build.
