@@ -3950,7 +3950,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
       await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_party_type=?,sender_party_name=?,payer_party_type=?,payer_party_name=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,broker_fee=?,broker_fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=?,due_date=? WHERE id=?',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,date,note.trim(),dueDate.trim()||null,editId);
      id=editId;
      await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
-     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
+     await db.runAsync(\"DELETE FROM broker_ledger WHERE remittance_id=? AND description NOT LIKE 'حواله پاس‌شده به صراف%' AND description NOT LIKE 'کارمزد صراف حواله پاس‌شده%'\",id);
     }else{
      const senderPartyType=(direction==='INCOMING'||isEmployee)?'BROKER':'CENTER';
       const payerPartyType=senderPartyType==='BROKER'?'CENTER':'BROKER';
