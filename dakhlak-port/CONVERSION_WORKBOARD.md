@@ -24,7 +24,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 | Exchanges | Map to existing exchange/remittance workflows only after field/permission review | Needs mapping |
 | Journals | Map to supported financial record types; preserve audit identity | Needs mapping |
 | Products | Manager-only React Native catalogue on existing `products` table; create/edit/search; existing SQLite outbox sync | UI implemented; barcode uniqueness and manager-only enforcement added; CI checks passed for the preceding product commit; device validation pending |
-| Invoices | React Native sales invoice uses `account_transactions`, `transaction_items`, stock decrement, `customer_manual_ledger` receivable and linked `payments` receipt | Initial sales flow implemented on conversion branch; latest TypeScript/accounting CI run pending; device and end-to-end sync validation pending. Purchase invoices, invoice history/edit/print, and non-AFN currencies remain open |
+| Invoices | React Native sales invoice uses `account_transactions`, `transaction_items`, stock decrement, `customer_manual_ledger` receivable and linked `payments` receipt | Initial sales flow and read-only list of 50 most recent sales invoices implemented on conversion branch; CI for latest invoice-history change pending; device and end-to-end sync validation pending. Purchase invoices, invoice detail/edit/print, and non-AFN currencies remain open |
 | Transfers | Map to remittance/transfer records with broker ownership and RLS intact | Needs mapping |
 | Categories | Reuse existing category definitions where present | Needs mapping |
 | Units | Inspect current product/unit model before implementation | Needs mapping |
@@ -38,7 +38,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 1. Inspect existing HesabKetab tables, local SQLite schema, role checks, and sync contract.
 2. Extend the isolated `app-rn` conversion branch while retaining the existing HesabKetab Supabase client and auth/sync foundation.
 3. Implement feature groups in small increments, validating manager and employee/broker permissions independently.
-4. Extend sales invoices with history, print/export, and post-invoice settlement only after the linked payment and balance behavior is verified; then map purchase invoices and remaining Dakhlak sections.
+4. Extend sales invoices with detail/print and post-invoice settlement only after linked payment and balance behavior is verified; then map purchase invoices and remaining Dakhlak sections.
 5. Run type checks, unit tests, source scans for legacy Dakhlak hosts, and packaged-artifact scans before release. The checks workflow is configured to include `dakhlak-conversion`.
 
 ## Acceptance criteria
