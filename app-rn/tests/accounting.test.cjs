@@ -350,13 +350,20 @@ test('offline payment and expense history visibly distinguishes cash, account an
 });
 
 
-test('offline remittance UI does not offer terminal payment or cancellation without server confirmation',()=>{
+test('offline remittance can record terminal accounting status locally without asserting physical cash',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
- assert.ok(app.includes("r.status==='PENDING'&&!isLocalOnlyMode&&(!isEmployee||employeeCanPay(r))"),'payment action must be hidden in local-only mode');
- assert.ok(app.includes("r.status==='PENDING'&&!isLocalOnlyMode&&(!isEmployee||Number(r.broker_id)===Number(employeeAssignedBrokerId))"),'cancel action must be hidden in local-only mode');
- assert.ok(app.includes("selectedRemittance&&!isLocalOnlyMode&&employeeCanPay(selectedRemittance)"),'detail payment action must be hidden in local-only mode');
- assert.ok(app.includes('ثبت پرداخت یا لغو نهایی حواله به تأیید سرور نیاز دارد'),'offline users must be told why terminal status cannot be changed');
+ const start=app.indexOf('// Standalone local mode can complete a pending remittance without a server.');
+ const end=app.indexOf('let serverPayload:Record<string,any>|null=null;',start);
+ assert.ok(start>=0&&end>start,'local remittance transition must be isolated before server-only validation');
+ const block=app.slice(start,end);
+ assert.ok(block.includes("if(status!=='PAID'&&status!=='CANCELLED')return;"),'local terminal transition accepts only paid or cancelled states');
+ assert.ok(block.includes('await db.withTransactionAsync(async()=>{')&&block.includes('UPDATE remittances SET status=?'),'local status and accounting postings must be committed transactionally');
+ assert.ok(block.includes("description='کارمزد صراف حواله ارسالی'")&&block.includes("description LIKE 'پرداخت حواله دریافتی به گیرنده%'"),'local paid status must preserve the established broker ledger postings');
+ assert.ok(block.includes('به معنی پرداخت نقدی از صندوق نیست'),'local paid status must explicitly disclaim physical cash');
+ assert.ok(!block.includes('supabase')&&!block.includes('local_cash_movements'),'local remittance status must neither require server nor invent a cash movement');
+ assert.ok(app.includes("selectedRemittance.status==='PENDING'"),'pending remittance detail must expose local payment action');
+ assert.ok(app.includes('این ثبت فقط وضعیت و دفتر حساب را تغییر می‌دهد و به معنی پرداخت نقدی نیست.'),'local payment confirmation must explain its accounting-only meaning');
 });
 
 
