@@ -4401,6 +4401,16 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh); }, [load]);
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
+  const tradeTurnover=Array.from(trades.reduce((map,t)=>{
+    const counter=t.counter_currency_code||'AFN';
+    const key=t.currency_code+' → '+counter;
+    const current=map.get(key)||{key,currency:t.currency_code,counter,buyForeign:0,sellForeign:0,buyCounter:0,sellCounter:0,count:0};
+    if(t.direction==='BUY'){current.buyForeign+=Number(t.foreign_amount)||0;current.buyCounter+=Number(t.afn_amount)||0;}
+    else{current.sellForeign+=Number(t.foreign_amount)||0;current.sellCounter+=Number(t.afn_amount)||0;}
+    current.count++;
+    map.set(key,current);
+    return map;
+  },new Map<string,{key:string;currency:string;counter:string;buyForeign:number;sellForeign:number;buyCounter:number;sellCounter:number;count:number}>()).values());
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const chooseCurrency = (code: string) => {
@@ -4504,6 +4514,15 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         {!isEmployee&&<Button mode="outlined" icon="plus" onPress={()=>{setRateCode('');setRateName('');setBuyRate('');setSellRate('');setRateOpen(true);}} style={{marginTop:12}}>ثبت نرخ جدید</Button>}
       </Surface>
       {isEmployee&&showManagerData&&<View style={[styles.currencyChoices,{marginTop:12}]}><Chip selected={employeeScope==='mine'} onPress={()=>setEmployeeScope('mine')}>معاملات خودم</Chip><Chip selected={employeeScope==='center'} onPress={()=>setEmployeeScope('center')}>معاملات مرکز</Chip></View>}
+      <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginTop:14}}>
+        <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>گردش ثبت‌شده به تفکیک جفت‌ارز</Text>
+        <Text style={{color:colors.muted,textAlign:'right',fontSize:11,lineHeight:19,marginTop:4}}>جمع معاملات ثبت‌شده در فهرست فعلی؛ این ارقام موجودی نقدی صندوق نیستند.</Text>
+        {tradeTurnover.length===0?<Text style={{color:colors.muted,textAlign:'center',marginVertical:12}}>برای محاسبه گردش، معامله‌ای ثبت نشده است.</Text>:tradeTurnover.map(x=><View key={x.key} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:colors.outline,gap:5}}>
+          <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{x.currency} → {x.counter} • {x.count} معامله</Text>
+          <Text style={{color:colors.secondary,textAlign:'right',fontSize:12}}>خرید: {money(x.buyForeign)} {x.currency} / {money(x.buyCounter)} {x.counter}</Text>
+          <Text style={{color:colors.secondary,textAlign:'right',fontSize:12}}>فروش: {money(x.sellForeign)} {x.currency} / {money(x.sellCounter)} {x.counter}</Text>
+        </View>)}
+      </Surface>
       <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:22,marginBottom:12}}>        <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
         <Chip compact>{filteredTrades.length} از {trades.length} معامله</Chip>
       </View>
