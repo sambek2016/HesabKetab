@@ -114,3 +114,5 @@ Branch: `dakhlak-conversion`
 - Payment and expense history now displays the locally stored settlement attribution (`نقدی` / `حسابی` / `نامشخص`); legacy rows without a choice remain visibly unspecified. Broker-to-broker account transfers use a NULL remittance reference and remain account-only; they do not create physical-cash movements.
 
 - Local-only remittance records can be created and reviewed, but terminal `PAID` / `CANCELLED` transitions are not offered offline because they require authoritative server confirmation and concurrency protection. The UI now explains this instead of presenting an action that would inevitably fail.
+
+- Refinement: the offline center cash estimate now starts with the earliest locally recorded opening count (when present) and adds only explicitly classified local cash movements dated on/after that opening. Server-only opening balances and unclassified remittance settlements remain excluded; this is still not a fully reconciled cash balance.
