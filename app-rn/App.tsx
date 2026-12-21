@@ -5823,11 +5823,15 @@ type InvoiceProduct={id:number;name:string;barcode:string|null;quantity:number;s
 type InvoiceCustomer={id:number;name:string};
 type InvoiceCartLine={productId:number;name:string;quantity:number;price:number;available:number};
 type InvoiceHistoryRow={id:number;customer_name:string|null;total_amount:number;paid_amount:number;date:string;note:string|null;item_count:number};
+type InvoiceLineDetail={id:number;product_name:string|null;quantity:number;price:number;total:number};
 function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const db=useSQLiteContext();
  const [products,setProducts]=useState<InvoiceProduct[]>([]);
  const [customers,setCustomers]=useState<InvoiceCustomer[]>([]);
  const [history,setHistory]=useState<InvoiceHistoryRow[]>([]);
+ const [selectedInvoiceId,setSelectedInvoiceId]=useState<number|null>(null);
+ const [invoiceLines,setInvoiceLines]=useState<InvoiceLineDetail[]>([]);
+ const [invoiceLinesLoading,setInvoiceLinesLoading]=useState(false);
  const [customerId,setCustomerId]=useState<number|null>(null);
  const [productId,setProductId]=useState<number|null>(null);
  const [quantity,setQuantity]=useState('1');
@@ -5848,7 +5852,19 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
   ]);
   setProducts(p);setCustomers(c);setHistory(h);
  },[db]);
+
  useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+  let active=true;
+  if(selectedInvoiceId===null){setInvoiceLines([]);return;}
+  setInvoiceLinesLoading(true);
+  db.getAllAsync<InvoiceLineDetail>('SELECT i.id,p.name product_name,i.quantity,i.price,i.total FROM transaction_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.transaction_id=? ORDER BY i.id',selectedInvoiceId)
+   .then(rows=>{if(active)setInvoiceLines(rows);})
+   .catch(error=>{if(active)Alert.alert('بارگذاری جزئیات ناموفق بود',error instanceof Error?error.message:'خطای ناشناخته');})
+   .finally(()=>{if(active)setInvoiceLinesLoading(false);});
+  return ()=>{active=false;};
+ },[db,selectedInvoiceId]);
+ const selectedInvoice=history.find(item=>item.id===selectedInvoiceId)||null;
  const selectedProduct=products.find(p=>p.id===productId)||null;
  const selectedCustomer=customers.find(c=>c.id===customerId)||null;
  const total=cart.reduce((sum,line)=>sum+line.quantity*line.price,0);
@@ -5904,7 +5920,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
    <Button mode="contained" onPress={save} loading={saving} disabled={saving||!cart.length} style={{marginTop:18}}>ثبت نهایی فاکتور</Button>
    <Divider style={{marginVertical:22}}/>
    <Text style={{color:colors.text,fontSize:18,textAlign:'right',marginBottom:10}}>فاکتورهای ثبت‌شده (۵۰ مورد اخیر)</Text>
-   {history.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>هنوز فاکتوری ثبت نشده است.</Text>:history.map(item=><Card key={item.id} style={{backgroundColor:colors.surface,marginBottom:9}}><Card.Content>
+   {history.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>هنوز فاکتوری ثبت نشده است.</Text>:history.map(item=><Card key={item.id} onPress={()=>setSelectedInvoiceId(item.id)} style={{backgroundColor:colors.surface,marginBottom:9}}><Card.Content>
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>فاکتور شماره {item.id} • {item.customer_name||'مشتری حذف‌شده'}</Text>
     <Text style={{color:colors.muted,textAlign:'right',marginTop:5}}>{item.date} • {item.item_count} قلم کالا</Text>
     <Text style={{color:colors.text,textAlign:'right',marginTop:5}}>مجموع: {Number(item.total_amount).toLocaleString('en-US')} AFN</Text>
@@ -5912,7 +5928,28 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
     {!!item.note&&<Text style={{color:colors.muted,textAlign:'right'}}>یادداشت: {item.note}</Text>}
    </Card.Content></Card>)}
   </ScrollView>
+
   <Portal>
+   <Dialog visible={selectedInvoiceId!==null} onDismiss={()=>setSelectedInvoiceId(null)} style={styles.dialog}>
+    <Dialog.Title style={styles.dialogTitle}>جزئیات فاکتور شماره {selectedInvoiceId??''}</Dialog.Title>
+    <Dialog.Content>
+     {selectedInvoice&&<>
+      <Text style={{color:colors.text,textAlign:'right'}}>مشتری: {selectedInvoice.customer_name||'مشتری حذف‌شده'}</Text>
+      <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>تاریخ: {selectedInvoice.date}</Text>
+      <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>مجموع: {Number(selectedInvoice.total_amount).toLocaleString('en-US')} AFN</Text>
+      <Text style={{color:colors.muted,textAlign:'right'}}>دریافت: {Number(selectedInvoice.paid_amount).toLocaleString('en-US')} AFN • باقی‌مانده: {Math.max(0,Number(selectedInvoice.total_amount)-Number(selectedInvoice.paid_amount)).toLocaleString('en-US')} AFN</Text>
+      {!!selectedInvoice.note&&<Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>یادداشت: {selectedInvoice.note}</Text>}
+     </>}
+     <Divider style={{marginVertical:12}}/>
+     <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:8}}>اقلام فاکتور</Text>
+     {invoiceLinesLoading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال بارگذاری اقلام…</Text>:invoiceLines.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>قلمی برای این فاکتور ثبت نشده است.</Text>:invoiceLines.map(line=><View key={line.id} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
+      <Text style={{color:colors.text,textAlign:'right',fontWeight:'600'}}>{line.product_name||'کالای حذف‌شده'}</Text>
+      <Text style={{color:colors.muted,textAlign:'right',marginTop:3}}>{Number(line.quantity).toLocaleString('en-US')} × {Number(line.price).toLocaleString('en-US')} AFN</Text>
+      <Text style={{color:colors.text,textAlign:'right'}}>جمع قلم: {Number(line.total).toLocaleString('en-US')} AFN</Text>
+     </View>)}
+    </Dialog.Content>
+    <Dialog.Actions><Button onPress={()=>setSelectedInvoiceId(null)}>بستن</Button></Dialog.Actions>
+   </Dialog>
    <Dialog visible={customerPicker} onDismiss={()=>setCustomerPicker(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتخاب مشتری</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="جستجوی مشتری" value={customerQuery} onChangeText={setCustomerQuery}/><ScrollView style={{maxHeight:320}}>{customers.filter(c=>c.name.toLowerCase().includes(customerQuery.toLowerCase())).map(c=><Button key={c.id} onPress={()=>{setCustomerId(c.id);setCustomerPicker(false);}}>{c.name}</Button>)}</ScrollView></Dialog.Content><Dialog.Actions><Button onPress={()=>setCustomerPicker(false)}>بستن</Button></Dialog.Actions></Dialog>
    <Dialog visible={productPicker} onDismiss={()=>setProductPicker(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتخاب کالا</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="جستجوی نام یا بارکد" value={productQuery} onChangeText={setProductQuery}/><ScrollView style={{maxHeight:320}}>{products.filter(p=>(p.name+' '+(p.barcode||'')).toLowerCase().includes(productQuery.toLowerCase())&&p.quantity>0).map(p=><Button key={p.id} onPress={()=>{setProductId(p.id);setPrice(String(p.sale_price||0));setProductPicker(false);}}>{p.name} • {p.quantity} عدد • {p.sale_price} AFN</Button>)}</ScrollView></Dialog.Content><Dialog.Actions><Button onPress={()=>setProductPicker(false)}>بستن</Button></Dialog.Actions></Dialog>
   </Portal>
