@@ -356,3 +356,11 @@ test('offline remittance UI does not offer terminal payment or cancellation with
  assert.ok(app.includes("selectedRemittance&&!isLocalOnlyMode&&employeeCanPay(selectedRemittance)"),'detail payment action must be hidden in local-only mode');
  assert.ok(app.includes('ثبت پرداخت یا لغو نهایی حواله به تأیید سرور نیاز دارد'),'offline users must be told why terminal status cannot be changed');
 });
+
+
+test('offline cash estimate remains explicitly partial rather than a reconciled balance',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes('Offline fallback sums local movements only; it cannot include server-only opening balances.'),'offline cash must retain its limitation notice');
+ assert.ok(app.includes('system_closing,amount counted_closing,NULL difference'),'local counted-close history must not invent book balance or variance');
+});
