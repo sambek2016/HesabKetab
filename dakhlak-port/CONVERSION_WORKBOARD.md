@@ -376,3 +376,14 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 
 
 - CI follow-up: the React Native checks run for `bc3d18d` was later cancelled (not passed); no test execution result is available. The subsequent documentation-only commit did not return a workflow run.
+
+
+### Offline-first implementation audit (2026-12-22)
+
+- Confirmed local SQLite tables and CRUD foundations already exist for exchange rates/history, exchange trades, brokers/customers, remittances, payments, expenses, and the associated ledgers. Local full-database/photo backup and restore are also implemented.
+- Confirmed the app is not yet truly server-free on a fresh install: `AuthGate` requires a cached authenticated user/profile/device approval for offline access; without a prior online sign-in and approved-device cache, startup cannot enter the app. A separate local-only owner mode is needed and must not impersonate an authenticated employee or be allowed to sync accidentally.
+- Confirmed `BalanceScreen` uses server RPCs for authoritative center/broker physical cash. Its offline center fallback is only a local movement estimate and explicitly omits server opening balances/other-device activity. Employee personal physical cash currently remains unavailable offline. Daily opening/closing records are remote-only in the inspected code; do not represent a local ledger estimate as a counted cash close.
+- Confirmed local audit-log fallback exists, while cloud inbox and central activity feed are remote review features. These should be clearly unavailable in standalone local mode.
+- Added `dakhlak-port/OFFLINE_FIRST_PLAN.md` (commit `69d9335`) and `dakhlak-port/OFFLINE_READINESS_AUDIT.md` (commit `216a138`) to record the user's offline-first decision, acceptance criteria, confirmed dependencies, and safe/deferred workflows.
+- Next implementation gate: inspect the complete `AuthGate`/app root and database initialization before introducing a standalone local-owner profile. Add an explicit local-only mode isolated from Supabase sync, then verify first launch with no network. This is a security boundary: local owner mode must never be treated as a server-approved employee/admin identity.
+- No application source changes, server/database changes, APK build, or device tests were made in this audit. No Supabase branch or cost was incurred.
