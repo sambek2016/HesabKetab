@@ -1542,7 +1542,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(missingParent){waiting++;continue;}
       if(table==='remittances'&&Number(row.forwarded_broker_id||0)>0){
        const forwardedCanonical=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.forwarded_broker_id));
-       if(forwardedCanonical?.broker_uuid)payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
+       // Do not upload a forwarded remittance without its canonical recipient identity.
+       // Otherwise the server cannot authorize the assigned recipient to settle it.
+       if(!forwardedCanonical?.broker_uuid){waiting++;continue;}
+       payloadOverrides.forwarded_broker_uuid=forwardedCanonical.broker_uuid;
       }
       let brokerLocalId=table==='brokers'?Number(row.id):Number(row.broker_id)||0;
       if(table==='exchange_transactions'&&profile.role==='admin'){
