@@ -237,3 +237,12 @@ test('customer and remittance photos are copied into device storage in local-onl
  assert.ok(app.includes("if(isLocalOnlyMode)return storeLocalMedia(uri,folder,ext)"),'remittance receipt and receiver ID photos must use device storage');
  assert.ok(app.includes("if(!isLocalOnlyMode&&(!onRefreshFromCloud||!(await onRefreshFromCloud())))"),'local photo save must not require a cloud refresh');
 });
+
+
+test('new remittances receive collision-checked device-local numbers without a server',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("const prefix='LOCAL-'+localBrokerId+'-'"),'offline remittances must use a distinct local number namespace');
+ assert.ok(app.includes("while(used.has(prefix+String(sequence).padStart(6,'0')))sequence++"),'offline number generation must check existing local numbers');
+ assert.ok(app.includes("if(isLocalOnlyMode){\n      const localBrokerId=Number(brokerId)||0;"),'local numbering must be used only in standalone mode');
+});
