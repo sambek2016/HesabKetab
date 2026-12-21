@@ -77,3 +77,13 @@ Branch: `dakhlak-conversion`
 - Daily cash opening/closing still has no verified local schema or reconciliation semantics. In local-only mode, its save controls are now disabled and a warning explains that no local cash opening/closing ledger exists yet; the screen must not imply that zero or a movement estimate is an actual counted close.
 - Commit `2ee0390` adds AppShell local owner identity and hides remote-only destinations. Commit `4c63dde` disables server-only cash opening/closing controls in local mode.
 - No claim of passing tests or device validation. No server, production data, Supabase branch, or APK changes.
+
+
+## Device-local cash count ledger — first safe slice
+
+- Added SQLite table `local_cash_counts`, isolated from cloud sync, with unique keys for scope, broker, currency, date, and record type (`OPENING`/`CLOSING`).
+- Local-only mode can now save one opening count per selected scope/currency and save or revise the counted closing for a date. Records are read back from SQLite and recent local closing history is shown after reload.
+- This first slice deliberately stores counted physical amounts only. It does **not** invent a system cash balance or a variance: local history returns `NULL` for system closing and difference, and the UI labels these as not calculated. The existing transaction-derived cash estimate is not presented as an audited physical count.
+- The local count table is not added to sync/outbox allow-lists and will not upload in a future server connection by accident. A later server phase needs an explicit reviewed migration and mapping if the user chooses to synchronize these records.
+- Source commit `5bd2fb6`; regression assertions added in `4cd7639`. GitHub Actions run `50885979221` was queued at the time of this note; no pass is claimed yet.
+- Remaining before a complete cashbook: explicit local cash movement register, tested attribution of each exchange/remittance/payment/expense to center or broker physical cash, system balance calculation, counted-vs-system variance, date rollover rules, and device-level testing. Until then, local opening/closing records are a counted-cash log only, not full reconciliation.
