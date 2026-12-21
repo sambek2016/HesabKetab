@@ -5347,14 +5347,15 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <Appbar.Action icon={openingExpanded?'chevron-up':'chevron-down'} onPress={()=>setOpeningExpanded(v=>!v)} iconColor={colors.text} accessibilityLabel={openingExpanded?'کوچک‌کردن بخش افتتاحیه':'بازکردن بخش افتتاحیه'}/>
     </View>
     {openingExpanded&&<>
+    {isLocalOnlyMode&&<Text style={{color:colors.orange,textAlign:'right',lineHeight:23}}>ثبت افتتاحیهٔ نقدینه در این نسخه هنوز دفتر محلی مستقل ندارد؛ این بخش تا تکمیل آن غیرفعال است. رقم بیلانس معاملات را به‌جای پول نقد واقعی وارد نکنید.</Text>}
     <Text style={styles.customerMeta}>افتتاحیه فقط یک‌بار برای هر حساب و ارز ثبت می‌شود. موجودی واقعی را در پایان روز وارد کنید.</Text>
     {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={'opening-'+x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
     {isEmployee&&<Text style={styles.customerMeta}>حساب صراف تعیین‌شده</Text>}
     <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={'opening-'+code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
     <Text style={styles.customerMeta}>حساب انتخاب‌شده: {isEmployee?'صراف تعیین‌شده':closingBrokerId===0?'مرکز':closingBrokerOptions.find(x=>x.id===closingBrokerId)?.name||'صراف'} • {closingCurrency}</Text>
-    <TextInput mode="outlined" label="مبلغ بیلانس افتتاحیه" value={openingAmount} onChangeText={setOpeningAmount} keyboardType="decimal-pad" editable={!openingRegistered} style={styles.formInput}/>
+    <TextInput mode="outlined" label="مبلغ بیلانس افتتاحیه" value={openingAmount} onChangeText={setOpeningAmount} keyboardType="decimal-pad" editable={!isLocalOnlyMode&&!openingRegistered} style={styles.formInput}/>
     {openingRegistered&&<Text style={{color:colors.secondary,textAlign:'right'}}>افتتاحیه این حساب و ارز قبلاً ثبت شده و قابل ثبت مجدد نیست.</Text>}
-    <Button mode="contained" icon="content-save" loading={openingBusy} disabled={openingBusy||openingRegistered||!openingAmount.trim()} onPress={saveOpeningBalance}>ثبت افتتاحیه</Button>
+    <Button mode="contained" icon="content-save" loading={openingBusy} disabled={isLocalOnlyMode||openingBusy||openingRegistered||!openingAmount.trim()} onPress={saveOpeningBalance}>ثبت افتتاحیه</Button>
     </>}
    </Surface>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:14,borderWidth:1,borderColor:colors.outline,marginBottom:14}}>
@@ -5363,6 +5364,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <Appbar.Action icon={closingExpanded?'chevron-up':'chevron-down'} onPress={()=>setClosingExpanded(v=>!v)} iconColor={colors.text} accessibilityLabel={closingExpanded?'کوچک‌کردن بستن حساب روزانه':'بازکردن بستن حساب روزانه'}/>
     </View>
     {closingExpanded&&<>
+     {isLocalOnlyMode&&<Text style={{color:colors.orange,textAlign:'right',lineHeight:23}}>بستن حساب روزانه در این نسخه غیرفعال است؛ سابقهٔ افتتاحیه/اختتامیه هنوز به دفتر نقد محلی منتقل نشده است. هیچ رقم صفر یا تخمینی را اختتامیهٔ واقعی تلقی نکنید.</Text>}
      <Text style={[styles.customerMeta,{marginTop:4}]}>بیلانس افتتاحیه، اختتامیهٔ سیستم و موجودی واقعی را ثبت کنید؛ اختلاف خودکار محاسبه و در سرور ذخیره می‌شود.</Text>
      {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,marginTop:10}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
      {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
@@ -5373,7 +5375,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف با موجودی فعلی: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
      <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
-     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
+     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={isLocalOnlyMode||closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
      <Divider style={{marginVertical:12,backgroundColor:colors.outline}}/>
      <Text variant="titleSmall" style={{color:colors.text,textAlign:'right',marginBottom:8}}>نتیجه بستن حساب‌های روزانه</Text>
      {closingHistory.length===0?<Text style={styles.customerMeta}>هنوز بستن حسابی برای این حساب و ارز ثبت نشده است.</Text>:closingHistory.map(item=><View key={item.id} style={{backgroundColor:colors.surface2,borderRadius:10,padding:10,marginBottom:8}}>
