@@ -4103,7 +4103,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(isEmployee&&!((status==='PAID'&&employeeCanPay(r))||(status==='CANCELLED'&&Number(r.broker_id)===Number(employeeAssignedBrokerId)&&r.status==='PENDING'))){Alert.alert('دسترسی محدود','کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شده را پرداخت یا لغو کند.');return;}
   if(r.status===status)return;
   const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',r.id);
-  if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
+  if(!current||current.status!=='PENDING'){Alert.alert('وضعیت نهایی حواله','حوالهٔ پرداخت‌شده یا لغوشده قابل تغییر نیست.');await load();return;}
   // Standalone local mode can complete a pending remittance without a server.
   // PAID records settlement/accounting status only; it does NOT assert physical cash.
   if(isLocalOnlyMode){
