@@ -75,3 +75,12 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Cross-currency conversion helper and tests were inspected. The displayed convention is AFN per source unit when the counter is AFN, otherwise source units per one counter unit; the conversion helper and weighted-profit calculation invert/divide consistently for cross-currency pairs. Existing accounting tests cover AFN and cross-currency examples.
 - Remaining limitation: broker balances may be server-authoritative when remote rows exist; do not change local/server merge semantics without proving how pending local outbox deltas are represented, as naïvely adding both sides can double-count synced movements.
 - Validation: GitHub Actions run 50874540192 for commit 86e06aafee7321611c308b08cae92096e76eabff completed successfully. This validates the configured CI workflow only, not live multi-device accounting or Dakhlak parity.
+
+
+### Daily cash closing parity audit (2026-12-21)
+
+- Inspected the checked-in SQL migrations defining `get_center_cash_balance()` and `get_broker_physical_cash_balances()`. These are server-authoritative calculations over synced financial records and opening balances; center cash explicitly excludes broker-scoped payments/exchange legs/expenses, while broker cash attributes customer-linked payments, broker exchange legs, remittance flows/fees, expenses and opening balances to the canonical broker identity.
+- Found a material mismatch in the app's daily-close helper: center closing already read the server RPC, but broker closing independently summed local broker/remittance ledgers. That local sum omitted customer-linked cash payments and broker expenses and could diverge from the physical-cash balance shown elsewhere, especially around offline sync/attribution.
+- Fixed broker daily closing to call the same `get_broker_physical_cash_balances()` RPC used by the broker physical-cash screen and select the row by canonical broker UUID and currency. It now fails visibly on RPC/shape errors rather than silently using an incomplete local sum. Commit: 11af67dfe991d009ccad532b17a909779b55cde6.
+- Center daily closing remains based on `get_center_cash_balance()`; no production schema/RLS/function/data changes were made. This code change only changes the client-side source of broker closing balance.
+- Still requires runtime verification with approved admin/employee accounts, multiple currencies, offline pending outbox records, and actual counted cash. No live data was accessed or modified as part of this source audit.
