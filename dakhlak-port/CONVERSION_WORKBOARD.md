@@ -20,14 +20,14 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 |---|---|---|
 | Authentication / profile | Existing HesabKetab Supabase Auth + `user_profiles` | Not implemented in conversion target |
 | Accounts | Map to reviewed HesabKetab account/financial-record concepts; confirm exact semantics before writes | Needs mapping |
-| Currencies | Reuse existing HesabKetab currency model/settings where present | Needs mapping |
+| Currencies | Reuse existing HesabKetab `exchange_rates`, `rate_history` and `exchange_transactions` | Existing manager rate create/edit/delete, employee read-only rates, rate history, and multi-currency trade flow found in the current app; conversion parity review and device validation pending |
 | Exchanges | Map to existing exchange/remittance workflows only after field/permission review | Needs mapping |
 | Journals | Map to supported financial record types; preserve audit identity | Needs mapping |
 | Products | Manager-only React Native catalogue on existing `products` table; create/edit/search; existing SQLite outbox sync | UI implemented with barcode uniqueness and manager-only enforcement; read-only stock summary now shows product count, total units, purchase-value estimate, potential sale value and zero-stock count; device and sync validation pending |
 | Invoices | React Native sales invoice uses `account_transactions`, `transaction_items`, stock decrement, `customer_manual_ledger` receivable and linked `payments` receipt | Initial sales flow, read-only list of 50 most recent sales invoices, and read-only invoice detail dialog (line item, quantity, unit price, line total) and printable sales invoice document implemented on conversion branch; CI, device and end-to-end sync validation pending. Invoice edit, purchase invoices, and non-AFN currencies remain open |
 | Transfers | Map to remittance/transfer records with broker ownership and RLS intact | Needs mapping |
 | Categories | Reuse existing category definitions where present | Needs mapping |
-| Units | Inspect current product/unit model before implementation | Needs mapping |
+| Units | Product-level unit label stored on the existing local `products` record and carried by its existing sync record | Added editable unit field (default `عدد`) with backward-compatible SQLite column migration; product list displays quantity with its unit; device, invoice-line and cross-device sync validation pending |
 | Reports | Rebuild from authorized HesabKetab records and existing report logic | Existing financial report remains read-only; added sales-by-product breakdown with quantity, gross total and invoice count, date filtering, employee visibility rules, and CSV/export menu; device and accounting-validation pending |
 | Dashboard analytics | Rebuild from HesabKetab-authorized aggregates | Needs mapping |
 | Local SQLite / offline use | Reuse the existing local database and sync inbox/outbox design | Needs implementation review |
