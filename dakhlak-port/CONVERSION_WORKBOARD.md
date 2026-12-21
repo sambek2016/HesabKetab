@@ -23,7 +23,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 | Currencies | Reuse existing HesabKetab currency model/settings where present | Needs mapping |
 | Exchanges | Map to existing exchange/remittance workflows only after field/permission review | Needs mapping |
 | Journals | Map to supported financial record types; preserve audit identity | Needs mapping |
-| Products | Reuse existing product workflows where compatible | Needs mapping |
+| Products | Manager-only React Native catalogue on existing `products` table; create/edit/search; existing SQLite outbox sync | UI implemented in conversion branch; typecheck/device validation pending |
 | Invoices | Determine whether these correspond to existing customer/debt/transaction records | Needs mapping |
 | Transfers | Map to remittance/transfer records with broker ownership and RLS intact | Needs mapping |
 | Categories | Reuse existing category definitions where present | Needs mapping |
@@ -36,10 +36,10 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 
 ## Implementation sequence
 1. Inspect existing HesabKetab tables, local SQLite schema, role checks, and sync contract.
-2. Build a separate conversion target/module and centralize remote access through the existing Supabase client.
+2. Extend the isolated `app-rn` conversion branch while retaining the existing HesabKetab Supabase client and auth/sync foundation.
 3. Implement authentication, role resolution, and local/offline persistence first.
 4. Add feature groups in small increments, validating manager and employee/broker permissions independently.
-5. Run type checks, unit tests, source scans for legacy Dakhlak hosts, and packaged-artifact scans before release.
+5. Run type checks, unit tests, source scans for legacy Dakhlak hosts, and packaged-artifact scans before release. The checks workflow is now configured to include `dakhlak-conversion`.
 
 ## Acceptance criteria
 - No Dakhlak backend host, API key, auth endpoint, or backup endpoint is used.
