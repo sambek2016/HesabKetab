@@ -126,7 +126,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Added a new migration file `supabase/migrations/20261221120000_center_cash_excludes_forwarded_incoming_remittances.sql` on `dakhlak-conversion` only. It replaces the existing center RPC while preserving its authorization, currency set, opening balances, and other cash-flow clauses. **It has not been deployed.**
 - Aligned the offline center cash estimate to exclude paid incoming rows with a local `forwarded_broker_id`; it remains explicitly an estimate and still omits server-only openings/other devices' movements.
 - Scope is deliberately limited to rows with canonical `forwarded_broker_uuid`. Legacy forwarded rows missing that UUID need separate reconciliation; no unsafe inference from device-local integer IDs was added.
-- No production Supabase schema, function, RLS, or live data changed. No APK built. Regression validation and CI are pending.
+- No production Supabase schema, function, RLS, or live data changed. No APK built. CI for the implementation commit later completed successfully; SQL regression fixtures and runtime validation remain pending.
 
 
 ### Broker settlement, statement and sync follow-up (2026-12-21)
