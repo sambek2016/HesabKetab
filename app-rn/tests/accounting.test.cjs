@@ -161,3 +161,24 @@ test('pending and cancelled remittances do not expect paid-only postings',()=>{
   assert.deepEqual(audit,{missing:[],mismatched:[],duplicates:[]});
  }
 });
+
+
+test('terminal posting audit reports a conflicting extra row even when one exact row exists',()=>{
+ const expected={broker_id:7,currency_code:'USD',amount:3,description:'کارمزد صراف حواله ارسالی',date:'2026-12-22'};
+ const audit=auditRemittanceTerminalPostings({...paidOutgoing,actual:[expected,{...expected,broker_id:8}]});
+ assert.equal(audit.missing.length,0);
+ assert.equal(audit.duplicates.length,0);
+ assert.equal(audit.mismatched.length,1);
+ assert.deepEqual(audit.mismatched[0].actual,[{...expected,broker_id:8}]);
+});
+
+test('cloud merge runs the read-only terminal audit after tombstone processing',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const mergeStart=app.indexOf('const mergeCloudInbox=async');
+ const tombstoneLoop=app.indexOf('for(const table of [...order].reverse())',mergeStart);
+ const auditCall=app.indexOf('auditRemittanceTerminalPostings({...remittance,actual:',mergeStart);
+ const mergeSuccess=app.indexOf('setSyncMessage((activeLanguage',auditCall);
+ assert.ok(mergeStart>=0&&tombstoneLoop>mergeStart&&auditCall>tombstoneLoop&&mergeSuccess>auditCall,'audit must run after the complete table/tombstone merge and before merge success');
+ assert.ok(app.includes('no financial rows were changed')||app.includes('هیچ گردش مالی تغییر نکرد'),'audit warning must explicitly state that it does not mutate ledger rows');
+});
