@@ -360,6 +360,7 @@ test('offline remittance can record terminal accounting status locally without a
  assert.ok(block.includes("if(status!=='PAID'&&status!=='CANCELLED')return;"),'local terminal transition accepts only paid or cancelled states');
  assert.ok(app.includes("if(!current||current.status!=='PENDING')"),'already paid or cancelled remittances must remain terminal locally');
  assert.ok(block.includes('await db.withTransactionAsync(async()=>{')&&block.includes('UPDATE remittances SET status=?'),'local status and accounting postings must be committed transactionally');
+ assert.ok(block.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)")&&block.includes("'پرداخت آفلاین':'لغو آفلاین'"),'offline remittance terminal changes must be written to the local audit log');
  assert.ok(block.includes("description='کارمزد صراف حواله ارسالی'")&&block.includes("description LIKE 'پرداخت حواله دریافتی به گیرنده%'"),'local paid status must preserve the established broker ledger postings');
  assert.ok(block.includes('به معنی پرداخت نقدی از صندوق نیست'),'local paid status must explicitly disclaim physical cash');
  assert.ok(!block.includes('supabase')&&!block.includes('local_cash_movements'),'local remittance status must neither require server nor invent a cash movement');
