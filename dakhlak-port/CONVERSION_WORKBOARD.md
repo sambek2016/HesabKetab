@@ -2,6 +2,9 @@
 
 Branch: `dakhlak-conversion`
 
+## Current user-approved scope
+- Prioritize **the complete Dakhlak exchange-house (صرافی) feature set only**. Defer unrelated retail/product/invoice modules. Include currency/rate management, buy/sell exchange transactions, cash and currency balances, broker/customer exchange ledgers, payments/receipts, remittances and transfers where they are part of exchange operations, reconciliation, exchange-specific reports/exports, permissions, offline sync, and dashboard summaries. Confirm each workflow against the APK evidence and existing HesabKetab data contracts before implementation; do not invent equivalences or change production services without approval.
+
 ## Safety boundaries
 - Keep `react-native-port` and the existing HesabKetab app untouched.
 - Do not change the production Supabase schema, RLS, auth, Edge Functions, or data without a separately reviewed need.
