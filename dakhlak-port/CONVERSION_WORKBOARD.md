@@ -110,3 +110,11 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - No fix was applied yet: the intended treatment of legacy incoming rows and the exact canonical UUID mapping/rollback behavior must be verified before changing the center RPC. The center function's security and opening-balance logic should remain intact.
 - Required regression cases: (1) incoming paid by center with no forwarded broker => center decreases once; (2) incoming forwarded and paid by broker => that broker decreases once and center does not; (3) incoming not forwarded but broker-originated => payer attribution follows the recorded payer; (4) pending/cancelled incoming => no payout cash deduction. Test multiple payment currencies and ensure no double counting with broker ledger rows.
 - Audit only: no migration deployed, no production schema/function/data changed.
+
+
+### Forwarded-remittance sync identity guard (2026-12-21)
+
+- Found a parity gap between the full-table upload path and outbox upload path. The outbox path already deferred a forwarded remittance when `forwarded_broker_id` had no `canonical_broker_links` mapping; the full-table path previously uploaded the row without `forwarded_broker_uuid`, even though server-side employee settlement authorization checks the canonical UUID.
+- Fixed the full-table upload path in `app-rn/App.tsx`: if a forwarded recipient has no canonical broker UUID, the row is now deferred (counted as waiting) rather than uploaded with incomplete recipient identity. Once the broker mapping exists, the next sync can upload the complete record. No change to server authorization or financial amounts.
+- Confirmed the separate center-vs-forwarded-broker incoming payout attribution overlap remains unresolved in server SQL (center RPC deducts all paid incoming remittances; broker physical cash RPC deducts forwarded incoming remittances from the forwarded broker). This requires a carefully scoped future server migration and regression tests; not changed here.
+- No production Supabase schema, function, RLS, or data changed. No APK built.
