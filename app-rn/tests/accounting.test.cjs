@@ -346,3 +346,13 @@ test('offline payment and expense history visibly distinguishes cash, account an
  assert.ok(app.includes("p.payment_method==='CASH'?'نقدی':p.payment_method==='ACCOUNT'?'حسابی':'نامشخص'"),'payment list must label all attribution states');
  assert.ok(app.includes("x.payment_method==='CASH'?'نقدی':x.payment_method==='ACCOUNT'?'حسابی':'نامشخص'"),'expense list must label all attribution states');
 });
+
+
+test('offline remittance UI does not offer terminal payment or cancellation without server confirmation',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("r.status==='PENDING'&&!isLocalOnlyMode&&(!isEmployee||employeeCanPay(r))"),'payment action must be hidden in local-only mode');
+ assert.ok(app.includes("r.status==='PENDING'&&!isLocalOnlyMode&&(!isEmployee||Number(r.broker_id)===Number(employeeAssignedBrokerId))"),'cancel action must be hidden in local-only mode');
+ assert.ok(app.includes("selectedRemittance&&!isLocalOnlyMode&&employeeCanPay(selectedRemittance)"),'detail payment action must be hidden in local-only mode');
+ assert.ok(app.includes('ثبت پرداخت یا لغو نهایی حواله به تأیید سرور نیاز دارد'),'offline users must be told why terminal status cannot be changed');
+});
