@@ -5303,7 +5303,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  useEffect(()=>{loadClosing();},[loadClosing]);
  const saveOpeningBalance=async()=>{
   if((!supabase&&!isLocalOnlyMode)||openingBusy||openingRegistered)return;
-  const amount=Number(openingAmount.replace(/,/g,''));if(!openingAmount.trim()||!Number.isFinite(amount)){Alert.alert('اطلاعات ناقص','مبلغ افتتاحیه را وارد کنید.');return;}
+  const amount=Number(openingAmount.replace(/,/g,''));if(!openingAmount.trim()||!Number.isFinite(amount)|| (isLocalOnlyMode&&(!isValidLocalDate(closingDate)||amount<0))){Alert.alert('اطلاعات ناقص','تاریخ معتبر و مبلغ صفر یا بیشتر برای افتتاحیه وارد کنید.');return;}
   setOpeningBusy(true);
   try{
    const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
@@ -5325,7 +5325,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   if((!supabase&&!isLocalOnlyMode)||closingBusy)return;
   const opening=Number(closingOpening.replace(/,/g,''))||0,counted=Number(closingCounted.replace(/,/g,''));
   if(!openingRegistered){Alert.alert('افتتاحیه ثبت نشده','ابتدا بیلانس افتتاحیه را در بخش مستقل ثبت کنید.');return;}
-  if(!isValidLocalDate(closingDate)||!closingCounted.trim()||!Number.isFinite(counted)){Alert.alert('اطلاعات ناقص','تاریخ معتبر و موجودی شمارش‌شده را درست وارد کنید.');return;}
+  if(!isValidLocalDate(closingDate)||!closingCounted.trim()||!Number.isFinite(counted)||(isLocalOnlyMode&&counted<0)){Alert.alert('اطلاعات ناقص','تاریخ معتبر و موجودی شمارش‌شدهٔ صفر یا بیشتر را وارد کنید.');return;}
   setClosingBusy(true);
   try{
    const scopeType=isEmployee||closingBrokerId>0?'broker':'center';
