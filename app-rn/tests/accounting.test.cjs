@@ -102,7 +102,7 @@ const path=require('node:path');
 
 test('editing a forwarded pending remittance preserves its forwarded broker ledger entries',()=>{
  const root=path.resolve(__dirname,'../..');
- const app=fs.readFileSync(path.join(root,'App.tsx'),'utf8');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
  assert.ok(app.includes("DELETE FROM broker_ledger WHERE remittance_id=? AND description NOT LIKE 'حواله پاس‌شده به صراف%' AND description NOT LIKE 'کارمزد صراف حواله پاس‌شده%'"),'editing must remove stale base remittance rows without deleting forwarded broker principal/fee entries');
 });
 
