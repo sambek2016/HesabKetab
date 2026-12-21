@@ -363,6 +363,9 @@ test('offline remittance can record terminal accounting status locally without a
  assert.ok(block.includes('به معنی پرداخت نقدی از صندوق نیست'),'local paid status must explicitly disclaim physical cash');
  assert.ok(!block.includes('supabase')&&!block.includes('local_cash_movements'),'local remittance status must neither require server nor invent a cash movement');
  assert.ok(app.includes("selectedRemittance.status==='PENDING'"),'pending remittance detail must expose local payment action');
+ assert.ok(app.includes("isLocalOnlyMode&&!isEmployee"),'local owner must be able to access offline terminal actions');
+ assert.ok(app.includes("changeStatus(r,'CANCELLED')"),'offline local owner must be able to cancel a pending remittance');
+ assert.ok(app.includes('در حالت محلی، مدیر می‌تواند وضعیت پرداخت یا لغو را ثبت کند'),'offline remittance list must explain local terminal actions');
  assert.ok(app.includes('این ثبت فقط وضعیت و دفتر حساب را تغییر می‌دهد و به معنی پرداخت نقدی نیست.'),'local payment confirmation must explain its accounting-only meaning');
 });
 
