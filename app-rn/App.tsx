@@ -847,6 +847,20 @@ async function initializeDatabase(db: SQLiteDatabase) {
       UNIQUE(scope_type,broker_id,currency_code,record_date,record_type)
     );
     CREATE INDEX IF NOT EXISTS idx_local_cash_counts_history ON local_cash_counts(scope_type,broker_id,currency_code,record_date DESC);
+    CREATE TABLE IF NOT EXISTS local_cash_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scope_type TEXT NOT NULL CHECK(scope_type IN ('center','broker')),
+      broker_id INTEGER NOT NULL DEFAULT 0,
+      source_type TEXT NOT NULL,
+      source_id INTEGER NOT NULL,
+      currency_code TEXT NOT NULL,
+      amount REAL NOT NULL,
+      movement_date TEXT NOT NULL,
+      description TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(source_type,source_id,currency_code)
+    );
+    CREATE INDEX IF NOT EXISTS idx_local_cash_movements_date ON local_cash_movements(scope_type,broker_id,currency_code,movement_date);
     CREATE TABLE IF NOT EXISTS cloud_sync_inbox (
       remote_id TEXT PRIMARY KEY,
       source_table TEXT NOT NULL,
@@ -4583,6 +4597,15 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         } else {
           const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note,counter_currency_code) VALUES(?,?,?,?,?,?,?,?,?)', direction, currency, amount, rate, counterAmount, customerId, today(), note.trim() || null,counterCurrency);
           tradeId = result.lastInsertRowId;
+        }
+        if(isLocalOnlyMode&&tradeId!==null){
+          await db.runAsync('DELETE FROM local_cash_movements WHERE source_type=\'exchange_transaction\' AND source_id=?',tradeId);
+          if(brokerId===null){
+            const foreignMovement=direction==='BUY'?amount:-amount;
+            const counterMovement=direction==='BUY'?-counterAmount:counterAmount;
+            await db.runAsync('INSERT INTO local_cash_movements(scope_type,broker_id,source_type,source_id,currency_code,amount,movement_date,description) VALUES(\'center\',0,\'exchange_transaction\',?,?,?,?,?)',tradeId,currency,foreignMovement,tradeDate,direction==='BUY'?'دریافت ارز در خرید':'پرداخت ارز در فروش');
+            await db.runAsync('INSERT INTO local_cash_movements(scope_type,broker_id,source_type,source_id,currency_code,amount,movement_date,description) VALUES(\'center\',0,\'exchange_transaction\',?,?,?,?,?)',tradeId,counterCurrency,counterMovement,tradeDate,direction==='BUY'?'پرداخت ارز مقابل در خرید':'دریافت ارز مقابل در فروش');
+          }
         }
         if (brokerId !== null && tradeId !== null) {
           await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, currency, direction === 'BUY' ? amount : -amount, direction === 'BUY' ? 'ارز دریافتی از صراف' : 'ارز پرداختی به صراف', tradeDate);
