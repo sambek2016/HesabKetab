@@ -323,3 +323,16 @@ test('offline center cash estimate reads classified local movements instead of i
  assert.ok(block.includes("FROM local_cash_movements WHERE scope_type='center'"),'offline estimate must sum center local cash movements');
  assert.ok(!block.includes('FROM payments')&&!block.includes('FROM expenses')&&!block.includes('FROM remittances'),'unclassified payments, expenses and remittances must not be inferred as cash');
 });
+
+
+test('broker-to-broker account transfers do not use a fake remittance id or alter cash movements',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const saveTransfer=async()=>');
+ const end=app.indexOf('const openBalanceDetail=',start);
+ assert.ok(start>=0&&end>start,'account transfer handler must be present');
+ const block=app.slice(start,end);
+ assert.ok(block.includes("VALUES(?,NULL,?,?,?,?)',transferFrom"),'source broker transfer row must have a null remittance reference');
+ assert.ok(block.includes("VALUES(?,NULL,?,?,?,?)',transferTo"),'destination broker transfer row must have a null remittance reference');
+ assert.ok(!block.includes('local_cash_movements'),'account transfers must not be treated as physical cash');
+});
