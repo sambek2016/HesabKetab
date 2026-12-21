@@ -26,22 +26,30 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 | Currencies | Reuse existing HesabKetab `exchange_rates`, `rate_history` and `exchange_transactions` | Manager rate create/edit/delete, employee read-only rates, rate history, and multi-currency trade flow already exist in the React Native foundation; Dakhlak-specific currency catalogue/precision parity and device validation remain open |
 | Exchanges | Map to existing exchange/remittance workflows only after field/permission review | Needs mapping |
 | Journals | Map to supported financial record types; preserve audit identity | Needs mapping |
-| Products | Manager-only React Native catalogue on existing `products` table; create/edit/search; existing SQLite outbox sync | UI implemented with barcode uniqueness and manager-only enforcement; read-only stock summary now shows product count, total units, purchase-value estimate, potential sale value and zero-stock count; device and sync validation pending |
-| Invoices | React Native sales invoice uses `account_transactions`, `transaction_items`, stock decrement, `customer_manual_ledger` receivable and linked `payments` receipt | Initial sales flow, read-only list of 50 most recent sales invoices, and read-only invoice detail dialog (line item, quantity, unit price, line total), printable sales invoice document, and PDF/XLSX export of the latest 50 sales invoice history rows implemented on conversion branch; The latest workflow run for unit-aware product reporting was cancelled (not passed). A follow-up code change now shows each product's actual unit in the invoice product picker; PDF/Excel export of the filtered inventory is also implemented. A CI TypeScript error in the invoice-detail SQL string was traced to nested single quotes and corrected with a template literal; the latest branch workflow is running, and device/end-to-end sync validation remains pending. Invoice edit, purchase invoices, and non-AFN currencies remain open |
+| Products | Out of current approved scope | Deferred. Do not expand or validate retail/product features during the exchange-house conversion |
+| Invoices | Out of current approved scope | Deferred. Existing code remains on the conversion branch but is not part of the exchange-house completion target |
 | Transfers | Map to remittance/transfer records with broker ownership and RLS intact | Needs mapping |
 | Categories | Reuse existing category definitions where present | Needs mapping |
-| Units | Product-level unit label stored on the existing local `products` record and carried by its existing sync record | Added editable unit field (default `عدد`) with backward-compatible SQLite migration; product list, sales invoice cart/detail/print and product-sales report display units; invoice-line unit snapshot preserves historical unit labels if product unit later changes; report aggregates quantities separately by unit; device and cross-device sync validation pending |
-| Reports | Rebuild from authorized HesabKetab records and existing report logic | Existing financial report remains read-only; added sales-by-product breakdown with quantity, gross total and invoice count, date filtering, employee visibility rules, and CSV/export menu; device and accounting-validation pending |
+| Units | Out of current approved scope | Deferred with the retail/product module |
+| Reports | Exchange-only reports and exports | Exchange transaction export exists. Complete currency-wise turnover, broker/customer exchange ledger, settlement, and reconciliation report parity still needs review |
 | Dashboard analytics | Rebuild from HesabKetab-authorized aggregates | Needs mapping |
 | Local SQLite / offline use | Reuse the existing local database and sync inbox/outbox design | Needs implementation review |
 | LAN database server/client | Not assumed to be part of HesabKetab; assess separately before deciding whether to reproduce | Not planned yet |
 | Cloud backup | Do not reuse Dakhlak backup service; assess existing HesabKetab backup/export facilities | Needs mapping |
 
+
+## Exchange-house parity audit (current code inspection)
+- Existing React Native exchange screen supports currency buy/sell rates, rate history, buy/sell trades, customer or broker association, trade search/filter/detail/edit, and export. Employee access is scoped to owned customers / assigned broker with a center-vs-own view; rate editing is manager-only.
+- Local SQLite already has exchange_rates, rate_history, exchange_transactions, broker_exchange_ledger, broker_payment_ledger, customer_ledger, remittances, and payments.
+- The inspected exchange schema currently stores trade counter-currency and amount but does not show a dedicated per-currency cash account, opening/closing cash balance, or reconciliation table. These must be validated against Dakhlak workflows and HesabKetab server contracts before implementation; do not derive a cash balance by simply summing unrelated customer/broker/remittance records.
+- Broker exchange entries are written as two currency legs for a trade. Verify their sign convention, payment settlement behavior, edit/delete reversal behavior, and sync mapping before treating them as a complete broker statement.
+- Latest branch CI: workflow run for commit 17d65d1b1b71eb3cf737e3f6ca4b2a677db28bf1 completed successfully. This confirms that CI run only; it is not device, accounting, or end-to-end sync validation.
+
 ## Implementation sequence
 1. Inspect existing HesabKetab tables, local SQLite schema, role checks, and sync contract.
 2. Extend the isolated `app-rn` conversion branch while retaining the existing HesabKetab Supabase client and auth/sync foundation.
 3. Implement feature groups in small increments, validating manager and employee/broker permissions independently.
-4. Validate invoice detail/print and unit display on device; implement invoice editing and post-invoice settlement only after linked payment and balance behavior is verified. Purchase invoices require an explicit supplier/payables mapping because the current account_transactions schema links only customers; do not write purchases into the sales/customer ledger. Then map remaining Dakhlak sections.
+4. Complete the exchange-house audit before adding tables or changing accounting behavior: verify cash-on-hand by currency, opening/closing balances, broker/customer settlements, and reconciliation requirements against APK evidence and the existing server contract. Existing exchange_transactions and broker_exchange_ledger are not by themselves proof of a cash-account ledger. Do not infer or fabricate cash balances from sales, remittances, or customer receivables. Then implement only the verified exchange gaps.
 5. Run type checks, unit tests, source scans for legacy Dakhlak hosts, and packaged-artifact scans before release. The checks workflow is configured to include `dakhlak-conversion`.
 
 ## Acceptance criteria
