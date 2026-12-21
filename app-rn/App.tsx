@@ -6065,6 +6065,7 @@ function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
     <PaperText style={{color:colors.muted,textAlign:'right',fontSize:11}}>این ارقام از قیمت‌های فعلی کالاها محاسبه می‌شوند و گزارش سود تحقق‌یافته نیستند.</PaperText>
    </Surface>
    <PaperSearchbar value={query} onChangeText={setQuery} placeholder="جستجو بر اساس نام یا بارکد" style={{backgroundColor:colors.surface}}/>
+   <View style={{alignItems:'flex-start'}}><ExportMenu title="موجودی انبار" fileBase="موجودی-انبار" rows={[ ['نام کالا','بارکد','موجودی','واحد','قیمت خرید AFN','قیمت فروش AFN','ارزش خرید موجودی AFN','ارزش فروش بالقوه AFN'],...filtered.map(item=>[item.name,item.barcode||'',String(item.quantity),item.unit||'عدد',String(item.purchase_price),String(item.sale_price),String(Number(item.quantity||0)*Number(item.purchase_price||0)),String(Number(item.quantity||0)*Number(item.sale_price||0))])]}/></View>
    {filtered.length===0?<Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:20,borderWidth:1,borderColor:colors.outline}}><PaperText style={{color:colors.muted,textAlign:'center'}}>{query?'نتیجه‌ای پیدا نشد.':'هنوز کالایی ثبت نشده است.'}</PaperText></Surface>:filtered.map(item=><Surface key={item.id} style={{backgroundColor:colors.surface,borderRadius:16,padding:14,borderWidth:1,borderColor:colors.outline,gap:8}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',gap:8}}>
      <View style={{flex:1,gap:3}}>
