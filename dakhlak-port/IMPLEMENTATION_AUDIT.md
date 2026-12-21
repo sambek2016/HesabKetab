@@ -100,3 +100,28 @@ The inspected module-key union and screen dispatcher do not contain a dedicated 
 ## Priority for the next code milestone
 
 Implement a manager-only product catalogue screen first (list, search, create, edit, archive/delete policy), using the existing `products` table and its outbox sync. Then implement invoice create/detail/history using `account_transactions` and `transaction_items`, with customer ownership checks and payment integration. Do not add categories or units columns/tables until the Dakhlak workflow and field semantics are confirmed.
+
+## Follow-up verification — December 2026
+
+The conversion branch has since added the following manager-facing React Native workflows:
+- Product catalogue with list/search/create/edit, barcode uniqueness validation, and manager-only save enforcement.
+- Stock summary (unit count and estimated purchase/sale stock values).
+- Sales invoice creation, recent sales invoice history, read-only invoice details, and printable invoice output.
+- Product sales report with date filtering, employee visibility restrictions, and grouping by historical unit snapshot.
+- Product unit label and invoice-line unit snapshot migrations, preserving historical labels when a product's current unit changes.
+
+### Supplier / purchase invoice accounting blocker — verified against legacy SQLite schema
+
+The legacy Android `DatabaseHelper.java` confirms that:
+- `account_transactions` has a nullable `customer_id` foreign key to `customers`, but no supplier/vendor identifier or transaction-party discriminator.
+- `payments` has `customer_id`, `transaction_id`, and `broker_id`; it has no supplier identifier.
+- `customer_manual_ledger` and `customer_ledger` are customer-facing ledgers; they are not supplier payables.
+- `products.purchase_price` is a product-level reference price, not a supplier invoice ledger.
+
+Therefore a purchase invoice cannot safely be represented by reusing `customer_id`, customer receivables, or the current customer payment path. Doing so would contaminate customer balances and could misstate cash and inventory. The conversion must first define a distinct supplier identity and payable ledger, plus an approved sync/server contract. No such schema or production server change is made in this milestone.
+
+### Validation status
+
+The last known workflow run for commit `752bde05aa5996d2872e2ccf6aea76968b3c64d4` (run `50871922989`) is **cancelled**, not successful. The conversion must not be described as CI-verified until a later run completes successfully. Device-level and cross-account sync checks are also still outstanding.
+
+No APK was built. No production Supabase schema, RLS, auth, Edge Function, or production data was changed.
