@@ -14,7 +14,9 @@ const secureStorage = {
   removeItem: (key: string) => SecureStore.deleteItemAsync(key),
 };
 
-export const supabase: SupabaseClient | null = SUPABASE_PUBLISHABLE_KEY
+export const isLocalOnlyMode = process.env.EXPO_PUBLIC_LOCAL_ONLY === 'true';
+
+export const supabase: SupabaseClient | null = !isLocalOnlyMode && SUPABASE_PUBLISHABLE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: {
         storage: secureStorage,
