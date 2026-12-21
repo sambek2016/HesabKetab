@@ -720,7 +720,7 @@ async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<bool
  }
 }
 
-type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about' | 'products';
+type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about' | 'products' | 'invoices';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
 
 
@@ -1142,6 +1142,7 @@ const menuItems: { key: ModuleKey; title: string; icon: string; color: string; d
   { key: 'parties', title: 'مشتریان', icon: 'account-group', color: colors.indigo, description: 'مدیریت مشتریان و صراف‌ها' },
   { key: 'payments', title: 'دریافت و پرداخت', icon: 'cash-multiple', color: colors.purple, description: 'ثبت دریافت‌ها و پرداخت‌ها' },
   { key: 'products', title: 'مدیریت کالاها', icon: 'package-variant-closed', color: colors.cyan, description: 'ثبت و مدیریت کالا، بارکد، موجودی و قیمت خرید و فروش' },
+  { key: 'invoices', title: 'فاکتور فروش', icon: 'receipt-text', color: colors.green, description: 'ثبت فاکتور فروش، پرداخت مشتری و کسر موجودی کالا' },
   { key: 'expenses', title: 'مصارف', icon: 'cash-minus', color: colors.orange, description: 'ثبت کرایه، برق، معاش و سایر هزینه‌ها' },
   { key: 'reportCenter', title: 'گزارش', icon: 'chart-box-outline', color: colors.green, description: 'گزارش‌ها، یادآوری سررسید و تاریخچه فعالیت‌ها' },
   { key: 'settings', title: 'تنظیمات', icon: 'cog-outline', color: colors.blue, description: 'امنیت، پشتیبان‌گیری و پشتیبانی برنامه' },
@@ -3185,6 +3186,7 @@ function AppShell() {
     screen==='inbox'?<CloudInboxScreen onBack={goBack}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={goBack} onOpen={setScreen}/>:
     screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>x.key==='about'||(['pinSettings','support','appearance','backup'].includes(x.key)&&allowedModules.includes(x.key)))} onBack={goBack} onOpen={setScreen}/>:
+    screen==='invoices'?<InvoicesScreen onBack={goBack} isAdmin={isAdmin}/>:
     screen==='products'?<ProductsScreen onBack={goBack} isAdmin={isAdmin}/>:
     screen==='about'?<AboutScreen onBack={goBack}/>:
     screen==='appearance'?<AppearanceSettingsScreen onBack={goBack}/>:
@@ -5813,6 +5815,95 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    <Text style={{color:colors.muted,textAlign:'center',lineHeight:22}}>فایل پشتیبان شامل اطلاعات مالی و عکس‌ها است؛ آن را فقط در فضای امن نگه‌داری کن.</Text>
   </ScrollView>
   <Portal><Dialog visible={confirmRestore} onDismiss={()=>setConfirmRestore(false)} style={{backgroundColor:colors.surface}}><Dialog.Title style={{color:colors.text,textAlign:'right'}}>تأیید بازیابی اطلاعات</Dialog.Title><Dialog.Content><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>با ادامه، داده‌های فعلی جدول‌های موجود پاک و داده‌های فایل انتخابی وارد می‌شوند. آیا مطمئنی؟</Text></Dialog.Content><Dialog.Actions><Button onPress={()=>setConfirmRestore(false)}>انصراف</Button><Button textColor="#FF9B9B" onPress={restoreBackup}>ادامه و انتخاب فایل</Button></Dialog.Actions></Dialog></Portal>
+ </View>;
+}
+
+
+type InvoiceProduct={id:number;name:string;barcode:string|null;quantity:number;sale_price:number};
+type InvoiceCustomer={id:number;name:string};
+type InvoiceCartLine={productId:number;name:string;quantity:number;price:number;available:number};
+function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
+ const db=useSQLiteContext();
+ const [products,setProducts]=useState<InvoiceProduct[]>([]);
+ const [customers,setCustomers]=useState<InvoiceCustomer[]>([]);
+ const [customerId,setCustomerId]=useState<number|null>(null);
+ const [productId,setProductId]=useState<number|null>(null);
+ const [quantity,setQuantity]=useState('1');
+ const [price,setPrice]=useState('');
+ const [cart,setCart]=useState<InvoiceCartLine[]>([]);
+ const [paid,setPaid]=useState('0');
+ const [note,setNote]=useState('');
+ const [customerQuery,setCustomerQuery]=useState('');
+ const [productQuery,setProductQuery]=useState('');
+ const [customerPicker,setCustomerPicker]=useState(false);
+ const [productPicker,setProductPicker]=useState(false);
+ const [saving,setSaving]=useState(false);
+ const load=useCallback(async()=>{
+  const [p,c]=await Promise.all([
+   db.getAllAsync<InvoiceProduct>('SELECT id,name,barcode,quantity,sale_price FROM products ORDER BY name COLLATE NOCASE'),
+   db.getAllAsync<InvoiceCustomer>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE')
+  ]);
+  setProducts(p);setCustomers(c);
+ },[db]);
+ useEffect(()=>{void load();},[load]);
+ const selectedProduct=products.find(p=>p.id===productId)||null;
+ const selectedCustomer=customers.find(c=>c.id===customerId)||null;
+ const total=cart.reduce((sum,line)=>sum+line.quantity*line.price,0);
+ const paidValue=Number(paid.replace(/,/g,''));
+ const addLine=()=>{
+  const q=Number(quantity.replace(/,/g,'')),p=Number(price.replace(/,/g,''));
+  if(!selectedProduct||!Number.isFinite(q)||q<=0||!Number.isFinite(p)||p<0){Alert.alert('اطلاعات کالا','کالا، تعداد و قیمت معتبر را انتخاب کنید.');return;}
+  const already=cart.filter(x=>x.productId===selectedProduct.id).reduce((n,x)=>n+x.quantity,0);
+  if(already+q>selectedProduct.quantity){Alert.alert('موجودی کافی نیست','تعداد درخواستی از موجودی فعلی کالا بیشتر است.');return;}
+  setCart(prev=>[...prev,{productId:selectedProduct.id,name:selectedProduct.name,quantity:q,price:p,available:selectedProduct.quantity}]);
+  setProductId(null);setProductQuery('');setQuantity('1');setPrice('');
+ };
+ const save=async()=>{
+  if(!isAdmin){Alert.alert('دسترسی محدود','ثبت فاکتور فقط برای مدیر مجاز است.');onBack();return;}
+  if(!customerId){Alert.alert('انتخاب مشتری','برای ثبت درست بدهی و سابقه مالی، مشتری فاکتور را انتخاب کنید.');return;}
+  if(!cart.length||!Number.isFinite(total)||total<=0){Alert.alert('فاکتور خالی است','حداقل یک قلم کالا اضافه کنید.');return;}
+  if(!Number.isFinite(paidValue)||paidValue<0||paidValue>total){Alert.alert('مبلغ پرداخت','پرداخت باید بین صفر و مبلغ کل فاکتور باشد.');return;}
+  setSaving(true);
+  try{
+   const date=today();
+   await db.withTransactionAsync(async()=>{
+    const invoice=await db.runAsync('INSERT INTO account_transactions(type,mode,customer_id,total_amount,paid_amount,date,note) VALUES(?,?,?,?,?,?,?)','SALE',paidValue>=total?'CASH':paidValue>0?'PARTIAL':'CREDIT',customerId,total,paidValue,date,note.trim()||null);
+    const invoiceId=invoice.lastInsertRowId;
+    for(const line of cart){
+     const stock=await db.runAsync('UPDATE products SET quantity=quantity-? WHERE id=? AND quantity>=?',line.quantity,line.productId,line.quantity);
+     if(stock.changes!==1)throw new Error('موجودی کالای «'+line.name+'» تغییر کرده یا کافی نیست؛ فاکتور ثبت نشد.');
+     await db.runAsync('INSERT INTO transaction_items(transaction_id,product_id,quantity,price,total) VALUES(?,?,?,?,?)',invoiceId,line.productId,line.quantity,line.price,line.quantity*line.price);
+    }
+    await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',customerId,'AFN',-total,'فاکتور فروش شماره '+invoiceId,date);
+    if(paidValue>0)await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,date,note) VALUES(?,?,?,?,?,?,?)',customerId,invoiceId,'RECEIVE',paidValue,'AFN',date,'پرداخت فاکتور فروش شماره '+invoiceId);
+   });
+   Alert.alert('فاکتور ثبت شد','فاکتور فروش و اقلام آن ثبت شد؛ موجودی کالا کاهش یافت و پرداخت/بدهی مشتری در دفتر حساب درج شد.');
+   setCart([]);setPaid('0');setNote('');await load();
+  }catch(e){Alert.alert('ثبت فاکتور ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}
+  finally{setSaving(false);}
+ };
+ if(!isAdmin)return <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="فاکتور فروش" titleStyle={styles.appbarTitle}/></Appbar.Header><Text style={{color:colors.muted,textAlign:'center',margin:24}}>این بخش فقط برای مدیر فعال است.</Text></View>;
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="فاکتور فروش" titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:16,paddingBottom:36}}>
+   <Text style={{color:colors.muted,textAlign:'right',marginBottom:8}}>مشتری فاکتور</Text>
+   <Button mode="outlined" onPress={()=>setCustomerPicker(true)}>{selectedCustomer?selectedCustomer.name:'انتخاب مشتری'}</Button>
+   <Text style={{color:colors.muted,textAlign:'right',marginTop:18,marginBottom:8}}>افزودن کالا</Text>
+   <Button mode="outlined" onPress={()=>setProductPicker(true)}>{selectedProduct?selectedProduct.name+' • موجودی: '+selectedProduct.quantity:'انتخاب کالا'}</Button>
+   {selectedProduct&&<><TextInput mode="outlined" label="تعداد" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" style={{marginTop:10}}/><TextInput mode="outlined" label="قیمت فروش هر واحد (AFN)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" style={{marginTop:10}}/><Button mode="contained" onPress={addLine} style={{marginTop:10}}>افزودن به فاکتور</Button></>}
+   <Divider style={{marginVertical:18}}/>
+   <Text style={{color:colors.text,fontSize:18,textAlign:'right',marginBottom:10}}>اقلام فاکتور</Text>
+   {cart.length===0?<Text style={{color:colors.muted,textAlign:'right'}}>هنوز کالایی اضافه نشده است.</Text>:cart.map((line,index)=><Card key={index} style={{backgroundColor:colors.surface,marginBottom:8}}><Card.Content><Text style={{color:colors.text,textAlign:'right'}}>{line.name}</Text><Text style={{color:colors.muted,textAlign:'right'}}>{line.quantity} × {line.price.toLocaleString('en-US')} AFN = {(line.quantity*line.price).toLocaleString('en-US')} AFN</Text><Button compact textColor={colors.danger} onPress={()=>setCart(prev=>prev.filter((_,i)=>i!==index))}>حذف از فاکتور</Button></Card.Content></Card>)}
+   <Text style={{color:colors.text,fontSize:18,textAlign:'right',marginTop:14}}>مجموع: {total.toLocaleString('en-US')} AFN</Text>
+   <TextInput mode="outlined" label="مبلغ دریافت‌شده (AFN)" value={paid} onChangeText={setPaid} keyboardType="decimal-pad" style={{marginTop:12}}/>
+   <TextInput mode="outlined" label="یادداشت (اختیاری)" value={note} onChangeText={setNote} style={{marginTop:10}}/>
+   <Text style={{color:colors.muted,textAlign:'right',marginTop:8}}>باقی‌مانده: {Math.max(0,total-(Number(paid.replace(/,/g,''))||0)).toLocaleString('en-US')} AFN</Text>
+   <Button mode="contained" onPress={save} loading={saving} disabled={saving||!cart.length} style={{marginTop:18}}>ثبت نهایی فاکتور</Button>
+  </ScrollView>
+  <Portal>
+   <Dialog visible={customerPicker} onDismiss={()=>setCustomerPicker(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتخاب مشتری</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="جستجوی مشتری" value={customerQuery} onChangeText={setCustomerQuery}/><ScrollView style={{maxHeight:320}}>{customers.filter(c=>c.name.toLowerCase().includes(customerQuery.toLowerCase())).map(c=><Button key={c.id} onPress={()=>{setCustomerId(c.id);setCustomerPicker(false);}}>{c.name}</Button>)}</ScrollView></Dialog.Content><Dialog.Actions><Button onPress={()=>setCustomerPicker(false)}>بستن</Button></Dialog.Actions></Dialog>
+   <Dialog visible={productPicker} onDismiss={()=>setProductPicker(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتخاب کالا</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="جستجوی نام یا بارکد" value={productQuery} onChangeText={setProductQuery}/><ScrollView style={{maxHeight:320}}>{products.filter(p=>(p.name+' '+(p.barcode||'')).toLowerCase().includes(productQuery.toLowerCase())&&p.quantity>0).map(p=><Button key={p.id} onPress={()=>{setProductId(p.id);setPrice(String(p.sale_price||0));setProductPicker(false);}}>{p.name} • {p.quantity} عدد • {p.sale_price} AFN</Button>)}</ScrollView></Dialog.Content><Dialog.Actions><Button onPress={()=>setProductPicker(false)}>بستن</Button></Dialog.Actions></Dialog>
+  </Portal>
  </View>;
 }
 
