@@ -57,3 +57,14 @@ Branch: `dakhlak-conversion`
 - Safe next code change: implement a compile-time `EXPO_PUBLIC_LOCAL_ONLY=true` guard in the Supabase client module, then add a local-owner startup path in `AuthGate` that creates a device-local identity/profile with manager-like local permissions but a distinct `local_only` marker. Every server sync entry point must refuse to run for that marker. No local-only identity may be uploaded or presented as a Supabase-authenticated account.
 - Do not implement a local-only manager by simply faking a Supabase session or by bypassing the existing employee device checks. Local-only mode is a distinct single-device profile, and employee roles remain unavailable until the later server phase.
 - This design was recorded only; no app source changes or device tests were made in this inspection.
+
+
+## Standalone local-owner mode — first implementation slice
+
+- Added `EXPO_PUBLIC_LOCAL_ONLY` guard to `app-rn/supabase.ts`. On `dakhlak-conversion`, local-only is the default unless the variable is explicitly set to `false`; in local-only mode the Supabase client is not created at all.
+- Added a local owner profile at startup in `AuthGate` (`local-only-owner`, role `admin`, active, no broker assignment). It is a device-local identity, not a Supabase session and not an employee identity. The device approval gate is bypassed only for this distinct local-only marker.
+- Disabled the `CloudSyncContext` provider action in local-only mode and replaced the reconnect banner with a clear standalone-local notice. Because the Supabase client is `null` in this build, screen-level `if (supabase)` remote paths are also unavailable.
+- `.env.example` now sets `EXPO_PUBLIC_LOCAL_ONLY=true` and documents that the server phase must explicitly set it to `false` after separate approval.
+- Source commits: `7193f5b` (client guard), `979c701` (local owner startup and sync isolation), `3fecfa6` (env example), `23859f6` (local-only default).
+- Static repository readback confirms the import, local identity, and null sync provider are present. GitHub Actions run `50884659021` was observed in progress for the local-only-default commit at audit time; no passing result is claimed yet. Runs for the intermediate commits were cancelled by newer pushes.
+- Not yet validated: clean-install first launch, persistence after restart, all screen interactions with no network, and full TypeScript/runtime behavior on a device. No APK built. No Supabase branch, production access, server change, or charge occurred.
