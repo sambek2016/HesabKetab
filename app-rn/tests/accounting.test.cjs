@@ -225,7 +225,7 @@ test('server-only cash opening and closing cannot be saved in standalone mode',(
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
  assert.ok(app.includes('disabled={isLocalOnlyMode||openingBusy||openingRegistered||!openingAmount.trim()}'),'local opening balance save must be disabled');
  assert.ok(app.includes('disabled={isLocalOnlyMode||closingBusy||!closingCounted.trim()}'),'local daily close save must be disabled');
- assert.ok(app.includes('دفتر محلی مستقل ندارد')&&app.includes('دفتر نقد محلی هنوز'),'screen must explain that local physical-cash opening/closing is not implemented');
+ assert.ok(app.includes('دفتر محلی مستقل ندارد')&&app.includes('به دفتر نقد محلی منتقل نشده است'),'screen must explain that local physical-cash opening/closing is not implemented');
 });
 
 
@@ -245,4 +245,12 @@ test('new remittances receive collision-checked device-local numbers without a s
  assert.ok(app.includes("const prefix='LOCAL-'+localBrokerId+'-'"),'offline remittances must use a distinct local number namespace');
  assert.ok(app.includes("while(used.has(prefix+String(sequence).padStart(6,'0')))sequence++"),'offline number generation must check existing local numbers');
  assert.ok(app.includes("if(isLocalOnlyMode){\n      const localBrokerId=Number(brokerId)||0;"),'local numbering must be used only in standalone mode');
+});
+
+
+test('standalone home navigation defers retail products and invoices',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("(!isLocalOnlyMode||!['products','invoices'].includes(item.key))"),'local home must expose exchange-house modules only');
+ assert.ok(app.includes("{isLocalOnlyMode?'مدیر محلی':isAdmin?'مدیر اصلی':'کارمند'}"),'local identity must be labelled as a local manager');
 });
