@@ -5251,8 +5251,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',transferFrom,transferCurrency,-amount,'انتقال به '+to.name+(note?' • '+note:''),date);
      await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',transferTo,transferCurrency,amount,'انتقال از '+from.name+(note?' • '+note:''),date);
     }else{
-     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',transferFrom,transferCurrency,-amount,'انتقال به صراف '+to.name+(note?' • '+note:''),date);
-     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',transferTo,transferCurrency,amount,'انتقال از صراف '+from.name+(note?' • '+note:''),date);
+     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',transferFrom,transferCurrency,-amount,'انتقال به صراف '+to.name+(note?' • '+note:''),date);
+     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',transferTo,transferCurrency,amount,'انتقال از صراف '+from.name+(note?' • '+note:''),date);
     }
    });
    setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();
