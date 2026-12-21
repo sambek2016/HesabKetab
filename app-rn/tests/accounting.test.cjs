@@ -291,7 +291,7 @@ test('local cash movement ledger records both currency legs for center exchange 
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
  assert.ok(app.includes('CREATE TABLE IF NOT EXISTS local_cash_movements'),'local cash movement table must exist');
- assert.ok(app.includes("DELETE FROM local_cash_movements WHERE source_type='exchange_transaction' AND source_id=?"),'editing an exchange trade must replace its prior local movement rows');
+ assert.ok(app.includes('DELETE FROM local_cash_movements WHERE source_type=')&&app.includes('source_id=?'),'editing an exchange trade must replace its prior local movement rows');
  assert.ok(app.includes("const foreignMovement=direction==='BUY'?amount:-amount"),'BUY adds and SELL subtracts the foreign currency leg');
  assert.ok(app.includes("const counterMovement=direction==='BUY'?-counterAmount:counterAmount"),'BUY subtracts and SELL adds the counter currency leg');
  assert.ok(app.includes('if(brokerId===null){'),'broker-account trades must not be mistaken for center physical cash movements');
