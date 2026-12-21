@@ -356,3 +356,20 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Commits: `3c70047` (post-merge integration), `d04da92` (mixed conflict reporting), `d3ccfc4` (ordering/conflict tests).
 - CI workflow runs were queried for the test commit and none were returned. Tests are written but not verified as executed.
 - No financial ledger rows are modified by this feature. No production schema/RLS/auth/Edge Functions/data changes, deployment, or APK build.
+
+
+### Broker-to-broker transfer balance fix (2026-12-22)
+
+- Fixed the local SQLite representation of standalone broker transfers. Transfer legs now use `remittance_id = NULL` rather than numeric zero.
+- Added a safe local table rebuild for older installs where `broker_ledger.remittance_id` was declared NOT NULL. Existing rows are copied with IDs and all financial fields preserved; zero sentinel values become NULL; the broker-ledger index is recreated.
+- Legacy transfer rows converted from zero are explicitly re-queued for cloud upload so the server-side financial-record payload is updated too.
+- This aligns with the existing broker balance RPC's inclusion rule for generic broker-ledger entries (NULL/empty remittance reference or a matching PAID remittance), and addresses the previously excluded transfer legs.
+- Added a static regression test for the nullable schema, zero-to-NULL migration, new transfer inserts, and outbox requeue.
+- Commit: `d7e4ebc` implementation; `bc3d18d` regression test.
+- GitHub React Native checks workflow was observed pending for `bc3d18d`; no pass/fail result yet.
+
+### Remaining server-side physical cash sign correction
+
+- Re-inspected `20261218130000_broker_physical_cash_balance.sql`. Its cash-payment branch currently adds `RECEIVE` and subtracts `PAY`, while the app's broker ledger writer records `RECEIVE` as negative and `PAY` as positive. The physical-cash RPC sign is therefore reversed for broker cash payments.
+- This requires a new Supabase migration to replace the RPC, followed by a test query against a non-production database. The Supabase CLI is not installed in this environment (`supabase: command not found`), and repository constraints prohibit hand-authoring a migration file or changing production. No migration or server change was made.
+- This item remains open until the Supabase CLI migration workflow is available and the correction can be tested on a non-production branch/database.
