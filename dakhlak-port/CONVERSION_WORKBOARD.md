@@ -387,3 +387,12 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Added `dakhlak-port/OFFLINE_FIRST_PLAN.md` (commit `69d9335`) and `dakhlak-port/OFFLINE_READINESS_AUDIT.md` (commit `216a138`) to record the user's offline-first decision, acceptance criteria, confirmed dependencies, and safe/deferred workflows.
 - Next implementation gate: inspect the complete `AuthGate`/app root and database initialization before introducing a standalone local-owner profile. Add an explicit local-only mode isolated from Supabase sync, then verify first launch with no network. This is a security boundary: local owner mode must never be treated as a server-approved employee/admin identity.
 - No application source changes, server/database changes, APK build, or device tests were made in this audit. No Supabase branch or cost was incurred.
+
+
+## Local shell and cash-close safety follow-up
+
+- `AppShell` independently resolves the current user/profile from Supabase or cached SecureStore values; it does not consume the AuthGate's in-memory profile. Added an explicit local-only identity path there so the standalone owner is consistently recognized as the local manager in the main navigation and local CRUD screens.
+- Removed server-only destinations from local-only navigation: cloud inbox, support tickets, employee management, and device management are not offered in standalone mode. Local backup, PIN, appearance, local activity, reports, reminders, and exchange workflows remain accessible.
+- Daily cash opening/closing still has no verified local schema or reconciliation semantics. In local-only mode, its save controls are now disabled and a warning explains that no local cash opening/closing ledger exists yet; the screen must not imply that zero or a movement estimate is an actual counted close.
+- Commit `2ee0390` adds AppShell local owner identity and hides remote-only destinations. Commit `4c63dde` disables server-only cash opening/closing controls in local mode.
+- No claim of passing tests or device validation. No server, production data, Supabase branch, or APK changes.
