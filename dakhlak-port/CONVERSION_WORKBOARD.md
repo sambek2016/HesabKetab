@@ -28,7 +28,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 | Transfers | Map to remittance/transfer records with broker ownership and RLS intact | Needs mapping |
 | Categories | Reuse existing category definitions where present | Needs mapping |
 | Units | Inspect current product/unit model before implementation | Needs mapping |
-| Reports | Rebuild from authorized HesabKetab records and existing report logic | Needs mapping |
+| Reports | Rebuild from authorized HesabKetab records and existing report logic | Existing financial report remains read-only; added sales-by-product breakdown with quantity, gross total and invoice count, date filtering, employee visibility rules, and CSV/export menu; device and accounting-validation pending |
 | Dashboard analytics | Rebuild from HesabKetab-authorized aggregates | Needs mapping |
 | Local SQLite / offline use | Reuse the existing local database and sync inbox/outbox design | Needs implementation review |
 | LAN database server/client | Not assumed to be part of HesabKetab; assess separately before deciding whether to reproduce | Not planned yet |
