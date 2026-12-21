@@ -336,3 +336,13 @@ test('broker-to-broker account transfers do not use a fake remittance id or alte
  assert.ok(block.includes("VALUES(?,NULL,?,?,?,?)',transferTo"),'destination broker transfer row must have a null remittance reference');
  assert.ok(!block.includes('local_cash_movements'),'account transfers must not be treated as physical cash');
 });
+
+
+test('offline payment and expense history visibly distinguishes cash, account and unspecified attribution',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("LEFT JOIN local_cash_attributions a ON a.source_type='payment' AND a.source_id=p.id"),'payment history must load its local attribution');
+ assert.ok(app.includes("LEFT JOIN local_cash_attributions a ON a.source_type='expense' AND a.source_id=e.id"),'expense history must load its local attribution');
+ assert.ok(app.includes("p.payment_method==='CASH'?'نقدی':p.payment_method==='ACCOUNT'?'حسابی':'نامشخص'"),'payment list must label all attribution states');
+ assert.ok(app.includes("x.payment_method==='CASH'?'نقدی':x.payment_method==='ACCOUNT'?'حسابی':'نامشخص'"),'expense list must label all attribution states');
+});
