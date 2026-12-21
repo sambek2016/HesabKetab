@@ -3185,7 +3185,7 @@ function AppShell() {
     screen==='inbox'?<CloudInboxScreen onBack={goBack}/>:
     screen==='reportCenter'?<GroupScreen title="گزارش" items={visibleReports} onBack={goBack} onOpen={setScreen}/>:
     screen==='settings'?<GroupScreen title="تنظیمات" items={isAdmin?settings:settings.filter(x=>x.key==='about'||(['pinSettings','support','appearance','backup'].includes(x.key)&&allowedModules.includes(x.key)))} onBack={goBack} onOpen={setScreen}/>:
-    screen==='products'?<ProductsScreen onBack={goBack}/>:
+    screen==='products'?<ProductsScreen onBack={goBack} isAdmin={isAdmin}/>:
     screen==='about'?<AboutScreen onBack={goBack}/>:
     screen==='appearance'?<AppearanceSettingsScreen onBack={goBack}/>:
     screen==='pinSettings'?<PinSettingsScreen onBack={goBack}/>:
@@ -5817,7 +5817,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
 }
 
 type ProductRow={id:number;name:string;barcode:string|null;quantity:number;purchase_price:number;sale_price:number};
-function ProductsScreen({onBack}:{onBack:()=>void}){
+function ProductsScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
  const db=useSQLiteContext();
  const [rows,setRows]=useState<ProductRow[]>([]);
  const [query,setQuery]=useState('');
@@ -5840,6 +5840,11 @@ function ProductsScreen({onBack}:{onBack:()=>void}){
   const n=name.trim(),q=Number(quantity.replace(/,/g,'')),buy=Number(purchasePrice.replace(/,/g,'')),sell=Number(salePrice.replace(/,/g,''));
   if(!n){Alert.alert('نام کالا لازم است','نام کالا را وارد کنید.');return;}
   if(![q,buy,sell].every(Number.isFinite)||q<0||buy<0||sell<0){Alert.alert('مقدار نامعتبر','موجودی و قیمت‌ها باید عدد معتبر و صفر یا بیشتر باشند.');return;}
+  if(!isAdmin){Alert.alert('دسترسی محدود','مدیریت کالاها فقط برای مدیر مجاز است.');onBack();return;}
+  if(barcode.trim()){
+   const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM products WHERE barcode=? AND id<>? LIMIT 1',barcode.trim(),editingId??-1);
+   if(duplicate){Alert.alert('بارکد تکراری','این بارکد قبلاً برای کالای دیگری ثبت شده است.');return;}
+  }
   setSaving(true);
   try{
    if(editingId===null){
