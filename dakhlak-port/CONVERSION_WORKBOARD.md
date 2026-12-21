@@ -304,3 +304,12 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - A generic `INSERT OR IGNORE` is insufficient: current broker/customer ledger tables do not have a semantic unique key for each posting role, and descriptions/amount/currency alone are not a safe global identity. The reconciler needs explicit role predicates and a carefully defined repair policy for duplicate/partial legacy rows.
 - The forwarding workflow itself updates `forwarded_broker_id` and its two broker-ledger rows atomically in local SQLite; the canonical forwarded broker UUID is then required during cloud upload. The manager payer-name override remains device-local by design and is not a cloud accounting field.
 - No source or database changes made. This is a design constraint for the reconciliation implementation; no live data accessed.
+
+### Remittance ledger reconciliation must validate existing rows, not only existence (2026-12-22)
+
+- Confirmed local `customer_ledger` and `broker_ledger` schemas have auto-increment row IDs but no semantic unique constraint for a remittance posting role. Their remittance indexes are non-unique (broker index is on broker/currency only).
+- Current PAID handling checks only whether a broker commission row exists for the remittance with exact description `کارمزد صراف حواله ارسالی`, or whether an incoming payout row exists with a broad description prefix `پرداخت حواله دریافتی به گیرنده%`. It does not validate the existing row's broker ID, amount, currency, or date before deciding no insert is needed.
+- Therefore an existing but incorrect/mis-attributed posting can suppress repair just as a missing posting can. A future reconciler must compare the full expected semantic tuple (remittance ID, posting role, broker/customer identity, currency, signed amount, and applicable date) and explicitly decide how to handle duplicate rows.
+- Do not add a global unique index on `remittance_id`: multiple legitimate postings per remittance already exist (customer principal and fee; forwarded broker principal and fee; base broker remittance and settlement/commission rows). Any uniqueness mechanism must encode posting role and remain compatible with legacy data.
+- CANCELLED currently deletes all customer and broker ledger rows for that remittance ID, which intentionally removes forwarded principal/fee as well as base rows. Reconciliation must preserve this scope and must not delete unrelated rows with other remittance IDs.
+- No code/schema changes made. Source inspection only; no live data accessed.
