@@ -227,3 +227,13 @@ test('server-only cash opening and closing cannot be saved in standalone mode',(
  assert.ok(app.includes('disabled={isLocalOnlyMode||closingBusy||!closingCounted.trim()}'),'local daily close save must be disabled');
  assert.ok(app.includes('دفتر محلی مستقل ندارد')&&app.includes('دفتر نقد محلی هنوز'),'screen must explain that local physical-cash opening/closing is not implemented');
 });
+
+
+test('customer and remittance photos are copied into device storage in local-only mode',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("async function storeLocalMedia(uri:string,folder:string,extension:string)"),'local media copier must exist');
+ assert.ok(app.includes("if(isLocalOnlyMode)return storeLocalMedia(uri,'customers',ext)"),'customer photos must not require remote storage');
+ assert.ok(app.includes("if(isLocalOnlyMode)return storeLocalMedia(uri,folder,ext)"),'remittance receipt and receiver ID photos must use device storage');
+ assert.ok(app.includes("if(!isLocalOnlyMode&&(!onRefreshFromCloud||!(await onRefreshFromCloud())))"),'local photo save must not require a cloud refresh');
+});
