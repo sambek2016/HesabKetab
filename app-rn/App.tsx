@@ -4744,7 +4744,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
 }
 
 
-type PaymentRow = { id: number; customer_id: number | null; broker_id: number; type: string; amount: number; currency_code: string; date: string; note: string | null; customer_name: string | null; broker_name: string | null };
+type PaymentRow = { id: number; customer_id: number | null; broker_id: number; type: string; amount: number; currency_code: string; date: string; note: string | null; customer_name: string | null; broker_name: string | null; payment_method?: 'CASH'|'ACCOUNT'|'UNSPECIFIED' };
 function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,assignedBrokerUuid=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
   const syncNow=useContext(CloudSyncContext);
@@ -4768,7 +4768,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const currencies = ['AFN','USD','PKR','IRR','SAR','TRY'];
   const load = useCallback(async () => {
     const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
-    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']:[])));
+    setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name,COALESCE(a.payment_method,'UNSPECIFIED') payment_method FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id LEFT JOIN local_cash_attributions a ON a.source_type='payment' AND a.source_id=p.id ${scopeWhere} ORDER BY p.id DESC`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']:[])));
     setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
     setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
   }, [db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData,employeeScope]);
@@ -4821,7 +4821,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         {([{value:'ALL',label:'همه'},{value:'RECEIVE',label:'دریافت'},{value:'PAY',label:'پرداخت'}] as const).map(x=><Chip key={x.value} selected={paymentTypeFilter===x.value} onPress={()=>setPaymentTypeFilter(x.value)}>{x.label}</Chip>)}
       </View>
       {filteredPayments.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز دریافت یا پرداختی ثبت نشده است.':'موردی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredPayments.map(p=><Card key={p.id} style={styles.entryCard} onPress={()=>setSelectedPayment(p)}><Card.Content style={styles.entryRow}>
-        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{p.type==='RECEIVE'?'دریافت پول':'پرداخت پول'} • {p.customer_name||p.broker_name||'حساب عمومی'}</Text><Text style={styles.customerMeta}>{dateBoth(p.date)} • {p.broker_name?'صراف: '+p.broker_name+' • ':''}{p.note||'بدون یادداشت'}</Text></View>
+        <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{p.type==='RECEIVE'?'دریافت پول':'پرداخت پول'} • {p.customer_name||p.broker_name||'حساب عمومی'}</Text><Text style={styles.customerMeta}>{dateBoth(p.date)} • {isLocalOnlyMode?'روش: '+(p.payment_method==='CASH'?'نقدی':p.payment_method==='ACCOUNT'?'حسابی':'نامشخص')+' • ':''}{p.broker_name?'صراف: '+p.broker_name+' • ':''}{p.note||'بدون یادداشت'}</Text></View>
         <Text style={{fontWeight:'700',color:p.type==='RECEIVE'?'#70DDB6':'#FF9B9B'}}>{money(p.amount)} {p.currency_code}</Text>
       </Card.Content></Card>)}
     </ScrollView>
@@ -4833,6 +4833,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <Text style={styles.customerName}>{selectedPayment?.type==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Text>
         <Text style={styles.customerMeta}>مبلغ: {selectedPayment?money(selectedPayment.amount)+' '+selectedPayment.currency_code:''}</Text>
         <Text style={styles.customerMeta}>تاریخ: {selectedPayment?dateBoth(selectedPayment.date):''}</Text>
+        {isLocalOnlyMode&&<Text style={styles.customerMeta}>روش تسویه: {selectedPayment?.payment_method==='CASH'?'نقدی':selectedPayment?.payment_method==='ACCOUNT'?'حسابی':'نامشخص'}</Text>}
         <Text style={styles.customerMeta}>مشتری: {selectedPayment?.customer_name||'حساب عمومی'}</Text>
         <Text style={styles.customerMeta}>صراف: {selectedPayment?.broker_name||'ندارد'}</Text>
         <Text style={styles.customerMeta}>یادداشت: {selectedPayment?.note||'ندارد'}</Text>
@@ -4866,7 +4867,7 @@ function isValidLocalDate(value:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))re
 
 
 
-type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null;broker_uuid?:string|null};
+type ExpenseRow = {id:number;category:string;amount:number;currency_code:string;date:string;note:string|null;owner_user_id?:string|null;broker_uuid?:string|null;payment_method?:'CASH'|'ACCOUNT'|'UNSPECIFIED'};
 function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,brokerUuid=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;ownerFilterUserId?:string|null;brokerUuid?:string|null;showManagerData?:boolean}) {
  const db=useSQLiteContext();
  const syncNow=useContext(CloudSyncContext);
@@ -4893,7 +4894,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
    const {data,error}=await supabase.from('user_profiles').select('user_id').eq('role','admin').eq('active',true);
    if(!error&&data){admins=data.map(x=>String(x.user_id));setManagerUserIds(previous=>previous.length===admins.length&&previous.every((id,index)=>id===admins[index])?previous:admins);}
   }
-  let sql='SELECT * FROM expenses',params:(string|number)[]=[];
+  let sql="SELECT e.*,COALESCE(a.payment_method,'UNSPECIFIED') payment_method FROM expenses e LEFT JOIN local_cash_attributions a ON a.source_type='expense' AND a.source_id=e.id",params:(string|number)[]=[];
   if(brokerUuid){sql+=' WHERE broker_uuid=?'+(ownerFilterUserId?' OR owner_user_id=?':'');params=[brokerUuid,...(ownerFilterUserId?[ownerFilterUserId]:[])];}
   else if(ownerFilterUserId){sql+=' WHERE owner_user_id=?';params=[ownerFilterUserId];}
   else if(isEmployee){
@@ -4947,7 +4948,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
    <Searchbar placeholder="جستجو: نوع مصرف، مبلغ، ارز یا تاریخ" value={expenseQuery} onChangeText={setExpenseQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{['ALL','AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={expenseCurrency===c} onPress={()=>setExpenseCurrency(c)}>{c==='ALL'?'همه ارزها':c}</Chip>)}</View>
-   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><View style={{alignItems:'flex-end'}}><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text><View style={{flexDirection:'row-reverse',gap:4,marginTop:6}}>{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact onPress={()=>startEdit(x)}>ویرایش</Button>}{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact textColor="#D9534F" onPress={()=>deleteExpense(x)}>حذف</Button>}</View></View></Card.Content></Card>)}
+   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {isLocalOnlyMode?'روش: '+(x.payment_method==='CASH'?'نقدی':x.payment_method==='ACCOUNT'?'حسابی':'نامشخص')+' • ':''}{x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><View style={{alignItems:'flex-end'}}><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text><View style={{flexDirection:'row-reverse',gap:4,marginTop:6}}>{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact onPress={()=>startEdit(x)}>ویرایش</Button>}{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact textColor="#D9534F" onPress={()=>deleteExpense(x)}>حذف</Button>}</View></View></Card.Content></Card>)}
   </ScrollView>
   {(!isEmployee||expenseScope==='mine')&&<FAB icon="plus" label="ثبت مصرف" style={styles.fab} color="#fff" onPress={()=>{resetForm();setOpen(true);}}/>}
   <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editingId!==null?'ویرایش مصرف':'ثبت مصرف جدید'}</Dialog.Title><Dialog.Content>
