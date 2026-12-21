@@ -344,3 +344,15 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - This narrows the previously documented terminal-transition failure: when remote PAID succeeds but the local terminal transaction fails, the most direct missing side effects are the PAID-only outgoing broker commission credit or incoming broker payout debit, while the pre-existing base postings should remain. This is a likely failure mode, not a reproduced runtime incident.
 - Reconciliation still needs a separate path for independently observed legacy/inconsistent rows; do not conflate that broader repair with terminal transition recovery.
 - No code changes, tests, schema changes, live data access, deployment, or APK build.
+
+
+### Read-only PAID remittance terminal audit integrated after cloud merge (2026-12-22)
+
+- Added a post-merge audit after all inbox tables and tombstones are processed. It reads PAID remittances and their remittance-scoped broker-ledger rows, then checks the PAID-only outgoing commission and incoming payout postings using broker identity, currency, signed amount, description role, and date.
+- The audit reports possible missing, mismatched, and duplicate terminal postings in the sync completion message. It does not insert, update, or delete any financial row.
+- The audit runs only after the full merge pass, so broker-ledger rows are not checked before their parent remittance/broker merge ordering has completed. Rows still blocked in the inbox can nevertheless produce a possible-missing warning; this is intentionally a warning, not an automatic repair.
+- Improved the pure audit helper to report an unexpected extra conflicting row even when one exact row also exists.
+- Added tests for conflicting-plus-exact rows and static verification that audit invocation follows tombstone processing.
+- Commits: `3c70047` (post-merge integration), `d04da92` (mixed conflict reporting), `d3ccfc4` (ordering/conflict tests).
+- CI workflow runs were queried for the test commit and none were returned. Tests are written but not verified as executed.
+- No financial ledger rows are modified by this feature. No production schema/RLS/auth/Edge Functions/data changes, deployment, or APK build.
