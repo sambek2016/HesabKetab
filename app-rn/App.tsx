@@ -4104,6 +4104,34 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(r.status===status)return;
   const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',r.id);
   if(!current||current.status==='PAID'){Alert.alert('حواله پرداخت شده','وضعیت حوالهٔ پرداخت‌شده قابل تغییر یا لغو نیست.');await load();return;}
+  // Standalone local mode can complete a pending remittance without a server.
+  // PAID records settlement/accounting status only; it does NOT assert physical cash.
+  if(isLocalOnlyMode){
+   if(status!=='PAID'&&status!=='CANCELLED')return;
+   const nowIso=new Date().toISOString();
+   await db.withTransactionAsync(async()=>{
+    await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_by_email=NULL,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_email=NULL,cancelled_by_role=? WHERE id=?',
+     status,status==='PAID'?(currentUserId||'local-only-owner'):null,status==='PAID'?(currentUserName||'مدیر محلی'):null,status==='PAID'?nowIso:null,status==='CANCELLED'?(currentUserId||'local-only-owner'):null,status==='CANCELLED'?'مدیر محلی':null,status==='CANCELLED'?'admin':null,r.id);
+    if(status==='PAID'&&r.direction==='OUTGOING'&&Number(r.broker_fee||0)>0){
+     const commissionBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
+     const exists=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description='کارمزد صراف حواله ارسالی' LIMIT 1",r.id);
+     if(commissionBrokerId>0&&!exists)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',commissionBrokerId,r.id,r.broker_fee_currency_code||r.currency_code,Number(r.broker_fee),'کارمزد صراف حواله ارسالی',r.date);
+    }
+    if(status==='PAID'&&r.direction==='INCOMING'){
+     const settlementBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
+     const exists=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
+     if(settlementBrokerId>0&&!exists)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',settlementBrokerId,r.id,r.payment_currency_code||r.currency_code,-(r.payment_amount>0?r.payment_amount:r.amount),'پرداخت حواله دریافتی به گیرنده',r.date);
+    }
+    if(status==='CANCELLED'){
+     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
+     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',r.id);
+    }
+   });
+   await load();
+   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
+   Alert.alert(status==='PAID'?'حواله پرداخت‌شده ثبت شد':'حواله لغو شد',status==='PAID'?'وضعیت پرداخت و ثبت حسابداری روی همین گوشی ذخیره شد. این ثبت به‌تنهایی به معنی پرداخت نقدی از صندوق نیست.':'وضعیت لغو و گردش‌های وابسته روی همین گوشی به‌روز شد.');
+   return;
+  }
   let serverPayload:Record<string,any>|null=null;
   let serverRemoteId:string|null=null;
   // Check the authoritative server state before changing local status or ledger rows.
@@ -4390,7 +4418,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      {selectedRemittance&&viewDirection(selectedRemittance)==='INCOMING'&&selectedRemittance?.status==='PENDING'&&<View style={{flexDirection:'row-reverse',gap:6,flexWrap:'wrap',marginTop:8}}><Button compact icon="camera" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'camera')}>عکس تذکره با کمره</Button><Button compact icon="image-plus" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'gallery')}>انتخاب عکس تذکره</Button></View>}
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&!isLocalOnlyMode&&employeeCanPay(selectedRemittance)&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+target.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&((!isLocalOnlyMode&&employeeCanPay(selectedRemittance))||(isLocalOnlyMode&&selectedRemittance.status==='PENDING'))&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا وضعیت حواله شماره '+target.tracking_number+' را پرداخت‌شده ثبت می‌کنید؟'+(isLocalOnlyMode?' این ثبت فقط وضعیت و دفتر حساب را تغییر می‌دهد و به معنی پرداخت نقدی نیست.':''),[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
    <Dialog visible={paymentReceiptTarget!==null} onDismiss={()=>!paymentReceiptBusy&&setPaymentReceiptTarget(null)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>عکس رسید پرداخت</Dialog.Title>
