@@ -5865,6 +5865,15 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
   return ()=>{active=false;};
  },[db,selectedInvoiceId]);
  const selectedInvoice=history.find(item=>item.id===selectedInvoiceId)||null;
+ const printInvoice=async()=>{
+  if(!selectedInvoice)return;
+  if(invoiceLinesLoading){Alert.alert('کمی صبر کنید','اقلام فاکتور هنوز بارگذاری نشده‌اند.');return;}
+  const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));
+  const rows=invoiceLines.map(line=>'<tr><td>'+esc(line.product_name||'کالای حذف‌شده')+'</td><td>'+esc(line.quantity)+'</td><td>'+esc(Number(line.price).toLocaleString('en-US'))+'</td><td>'+esc(Number(line.total).toLocaleString('en-US'))+'</td></tr>').join('');
+  const remaining=Math.max(0,Number(selectedInvoice.total_amount)-Number(selectedInvoice.paid_amount));
+  const html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#172435}h1{text-align:center;font-size:22px}p{line-height:1.8}.meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #bbb;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #aaa;padding:9px;text-align:center}th{background:#edf2f7}.totals{margin-top:20px;border-top:1px solid #aaa;padding-top:12px}.note{margin-top:12px}</style></head><body><h1>فاکتور فروش</h1><div class="meta"><span>شماره: '+esc(selectedInvoice.id)+'</span><span>تاریخ: '+esc(selectedInvoice.date)+'</span><span>مشتری: '+esc(selectedInvoice.customer_name||'مشتری حذف‌شده')+'</span></div><table><thead><tr><th>کالا</th><th>تعداد</th><th>قیمت واحد (AFN)</th><th>جمع (AFN)</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><p>مجموع: <b>'+esc(Number(selectedInvoice.total_amount).toLocaleString('en-US'))+' AFN</b></p><p>دریافتی: '+esc(Number(selectedInvoice.paid_amount).toLocaleString('en-US'))+' AFN</p><p>باقی‌مانده: '+esc(remaining.toLocaleString('en-US'))+' AFN</p></div>'+(selectedInvoice.note?'<p class="note">یادداشت: '+esc(selectedInvoice.note)+'</p>':'')+'</body></html>';
+  try{await Print.printAsync({html});}catch(error){Alert.alert('چاپ فاکتور ناموفق بود',error instanceof Error?error.message:'خطای ناشناخته');}
+ };
  const selectedProduct=products.find(p=>p.id===productId)||null;
  const selectedCustomer=customers.find(c=>c.id===customerId)||null;
  const total=cart.reduce((sum,line)=>sum+line.quantity*line.price,0);
@@ -5948,7 +5957,7 @@ function InvoicesScreen({onBack,isAdmin}:{onBack:()=>void;isAdmin:boolean}){
       <Text style={{color:colors.text,textAlign:'right'}}>جمع قلم: {Number(line.total).toLocaleString('en-US')} AFN</Text>
      </View>)}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedInvoiceId(null)}>بستن</Button></Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>void printInvoice()} disabled={invoiceLinesLoading}>چاپ فاکتور</Button><Button onPress={()=>setSelectedInvoiceId(null)}>بستن</Button></Dialog.Actions>
    </Dialog>
    <Dialog visible={customerPicker} onDismiss={()=>setCustomerPicker(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتخاب مشتری</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="جستجوی مشتری" value={customerQuery} onChangeText={setCustomerQuery}/><ScrollView style={{maxHeight:320}}>{customers.filter(c=>c.name.toLowerCase().includes(customerQuery.toLowerCase())).map(c=><Button key={c.id} onPress={()=>{setCustomerId(c.id);setCustomerPicker(false);}}>{c.name}</Button>)}</ScrollView></Dialog.Content><Dialog.Actions><Button onPress={()=>setCustomerPicker(false)}>بستن</Button></Dialog.Actions></Dialog>
    <Dialog visible={productPicker} onDismiss={()=>setProductPicker(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتخاب کالا</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="جستجوی نام یا بارکد" value={productQuery} onChangeText={setProductQuery}/><ScrollView style={{maxHeight:320}}>{products.filter(p=>(p.name+' '+(p.barcode||'')).toLowerCase().includes(productQuery.toLowerCase())&&p.quantity>0).map(p=><Button key={p.id} onPress={()=>{setProductId(p.id);setPrice(String(p.sale_price||0));setProductPicker(false);}}>{p.name} • {p.quantity} عدد • {p.sale_price} AFN</Button>)}</ScrollView></Dialog.Content><Dialog.Actions><Button onPress={()=>setProductPicker(false)}>بستن</Button></Dialog.Actions></Dialog>
