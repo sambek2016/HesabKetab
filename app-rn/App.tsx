@@ -5312,6 +5312,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     await db.runAsync('INSERT INTO local_cash_counts(scope_type,broker_id,currency_code,record_date,record_type,amount,note) VALUES(?,?,?,?,?,?,?)',scopeType,brokerId,closingCurrency,closingDate,'OPENING',amount,'افتتاحیهٔ محلی');
     await loadClosing();setOpeningRegistered(true);setOpeningAmount(String(amount));Alert.alert('ثبت شد','موجودی افتتاحیه فقط روی همین گوشی ثبت شد.');return;
    }
+   if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');
    let brokerUuid:string|null=null;
    if(scopeType==='broker'){const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);brokerUuid=link?.broker_uuid||null;if(!brokerUuid)throw new Error('شناسه مرکزی صراف پیدا نشد؛ ابتدا همگام‌سازی کنید.');}
    const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)throw new Error('نشست کاربری معتبر نیست.');
@@ -5334,6 +5335,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     await db.runAsync('INSERT INTO local_cash_counts(scope_type,broker_id,currency_code,record_date,record_type,amount,note) VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope_type,broker_id,currency_code,record_date,record_type) DO UPDATE SET amount=excluded.amount,note=excluded.note',scopeType,brokerId,closingCurrency,closingDate,'CLOSING',counted,closingNote.trim()||null);
     setClosingSaved(true);await loadClosing();Alert.alert('ثبت شد','موجودی شمارش‌شده و اختتامیه فقط روی همین گوشی ذخیره شد. بیلانس سیستمی و اختلاف محاسبه نشده‌اند.');return;
    }
+   if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');
    let brokerUuid:string|null=null;
    if(scopeType==='broker'){const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId);brokerUuid=link?.broker_uuid||null;if(!brokerUuid)throw new Error('شناسه مرکزی صراف پیدا نشد؛ ابتدا همگام‌سازی کنید.');}
    const {data:{session}}=await supabase.auth.getSession();if(!session?.user?.id)throw new Error('نشست کاربری معتبر نیست.');
