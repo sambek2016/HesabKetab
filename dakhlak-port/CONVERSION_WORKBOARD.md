@@ -281,3 +281,12 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - This is a distributed transaction boundary, not a proven routine failure. It needs an explicit recovery/reconciliation mechanism: after pulling a terminal remittance, verify required ledger rows by remittance ID + semantic role and idempotently repair missing rows; ensure cancellation removes only remittance-origin rows and preserves unrelated forwarded obligations according to defined rules. Add fault-injection tests for local transaction failure after remote success, app restart, and subsequent sync.
 - Do not move the server transition after local writes without retaining server-side concurrency protection; the current server-first ordering correctly protects concurrent pay/cancel attempts.
 - No code or database changes made; no production data accessed or changed; no APK built.
+
+### Confirmed terminal-remittance pull does not repair missing ledger postings (2026-12-22)
+
+- Followed the cloud pull/merge path after the server-first terminal transition audit.
+- For a linked remittance, a remote PAID/CANCELLED payload is treated as authoritative even when a local outbox item exists; the stale outbox item is deleted and the remittance row is updated from the remote payload.
+- The merge path then writes the cloud sync link and acknowledges delivery. It does not call the local PAID/CANCELLED bookkeeping used by `changeStatus`, nor does it verify/recreate the required `customer_ledger` or `broker_ledger` postings.
+- Therefore the previously identified failure window is not automatically repaired by the next sync pull. If the server terminal transition succeeded but local posting transaction failed, a later pull can update local remittance status to terminal while leaving ledger postings absent (or stale). This is now a source-confirmed recovery gap.
+- Do not blindly replay the whole status handler on pull: it also performs server transitions and cleanup and could duplicate or erase forwarded obligations. Implement a separate idempotent reconciliation routine with explicit semantic row identities for each posting type, and tests for outgoing/incoming × paid/cancelled × customer/broker/forwarded cases, including partially-present ledgers.
+- No code, schema, or production data changes made. This is a source-level finding; no runtime fault-injection harness was available.
