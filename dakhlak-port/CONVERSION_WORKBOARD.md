@@ -290,3 +290,17 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 - Therefore the previously identified failure window is not automatically repaired by the next sync pull. If the server terminal transition succeeded but local posting transaction failed, a later pull can update local remittance status to terminal while leaving ledger postings absent (or stale). This is now a source-confirmed recovery gap.
 - Do not blindly replay the whole status handler on pull: it also performs server transitions and cleanup and could duplicate or erase forwarded obligations. Implement a separate idempotent reconciliation routine with explicit semantic row identities for each posting type, and tests for outgoing/incoming × paid/cancelled × customer/broker/forwarded cases, including partially-present ledgers.
 - No code, schema, or production data changes made. This is a source-level finding; no runtime fault-injection harness was available.
+
+### Terminal remittance reconciliation scope: PAID and CANCELLED (2026-12-22)
+
+- Compared the local `changeStatus` transaction with the remote inbox merge behavior:
+  - Local PAID transition conditionally creates outgoing broker commission and incoming broker payout rows, relying on the pending customer/source rows already created with the remittance.
+  - Local CANCELLED transition removes customer and broker rows tied to the remittance.
+  - If a previously cancelled local remittance is restored to PENDING through a legitimate authoritative correction, the local handler has a branch to recreate base customer/broker rows; ordinary server transition currently does not allow terminal-to-pending.
+- Remote inbox merge only maps the remittance payload into the `remittances` table, writes the cloud link, and clears outbox. It does not run either the PAID postings or CANCELLED cleanup.
+- Thus recovery must reconcile both directions, not merely insert missing PAID rows:
+  - PAID: ensure the required commission/payout posting exists without duplicating a posting that is already present; preserve the pending base customer/source entries.
+  - CANCELLED: remove only rows belonging to the cancelled remittance, including forwarded pending principal/fee obligations, without touching unrelated broker entries.
+- A generic `INSERT OR IGNORE` is insufficient: current broker/customer ledger tables do not have a semantic unique key for each posting role, and descriptions/amount/currency alone are not a safe global identity. The reconciler needs explicit role predicates and a carefully defined repair policy for duplicate/partial legacy rows.
+- The forwarding workflow itself updates `forwarded_broker_id` and its two broker-ledger rows atomically in local SQLite; the canonical forwarded broker UUID is then required during cloud upload. The manager payer-name override remains device-local by design and is not a cloud accounting field.
+- No source or database changes made. This is a design constraint for the reconciliation implementation; no live data accessed.
