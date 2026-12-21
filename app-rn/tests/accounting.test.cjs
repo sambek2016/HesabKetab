@@ -193,3 +193,37 @@ test('broker transfers use NULL remittance identity and legacy zero rows are mig
  assert.ok(app.includes("VALUES(?,NULL,?,?,?,?)"),'new transfer legs must use NULL remittance_id');
  assert.ok(app.includes("VALUES('broker_ledger',?,'upsert',?,CURRENT_TIMESTAMP)"),'converted transfer legs must be queued for cloud upload');
 });
+
+
+test('standalone conversion defaults to no Supabase client unless the server phase is explicitly enabled',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const module=fs.readFileSync(path.join(root,'app-rn','supabase.ts'),'utf8');
+ assert.ok(module.includes("process.env.EXPO_PUBLIC_LOCAL_ONLY !== 'false'"),'local-only must be the default on the conversion branch');
+ assert.ok(module.includes('!isLocalOnlyMode && SUPABASE_PUBLISHABLE_KEY'),'Supabase client creation must be disabled in local-only mode');
+});
+
+test('local-only owner mode is distinct from server auth and cannot invoke cloud sync',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("id:'local-only-owner',email:'local@device.invalid'"),'standalone mode must use a device-local identity');
+ assert.ok(app.includes('if(session.localOnly){setProfile('),'local profile must not depend on a cached server profile');
+ assert.ok(app.includes('if(session.localOnly){setDeviceState(\'approved\')'),'local-only identity must not be treated as a server-approved device');
+ assert.ok(app.includes('value={isLocalOnlyMode?null:syncNow}'),'cloud sync action must be unavailable in standalone mode');
+ assert.ok(app.includes("setCurrentUserId('local-only-owner')")&&app.includes("setIsAdmin(true)"),'local shell must expose local manager permissions');
+});
+
+test('server-only admin and support destinations are hidden in standalone mode',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("...(!isLocalOnlyMode&&isAdmin?[{key:'inbox'"),'cloud inbox must be hidden');
+ assert.ok(app.includes("...(!isLocalOnlyMode?[{key:'support'"),'remote support tickets must be hidden');
+ assert.ok(app.includes("...(!isLocalOnlyMode&&isAdmin?[{key:'devices'"),'device administration must be hidden');
+});
+
+test('server-only cash opening and closing cannot be saved in standalone mode',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes('disabled={isLocalOnlyMode||openingBusy||openingRegistered||!openingAmount.trim()}'),'local opening balance save must be disabled');
+ assert.ok(app.includes('disabled={isLocalOnlyMode||closingBusy||!closingCounted.trim()}'),'local daily close save must be disabled');
+ assert.ok(app.includes('دفتر محلی مستقل ندارد')&&app.includes('دفتر نقد محلی هنوز'),'screen must explain that local physical-cash opening/closing is not implemented');
+});
