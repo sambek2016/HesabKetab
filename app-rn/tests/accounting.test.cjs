@@ -96,3 +96,19 @@ test('counter-currency conversion follows the displayed rate convention for AFN 
  assert.equal(calculateCounterAmount(100,0.25,'USD','PKR'),400);
  assert.equal(calculateCounterAmount(700,0.25,'AFN','PKR'),2800);
 });
+
+const fs=require('node:fs');
+const path=require('node:path');
+
+test('forwarded incoming payouts are excluded from center cash exactly once in the migration',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const original=fs.readFileSync(path.join(root,'supabase/migrations/0056_center_cash_excludes_employee_and_broker_activity.sql'),'utf8');
+ const migration=fs.readFileSync(path.join(root,'supabase/migrations/20261221120000_center_cash_excludes_forwarded_incoming_remittances.sql'),'utf8');
+ const addedPredicate="        -- A forwarded incoming payout is physically paid by the forwarded broker;\\n        -- get_broker_physical_cash_balances() already deducts it from that broker.\\n        and coalesce(nullif(r.payload->>'forwarded_broker_uuid',''),'') = ''\\n";
+ assert.ok(migration.includes(addedPredicate),'forwarded broker exclusion predicate is missing');
+ assert.equal((migration.match(/forwarded_broker_uuid/g)||[]).length,1,'predicate must occur exactly once');
+ assert.ok(migration.includes("and r.payload->>'status' = 'PAID'\\n        and r.payload->>'direction' = 'INCOMING'\\n"+addedPredicate+"        and r.payload->>'payment_currency_code' = c.code"),'predicate must scope only the paid incoming payout deduction');
+ assert.equal(migration.replace(addedPredicate,''),original,'migration must preserve the prior cash function apart from the targeted predicate');
+ assert.match(migration,/SECURITY DEFINER/i);
+ assert.match(migration,/SET search_path TO ''/i);
+});
