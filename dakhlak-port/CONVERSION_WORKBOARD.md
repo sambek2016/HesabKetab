@@ -599,3 +599,11 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Commit `8e5a7e468c60c7297086d829b7736b625dfbe2eb` validates embedded media references before extracting files or replacing SQLite data.
 - GitHub Actions run `51015213693` passed. This verifies the automated project checks, not an on-device restore.
 - Backup restore still requires testing on a physical Android device, including a backup containing photos and a legacy backup that references files already on the device.
+
+
+### Backup v3 table-manifest validation — CI verified (2026-12-22)
+- New full backups use format version 3 and include a sorted table manifest plus per-table row counts. Restore checks the manifest, table-name set, array shape and row counts before media writes or SQLite replacement.
+- Restore continues to accept legacy v1/v2 backups; those older formats do not receive the new v3 manifest/count checks.
+- A malformed escaped-newline insertion in the validation block caused the first CI attempt to fail TypeScript. It was corrected; the checked-in source was re-read to confirm ordinary line breaks.
+- GitHub Actions run `51036341867` for exact branch head `15f2174f0eb622340f7e378fa6392bd9741c0dc1` completed successfully: dependency installation, TypeScript check and accounting tests all passed.
+- This is automated CI validation only. It does not prove cryptographic integrity, actual compatibility with user backup files, or physical-device restore behavior. APK build remains deferred.
