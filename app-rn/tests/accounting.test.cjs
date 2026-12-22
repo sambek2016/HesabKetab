@@ -574,6 +574,24 @@ test('editing an exchange trade clears stale scope postings before rebuilding cu
 });
 
 
+
+test('exchange trade deletion is manager-only, local-only, atomic and preserves an audit snapshot',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const deleteSelectedTrade=()=>{');
+ const end=app.indexOf('return <View style={styles.screen}>',start);
+ assert.ok(start>=0&&end>start,'local trade deletion handler must exist');
+ const block=app.slice(start,end);
+ assert.ok(block.includes('if(isEmployee||!isLocalOnlyMode||!selectedTrade||saving)return;'),'deletion must reject employees, server mode, missing selection and concurrent saves');
+ assert.ok(block.includes('await db.withTransactionAsync(async()=>{'),'all trade and ledger cleanup must be atomic');
+ assert.ok(block.includes("DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?"),'broker account postings must be removed');
+ assert.ok(block.includes("DELETE FROM local_cash_movements WHERE source_type='exchange_transaction' AND source_id=?"),'local center cash postings must be removed');
+ assert.ok(block.includes("DELETE FROM exchange_transactions WHERE id=?"),'trade source row must be removed, which also removes derived customer balance effect');
+ assert.ok(block.includes("INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('exchange_transactions','حذف',?,?)"),'deleted trade snapshot must remain in audit history');
+ assert.ok(block.includes('if(!result.changes)throw new Error'),'missing trade must abort the transaction');
+ assert.ok(app.includes('{!isEmployee&&isLocalOnlyMode&&<Button textColor="#FF9B9B" onPress={deleteSelectedTrade}>حذف محلی</Button>}'),'delete action must only be exposed to managers in local-only mode');
+});
+
 test('editing an exchange trade restores its existing customer or broker account link',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
