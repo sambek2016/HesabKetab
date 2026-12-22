@@ -144,3 +144,20 @@ test('missing or inconsistent namespace fails closed',()=>{
  assert.deepEqual(decideOutboxUploadNamespace(centerA,null),{allowed:false,reason:'missing_center_context'});
  assert.deepEqual(decideOutboxUploadNamespace(centerA,{kind:'center',key:'center:'+centerB,centerId:centerA}),{allowed:false,reason:'missing_center_context'});
 });
+
+
+const {getAccountScopedSecureKey}=require('../.test-build/center-isolation.js');
+
+test('legacy secure-store keys remain unchanged for backward compatibility',()=>{
+ assert.equal(getAccountScopedSecureKey('hesab-ketab-offline-profile-v1','legacy-admin',{kind:'legacy',key:'legacy'}),'hesab-ketab-offline-profile-v1');
+});
+
+test('new center secure-store keys are isolated by center and user',()=>{
+ const nsA=createVerifiedCenterNamespace(managerA,'manager-a');
+ const nsB=createVerifiedCenterNamespace(managerB,'manager-b');
+ const keyA=getAccountScopedSecureKey('offline-profile','manager-a',nsA);
+ const keyB=getAccountScopedSecureKey('offline-profile','manager-b',nsB);
+ assert.notEqual(keyA,keyB);
+ assert.match(keyA,/center:11111111-1111-4111-8111-111111111111:user:manager-a/);
+ assert.throws(()=>getAccountScopedSecureKey('offline-profile','',{kind:'legacy',key:'legacy'}),/Missing/);
+});
