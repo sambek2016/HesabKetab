@@ -119,9 +119,9 @@ The branch tree and live migration ledger were fetched again and compared by nor
 
 - Repository: 82 migration files.
 - Live ledger: 68 applied entries.
-- Exact normalized name matches: 52.
-- Repository filenames without an exact live-ledger name match: 30.
-- Live ledger names without an exact repository filename match: 16.
+- Live ledger entries with a normalized repository filename match: 52 (mapping to 51 unique repository filenames because one live migration name is recorded twice).
+- Repository filenames without an exact live-ledger name match: 31.
+- Live ledger entries without an exact repository filename match: 16.
 - No duplicate normalized migration filenames were found.
 
 This is a name-level comparison only, not a claim that the 35 files are unapplied or that the 20 live entries are missing SQL. Several entries are clearly legacy-numbered files whose live ledger versions use timestamped versions or different names. Other live-only names (for example, broker cash attribution, receipt-read state, and push-routing changes) need their SQL definitions located in repository history or compared against current live definitions. The current directory cannot safely be replayed as-is.
@@ -144,11 +144,12 @@ The repository tree and live migration ledger were fetched again in the same aud
 
 - 82 repository migration files.
 - 68 live ledger entries.
-- 52 normalized names match.
-- 30 repository filenames have no exact normalized live-ledger name match.
-- 16 live ledger entries have no exact normalized repository filename match.
+- 52 live ledger entries have a normalized filename match, mapping to 51 unique repository files.
+- 31 repository filenames have no exact normalized live-ledger name match.
+- 16 live ledger entries have no exact repository filename match.
+- The live ledger contains one duplicate normalized migration name (`allow_forwarded_remittance_payment`) under two distinct versions.
 
-This replaces the earlier preliminary 47/35/20 name-comparison counts above. The comparison is still only a naming aid: a matching name does not prove identical SQL, and an unmatched name does not prove a migration was not applied under a renamed/timestamped version. In particular, the live ledger includes later broker cash, receipt-read, and push-routing changes whose exact source must be located or reconstructed from Git history before a replayable baseline can be declared.
+This replaces the earlier preliminary name-comparison counts above; a subsequent duplicate-aware check also clarified that the 52 matched ledger entries map to 51 unique files, and that 31 (not 30) repository files have no exact ledger-name match. The comparison is still only a naming aid: a matching name does not prove identical SQL, and an unmatched name does not prove a migration was not applied under a renamed/timestamped version. In particular, the live ledger includes later broker cash, receipt-read, and push-routing changes whose exact source must be located or reconstructed from Git history before a replayable baseline can be declared.
 
 A read-only live catalog inventory additionally confirmed:
 
@@ -160,3 +161,8 @@ A read-only live catalog inventory additionally confirmed:
 - The routine inventory includes SECURITY DEFINER functions for admin broker management, device control, cash balances, remittance number reservation, receipt markers, storage access and push enqueue. Each function needs a function-by-function tenant and authorization review; RLS alone will not constrain privileged routines.
 
 These observations reinforce that the existing manager's global authorization and all legacy data must be assigned to one preserved legacy center before a second center is activated. No live definitions were changed, and no Auth, storage, or financial records were modified.
+
+
+### Duplicate-aware ledger note
+
+The live ledger includes two distinct version entries with the same normalized name, `allow_forwarded_remittance_payment`. Therefore, ledger-entry match counts and unique repository-file match counts differ by one. Migration history must be reconciled by version and SQL content, not by filename count alone.
