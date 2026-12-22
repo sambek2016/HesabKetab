@@ -309,3 +309,22 @@ The existing `hesab-ketab-rn.db` remains the legacy center database. After login
 - Add automated cross-center denial tests for direct table access, RPCs, storage, Edge Functions, push delivery, and mobile offline/account-switch flows.
 
 Until these gates pass, do not author or apply a production migration. This design does not authorize any production deployment.
+
+
+## Live SECURITY DEFINER body review: tenant-critical RPCs (read-only, 2026-12-22)
+
+The live function definitions were fetched from pg_catalog for the broker administration, device control, balance, pending-remittance, receipt, numbering, and push-enqueue routines. This confirms the following concrete behavior gaps beyond the earlier name/grant inventory:
+
+- `admin_assign_employee_broker` checks only that the caller is an active global admin, that the target is an employee, and that the broker is active. It does not verify that employee and broker belong to the same center.
+- `admin_link_broker_source` and `admin_register_broker_identity` use global device/local source identities and global broker rows. Their advisory lock key and lookup are not center-qualified; a new tenant-aware implementation must lock and resolve `(center_id, source_device_id, source_local_id)` and prevent a caller from relinking another center's identity.
+- `admin_set_device_limit` counts all approved devices and writes the singleton setting. `admin_set_device_status` loads any target device, counts all approved devices, and applies the global limit. Both must use the caller's center and a per-center settings row while carrying forward the legacy setting and approved devices unchanged.
+- `get_broker_cash_balances` and `get_broker_physical_cash_balances` select financial records and daily cash openings without a center predicate. The employee broker filter is not a center boundary; manager/admin callers receive global results.
+- `get_center_cash_balance` aggregates center-level payments, exchange, remittance, expenses, and cash openings from the global financial store. Its active-profile check is not a center membership check.
+- `get_pending_balance_remittances` reads pending remittance payloads globally and resolves broker aliases globally. Admins see center-payer remittances across the database; employee matching by broker UUID does not prove center ownership.
+- `mark_remittance_receipt` selects a remittance by record UUID and checks sender/recipient role and broker fields, but does not require the record creator, assigned broker, and caller to share a center. It then updates the JSON payload under SECURITY DEFINER.
+- `reserve_remittance_number` accepts any active global broker UUID, scans matching remittances, and increments a counter keyed only by broker UUID. The function does not require an admin/employee role, approved device, assigned broker, or center membership beyond a non-null authenticated user.
+- `enqueue_remittance_push_event` inserts outbox rows with global `(source_record_id,event_type)` deduplication and calls the dispatcher with only an event ID and Content-Type. There is no signed service-to-service credential in the trigger request.
+
+These function bodies preserve important accounting, alias, forwarding, and receipt behavior. Tenant rewrites must retain those business rules while adding center checks to every base/linked row; do not simplify the balance calculations as part of isolation.
+
+No function definitions, grants, records, or production schema were modified. This is a catalog-only review.
