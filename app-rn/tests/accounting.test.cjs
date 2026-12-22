@@ -1004,3 +1004,21 @@ test('backup restore validates embedded media manifest and legacy paths before w
  assert.ok(deleteInReverse>orderedTables&&clearGeneratedAudit>deleteInReverse,'dependent rows must be deleted before parent rows, then generated audit events cleared');
  assert.ok(auditRestoreOrder>clearGeneratedAudit&&auditLast>auditRestoreOrder,'clear trigger-generated restore events before restoring the original audit history last');
 });
+
+test('customer and broker screen transfers commit equal-and-opposite ledger legs atomically',()=>{
+ const customerStart=app.indexOf('const saveCustomerTransfer=async()=>{');
+ const customerEnd=app.indexOf('const [selectedEntry',customerStart);
+ const customer=app.slice(customerStart,customerEnd);
+ assert.ok(customer.includes('await db.withTransactionAsync(async()=>{'),'customer transfer legs must share one transaction');
+ assert.ok(customer.includes('from.id,transferCurrency,-n'),'customer source leg must be negative');
+ assert.ok(customer.includes('to.id,transferCurrency,n'),'customer destination leg must be positive');
+ assert.ok(!customer.includes('payments')&&!customer.includes('local_cash_movements'),'customer account transfer must not move cash');
+
+ const brokerStart=app.indexOf('const saveBrokerTransfer=async()=>{');
+ const brokerEnd=app.indexOf('const [selectedEntry',brokerStart);
+ const broker=app.slice(brokerStart,brokerEnd);
+ assert.ok(broker.includes('await db.withTransactionAsync(async()=>{'),'broker transfer legs must share one transaction');
+ assert.ok(broker.includes("VALUES(?,NULL,?,?,?,?)',from.id,transferCurrency,-n"),'broker source leg must be negative and have no remittance link');
+ assert.ok(broker.includes("VALUES(?,NULL,?,?,?,?)',to.id,transferCurrency,n"),'broker destination leg must be positive and have no remittance link');
+ assert.ok(!broker.includes('payments')&&!broker.includes('local_cash_movements'),'broker account transfer must not move cash');
+});
