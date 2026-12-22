@@ -5678,16 +5678,16 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  const visibleRecords=records.filter(r=>{if(!search.trim())return true;const q=search.trim().toLowerCase();return r.local_id.toLowerCase().includes(q)||r.payload_json.toLowerCase().includes(q);});
  const translateTokens=(input:string)=>{
   const words:Record<string,string>={INCOMING:'ورودی',OUTGOING:'خروجی',PENDING:'در انتظار',PAID:'پرداخت‌شده',CANCELLED:'لغوشده',COMPLETED:'تکمیل‌شده',ACTIVE:'فعال',INACTIVE:'غیرفعال',DELETED:'حذف‌شده',TRUE:'بله',FALSE:'خیر',YES:'بله',NO:'خیر',RECEIVE:'دریافت',RECEIVED:'دریافت‌شده',PAY:'پرداخت',PAYMENT:'پرداخت',BUY:'خرید',SELL:'فروش',CASH:'نقدی',TRANSFER:'انتقال',BANK:'بانکی',USD:'دالر',AFN:'افغانی',PKR:'کلدار',IRR:'تومان',EUR:'یورو',TRY:'لیر',NULL:'—'};
-  return input.replace(/\b[A-Z][A-Z0-9_]*\b/g,token=>words[token]||token.replace(/_/g,' '));
+  return input.replace(/\b[A-Z][A-Z0-9_]*\b/g,token=>words[token]||'سایر');
  };
  const displayValue=(value:unknown):string=>{
   if(value===null||value===undefined||value==='')return '—';
   if(typeof value==='boolean')return value?'بله':'خیر';
   if(Array.isArray(value))return value.length?value.map(item=>displayValue(item)).join('، '):'—';
-  if(typeof value==='object')return Object.entries(value as Record<string,unknown>).map(([key,item])=>(labels[key]||key.replace(/_/g,' '))+': '+displayValue(item)).join('، ');
+  if(typeof value==='object')return Object.entries(value as Record<string,unknown>).map(([key,item])=>(labels[key]||'مشخصات دیگر')+': '+displayValue(item)).join('، ');
   return translateTokens(String(value));
  };
- const displayFieldLabel=(key:string)=>labels[key]||translateTokens(key.replace(/_/g,' '));
+ const displayFieldLabel=(key:string)=>labels[key]||'مشخصات دیگر';
  let parsed:Record<string,unknown>={};
  if(selectedRecord){try{const value=JSON.parse(selectedRecord.payload_json);if(value&&typeof value==='object'&&!Array.isArray(value))parsed=value;}catch{}}
  return <View style={styles.screen}>
