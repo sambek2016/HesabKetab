@@ -4664,6 +4664,30 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     finally { setSaving(false); }
   };
 
+  const deleteSelectedTrade=()=>{
+    if(isEmployee||!isLocalOnlyMode||!selectedTrade||saving)return;
+    const trade=selectedTrade;
+    Alert.alert('حذف معامله','این عملیات فقط روی همین دستگاه انجام می‌شود. معامله و ثبت‌های وابستهٔ صراف و گردش نقدی محلی حذف می‌شوند؛ سابقهٔ حسابرسی باقی می‌ماند. ادامه می‌دهید؟',[
+      {text:'انصراف',style:'cancel'},
+      {text:'حذف معامله',style:'destructive',onPress:()=>{void (async()=>{
+        setSaving(true);
+        try{
+          await db.withTransactionAsync(async()=>{
+            const result=await db.runAsync('DELETE FROM exchange_transactions WHERE id=?',trade.id);
+            if(!result.changes)throw new Error('معامله پیدا نشد یا قبلاً حذف شده است.');
+            await db.runAsync('DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?',trade.id);
+            await db.runAsync("DELETE FROM local_cash_movements WHERE source_type='exchange_transaction' AND source_id=?",trade.id);
+            const details=[trade.direction,trade.foreign_amount,trade.currency_code,trade.afn_amount,trade.counter_currency_code||'AFN',trade.date,trade.customer_name||'',trade.broker_name||'',trade.note||''].join(' | ');
+            await db.runAsync("INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES('exchange_transactions','حذف',?,?)",String(trade.id),details);
+          });
+          setSelectedTrade(null);
+          await load();
+        }catch(e:any){Alert.alert('حذف معامله ناموفق بود',e?.message||'تغییرات ذخیره نشد.');}
+        finally{setSaving(false);}
+      })();}}
+    ]);
+  };
+
   return <View style={styles.screen}>
     <Appbar.Header style={styles.appbar}>
       <Appbar.BackAction onPress={onBack} iconColor={colors.text}/>
@@ -4725,7 +4749,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           {!!selectedTrade?.broker_name&&<Text style={styles.customerMeta}>صراف: {selectedTrade.broker_name}</Text>}
           <Text style={styles.customerMeta}>یادداشت: {selectedTrade?.note||'ندارد'}</Text>
         </Dialog.Content>
-        <Dialog.Actions><Button onPress={()=>setSelectedTrade(null)}>بستن</Button>{!isEmployee&&<Button mode="contained" onPress={()=>{const t=selectedTrade;if(t){setSelectedTrade(null);startEditTrade(t);}}}>ویرایش</Button>}</Dialog.Actions>
+        <Dialog.Actions><Button onPress={()=>setSelectedTrade(null)}>بستن</Button>{!isEmployee&&isLocalOnlyMode&&<Button textColor="#FF9B9B" onPress={deleteSelectedTrade}>حذف محلی</Button>}{!isEmployee&&<Button mode="contained" onPress={()=>{const t=selectedTrade;if(t){setSelectedTrade(null);startEditTrade(t);}}}>ویرایش</Button>}</Dialog.Actions>
       </Dialog>
       <Dialog visible={rateOpen&&!isEmployee} onDismiss={()=>setRateOpen(false)} style={styles.dialog}>
         <Dialog.Title style={styles.dialogTitle}>ثبت یا ویرایش نرخ ارز</Dialog.Title>
