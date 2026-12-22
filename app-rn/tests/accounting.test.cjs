@@ -1006,6 +1006,8 @@ test('backup restore validates embedded media manifest and legacy paths before w
 });
 
 test('customer and broker screen transfers commit equal-and-opposite ledger legs atomically',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
  const customerStart=app.indexOf('const saveCustomerTransfer=async()=>{');
  const customerEnd=app.indexOf('const [selectedEntry',customerStart);
  const customer=app.slice(customerStart,customerEnd);
