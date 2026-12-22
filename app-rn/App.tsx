@@ -5912,9 +5912,9 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
 }
 
 const BACKUP_FORMAT = 'hesab-ketab-backup';
-const BACKUP_VERSION = 2;
+const BACKUP_VERSION = 3;
 type BackupFile = { originalPath:string; fileName:string; base64:string };
-type BackupPayload = { format:string; version:number; createdAt:string; tables:Record<string,Record<string,unknown>[]>; files?:BackupFile[] };
+type BackupPayload = { format:string; version:number; createdAt:string; tables:Record<string,Record<string,unknown>[]>; tableManifest?:string[]; tableCounts?:Record<string,number>; files?:BackupFile[] };
 const isMediaPathColumn=(name:string)=>/(image|photo|receipt|avatar).*path|path.*(image|photo|receipt|avatar)/i.test(name);
 function safeMediaExtension(path:string){const ext=path.split('?')[0].split('.').pop()?.replace(/[^a-zA-Z0-9]/g,'').slice(0,8);return ext||'jpg';}
 async function storeLocalMedia(uri:string,folder:string,extension:string){
@@ -5962,7 +5962,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      }
     }
    }
-   const payload:BackupPayload={format:BACKUP_FORMAT,version:BACKUP_VERSION,createdAt:new Date().toISOString(),tables,files};
+   const tableManifest=[...tableNames].sort();\n   const tableCounts=Object.fromEntries(tableNames.map(table=>[table,tables[table].length]));\n   const payload:BackupPayload={format:BACKUP_FORMAT,version:BACKUP_VERSION,createdAt:new Date().toISOString(),tables,tableManifest,tableCounts,files};
    const json=JSON.stringify(payload);
    const filename='hesab-ketab-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
    const uri=(FileSystem.documentDirectory||FileSystem.cacheDirectory||'')+filename;
@@ -6097,7 +6097,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    if(picked.canceled)return;
    const raw=await FileSystem.readAsStringAsync(picked.assets[0].uri,{encoding:FileSystem.EncodingType.UTF8});
    const parsed=JSON.parse(raw) as BackupPayload;
-   if(parsed?.format!==BACKUP_FORMAT||![1,BACKUP_VERSION].includes(parsed?.version)||!parsed?.tables||typeof parsed.tables!=='object'||Array.isArray(parsed.tables))throw new Error('ساختار فایل پشتیبان معتبر نیست.');
+   if(parsed?.format!==BACKUP_FORMAT||![1,2,BACKUP_VERSION].includes(parsed?.version)||!parsed?.tables||typeof parsed.tables!=='object'||Array.isArray(parsed.tables))throw new Error('ساختار فایل پشتیبان معتبر نیست.');\n   if(parsed.version===BACKUP_VERSION){\n    if(!Array.isArray(parsed.tableManifest)||!parsed.tableCounts||typeof parsed.tableCounts!=='object'||Array.isArray(parsed.tableCounts))throw new Error('فهرست جدول‌های پشتیبان ناقص است؛ برای جلوگیری از بازیابی ناقص، فایل پذیرفته نشد.');\n    const payloadTables=Object.keys(parsed.tables).sort();\n    const manifestTables=[...parsed.tableManifest].sort();\n    if(payloadTables.length!==manifestTables.length||payloadTables.some((table,index)=>table!==manifestTables[index]))throw new Error('فهرست جدول‌ها با محتوای فایل پشتیبان هم‌خوانی ندارد.');\n    for(const table of manifestTables){if(!Array.isArray(parsed.tables[table])||!Number.isSafeInteger(parsed.tableCounts[table])||parsed.tableCounts[table]!==parsed.tables[table].length)throw new Error('تعداد رکوردهای جدول '+table+' با فهرست پشتیبان هم‌خوانی ندارد.');}\n    if(Object.keys(parsed.tableCounts).length!==manifestTables.length)throw new Error('فهرست تعداد رکوردهای پشتیبان ناقص است.');\n   }
    const available=await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
    const allowed=new Set(available.map(x=>x.name));
    const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)&&/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(t));
