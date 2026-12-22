@@ -935,6 +935,18 @@ test('full backup captures all table rows inside one read transaction before med
  assert.ok(mediaLoop>rowRead&&mediaRead>mediaLoop,'media extraction must happen after the consistent database snapshot');
 });
 
+test('offline center cash estimate excludes future openings and future-dated movements',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('// Offline fallback sums local movements only');
+ const end=app.indexOf('setCash(cashRows);',start);
+ assert.ok(start>=0&&end>start,'offline center cash estimate must exist');
+ const estimate=app.slice(start,end);
+ assert.ok(estimate.includes("record_type='OPENING' AND record_date<=?"),'future-dated opening counts must not become the current baseline');
+ assert.ok(estimate.includes('m.movement_date<=?'),'future-dated cash movements must not affect the current estimate');
+ assert.ok(estimate.includes('code,today(),code,today()'),'both opening and movement dates must be bounded by the current local date');
+});
+
 test('local cash closing uses only opening counts dated on or before the selected closing date',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
