@@ -941,7 +941,8 @@ test('backup restore validates embedded media manifest and legacy paths before w
  assert.ok(legacyValidation>manifestValidation&&legacyValidation<mediaWriteLoop,'legacy references must be checked against the complete manifest before file writes');
  assert.ok(mediaWriteLoop>legacyValidation&&mediaWrite>mediaWriteLoop&&writeTracking>mediaWrite&&databaseTransaction>mediaWrite,'restored files must be written only after media references validate and before the database transaction');
  assert.ok(cleanup>databaseTransaction&&restore.indexOf('FileSystem.deleteAsync(path,{idempotent:true})')>cleanup,'newly extracted media must be cleaned up if database restore fails');
+ const clearGeneratedAudit=restore.indexOf("if(importTables.includes('audit_logs'))await db.runAsync('DELETE FROM audit_logs')");
  const auditRestoreOrder=restore.indexOf("const restoreOrder=importTables.filter(table=>table!=='audit_logs')");
  const auditLast=restore.indexOf("if(importTables.includes('audit_logs'))restoreOrder.push('audit_logs')");
- assert.ok(auditRestoreOrder>=0&&auditLast>auditRestoreOrder,'imported audit history must be restored after trigger-producing tables to avoid synthetic restore events');
+ assert.ok(clearGeneratedAudit>databaseTransaction&&auditRestoreOrder>clearGeneratedAudit&&auditLast>auditRestoreOrder,'clear trigger-generated restore events before restoring the original audit history last');
 });
