@@ -3730,7 +3730,13 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
    ) GROUP BY broker_id,currency_code`);
    const grouped:Record<number,BrokerBalance[]>={};
    rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
-   if(!supabase)throw new Error('اتصال سرور برای یکسان‌سازی بیلانس صراف‌ها برقرار نیست.');
+   if(!supabase){
+    // Offline broker settlement balances are calculated only from the local ledgers.
+    // Do not discard these usable local balances merely because server RPCs are unavailable.
+    setBalances(grouped);
+    setBalanceError('');
+    return;
+   }
    const {data:serverRows,error:serverError}=await supabase.rpc('get_broker_cash_balances');
    if(serverError)throw new Error('دریافت بیلانس صراف‌ها از سرور ناموفق بود: '+serverError.message);
    const links=await db.getAllAsync<{local_broker_id:number;broker_uuid:string}>(`SELECT local_broker_id,broker_uuid FROM broker_directory_cache WHERE local_broker_id IS NOT NULL
