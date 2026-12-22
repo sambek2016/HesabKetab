@@ -920,6 +920,21 @@ test('financial report exports expenses broker fees and employee net by currency
 });
 
 
+test('full backup captures all table rows inside one read transaction before media extraction',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const makeBackup=useCallback(async()=>{');
+ const end=app.indexOf('const importLegacyDatabase=useCallback',start);
+ assert.ok(start>=0&&end>start,'full backup handler must exist');
+ const backup=app.slice(start,end);
+ const transaction=backup.indexOf('await db.withTransactionAsync(async()=>{');
+ const rowRead=backup.indexOf("tables[table]=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM \"'+table+'\"')");
+ const mediaLoop=backup.indexOf('for(const table of tableNames){',rowRead);
+ const mediaRead=backup.indexOf('FileSystem.readAsStringAsync(value',{encoding:FileSystem.EncodingType.Base64})');
+ assert.ok(transaction>=0&&rowRead>transaction,'all table rows must be read within one SQLite transaction');
+ assert.ok(mediaLoop>rowRead&&mediaRead>mediaLoop,'media extraction must happen after the consistent database snapshot');
+});
+
 test('backup restore validates embedded media manifest and legacy paths before writing restored files',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
