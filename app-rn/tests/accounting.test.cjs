@@ -409,7 +409,7 @@ test('full offline backup and restore retain the three local cash ledgers',()=>{
   assert.ok(app.includes("tables[table]=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM \"'+table+'\"')"),'backup must serialize dynamically discovered local tables');
   assert.ok(app.includes('const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)'), 'restore must accept compatible tables present in the backup');
  }
- assert.ok(app.includes('for(const table of [...importTables].reverse())await db.runAsync(\'DELETE FROM "\'+table+\'"\')'),'restore must clear existing rows before re-importing backup rows');
+ assert.ok(app.includes('for(const table of [...orderedTables].reverse())await db.runAsync(\'DELETE FROM "\'+table+\'"\')'),'restore must clear existing rows in reverse dependency order before re-importing backup rows');
 });
 
 
