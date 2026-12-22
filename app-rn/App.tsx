@@ -3170,7 +3170,7 @@ function AppShell() {
   };
   return <View style={styles.root}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
-   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='dashboard'?<DashboardOverview onOpen={setScreen}/>:
+   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} allowedModules={allowedModules}/> :
     screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} brokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
@@ -3371,43 +3371,109 @@ function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:Mod
  </View>;
 }
 
-function DashboardOverview({onOpen}:{onOpen:(key:ModuleKey)=>void}) {
- const tiles=[
-  {title:'مجموع خرید و فروش',subtitle:'معاملات خرید و فروش ارز',icon:'swap-horizontal',color:colors.cyan,target:'exchange' as ModuleKey},
-  {title:'حواله‌های صادره و وارده',subtitle:'پیگیری حواله‌ها و وضعیت آن‌ها',icon:'send',color:colors.violet,target:'remittances' as ModuleKey},
-  {title:'تحلیل مفاد',subtitle:'بررسی گزارش‌ها و سود و زیان',icon:'chart-line',color:colors.green,target:'reports' as ModuleKey},
-  {title:'فعالیت‌های امروز',subtitle:'دریافت‌ها، پرداخت‌ها و معاملات روز',icon:'calendar-today',color:colors.orange,target:'activity' as ModuleKey},
-  {title:'آخرین معاملات روزنامه',subtitle:'مشاهده تاریخچه فعالیت‌ها',icon:'history',color:colors.teal,target:'activity' as ModuleKey},
-  {title:'نرخ ارز',subtitle:'مشاهده و ثبت نرخ‌های خرید و فروش',icon:'currency-usd',color:colors.blue,target:'exchange' as ModuleKey},
-  {title:'بهترین حساب‌ها',subtitle:'مشاهده حساب مشتریان و صراف‌ها',icon:'account-group-outline',color:colors.indigo,target:'parties' as ModuleKey},
-  {title:'بیلانس و نقدینه',subtitle:'مشاهده موجودی، طلب و بدهی',icon:'scale-balance',color:colors.purple,target:'balance' as ModuleKey},
- ];
+type DashboardSnapshot={
+ trades:{count:number;buy:number;sell:number;volume:number};
+ remittances:{count:number;incoming:number;outgoing:number;pending:number};
+ payments:{received:number;paid:number};
+ expenses:{amount:number;count:number};
+ customers:number;brokers:number;
+ rates:ExchangeRate[];
+ recent:{id:string;title:string;detail:string;date:string;target:ModuleKey}[];
+ weekly:{day:string;amount:number}[];
+};
+function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,allowedModules}:{onOpen:(key:ModuleKey)=>void;isAdmin:boolean;currentUserId:string;assignedBrokerId:number|null;allowedModules:ModuleKey[]}) {
+ const db=useSQLiteContext();
+ const [snapshot,setSnapshot]=useState<DashboardSnapshot>({trades:{count:0,buy:0,sell:0,volume:0},remittances:{count:0,incoming:0,outgoing:0,pending:0},payments:{received:0,paid:0},expenses:{amount:0,count:0},customers:0,brokers:0,rates:[],recent:[],weekly:[]});
+ const [loading,setLoading]=useState(true);
+ const [loadError,setLoadError]=useState('');
+ const todayKey=today();
+ const money=(n:number)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
+ const load=useCallback(async()=>{
+  try{
+   setLoadError('');
+   const own=currentUserId||'';
+   const broker=assignedBrokerId||0;
+   const tradeScope=isAdmin?'':` AND (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)${allowedModules.includes('exchange')?" OR (t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id))":''})`;
+   const remScope=isAdmin?'':` AND (r.created_by_user_id=? OR r.broker_id=? OR r.forwarded_broker_id=?${allowedModules.includes('remittances')?" OR (r.broker_id IS NULL AND COALESCE(r.forwarded_broker_id,0)=0 AND r.sender_party_type='CENTER')":''})`;
+   const payScope=isAdmin?'':` AND (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?${allowedModules.includes('payments')?" OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0)":''})`;
+   const expenseScope=isAdmin?'':' AND (e.owner_user_id=?'+(allowedModules.includes('expenses')?' OR e.owner_user_id IS NULL':'')+')';
+   const tradeParams:any[]=isAdmin?[]:[own,broker];
+   const remParams:any[]=isAdmin?[]:[own,broker,broker];
+   const payParams:any[]=isAdmin?[]:[own,broker];
+   const expenseParams:any[]=isAdmin?[]:[own];
+   const [tradeRows,remRows,payRows,expenseRow,customerRow,brokerRow,rates,recentTrades,recentRemittances,recentPayments,recentExpenses,weekly]=await Promise.all([
+    db.getAllAsync<{direction:string;count:number;amount:number}>(`SELECT t.direction,COUNT(*) count,COALESCE(SUM(t.afn_amount),0) amount FROM exchange_transactions t WHERE t.date=?${tradeScope} GROUP BY t.direction`,todayKey,...tradeParams),
+    db.getAllAsync<{direction:string;status:string;count:number;amount:number}>(`SELECT r.direction,r.status,COUNT(*) count,COALESCE(SUM(CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END),0) amount FROM remittances r WHERE r.date=? AND r.status<>'CANCELLED'${remScope} GROUP BY r.direction,r.status`,todayKey,...remParams),
+    db.getAllAsync<{type:string;count:number;amount:number}>(`SELECT p.type,COUNT(*) count,COALESCE(SUM(p.amount),0) amount FROM payments p WHERE p.date=?${payScope} GROUP BY p.type`,todayKey,...payParams),
+    db.getFirstAsync<{amount:number;count:number}>(`SELECT COALESCE(SUM(e.amount),0) amount,COUNT(*) count FROM expenses e WHERE e.date=?${expenseScope}`,todayKey,...expenseParams),
+    db.getFirstAsync<{count:number}>(`SELECT COUNT(*) count FROM customers c ${isAdmin?'':'WHERE c.owner_user_id=?'}`,...(isAdmin?[]:[own])),
+    db.getFirstAsync<{count:number}>(`SELECT COUNT(*) count FROM brokers b ${isAdmin?'':'WHERE b.id=?'}`,...(isAdmin?[]:[broker])),
+    db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code LIMIT 8'),
+    db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;date:string}>(`SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.date FROM exchange_transactions t WHERE 1=1${tradeScope} ORDER BY t.id DESC LIMIT 5`,...tradeParams),
+    db.getAllAsync<{id:number;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;date:string;status:string}>(`SELECT r.id,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,r.date,r.status FROM remittances r WHERE r.status<>'CANCELLED'${remScope} ORDER BY r.id DESC LIMIT 5`,...remParams),
+    db.getAllAsync<{id:number;type:string;amount:number;currency_code:string;date:string}>(`SELECT p.id,p.type,p.amount,p.currency_code,p.date FROM payments p WHERE 1=1${payScope} ORDER BY p.id DESC LIMIT 5`,...payParams),
+    db.getAllAsync<{id:number;category:string;amount:number;currency_code:string;date:string}>('SELECT e.id,e.category,e.amount,e.currency_code,e.date FROM expenses e WHERE 1=1'+(isAdmin?'':expenseScope)+' ORDER BY e.id DESC LIMIT 5',...expenseParams),
+    db.getAllAsync<{day:string;amount:number}>(`SELECT t.date day,COALESCE(SUM(t.afn_amount),0) amount FROM exchange_transactions t WHERE t.date>=date(?,'-6 day') AND t.date<=?${tradeScope} GROUP BY t.date ORDER BY t.date`,todayKey,todayKey,...tradeParams)
+   ]);
+   const trades={count:tradeRows.reduce((a,x)=>a+x.count,0),buy:tradeRows.find(x=>x.direction==='BUY')?.amount||0,sell:tradeRows.find(x=>x.direction==='SELL')?.amount||0,volume:tradeRows.reduce((a,x)=>a+x.amount,0)};
+   const remittances={count:remRows.reduce((a,x)=>a+x.count,0),incoming:remRows.filter(x=>x.direction==='INCOMING').reduce((a,x)=>a+x.count,0),outgoing:remRows.filter(x=>x.direction==='OUTGOING').reduce((a,x)=>a+x.count,0),pending:remRows.filter(x=>x.status==='PENDING').reduce((a,x)=>a+x.count,0)};
+   const payments={received:payRows.find(x=>x.type==='RECEIVE')?.amount||0,paid:payRows.find(x=>x.type!=='RECEIVE')?.amount||0};
+   const recent=[
+    ...recentTrades.map(x=>({id:'t'+x.id,title:x.direction==='BUY'?'خرید ارز':'فروش ارز',detail:money(x.foreign_amount)+' '+x.currency_code,date:x.date,target:'exchange' as ModuleKey})),
+    ...recentRemittances.map(x=>({id:'r'+x.id,title:x.direction==='INCOMING'?'حواله دریافتی':'حواله ارسالی',detail:x.sender_name+' ← '+x.receiver_name+' • '+money(x.amount)+' '+x.currency_code+' • '+x.status,date:x.date,target:'remittances' as ModuleKey})),
+    ...recentPayments.map(x=>({id:'p'+x.id,title:x.type==='RECEIVE'?'دریافت':'پرداخت',detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'payments' as ModuleKey})),
+    ...recentExpenses.map(x=>({id:'e'+x.id,title:'مصرف • '+x.category,detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'expenses' as ModuleKey}))
+   ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
+   setSnapshot({trades,remittances,payments,expenses:{amount:expenseRow?.amount||0,count:expenseRow?.count||0},customers:customerRow?.count||0,brokers:brokerRow?.count||0,rates,recent,weekly});
+  }catch(e){setLoadError('بارگذاری داشبورد انجام نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}
+  finally{setLoading(false);}
+ },[db,todayKey,isAdmin,currentUserId,assignedBrokerId,allowedModules]);
+ useEffect(()=>{load();const timer=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(timer);},[load]);
+ const maxWeekly=Math.max(1,...snapshot.weekly.map(x=>x.amount));
+ const statCard=(title:string,value:string,sub:string,icon:string,color:string,target:ModuleKey)=><Card mode="contained" onPress={()=>onOpen(target)} style={{width:'48%',flexGrow:1,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.outline}}><Card.Content style={{minHeight:120,padding:13,gap:8}}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{width:36,height:36,borderRadius:12,backgroundColor:color+'30',alignItems:'center',justifyContent:'center'}}><Icon source={icon} size={22} color={color}/></View><Text style={{color:colors.muted,fontSize:12,textAlign:'right',flex:1,marginRight:8}}>{title}</Text></View><Text style={{color:color,fontSize:22,fontWeight:'800',textAlign:'right'}}>{value}</Text><Text style={{color:colors.muted,fontSize:10,textAlign:'right'}}>{sub}</Text></Card.Content></Card>;
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.Content title="داشبورد" titleStyle={styles.appbarTitle}/></Appbar.Header>
-  <ScrollView contentContainerStyle={{padding:12,paddingBottom:28,gap:14}}>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,gap:6}} elevation={1}>
-    <Text variant="titleLarge" style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>نمای کلی حساب‌کتاب</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:23}}>برای دیدن جزئیات هر بخش، کارت مربوط را لمس کنید. اطلاعات از بخش‌های اصلی برنامه باز می‌شود.</Text>
+  <Appbar.Header style={styles.appbar}><Appbar.Content title="داشبورد" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:12,paddingBottom:34,gap:14}}>
+   <Surface style={{backgroundColor:'#0B1919',borderRadius:18,padding:15,borderWidth:1,borderColor:colors.outline,gap:7}}>
+    <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'800'}}>نمای کلی امروز • {dateBoth(todayKey)}</Text>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontSize:25,fontWeight:'800'}}>{money(snapshot.trades.volume)} AFN</Text><Text style={{color:colors.muted,fontSize:11}}>حجم معاملات ارز</Text></View>
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{loading?'در حال دریافت اطلاعات…':'آمار از اطلاعات ثبت‌شده همین برنامه'}</Text>
    </Surface>
+   {!!loadError&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{loadError}</Text>}
    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:10}}>
-    {tiles.map((tile,index)=><Card key={index} mode="contained" onPress={()=>onOpen(tile.target)} style={{width:'48%',flexGrow:1,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.outline}}>
-     <Card.Content style={{minHeight:126,padding:13,gap:10}}>
-      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
-       <View style={{width:38,height:38,borderRadius:12,backgroundColor:tile.color+'30',alignItems:'center',justifyContent:'center'}}><Icon source={tile.icon} size={23} color={tile.color}/></View>
-       <Icon source="chevron-left" size={18} color={colors.muted}/>
-      </View>
-      <View style={{alignItems:'flex-end',gap:4}}>
-       <Text style={{color:colors.text,fontWeight:'800',textAlign:'right'}}>{tile.title}</Text>
-       <Text style={{color:colors.muted,fontSize:11,textAlign:'right',lineHeight:18}}>{tile.subtitle}</Text>
-      </View>
-     </Card.Content>
-    </Card>)}
+    {statCard('مجموع خرید و فروش',String(snapshot.trades.count),'حجم: '+money(snapshot.trades.volume)+' AFN','swap-horizontal',colors.cyan,'exchange')}
+    {statCard('حواله‌های امروز',String(snapshot.remittances.count),'وارده: '+snapshot.remittances.incoming+' • صادره: '+snapshot.remittances.outgoing,'send',colors.violet,'remittances')}
+    {statCard('دریافت و پرداخت',money(snapshot.payments.received+snapshot.payments.paid),'دریافت: '+money(snapshot.payments.received)+' • پرداخت: '+money(snapshot.payments.paid),'cash-multiple',colors.green,'payments')}
+    {statCard('مصارف امروز',money(snapshot.expenses.amount),snapshot.expenses.count+' مصرف ثبت‌شده','receipt-text-outline',colors.orange,'expenses')}
+    {statCard('مجموع مشتریان',String(snapshot.customers),'مشاهده فهرست مشتریان','account-group-outline',colors.teal,'customers')}
+    {statCard('مجموع صراف‌ها',String(snapshot.brokers),'مشاهده حساب صراف‌ها','bank-outline',colors.blue,'brokers')}
    </View>
-   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:15,borderWidth:1,borderColor:colors.outline,gap:8}}>
-    <Text style={{color:colors.text,fontWeight:'800',textAlign:'right'}}>گزارش‌ها و نمودارها</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:22}}>برای مشاهده آمار و تحلیل مالی، گزارش‌ها را باز کنید.</Text>
-    <Button mode="contained" onPress={()=>onOpen('reports')} buttonColor={colors.teal}>مشاهده گزارش‌ها</Button>
+   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:12}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>تحلیل معاملات هفته</Text><Text style={{color:colors.muted,fontSize:10}}>حجم معاملات به افغانی</Text></View>
+    <View style={{height:150,flexDirection:'row-reverse',alignItems:'flex-end',justifyContent:'space-around',gap:7,paddingTop:12}}>
+     {Array.from({length:7},(_,i)=>{const day=snapshot.weekly.find(x=>x.day===new Date(new Date(todayKey+'T12:00:00').getTime()-(6-i)*86400000).toISOString().slice(0,10));const amount=day?.amount||0;return <View key={i} style={{flex:1,alignItems:'center',justifyContent:'flex-end',height:'100%',gap:5}}><Text style={{color:colors.muted,fontSize:8}}>{amount?money(amount):''}</Text><View style={{height:Math.max(4,112*amount/maxWeekly),width:'78%',backgroundColor:colors.teal,borderTopLeftRadius:5,borderTopRightRadius:5}}/><Text style={{color:colors.muted,fontSize:9}}>{['ش','ی','د','س','چ','پ','ج'][i]}</Text></View>;})}
+    </View>
+    <Button compact mode="text" onPress={()=>onOpen('reports')} textColor={colors.secondary}>مشاهده گزارش کامل</Button>
    </Surface>
+   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>آخرین معاملات و فعالیت‌ها</Text><Button compact mode="text" onPress={()=>onOpen('activity')} textColor={colors.secondary}>مشاهده همه</Button></View>
+    {snapshot.recent.length===0?<Text style={{color:colors.muted,textAlign:'center',padding:18}}>هنوز معامله یا فعالیتی ثبت نشده است.</Text>:snapshot.recent.map(item=><Card key={item.id} mode="contained" onPress={()=>onOpen(item.target)} style={{backgroundColor:colors.surface2,borderRadius:10}}><Card.Content style={{paddingVertical:10,gap:4}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.title}</Text><Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{item.detail}</Text><Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>{dateBoth(item.date)}</Text></Card.Content></Card>)}
+   </Surface>
+   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>نرخ ارز</Text><Button compact mode="text" onPress={()=>onOpen('exchange')} textColor={colors.secondary}>ویرایش نرخ‌ها</Button></View>
+    {snapshot.rates.length===0?<Text style={{color:colors.muted,textAlign:'center',padding:12}}>نرخ ارزی ثبت نشده است.</Text>:snapshot.rates.map(rate=><View key={rate.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:9,borderBottomWidth:1,borderBottomColor:colors.outline}}><Text style={{color:colors.text,fontWeight:'700',width:55}}>{rate.currency_code}</Text><Text style={{color:colors.green,fontWeight:'700'}}>خرید {money(rate.buy_rate)}</Text><Text style={{color:'#E99595',fontWeight:'700'}}>فروش {money(rate.sell_rate)}</Text></View>)}
+   </Surface>
+   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>بهترین حساب‌ها</Text><Button compact mode="text" onPress={()=>onOpen('parties')} textColor={colors.secondary}>مشاهده همه</Button></View>
+    <View style={{flexDirection:'row-reverse',gap:8}}><Chip compact>مشتریان: {snapshot.customers}</Chip><Chip compact>صراف‌ها: {snapshot.brokers}</Chip></View>
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>برای مشاهده طلب و بدهی و جزئیات هر حساب، فهرست مشتریان یا صراف‌ها را باز کنید.</Text>
+   </Surface>
+   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:8}}>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>بیلانس و نقدینه</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:22}}>جزئیات موجودی، طلب و بدهی و نقدینه در بخش بیلانس نمایش داده می‌شود.</Text>
+    <Button mode="contained" onPress={()=>onOpen('balance')} buttonColor={colors.teal}>بازکردن بیلانس</Button>
+   </Surface>
+   <Text style={{color:colors.muted,textAlign:'center',fontSize:10}}>آخرین تازه‌سازی: {timeOnly(new Date().toISOString())}</Text>
   </ScrollView>
  </View>;
 }
