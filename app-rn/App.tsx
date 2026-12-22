@@ -6086,6 +6086,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
  },[db,busy,syncNow]);
  const restoreBackup=useCallback(async()=>{
   if(busy)return;
+  const writtenMediaPaths:string[]=[];
   setBusy(true);setMessage('');
   try{
    const picked=await DocumentPicker.getDocumentAsync({type:['application/json','text/json'],copyToCacheDirectory:true,multiple:false});
@@ -6099,7 +6100,8 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    if(importTables.length===0)throw new Error('هیچ جدول سازگار در فایل پشتیبان پیدا نشد.');
    for(const table of importTables)if(!Array.isArray(parsed.tables[table]))throw new Error('ساختار جدول '+table+' نادرست است.');
    const mediaMap=new Map<string,string>();
-   const files=Array.isArray(parsed.files)?parsed.files:[];
+   if(parsed.files!==undefined&&!Array.isArray(parsed.files))throw new Error('فهرست عکس‌های فایل پشتیبان معتبر نیست.');
+   const files=parsed.files||[];
    let restoredFiles=0;
    const existingColumns:Record<string,Set<string>>={};
    for(const table of importTables){
@@ -6114,8 +6116,10 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    }
    // Validate the embedded-file manifest before touching the database.
    const embeddedMediaPaths=new Set<string>();
+   const validBase64=(value:string)=>value.length>0&&value.length%4===0&&/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value);
    for(const file of files){
-    if(!file||typeof file.originalPath!=='string'||typeof file.base64!=='string'||!file.base64)throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
+    if(!file||typeof file.originalPath!=='string'||!file.originalPath.trim()||typeof file.base64!=='string'||!validBase64(file.base64))throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
+    if(embeddedMediaPaths.has(file.originalPath))throw new Error('مسیر تکراری برای عکس در فایل پشتیبان وجود دارد.');
     embeddedMediaPaths.add(file.originalPath);
    }
    // Older backups may omit embedded files; preserve a legacy path only if it exists here.
@@ -6131,12 +6135,13 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    // Only write restored media after the backup's table and media references validate.
    for(let i=0;i<files.length;i++){
     const file=files[i];
-    if(!file||typeof file.originalPath!=='string'||typeof file.base64!=='string'||!file.base64)throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
+    if(!file||typeof file.originalPath!=='string'||!file.originalPath.trim()||typeof file.base64!=='string'||!validBase64(file.base64))throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
     const ext=safeMediaExtension(file.fileName||file.originalPath);
     const root=FileSystem.documentDirectory||FileSystem.cacheDirectory;
     if(!root)throw new Error('فضای ذخیره‌سازی برای بازیابی عکس‌ها در دسترس نیست.');
     const newPath=root+'restored-media-'+Date.now()+'-'+i+'.'+ext;
     await FileSystem.writeAsStringAsync(newPath,file.base64,{encoding:FileSystem.EncodingType.Base64});
+    writtenMediaPaths.push(newPath);
     mediaMap.set(file.originalPath,newPath);restoredFiles++;
    }
    await db.withTransactionAsync(async()=>{
@@ -6155,7 +6160,10 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
     }
    });
    setMessage(activeLanguage==='en'?'Restore complete: '+importTables.length+' tables and '+restoredFiles+' photos restored. Close and reopen the app.':'بازیابی موفق شد: '+importTables.length+' جدول و '+restoredFiles+' عکس بازیابی شد. برنامه را یک‌بار ببند و باز کن.');
-  }catch(e){setMessage('بازیابی انجام نشد: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));}
+  }catch(e){
+   for(const path of writtenMediaPaths){try{await FileSystem.deleteAsync(path,{idempotent:true});}catch{}}
+   setMessage('بازیابی انجام نشد: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));
+  }
   finally{setBusy(false);setConfirmRestore(false);}
  },[db,busy]);
  return <View style={styles.screen}>
