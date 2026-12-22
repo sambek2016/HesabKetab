@@ -3170,7 +3170,7 @@ function AppShell() {
   };
   return <View style={styles.root}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
-   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} allowedModules={allowedModules}/> :
+   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} allowedModules={allowedModules}/> :
     screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} brokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
@@ -3381,7 +3381,7 @@ type DashboardSnapshot={
  recent:{id:string;title:string;detail:string;date:string;target:ModuleKey}[];
  weekly:{day:string;amount:number}[];
 };
-function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,allowedModules}:{onOpen:(key:ModuleKey)=>void;isAdmin:boolean;currentUserId:string;assignedBrokerId:number|null;allowedModules:ModuleKey[]}) {
+function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assignedBrokerUuid,allowedModules}:{onOpen:(key:ModuleKey)=>void;isAdmin:boolean;currentUserId:string;assignedBrokerId:number|null;assignedBrokerUuid:string|null;allowedModules:ModuleKey[]}) {
  const db=useSQLiteContext();
  const [snapshot,setSnapshot]=useState<DashboardSnapshot>({trades:{count:0,buy:0,sell:0,volume:0},remittances:{count:0,incoming:0,outgoing:0,pending:0},payments:{received:0,paid:0},expenses:{amount:0,count:0},customers:0,brokers:0,rates:[],recent:[],weekly:[]});
  const [loading,setLoading]=useState(true);
@@ -3396,11 +3396,11 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,allowe
    const tradeScope=isAdmin?'':` AND (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?)${allowedModules.includes('exchange')?" OR (t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id))":''})`;
    const remScope=isAdmin?'':` AND (r.created_by_user_id=? OR r.broker_id=? OR r.forwarded_broker_id=?${allowedModules.includes('remittances')?" OR (r.broker_id IS NULL AND COALESCE(r.forwarded_broker_id,0)=0 AND r.sender_party_type='CENTER')":''})`;
    const payScope=isAdmin?'':` AND (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=?${allowedModules.includes('payments')?" OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0)":''})`;
-   const expenseScope=isAdmin?'':' AND (e.owner_user_id=?'+(allowedModules.includes('expenses')?' OR e.owner_user_id IS NULL':'')+')';
+   const expenseScope=isAdmin?'':assignedBrokerUuid?' AND (e.broker_uuid=? OR e.owner_user_id=?)':' AND e.owner_user_id=?';
    const tradeParams:any[]=isAdmin?[]:[own,broker];
    const remParams:any[]=isAdmin?[]:[own,broker,broker];
    const payParams:any[]=isAdmin?[]:[own,broker];
-   const expenseParams:any[]=isAdmin?[]:[own];
+   const expenseParams:any[]=isAdmin?[]:assignedBrokerUuid?[assignedBrokerUuid,own]:[own];
    const [tradeRows,remRows,payRows,expenseRow,customerRow,brokerRow,rates,recentTrades,recentRemittances,recentPayments,recentExpenses,weekly]=await Promise.all([
     db.getAllAsync<{direction:string;count:number;amount:number}>(`SELECT t.direction,COUNT(*) count,COALESCE(SUM(t.afn_amount),0) amount FROM exchange_transactions t WHERE t.date=?${tradeScope} GROUP BY t.direction`,todayKey,...tradeParams),
     db.getAllAsync<{direction:string;status:string;count:number;amount:number}>(`SELECT r.direction,r.status,COUNT(*) count,COALESCE(SUM(CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END),0) amount FROM remittances r WHERE r.date=? AND r.status<>'CANCELLED'${remScope} GROUP BY r.direction,r.status`,todayKey,...remParams),
