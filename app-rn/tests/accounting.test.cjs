@@ -701,3 +701,40 @@ test('broker balance totals and statements use matching settlement and legacy fa
  assert.ok(totals.includes('GROUP BY broker_id,currency_code'),'aggregated broker balance must group by broker and currency');
  assert.ok(statement.includes('SUM(amount) OVER(PARTITION BY currency_code'),'broker statement running balance must be calculated per currency');
 });
+
+
+test('payment deletion is manager-only, serialized, transactional and preserves an audit snapshot',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const start=app.indexOf('function PaymentsScreen');
+ const end=app.indexOf('function ExpensesScreen',start);
+ const block=app.slice(start,end);
+ const deletion=block.slice(block.indexOf('const deletePayment='),block.indexOf('const filteredPayments='));
+ assert.ok(block.includes('const paymentDeleteLock=useRef(false)'),'payment delete needs a synchronous lock');
+ assert.ok(deletion.includes('if(isEmployee||paymentDeleteLock.current)return'),'employees must not delete payments');
+ assert.ok(deletion.includes('paymentDeleteLock.current=true'),'payment delete must acquire lock before async work');
+ assert.ok(deletion.includes('paymentDeleteLock.current=false'),'payment delete must release lock');
+ assert.ok(deletion.includes('db.withTransactionAsync'),'payment deletion and dependent cleanup must be atomic');
+ assert.ok(deletion.includes("DELETE FROM payments WHERE id=?"),'payment source row must be deleted');
+ assert.ok(deletion.includes('if(deleted.changes!==1)throw new Error'),'missing payment must abort dependent cleanup');
+ assert.ok(deletion.includes('DELETE FROM broker_payment_ledger WHERE payment_id=?'),'broker payment ledger must be cleaned');
+ assert.ok(deletion.includes("DELETE FROM local_cash_movements WHERE source_type='payment'"),'local cash movement must be cleaned');
+ assert.ok(deletion.includes("DELETE FROM local_cash_attributions WHERE source_type='payment'"),'local cash attribution must be cleaned');
+ assert.ok(deletion.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)"),'payment deletion must preserve audit snapshot');
+});
+
+test('expense deletion enforces ownership, serializes requests and preserves an audit snapshot',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const start=app.indexOf('function ExpensesScreen');
+ const end=app.indexOf('type ExpenseRow',start);
+ const block=app.slice(start,end>start?end:app.indexOf('return <View style={styles.screen}>',start));
+ const deletion=block.slice(block.indexOf('const deleteExpense='),block.indexOf('const save=async()=>'));
+ assert.ok(block.includes('const expenseDeleteLock=useRef(false)'),'expense delete needs a synchronous lock');
+ assert.ok(deletion.includes('x.owner_user_id!==currentUserId'),'employee may delete only own expense');
+ assert.ok(deletion.includes('expenseDeleteLock.current=true'),'expense delete must acquire lock before async work');
+ assert.ok(deletion.includes('expenseDeleteLock.current=false'),'expense delete must release lock');
+ assert.ok(deletion.includes('db.withTransactionAsync'),'expense deletion and dependent cleanup must be atomic');
+ assert.ok(deletion.includes('if(deleted.changes!==1)throw new Error'),'missing or unauthorized expense must abort dependent cleanup');
+ assert.ok(deletion.includes("DELETE FROM local_cash_movements WHERE source_type='expense'"),'local cash movement must be cleaned');
+ assert.ok(deletion.includes("DELETE FROM local_cash_attributions WHERE source_type='expense'"),'local cash attribution must be cleaned');
+ assert.ok(deletion.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)"),'expense deletion must preserve audit snapshot');
+});
