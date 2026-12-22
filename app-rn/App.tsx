@@ -3421,7 +3421,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     db.getFirstAsync<{amount:number;count:number}>(`SELECT COALESCE(SUM(e.amount),0) amount,COUNT(*) count FROM expenses e WHERE e.date=?${expenseScope}`,todayKey,...expenseParams),
     db.getFirstAsync<{count:number}>(`SELECT COUNT(*) count FROM customers c ${isAdmin?'':'WHERE c.owner_user_id=?'}`,...(isAdmin?[]:[own])),
     db.getFirstAsync<{count:number}>(`SELECT COUNT(*) count FROM brokers b ${isAdmin?'':'WHERE b.id=?'}`,...(isAdmin?[]:[broker])),
-    db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code LIMIT 8'),
+    db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'),
     db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;date:string}>(`SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.date FROM exchange_transactions t WHERE 1=1${tradeScope} ORDER BY t.id DESC LIMIT 5`,...tradeParams),
     db.getAllAsync<{id:number;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;date:string;status:string}>(`SELECT r.id,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,r.date,r.status FROM remittances r WHERE r.status<>'CANCELLED'${remScope} ORDER BY r.id DESC LIMIT 5`,...remParams),
     db.getAllAsync<{id:number;type:string;amount:number;currency_code:string;date:string}>(`SELECT p.id,p.type,p.amount,p.currency_code,p.date FROM payments p WHERE 1=1${payScope} ORDER BY p.id DESC LIMIT 5`,...payParams),
