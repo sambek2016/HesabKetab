@@ -663,3 +663,14 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - No journal table, UI, generated chart of accounts, opening balance, migration, or auto-posting was implemented. Existing operational entries must not be mapped to debit/credit accounts until Dakhlak screens, account catalogue, representative balanced examples, currency rules, and correction/period-lock behavior are supplied or verified.
 - Design record: `dakhlak-port/STANDALONE_JOURNAL_DESIGN_2026-12-22.md`, commit `95befd903b3c9a13b447e2f466cdd310dbb19c27`.
 - No APK, production/Supabase, server, or existing HesabKetab app changes were made.
+
+
+### Phase 4/5 — cash and remittance settlement reconciliation audit (2026-12-22)
+
+- Consolidated source review of local cash counts/movements, center and broker physical-cash RPCs, broker account settlement, daily opening/closing, remittance PAID/CANCELLED postings, forwarding, and post-merge terminal audit.
+- Decision: keep physical cash, counted cash, customer/broker settlement balances, and remittance posting roles separate. Account-to-account transfers and PAID status are not proof of physical cash handoff. Offline center cash remains an estimate where server opening balances/other-device activity are unavailable.
+- Confirmed unresolved high-priority broker physical-cash sign contradiction: app and broker settlement ledger use RECEIVE = negative broker balance and PAY = positive, but physical-cash RPC currently applies the opposite signs. This can affect broker physical-cash display and daily close. No production correction or deployment was made.
+- Confirmed additional open issues: customer-originated remittance fee ownership; legacy forwarded incoming rows without canonical forwarded broker UUID; server-first terminal status/local-ledger failure window; read-only PAID audit that reports but does not repair; reconciliation existence checks that do not validate full semantic posting tuple; forwarded PENDING edit can leave stale forwarded principal postings; and historical broker-to-broker zero-sentinel server summary gap.
+- Existing branch-only center cash migration excludes canonical forwarded incoming payouts from center cash, but is not deployed and does not resolve legacy identity rows.
+- Added detailed issue register, non-inference rules, recommended posting boundaries, and required scenario matrix in `dakhlak-port/CASH_REMITTANCE_RECONCILIATION_AUDIT_2026-12-22.md`, commit `a7e48cb9b6fe9732bf988bde0df338ca2ec8900d`.
+- **Status: not financially signed off.** No code behavior, live data, production/Supabase schema/function/RLS, migration deployment, or APK was changed. Fixes require verified business semantics, reviewed non-production SQL workflow, and scenario tests.
