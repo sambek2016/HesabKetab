@@ -15,7 +15,7 @@ Branch: `dakhlak-conversion`
 - User-facing strings and auth flow indicate first sign-in currently requires internet; offline use depends on a previously saved and approved profile/device. A truly server-free first launch therefore still needs a deliberate local-only owner mode and must not impersonate a remotely authenticated employee.
 - Center cash online uses `get_center_cash_balance`; broker physical cash uses `get_broker_physical_cash_balances`. The local center figure is explicitly only an estimate, not an authoritative cash count.
 - In BalanceScreen, employee personal cash currently reports an error when Supabase is absent instead of deriving a clearly labelled local estimate. Do not substitute broker account receivables for physical cash.
-- Daily cash opening/closing history reads and writes remote `daily_cash_openings` / `daily_cash_closings`; there is no verified local equivalent in the current local table inventory. This workflow must be deferred or implemented with a dedicated local cash-count ledger after business semantics are confirmed.
+- Local-only daily opening and counted-closing records are now stored in the device-local `local_cash_counts` table. The UI shows local history, but system closing and variance remain uncomputed; this is a count log, not a complete cash reconciliation. Server-backed mode continues to use the existing server cash RPCs.
 - Pending-balance remittance list is read from a server RPC online; an offline local query exists, but employee filtering is approximate and must be validated before being treated as authoritative.
 - Activity history prefers remote `activity_logs`, with a local `audit_logs` fallback. Cloud inbox is strictly a server review feature and should be hidden/disabled in local-only mode.
 - Employee role, assigned broker, manager visibility, device approval, and account deactivation are server-governed. A local-only mode must be clearly separated from employee/server roles; it cannot safely emulate server authorization.
@@ -113,9 +113,9 @@ Branch: `dakhlak-conversion`
 
 - Payment and expense history now displays the locally stored settlement attribution (`نقدی` / `حسابی` / `نامشخص`); legacy rows without a choice remain visibly unspecified. Broker-to-broker account transfers use a NULL remittance reference and remain account-only; they do not create physical-cash movements.
 
-- Local-only remittance records can be created and reviewed, but terminal `PAID` / `CANCELLED` transitions are not offered offline because they require authoritative server confirmation and concurrency protection. The UI now explains this instead of presenting an action that would inevitably fail.
+- Local-only remittances can now transition from `PENDING` to `PAID` or `CANCELLED` offline. The status change, related broker-ledger entries, and local audit log are atomic in SQLite; terminal states are locked against further transitions. `PAID` is explicitly accounting/status-only and does not create physical-cash movements. Server mode retains authoritative server-state/concurrency checks.
 
-- Refinement: the offline center cash estimate now starts with the earliest locally recorded opening count (when present) and adds only explicitly classified local cash movements dated on/after that opening. Server-only opening balances and unclassified remittance settlements remain excluded; this is still not a fully reconciled cash balance.
+- Refinement: the offline center cash estimate uses the latest locally recorded opening count per currency, then adds only explicitly classified center cash movements dated on/after that opening. Server-only opening balances and unclassified remittance settlements remain excluded; this is still not a fully reconciled cash balance.
 
 
 ### Latest local opening baseline correction (2026-12-22)
