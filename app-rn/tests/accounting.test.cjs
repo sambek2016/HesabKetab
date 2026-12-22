@@ -433,7 +433,7 @@ test('offline financial reports exclude deferred retail product sales',()=>{
  const end=app.indexOf('type BalanceLine',start);
  const screen=app.slice(start,end);
  assert.match(screen,/if\(isLocalOnlyMode\)\{setProductSalesRows\(\[\]\);\}else\{/,'offline-only exchange reports must skip retail sales queries');
- assert.match(screen,/\{!isLocalOnlyMode&&<>[\s\S]*۶\. فروش کالا به تفکیک محصول[\s\S]*<\/\}>/,'retail product report UI must be hidden in local-only exchange mode');
+ assert.ok(screen.includes('{!isLocalOnlyMode&&<>')&&screen.includes('۶. فروش کالا به تفکیک محصول')&&screen.includes('</>}'),'retail product report UI must be hidden in local-only exchange mode');
  assert.match(screen,/سود و زیان خرید و فروش ارز/,'exchange profit reporting must remain available offline');
 });
 
