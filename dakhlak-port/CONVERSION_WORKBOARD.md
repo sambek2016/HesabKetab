@@ -692,3 +692,6 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Added a regression test in `app-rn/tests/accounting.test.cjs` that verifies the migration changes only this targeted expression and preserves the rest of the prior function definition.
 - Commits: migration `8f67ca9daa42b181a55ae974572d05de38d92278`; regression test `f521ec0297bdebfccb7feabbddf0aa4793f89175` (assertion hardening `a55f092543fc63e100f01f84c41be5f8cba82a6b`).
 - **Not deployed.** CI is running for the migration/test commits. No non-production PostgreSQL instance is connected here, so runtime SQL behavior, role authorization, and scenario-level balances are not yet validated. Do not deploy to production based on the static regression test alone.
+
+
+- CI initially exposed a regression-test fixture mistake: the physical-cash RPC is defined in `20261218130000_broker_physical_cash_balance.sql`, not the later attribution migration. Corrected the new migration to derive from the actual RPC definition and updated the test to compare against that exact source. The earlier failed run is retained as evidence; the corrected commits are awaiting a fresh CI run.
