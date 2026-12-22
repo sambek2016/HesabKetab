@@ -3391,15 +3391,9 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
  const [snapshot,setSnapshot]=useState<DashboardSnapshot>({trades:{count:0,buy:0,sell:0,volume:0},remittances:{count:0,incoming:0,outgoing:0,pending:0},payments:{received:0,paid:0},expenses:{amount:0,count:0},customers:0,brokers:0,rates:[],recent:[],weekly:[],fxProfit:[],feeNet:[],topAccounts:[],cashBalances:[],cashSourceError:''});
  const [loading,setLoading]=useState(true);
  const [loadError,setLoadError]=useState('');
- const [convertAmount,setConvertAmount]=useState('');
- const [convertCurrency,setConvertCurrency]=useState('USD');
  const [overviewCurrency,setOverviewCurrency]=useState('AFN');
  const todayKey=today();
  const money=(n:number)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
- const convertRate=snapshot.rates.find(r=>r.currency_code===convertCurrency);
- const convertedAmount=Number(convertAmount.replace(/,/g,''));
- const convertedResult=convertRate&&Number.isFinite(convertedAmount)&&convertedAmount>0?convertedAmount/convertRate.sell_rate:null;
- useEffect(()=>{if(snapshot.rates.length>0&&!snapshot.rates.some(r=>r.currency_code===convertCurrency))setConvertCurrency(snapshot.rates[0].currency_code);},[snapshot.rates,convertCurrency]);
  const load=useCallback(async()=>{
   try{
    setLoadError('');
@@ -3465,7 +3459,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>نمایش مبلغ به ارز:</Text>
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
      <Chip selected={overviewCurrency==='AFN'} onPress={()=>setOverviewCurrency('AFN')}>AFN</Chip>
-     {snapshot.rates.map(rate=><Chip key={rate.currency_code} selected={overviewCurrency===rate.currency_code} onPress={()=>setOverviewCurrency(rate.currency_code)}>{rate.currency_code}</Chip>)}
+     {snapshot.rates.filter(rate=>Number(rate.sell_rate)>0).map(rate=><Chip key={rate.currency_code} selected={overviewCurrency===rate.currency_code} onPress={()=>setOverviewCurrency(rate.currency_code)}>{rate.currency_code}</Chip>)}
     </View>
     <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>تبدیل بر اساس نرخ فروش ثبت‌شده انجام می‌شود؛ آمار اصلی معاملات تغییر نمی‌کند.</Text>
     <Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{loading?'در حال دریافت اطلاعات…':'آمار از اطلاعات ثبت‌شده همین برنامه'}</Text>
@@ -3489,23 +3483,6 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
    <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>آخرین معاملات و فعالیت‌ها</Text><Button compact mode="text" onPress={()=>onOpen('activity')} textColor={colors.secondary}>مشاهده همه</Button></View>
     {snapshot.recent.length===0?<Text style={{color:colors.muted,textAlign:'center',padding:18}}>هنوز معامله یا فعالیتی ثبت نشده است.</Text>:snapshot.recent.map(item=><Card key={item.id} mode="contained" onPress={()=>onOpen(item.target)} style={{backgroundColor:colors.surface2,borderRadius:10}}><Card.Content style={{paddingVertical:10,gap:4}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.title}</Text><Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{item.detail}</Text><Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>{dateBoth(item.date)}</Text></Card.Content></Card>)}
-   </Surface>
-   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
-    <Text style={{color:colors.text,fontWeight:'800',textAlign:'right'}}>تبدیل افغانی به ارز دیگر</Text>
-    <Text style={{color:colors.muted,fontSize:11,textAlign:'right'}}>مبلغ افغانی را وارد کنید و ارز مقصد را انتخاب نمایید. محاسبه با نرخ فروش ثبت‌شده انجام می‌شود و معامله یا تغییری در بیلانس ثبت نمی‌کند.</Text>
-    <TextInput mode="outlined" label="مبلغ به افغانی" value={convertAmount} onChangeText={setConvertAmount} keyboardType="decimal-pad" style={styles.formInput}/>
-    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>ارز مقصد</Text>
-    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
-     {snapshot.rates.map(rate=><Chip key={rate.currency_code} selected={convertCurrency===rate.currency_code} onPress={()=>setConvertCurrency(rate.currency_code)}>{rate.currency_code}</Chip>)}
-    </View>
-    {convertRate?<Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:13,gap:5}}>
-     <Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>نرخ فروش: هر ۱ {convertCurrency} = {money(convertRate.sell_rate)} افغانی</Text>
-     <Text style={{color:colors.secondary,textAlign:'right',fontSize:23,fontWeight:'800'}}>{convertedResult===null?'—':money(convertedResult)+' '+convertCurrency}</Text>
-    </Surface>:<Text style={{color:colors.muted,textAlign:'right'}}>برای این ارز نرخ فروش ثبت نشده است.</Text>}
-   </Surface>
-   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
-    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>نرخ ارز</Text><Button compact mode="text" onPress={()=>onOpen('exchange')} textColor={colors.secondary}>ویرایش نرخ‌ها</Button></View>
-    {snapshot.rates.length===0?<Text style={{color:colors.muted,textAlign:'center',padding:12}}>نرخ ارزی ثبت نشده است.</Text>:snapshot.rates.map(rate=><View key={rate.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:9,borderBottomWidth:1,borderBottomColor:colors.outline}}><Text style={{color:colors.text,fontWeight:'700',width:55}}>{rate.currency_code}</Text><Text style={{color:colors.green,fontWeight:'700'}}>خرید {money(rate.buy_rate)}</Text><Text style={{color:'#E99595',fontWeight:'700'}}>فروش {money(rate.sell_rate)}</Text></View>)}
    </Surface>
    <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
     <Text style={{color:colors.text,fontWeight:'800',textAlign:'right'}}>سود و زیان واقعی</Text>
