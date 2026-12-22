@@ -3476,7 +3476,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     {statCard('مجموع صراف‌ها',String(snapshot.brokers),'مشاهده حساب صراف‌ها','bank-outline',colors.blue,'brokers')}
    </View>
    <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:12}}>
-    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>تحلیل معاملات هفته</Text><Text style={{color:colors.muted,fontSize:10}}>حجم معاملات به '+overviewCurrency</Text></View>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>تحلیل معاملات هفته</Text><Text style={{color:colors.muted,fontSize:10}}>{'حجم معاملات به '+overviewCurrency}</Text></View>
     <View style={{height:150,flexDirection:'row-reverse',alignItems:'flex-end',justifyContent:'space-around',gap:7,paddingTop:12}}>
      {Array.from({length:7},(_,i)=>{const day=snapshot.weekly.find(x=>x.day===new Date(new Date(todayKey+'T12:00:00').getTime()-(6-i)*86400000).toISOString().slice(0,10));const amount=convertCurrency(day?.amount||0,'AFN',overviewCurrency,snapshot.rates);return <View key={i} style={{flex:1,alignItems:'center',justifyContent:'flex-end',height:'100%',gap:5}}><Text style={{color:colors.muted,fontSize:8}}>{amount?money(amount):''}</Text><View style={{height:Math.max(4,112*amount/maxWeekly),width:'78%',backgroundColor:colors.teal,borderTopLeftRadius:5,borderTopRightRadius:5}}/><Text style={{color:colors.muted,fontSize:9}}>{['ش','ی','د','س','چ','پ','ج'][i]}</Text></View>;})}
     </View>
@@ -3501,7 +3501,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
    </Surface>
    <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:9}}>
     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>بیلانس نقد واقعی</Text><Button compact mode="text" onPress={()=>onOpen('balance')} textColor={colors.secondary}>جزئیات بیلانس</Button></View>
-    {snapshot.cashBalances.length===0?<Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{snapshot.cashSourceError||'موجودی نقد دریافت نشد.'}</Text>:snapshot.cashBalances.map(x=><View key={x.currency_code} style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:5}}><Text style={{color:colors.muted}}>{x.currency_code}</Text><Text style={{color:colors.text,fontWeight:'700'}}>{money(x.amount)} {x.currency_code}</Text></View>)}
+    {snapshot.cashBalances.length===0?<Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{snapshot.cashSourceError||'موجودی نقد دریافت نشد.'}</Text>:<View style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:5}}><Text style={{color:colors.muted}}>{overviewCurrency}</Text><Text style={{color:colors.text,fontWeight:'700'}}>{money(snapshot.cashBalances.reduce((sum,x)=>sum+convertCurrency(x.amount,x.currency_code,overviewCurrency,snapshot.rates),0))} {overviewCurrency}</Text></View>}
    </Surface>
    <Text style={{color:colors.muted,textAlign:'center',fontSize:10}}>آخرین تازه‌سازی: {timeOnly(new Date().toISOString())}</Text>
   </ScrollView>
