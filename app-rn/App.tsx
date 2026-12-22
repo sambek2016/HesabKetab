@@ -3890,6 +3890,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [customerPickerSide,setCustomerPickerSide]=useState<'sender'|'receiver'>('sender');
  const [customerPickerScope,setCustomerPickerScope]=useState<'center'|'broker'>('center');
  const [saving,setSaving]=useState(false);
+ const remittanceSaveLock=useRef(false);
  const [refreshingCloud,setRefreshingCloud]=useState(false);
  const [initialCloudLoadDone,setInitialCloudLoadDone]=useState(false);
  const [editId,setEditId]=useState<number|null>(null);
@@ -4029,14 +4030,17 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const save=async()=>{
   if(isEmployee&&(!employeeAssignedBrokerId||Number(brokerId)!==Number(employeeAssignedBrokerId))){Alert.alert('صراف تعیین نشده','صراف اختصاص‌یافته به حساب شما در این دستگاه پیدا نشد. از مدیر بخواهید صراف حساب شما را بررسی و همگام‌سازی کند.');return;}
   if(!Number.isInteger(Number(brokerId))||(isEmployee?Number(brokerId)===0:Number(brokerId)<=0)||!brokers.some(b=>Number(b.id)===Number(brokerId))){Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، ابتدا یک صراف معتبر انتخاب کنید. حوالهٔ عمومی قابل ثبت نیست.');return;}
-  if(editId!==null){const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}if(isEmployee&&current.created_by_user_id!==currentUserId){Alert.alert('امکان ویرایش نیست','حوالهٔ دریافتی از مرکز قابل ویرایش توسط صراف نیست.');setDialog(false);reset();return;}if(isEmployee&&Number(current.broker_id)!==Number(employeeAssignedBrokerId)){Alert.alert('دسترسی محدود','فقط حوالهٔ مربوط به صراف تعیین‌شدهٔ شما قابل ویرایش است.');setDialog(false);reset();return;}}
+  if(remittanceSaveLock.current)return;
   const enteredSource=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   const n=enteredSource>0?enteredSource:payout;
   const sourceCurrency=enteredSource>0?currency:paymentCurrency;
   const brokerFeeValue=Number(brokerFee.replace(/,/g,''));
-  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
+  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||remittanceSaveLock.current||(enteredSource>0&&!currency)){if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
+  remittanceSaveLock.current=true;
   setSaving(true);
   try{
+  if(editId!==null){const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}if(isEmployee&&current.created_by_user_id!==currentUserId){Alert.alert('امکان ویرایش نیست','حوالهٔ دریافتی از مرکز قابل ویرایش توسط صراف نیست.');setDialog(false);reset();return;}if(isEmployee&&Number(current.broker_id)!==Number(employeeAssignedBrokerId)){Alert.alert('دسترسی محدود','فقط حوالهٔ مربوط به صراف تعیین‌شدهٔ شما قابل ویرایش است.');setDialog(false);reset();return;}}
+
    let code=tracking.trim();
    if(editId===null){
     if(!code){
@@ -4100,7 +4104,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
 
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
-  }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{setSaving(false);}
+  }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{remittanceSaveLock.current=false;setSaving(false);}
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   try {
