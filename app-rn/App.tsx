@@ -3578,7 +3578,8 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  const [entries,setEntries]=useState<CustomerEntry[]>([]);
  const [transferOpen,setTransferOpen]=useState(false);
  const [transferFrom,setTransferFrom]=useState(0); const [transferTo,setTransferTo]=useState(0); const [transferAmount,setTransferAmount]=useState(''); const [transferCurrency,setTransferCurrency]=useState('AFN'); const [transferNote,setTransferNote]=useState(''); const [transferSaving,setTransferSaving]=useState(false);
- const saveCustomerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=customers.find(x=>x.id===transferFrom),to=customers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',to.id,transferCurrency,n,'انتقال از '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال مشتری به مشتری ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
+ const transferSaveLock=useRef(false);
+ const saveCustomerTransfer=async()=>{if(isEmployee||transferSaveLock.current)return;const n=Number(transferAmount.replace(/,/g,''));const from=customers.find(x=>x.id===transferFrom),to=customers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}transferSaveLock.current=true;setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',to.id,transferCurrency,n,'انتقال از '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال مشتری به مشتری ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{transferSaveLock.current=false;setTransferSaving(false);}};
  const [selectedEntry,setSelectedEntry]=useState<CustomerEntry|null>(null); const [saving,setSaving]=useState(false);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(selected){setSelected(null);return true;}return false;});return()=>sub.remove();},[selected]);
  const uploadCustomerPhoto=async(customerId:number,uri:string,ext:string)=>{if(isLocalOnlyMode)return storeLocalMedia(uri,'customers',ext);if(!supabase)throw new Error('اتصال سرور برقرار نیست.');const link=await db.getFirstAsync<{remote_id:string}>('SELECT remote_id FROM cloud_sync_links WHERE source_table=\'customers\' AND local_id=?',String(customerId));if(!link?.remote_id)throw new Error('شناسه مرکزی مشتری پیدا نشد؛ یک بار همگام‌سازی را اجرا کنید.');const response=await fetch(uri);if(!response.ok)throw new Error('خواندن فایل عکس ناموفق بود.');const body=await response.arrayBuffer();const cleanExt=ext.toLowerCase()==='jpeg'?'jpg':ext.toLowerCase();const mime=cleanExt==='png'?'image/png':cleanExt==='webp'?'image/webp':'image/jpeg';const path='customers/'+link.remote_id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+cleanExt;const {error}=await supabase.storage.from('customer-photos').upload(path,body,{contentType:mime,upsert:false});if(error)throw error;return path;};
@@ -3676,7 +3677,8 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
  const [entries,setEntries]=useState<BrokerEntry[]>([]);
  const [transferOpen,setTransferOpen]=useState(false);
  const [transferFrom,setTransferFrom]=useState(0); const [transferTo,setTransferTo]=useState(0); const [transferAmount,setTransferAmount]=useState(''); const [transferCurrency,setTransferCurrency]=useState('AFN'); const [transferNote,setTransferNote]=useState(''); const [transferSaving,setTransferSaving]=useState(false);
- const saveBrokerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=brokers.find(x=>x.id===transferFrom),to=brokers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به صراف '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',to.id,transferCurrency,n,'انتقال از صراف '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال صراف به صراف ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
+ const transferSaveLock=useRef(false);
+ const saveBrokerTransfer=async()=>{if(isEmployee||transferSaveLock.current)return;const n=Number(transferAmount.replace(/,/g,''));const from=brokers.find(x=>x.id===transferFrom),to=brokers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}transferSaveLock.current=true;setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به صراف '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)',to.id,transferCurrency,n,'انتقال از صراف '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال صراف به صراف ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{transferSaveLock.current=false;setTransferSaving(false);}};
 
  const [selectedEntry,setSelectedEntry]=useState<BrokerEntry|null>(null);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(brokerPage){setBrokerPage(null);return true;}if(selected){setSelected(null);return true;}return false;});return()=>sub.remove();},[brokerPage,selected]);
@@ -5196,6 +5198,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [transferAmount,setTransferAmount]=useState('');
  const [transferNote,setTransferNote]=useState('');
  const [transferSaving,setTransferSaving]=useState(false);
+ const transferSaveLock=useRef(false);
  const [closingBrokerId,setClosingBrokerId]=useState(isEmployee?(assignedBrokerId||0):0);
  const [closingBrokerOptions,setClosingBrokerOptions]=useState<{id:number;name:string}[]>([]);
  const [closingDate,setClosingDate]=useState(today());
@@ -5334,12 +5337,12 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   setTransferParties(rows);setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);
  };
  const saveTransfer=async()=>{
-  if(isEmployee)return;
+  if(isEmployee||transferSaveLock.current)return;
   const amount=Number(transferAmount.replace(/,/g,''));
   if(!transferFrom||!transferTo||transferFrom===transferTo||!Number.isFinite(amount)||amount<=0){Alert.alert('اطلاعات ناقص','مبدا، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}
   const from=transferParties.find(x=>x.id===transferFrom),to=transferParties.find(x=>x.id===transferTo);
   if(!from||!to)return;
-  setTransferSaving(true);
+  transferSaveLock.current=true;setTransferSaving(true);
   try{
    const date=today(),note=transferNote.trim();
    await db.withTransactionAsync(async()=>{
@@ -5354,7 +5357,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();
    Alert.alert('انجام شد','انتقال در حساب هر دو طرف ثبت شد. این انتقال نقدینهٔ صندوق را تغییر نمی‌دهد.');
   }catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
-  finally{setTransferSaving(false);}
+  finally{transferSaveLock.current=false;setTransferSaving(false);}
  };
  const openBalanceDetail=async(kind:'customer'|'broker',id:number,currency:string,name:string,balance:number)=>{
   setSelectedBalance({name,currency_code:currency,balance});
