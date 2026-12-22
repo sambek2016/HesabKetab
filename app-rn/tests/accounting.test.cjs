@@ -767,3 +767,18 @@ test('customer and broker deletion are serialized, atomic, reference-safe and au
  assert.ok(brokerDelete.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)"),'broker deletion must preserve an audit snapshot');
  assert.ok(brokerDelete.includes('brokerDeleteLock.current=false'),'broker delete lock must release in finally');
 });
+
+
+test('remittance save serializes rapid taps and rechecks editable pending status under its lock',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const start=app.indexOf('function RemittancesScreen');
+ const end=app.indexOf('function ExchangeScreen',start);
+ const block=app.slice(start,end);
+ const save=block.slice(block.indexOf('const save=async()=>'),block.indexOf('const changeStatus='));
+ assert.ok(block.includes('const remittanceSaveLock=useRef(false)'),'remittance form needs a synchronous in-flight lock');
+ assert.ok(save.startsWith('const save=async()=>{\n  if(remittanceSaveLock.current)return;'),'duplicate remittance taps must exit synchronously');
+ assert.ok(save.indexOf('remittanceSaveLock.current=true;')<save.indexOf('await db.getFirstAsync'),'save must acquire lock before the first asynchronous edit check');
+ assert.ok(save.includes('remittanceSaveLock.current=false;setSaving(false);'),'remittance lock must release in finally');
+ assert.ok(save.includes("if(!current||current.status!=='PENDING')"),'edited remittance must be rechecked as pending before writing');
+ assert.ok(save.includes("if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.')"),'transaction must recheck pending status before editing');
+});
