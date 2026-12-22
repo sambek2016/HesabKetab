@@ -6146,7 +6146,11 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    }
    await db.withTransactionAsync(async()=>{
     for(const table of [...importTables].reverse())await db.runAsync('DELETE FROM "'+table+'"');
-    for(const table of importTables){
+    // Restore audit history last: INSERT/DELETE triggers on financial tables
+    // otherwise append synthetic events to the imported audit log.
+    const restoreOrder=importTables.filter(table=>table!=='audit_logs');
+    if(importTables.includes('audit_logs'))restoreOrder.push('audit_logs');
+    for(const table of restoreOrder){
      for(const row of parsed.tables[table]){
       const columns=Object.keys(row).filter(k=>existingColumns[table].has(k));
       if(columns.length===0)continue;
