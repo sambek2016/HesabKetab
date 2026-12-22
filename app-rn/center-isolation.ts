@@ -82,3 +82,26 @@ export function decideOutboxUploadNamespace(
   }
   return { allowed: true, namespaceKey: namespace.key };
 }
+
+
+/**
+ * Keep legacy SecureStore identifiers byte-for-byte stable. New centers get
+ * per-user/per-center keys so cached profiles, sessions and device approvals
+ * cannot be mistaken for another center's values.
+ */
+export function getAccountScopedSecureKey(
+  baseKey: string,
+  userId: string,
+  namespace: LocalSyncNamespace,
+): string {
+  if (!baseKey.trim() || !userId.trim()) throw new Error('Missing secure storage key context');
+  if (namespace.kind === 'legacy') {
+    if (namespace.key !== LEGACY_SYNC_NAMESPACE) throw new Error('Invalid legacy namespace');
+    return baseKey;
+  }
+  if (!UUID_PATTERN.test(namespace.centerId) ||
+      namespace.key !== `center:${namespace.centerId.toLowerCase()}`) {
+    throw new Error('Invalid center namespace');
+  }
+  return `${baseKey}:center:${namespace.centerId.toLowerCase()}:user:${encodeURIComponent(userId)}`;
+}
