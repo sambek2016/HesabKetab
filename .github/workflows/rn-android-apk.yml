@@ -61,4 +61,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# APK rebuild trigger: 2026-12-18 20:24 Afghanistan time
+# APK rebuild trigger: dependency compatibility fix
