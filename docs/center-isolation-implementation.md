@@ -119,9 +119,9 @@ The branch tree and live migration ledger were fetched again and compared by nor
 
 - Repository: 82 migration files.
 - Live ledger: 68 applied entries.
-- Exact normalized name matches: 47.
-- Repository filenames without an exact live-ledger name match: 35.
-- Live ledger names without an exact repository filename match: 20.
+- Exact normalized name matches: 52.
+- Repository filenames without an exact live-ledger name match: 30.
+- Live ledger names without an exact repository filename match: 16.
 - No duplicate normalized migration filenames were found.
 
 This is a name-level comparison only, not a claim that the 35 files are unapplied or that the 20 live entries are missing SQL. Several entries are clearly legacy-numbered files whose live ledger versions use timestamped versions or different names. Other live-only names (for example, broker cash attribution, receipt-read state, and push-routing changes) need their SQL definitions located in repository history or compared against current live definitions. The current directory cannot safely be replayed as-is.
@@ -136,3 +136,27 @@ A read-only information_schema.columns query across all 13 application tables co
 - Only after the map is complete, create a disposable database branch from the live schema and rehearse additive center schema/backfill plus rollback/restore checks.
 
 No production migration, SQL write, Auth operation, Edge Function deployment, or Storage mutation was performed. The feature remains unimplemented and production deployment remains blocked pending explicit approval.
+
+
+## Re-run reconciliation and live schema confirmation (2026-12-22)
+
+The repository tree and live migration ledger were fetched again in the same audit pass and compared using a consistent normalization rule (strip the leading numeric/timestamp prefix from repository filenames, then compare the remaining migration name):
+
+- 82 repository migration files.
+- 68 live ledger entries.
+- 52 normalized names match.
+- 30 repository filenames have no exact normalized live-ledger name match.
+- 16 live ledger entries have no exact normalized repository filename match.
+
+This replaces the earlier preliminary 47/35/20 name-comparison counts above. The comparison is still only a naming aid: a matching name does not prove identical SQL, and an unmatched name does not prove a migration was not applied under a renamed/timestamped version. In particular, the live ledger includes later broker cash, receipt-read, and push-routing changes whose exact source must be located or reconstructed from Git history before a replayable baseline can be declared.
+
+A read-only live catalog inventory additionally confirmed:
+
+- None of the 13 public application tables currently has a `center_id` or `tenant_id` column.
+- The live `user_profiles` table still contains the global role/profile identity and has no center membership field.
+- Admin policies on broker accounts/sources, activity logs, cash opening/closing, profiles, devices, and support continue to use the global active-admin check rather than a center predicate.
+- `device_access_settings` remains a singleton configuration (a single boolean-keyed row shape), so it must become per-center without changing the existing legacy setting.
+- `financial_records` has no tenant key; activity logs and remittance push outbox also have no center key. Their trigger-generated rows therefore need explicit trusted center propagation.
+- The routine inventory includes SECURITY DEFINER functions for admin broker management, device control, cash balances, remittance number reservation, receipt markers, storage access and push enqueue. Each function needs a function-by-function tenant and authorization review; RLS alone will not constrain privileged routines.
+
+These observations reinforce that the existing manager's global authorization and all legacy data must be assigned to one preserved legacy center before a second center is activated. No live definitions were changed, and no Auth, storage, or financial records were modified.
