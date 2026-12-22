@@ -509,3 +509,10 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - The earlier exchange-trade deletion gap above is superseded by the local-only manager delete implementation documented immediately below it; GitHub Actions run `50999231653` passed TypeScript and accounting tests for that implementation.
 - Offline remittance terminal transitions now re-read the current row inside the SQLite transaction, require `status='PENDING'` in the conditional UPDATE, and abort unless exactly one row changes. Audit and broker-ledger posting occur only after this guard succeeds, preventing a stale/double action from producing duplicate local terminal postings.
 - Regression test added in commit `dff90237a60d491e7512793946c1ad32fc2771c4`. GitHub Actions run `51001228714` completed successfully: TypeScript check and accounting tests passed. This is automated validation only; no physical-device or airplane-mode validation is implied.
+
+
+### Offline payment and expense duplicate-submit guards — CI verified (2026-12-22)
+
+- Payment and expense save handlers now acquire synchronous `useRef` locks before the first asynchronous SQLite operation, preventing rapid repeated taps from starting duplicate saves. Locks are released in `finally`.
+- When editing, each handler requires the targeted UPDATE to affect exactly one row before replacing related broker-ledger or local cash-attribution/movement rows. A missing or unauthorized stale edit therefore aborts before dependent postings are changed.
+- Regression tests cover payment and expense rapid-submit locks and stale-edit guards. GitHub Actions run `51001885617` for commit `232268454282d1cca4ace1e49ff2daeafddd0917` completed successfully: TypeScript check and all accounting tests passed. This is automated CI validation only; no physical-device or airplane-mode validation is implied.
