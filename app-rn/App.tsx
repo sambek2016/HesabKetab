@@ -5944,10 +5944,14 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    const tables:Record<string,Record<string,unknown>[]>= {};
    const files:BackupFile[]=[];
    const seen=new Set<string>();
+   // Capture every table inside one SQLite read transaction so a concurrent
+   // payment/trade cannot produce a backup assembled from different moments.
+   await db.withTransactionAsync(async()=>{
+    for(const table of tableNames)tables[table]=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM "'+table+'"');
+   });
+   // Read media after the consistent database snapshot has been captured.
    for(const table of tableNames){
-    const rows=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM "'+table+'"');
-    tables[table]=rows;
-    for(const row of rows){
+    for(const row of tables[table]){
      for(const [column,value] of Object.entries(row)){
       if(!isMediaPathColumn(column)||typeof value!=='string'||!value||seen.has(value))continue;
       seen.add(value);
