@@ -821,3 +821,19 @@ test('exchange rate and trade mutations serialize duplicate taps and protect sta
  assert.ok(deletion.includes('exchangeMutationLock.current=true;'),'trade delete must share the mutation lock');
  assert.ok(deletion.includes('finally{exchangeMutationLock.current=false;setSaving(false);}'),'trade delete must release the shared lock');
 });
+
+
+test('remittance status changes are serialized per remittance in local and server modes',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const start=app.indexOf('function RemittancesScreen'),end=app.indexOf('function ExchangeScreen',start);
+ const block=app.slice(start,end);
+ const p=block.indexOf('const changeStatus=async(r:Remittance');
+ const q=block.indexOf('const requestPayment=',p);
+ const change=block.slice(p,q);
+ assert.ok(block.includes('const statusMutationLocks=useRef(new Set<number>())'),'remittance screen needs per-record status locks');
+ assert.ok(change.includes('if(statusMutationLocks.current.has(r.id))return;'),'duplicate status changes for the same remittance must be rejected synchronously');
+ assert.ok(change.indexOf('statusMutationLocks.current.add(r.id);')<change.indexOf('try {'),'status lock must be acquired before any asynchronous work');
+ assert.ok(change.includes('finally{statusMutationLocks.current.delete(r.id);}'),'status lock must be released on every return and error');
+ assert.ok(change.includes("WHERE id=? AND status=\\'PENDING\\''"),'local terminal status transition must retain its conditional pending-state update');
+ assert.ok(change.includes('database trigger serializes')||change.includes('serverTransition'),'server transition path must remain authoritative');
+});
