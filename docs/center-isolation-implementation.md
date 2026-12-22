@@ -621,3 +621,37 @@ Because Auth user creation and Postgres writes are not one atomic transaction, t
 ### Supabase implementation boundary
 
 This is an architecture/contract note only. No SQL was executed, no Edge Function source was changed, no migration was created or deployed, and no Supabase development branch was created. Current Supabase guidance supports forwarding the caller Authorization header to a user-context client for RLS enforcement and verifying the token with Auth getUser; service-role operations must still perform explicit authorization because they bypass RLS. References: https://supabase.com/docs/guides/functions/auth-legacy-jwt and https://supabase.com/docs/guides/database/postgres/row-level-security.
+
+
+## Production schema inventory confirmation (read-only, 2026-12-22)
+
+The live project was queried again using read-only table/migration/catalog operations. No SQL DDL/DML was executed.
+
+### Current live state observed
+
+- The live migration listing currently returns 68 applied migration entries. The duplicate normalized migration name `allow_forwarded_remittance_payment` appears twice with distinct versions and must remain ordered during source reconciliation.
+- `public.user_profiles` has 3 rows: 1 active admin and 2 active employees. It has no `center_id` or `tenant_id` column. Its primary key is `user_id`; it references `auth.users` and `broker_accounts`.
+- The current public application tables returned by the verbose inventory are: `user_profiles`, `device_access_settings`, `user_devices`, `financial_records`, `broker_accounts`, `broker_account_sources`, `support_tickets`, `activity_logs`, `daily_cash_closings`, `daily_cash_openings`, `push_devices`, `remittance_push_outbox`, and `remittance_number_counters`. None currently exposes a center_id/tenant_id column.
+- `device_access_settings` remains a singleton keyed by boolean `singleton`; it cannot simply be duplicated without a compatibility migration that preserves the existing setting for the legacy center.
+- `financial_records` currently has a unique index on `(source_table, local_id, origin_device_id)`. Center isolation must replace this with center-aware uniqueness only after a collision audit and a compatible dual-read/write rollout.
+- `broker_account_sources` uniqueness is currently `(source_device_id, source_local_id)`; `broker_accounts` source identity is also globally unique when both source fields are non-null.
+- `daily_cash_closings` uniqueness currently uses `(close_date, scope_type, broker_uuid, currency_code)`; `daily_cash_openings` uniqueness uses `(scope_type, coalesce(broker_uuid, zero_uuid), currency_code)`. Both require center-aware equivalents without changing legacy rows.
+- `push_devices.expo_push_token` is globally unique, and `remittance_push_outbox` has global uniqueness on `(source_record_id,event_type)`. These constraints need an explicit cross-center policy before they are changed; push tokens may also need a global uniqueness rule to prevent one device token being claimed by multiple accounts.
+- `remittance_number_counters` is keyed only by broker UUID. New center brokers will naturally have new UUIDs, but all counter RPCs/triggers still need membership validation and center-scoped idempotency.
+- `user_devices` currently enforces uniqueness on `(user_id,device_fingerprint)`; preserve per-user device history and approval state when adding center context.
+- Existing primary keys and financial foreign-key references must remain stable. Do not rewrite Auth user IDs, financial record IDs, broker UUIDs, origin device IDs, event IDs, timestamps, or media object paths as part of the initial center assignment.
+
+### Migration design consequence
+
+A safe rollout cannot be a one-step blanket addition of NOT NULL center_id columns. The live schema has existing rows, globally unique indexes, a singleton settings row, and functions/triggers that assume global scope. The rollout must be staged:
+
+1. **Additive identity layer:** create a centers registry and add nullable center_id columns/foreign keys first; keep legacy behavior operational while no new center can yet access shared data.
+2. **Explicit legacy assignment:** identify the existing active admin as the legacy center manager from trusted profile state; create exactly one legacy center and assign existing profiles and all existing center-owned rows to it in a transaction. Preserve every existing row identifier and credential. This is a production data migration and requires explicit approval.
+3. **Backfill validation:** assert zero unassigned rows in every center-owned table, no cross-center foreign-key pairs, and no duplicate keys under proposed center-aware indexes.
+4. **Dual-compatible routines and RLS:** update policies, SECURITY DEFINER functions, triggers, storage policies, and Edge Functions together; eliminate permissive global policies rather than layering a restrictive policy that OR-combines with them.
+5. **Per-center settings and indexes:** convert singleton device settings and global uniqueness/index assumptions only after compatibility reads/writes and rollback paths are proven.
+6. **Enforcement:** only after two-center integration tests and offline outbox/backup/media tests pass should center_id become NOT NULL and old global authorization paths be removed.
+
+### Safety status
+
+This inventory is observational only. No production rows, Auth users, policies, functions, triggers, indexes, storage objects, or migration ledger entries were changed. No Supabase branch was created. The live legacy center assignment has not been performed.
