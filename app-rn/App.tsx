@@ -5541,6 +5541,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance>0?'صراف به ما بدهکار است':'ما به صراف بدهکار هستیم'}</Text></View>
     <Text style={{fontWeight:'700',color:x.balance>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
    </Card.Content></Card>))}
+   {!isEmployee&&<Button mode="outlined" icon="swap-horizontal" onPress={()=>openTransfer('customer')} style={{marginTop:18}}>انتقال بین حساب‌ها</Button>}
    <Button mode="outlined" icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} loading={loading} style={{marginTop:18}}>به‌روزرسانی بیلانس از سرور</Button>
   </ScrollView>
   <Portal><Dialog visible={selectedBalance!==null} onDismiss={()=>setSelectedBalance(null)} style={styles.dialog}>
