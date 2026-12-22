@@ -4487,6 +4487,8 @@ type ExchangeParty = { id: number; name: string };
 function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
   const [rates, setRates] = useState<ExchangeRate[]>([]);
+  const [convertAmount, setConvertAmount] = useState('');
+  const [convertCurrency, setConvertCurrency] = useState('USD');
   const [trades, setTrades] = useState<ExchangeTrade[]>([]);
   const [selectedTrade, setSelectedTrade] = useState<ExchangeTrade|null>(null);
   const [tradeQuery,setTradeQuery]=useState('');
@@ -4525,6 +4527,9 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
 
   const filteredTrades=trades.filter(t=>(tradeFilter==='ALL'||t.direction===tradeFilter)&&[t.currency_code,t.counter_currency_code||'AFN',t.customer_name||'',t.broker_name||'',t.note||'',t.date,String(t.foreign_amount),String(t.afn_amount)].join(' ').toLowerCase().includes(tradeQuery.trim().toLowerCase()));
   const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const convertRate = rates.find(r => r.currency_code === convertCurrency);
+  const convertedAmount = Number(convertAmount.replace(/,/g,''));
+  const convertedResult = convertRate && Number.isFinite(convertedAmount) && convertedAmount > 0 ? convertedAmount / convertRate.sell_rate : null;
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const chooseCurrency = (code: string) => {
     const nextCounter=code===counterCurrency?(code==='AFN'?'USD':'AFN'):counterCurrency;
@@ -4619,6 +4624,19 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           <View style={{flexDirection:'row-reverse',gap:4}}>{!isEmployee&&<><Button compact onPress={()=>{setRateCode(r.currency_code);setRateName(r.currency_name);setBuyRate(String(r.buy_rate));setSellRate(String(r.sell_rate));setRateOpen(true);}}>ویرایش</Button><Button compact textColor="#FF9B9B" onPress={()=>Alert.alert('حذف ارز', 'آیا ارز '+r.currency_code+' از فهرست نرخ‌ها حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM exchange_rates WHERE currency_code=?',r.currency_code);await db.runAsync('DELETE FROM rate_history WHERE currency_code=?',r.currency_code);await load();}}])}>حذف</Button></>}</View>
         </View>)}
         {!isEmployee&&<Button mode="outlined" icon="plus" onPress={()=>{setRateCode('');setRateName('');setBuyRate('');setSellRate('');setRateOpen(true);}} style={{marginTop:12}}>ثبت نرخ جدید</Button>}
+      </Surface>
+      <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginTop:12}}>
+        <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>تبدیل افغانی به ارز دیگر</Text>
+        <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>مبلغ افغانی را وارد کنید و ارز مقصد را انتخاب نمایید. محاسبه بر اساس نرخ فروش ثبت‌شده است و هیچ معامله یا تغییری در بیلانس ثبت نمی‌کند.</Text>
+        <TextInput mode="outlined" label="مبلغ به افغانی" value={convertAmount} onChangeText={setConvertAmount} keyboardType="decimal-pad" style={[styles.formInput,{marginTop:12}]}/>
+        <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginTop:8}}>ارز مقصد</Text>
+        <View style={[styles.currencyChoices,{marginTop:8,flexWrap:'wrap'}]}>
+          {rates.map(r=><Chip key={r.currency_code} selected={convertCurrency===r.currency_code} onPress={()=>setConvertCurrency(r.currency_code)}>{r.currency_code}</Chip>)}
+        </View>
+        {convertRate ? <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:14,marginTop:12}}>
+          <Text style={{color:colors.muted,textAlign:'right'}}>نرخ فروش: هر ۱ {convertCurrency} = {money(convertRate.sell_rate)} افغانی</Text>
+          <Text style={{color:colors.secondary,textAlign:'right',fontSize:22,fontWeight:'800',marginTop:6}}>{convertedResult===null?'—':money(convertedResult)+' '+convertCurrency}</Text>
+        </Surface> : <Text style={{color:colors.muted,textAlign:'right',marginTop:10}}>برای این ارز هنوز نرخ فروش ثبت نشده است.</Text>}
       </Surface>
       {isEmployee&&showManagerData&&<View style={[styles.currencyChoices,{marginTop:12}]}><Chip selected={employeeScope==='mine'} onPress={()=>setEmployeeScope('mine')}>معاملات خودم</Chip><Chip selected={employeeScope==='center'} onPress={()=>setEmployeeScope('center')}>معاملات مرکز</Chip></View>}
       <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:22,marginBottom:12}}>        <Text variant="titleMedium" style={{color:colors.text}}>آخرین معاملات</Text>
