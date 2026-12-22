@@ -420,3 +420,25 @@ These five SQL sources are no longer classified as missing/unresolved. They are 
 The project currently has no Supabase development branches. A disposable branch would be a suitable isolated rehearsal target, but branch creation can incur hourly charges and must be cost-checked and approved before creation. Supabase documents that branches are isolated environments and that a default branch starts without production data/storage objects; migrations build the schema. Treat any branch as disposable test infrastructure, not as a copy of production business data.
 
 No migration was applied, no branch was created, and no production data, Auth identity, storage object, or financial record was modified.
+
+
+## Additional live-ledger SQL recovery: broker cash, push and receipt refinements (read-only, 2026-12-22)
+
+The original SQL statement arrays for six further live-only migration names were recovered from `supabase_migrations.schema_migrations`:
+
+- `20261218102041 / include_alias_assigned_broker_remittance_cash`: replaces `get_broker_physical_cash_balances()`. Its cash calculation includes incoming paid remittances attributed to `coalesce(forwarded_broker_uuid, broker_uuid)`, outgoing broker remittances, fees, customer payments, exchange entries, expenses and daily opening balances. Keep alias/forwarded-broker attribution and the existing role/module/device gate.
+- `20261218162845 / fix_remittance_counter_trigger_permissions`: marks `guard_remittance_tracking_number()` SECURITY DEFINER and sets an empty search_path. Preserve this trigger execution model while reviewing direct EXECUTE grants separately.
+- `20261219204154 / notify_broker_on_manager_remittance`: introduces manager/employee-aware incoming-remittance push event selection and writes to the outbox before calling the dispatcher. The SQL still calls the dispatcher using only an event ID and Content-Type header, so it is not an authenticated service-to-service design.
+- `20261219205413 / replace_remittance_notifications_with_three_events`: changes the event constraint to incoming_received, incoming_paid, outgoing_paid and outgoing_cancelled; replaces trigger logic to emit incoming events on insert and outgoing terminal events on status transition. Preserve the transition semantics and idempotent outbox key.
+- `20261220055206 / allow_manager_created_remittance_receipts_for_assigned_brokers`: changes receipt recipient matching to accept the forwarded broker when present, otherwise canonical broker. This intermediate rule is superseded by the later UUID matching correction, which allows either canonical or forwarded UUID to match.
+- `20261220122750 / route_paid_center_remittance_push_to_creator`: adds nullable `recipient_user_id` to the outbox; replaces the push-device policy with an approved-device check and restricts manager push devices to null broker UUID; updates paid center-sent events to target the original creator where appropriate; and revokes direct EXECUTE on the trigger function from PUBLIC/anon/authenticated.
+
+### Important policy interaction
+
+The later migration drops and recreates `Users manage own approved broker push devices`, but the live catalog audit also found a second older permissive `Users manage own approved push devices` policy. Because permissive policies are OR-combined, the older policy can still broaden access. A tenant migration must consolidate the complete policy set, not merely copy the later policy.
+
+### Updated reconciliation status
+
+The live ledger now provides exact original SQL for eleven names previously treated as unresolved (five in the preceding section and six here). Remaining items still need source recovery or catalog-level comparison, including any live-only migration names not yet reconciled. A ledger statement is authoritative evidence of what the live migration history recorded, but it does not by itself prove that the current object definition still equals that historical statement after later replacements.
+
+No SQL was executed from the recovered statement arrays. They were read as text only; no migration, grant, policy, function, record, or push setting was changed.
