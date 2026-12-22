@@ -612,5 +612,11 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 ### Legacy backup restore notice — 2026-12-22
 - Restore continues to accept backup formats v1 and v2 without applying v3-only table-manifest and row-count validation. The restore screen now explains this limitation before selection, and a successful v1/v2 restore repeats the notice in its result message.
 - Regression assertions cover both the persistent UI notice and the post-restore warning. Source commit `7438d65a9a4844d6f5ddae51d60f2327643a1cf5`; test commit / current branch head `4fcc7fd122862710b96969ee4bd5b56c285ff20a`.
-- GitHub Actions run `51037680684` was queued/in progress when this note was written; do not mark the change CI-verified until it completes successfully.
+- GitHub Actions run `51037680684` was cancelled when a newer documentation commit superseded it. The subsequent run `51037765656` on documentation commit `f72bed39cc9048a495fa8dee1da461cd0df874a6` completed successfully; dependency installation, TypeScript check, and accounting tests all passed. The tested tree includes source commit `7438d65a9a4844d6f5ddae51d60f2327643a1cf5` and test commit `4fcc7fd122862710b96969ee4bd5b56c285ff20a`.
 - No actual legacy user backup has been restored on a physical device. v1/v2 compatibility remains source-level plus CI coverage, not a device-tested guarantee.
+
+
+### Legacy backup warning CI result — 2026-12-22
+- Superseding GitHub Actions run `51037765656` completed successfully on `f72bed39cc9048a495fa8dee1da461cd0df874a6`, including the legacy restore UI and post-restore notice plus regression assertions. All configured CI steps passed.
+- The exact code/test commits are `7438d65a9a4844d6f5ddae51d60f2327643a1cf5` and `4fcc7fd122862710b96969ee4bd5b56c285ff20a`. Documentation-only follow-up is `f72bed39cc9048a495fa8dee1da461cd0df874a6`.
+- This confirms automated checks only. No physical device restore or actual user-supplied v1/v2 backup has been tested.
