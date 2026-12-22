@@ -112,3 +112,27 @@ Before authoring or applying a production migration:
 4. Rehearse from a database branch matching the live schema; do not infer a safe baseline from the repository's migration directory alone.
 
 No DDL, DML, Edge Function deployment, Storage change, or Auth operation was executed during this inventory.
+
+## Migration reconciliation and tenant-column check (read-only, 2026-12-22)
+
+The branch tree and live migration ledger were fetched again and compared by normalized migration name:
+
+- Repository: 82 migration files.
+- Live ledger: 68 applied entries.
+- Exact normalized name matches: 47.
+- Repository filenames without an exact live-ledger name match: 35.
+- Live ledger names without an exact repository filename match: 20.
+- No duplicate normalized migration filenames were found.
+
+This is a name-level comparison only, not a claim that the 35 files are unapplied or that the 20 live entries are missing SQL. Several entries are clearly legacy-numbered files whose live ledger versions use timestamped versions or different names. Other live-only names (for example, broker cash attribution, receipt-read state, and push-routing changes) need their SQL definitions located in repository history or compared against current live definitions. The current directory cannot safely be replayed as-is.
+
+A read-only information_schema.columns query across all 13 application tables confirmed that none currently has a center_id or tenant_id column. The existing global user_profiles, financial_records, broker, activity, cash, push, and support structures therefore do not yet provide a relational tenant boundary.
+
+### Required next reconciliation work
+
+- Map each live ledger version to its exact source SQL/commit, including renamed legacy migrations.
+- For every live-only ledger name, locate the corresponding SQL in Git history or document the live-only change and reproduce its definition in a clean baseline if needed.
+- Compare the actual live definitions (not just names) for policies, routines, triggers, indexes, constraints, and storage policies against the intended baseline.
+- Only after the map is complete, create a disposable database branch from the live schema and rehearse additive center schema/backfill plus rollback/restore checks.
+
+No production migration, SQL write, Auth operation, Edge Function deployment, or Storage mutation was performed. The feature remains unimplemented and production deployment remains blocked pending explicit approval.
