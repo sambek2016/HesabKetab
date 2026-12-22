@@ -378,3 +378,19 @@ test('offline cash estimate remains explicitly partial rather than a reconciled 
  assert.ok(app.includes('Offline fallback sums local movements only; it cannot include server-only opening balances.'),'offline cash must retain its limitation notice');
  assert.ok(app.includes('system_closing,amount counted_closing,NULL difference'),'local counted-close history must not invent book balance or variance');
 });
+
+
+test('full offline backup and restore retain the three local cash ledgers',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const schemaStart=app.indexOf('CREATE TABLE IF NOT EXISTS local_cash_counts');
+ const schemaEnd=app.indexOf('CREATE TABLE IF NOT EXISTS cloud_sync_inbox',schemaStart);
+ assert.ok(schemaStart>=0&&schemaEnd>schemaStart,'all local cash tables must be part of SQLite initialization');
+ const schema=app.slice(schemaStart,schemaEnd);
+ for(const table of ['local_cash_counts','local_cash_movements','local_cash_attributions']){
+  assert.ok(schema.includes('CREATE TABLE IF NOT EXISTS '+table),table+' must be created locally');
+  assert.ok(app.includes('tables[table]=rows'),'backup must serialize dynamically discovered local tables');
+  assert.ok(app.includes('const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)'), 'restore must accept compatible tables present in the backup');
+ }
+ assert.ok(app.includes('for(const table of [...importTables].reverse())await db.runAsync(\'DELETE FROM "\'+table+\'"\')'),'restore must clear existing rows before re-importing backup rows');
+});
