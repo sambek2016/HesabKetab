@@ -643,3 +643,13 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Added a regression test asserting the fresh-install local-only startup path, Supabase bypass, synthetic local identity, and SQLite initialization ordering. Commit: 9ff4441be7ae02ef100da3e7f12f2d413b0bc700.
 - CI for the immediately preceding source revision (commit ef1ae0744ad2b33ff90a60d5d7dfd8b59e85203e) completed successfully: TypeScript check and accounting tests both passed. The new startup regression test still requires its own CI result.
 - NOT device-verified: actual Android installation, force-stop/cold relaunch, airplane-mode interaction, backup file sharing, destructive restore, and post-restore data/media inspection. These require running the app on a physical/emulated Android device; GitHub source checks cannot establish them. No APK was built and no production/server configuration was changed.
+
+
+## Phase 2/5 — Dakhlak screen and workflow parity audit (2026-12-22)
+- Re-read the compiled APK reverse-engineering notes and current React Native navigation/screen dispatcher. The supplied APK is Flutter AOT; no editable Dart source is present, so route strings cannot establish business-rule parity.
+- Confirmed dedicated React Native routes/screens for customers, brokers, exchange, remittances, payments, expenses, reports, balance, reminders, activity, backup, products, sales invoices, settings, appearance, PIN, employees/devices, and support.
+- Classified product catalogue and sales invoice support as partial; purchase invoices/supplier payables, standalone double-entry journal, managed category master, full unit catalog/conversions, Dakhlak transfer taxonomy, and confirmed dashboard/report formulas remain unresolved.
+- Explicitly documented that party ledgers/audit logs are not a general journal, account transfers are not automatically cash transfers, and local backup is not Dakhlak cloud-backup parity.
+- Added detailed matrix and acceptance evidence requirements in `dakhlak-port/SCREEN_PARITY_AUDIT_2026-12-22.md` (commit 20fc83d483aa3961c85def435c725431b7f2fd39).
+- No feature behavior was guessed or changed in this audit. No APK was built and no production/server/Supabase resources were changed.
+- This is a source-level parity inventory, **not** a full parity sign-off. Field-by-field and role-by-role verification still needs a running Dakhlak app or source screenshots/videos plus expected accounting examples.
