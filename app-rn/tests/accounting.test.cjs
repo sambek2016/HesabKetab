@@ -942,6 +942,9 @@ test('backup restore validates embedded media manifest and legacy paths before w
  const end=app.indexOf('return <View style={styles.screen}>',start);
  assert.ok(start>=0&&end>start,'backup restore handler must exist');
  const restore=app.slice(start,end);
+ const requiredTables=restore.indexOf("const requiredBackupTables=['customers','brokers','payments','expenses','exchange_transactions','remittances','audit_logs']");
+ const missingTableGuard=restore.indexOf('if(missingBackupTables.length)throw new Error(');
+ assert.ok(requiredTables>=0&&missingTableGuard>requiredTables&&missingTableGuard<restore.indexOf('const mediaMap=new Map<string,string>()'),'incomplete backups must be rejected before media writes or database changes');
  const manifest=restore.indexOf('const embeddedMediaPaths=new Set<string>()');
  const manifestValidation=restore.indexOf("typeof file.originalPath!=='string'||!file.originalPath.trim()||typeof file.base64!=='string'||!validBase64(file.base64)");
  const duplicateValidation=restore.indexOf("if(embeddedMediaPaths.has(file.originalPath))");
