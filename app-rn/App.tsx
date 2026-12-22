@@ -4516,6 +4516,8 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [customerListOpen,setCustomerListOpen]=useState(false);
   const [brokerListOpen,setBrokerListOpen]=useState(false);
 
+  useEffect(()=>{if(rates.length>0&&!rates.some(r=>r.currency_code===convertCurrency))setConvertCurrency(rates[0].currency_code);},[rates,convertCurrency]);
+
   const load = useCallback(async () => {
     setRates(await db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'));
     const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?))':'WHERE (t.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL) OR (t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id)))';
