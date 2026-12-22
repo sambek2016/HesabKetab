@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import { initLlama } from 'llama.rn';
@@ -205,7 +205,6 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
         </Card>
         {!!error && <Text style={{ color: '#B42318', textAlign: 'right' }}>{error}</Text>}
       </ScrollView>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} />
     </View>
   );
 }
