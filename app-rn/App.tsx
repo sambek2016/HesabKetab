@@ -1,3 +1,4 @@
+import OfflineAssistantScreen from './OfflineAssistantScreen';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import { ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing } from 'react-native';
@@ -720,7 +721,7 @@ async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<bool
  }
 }
 
-type ModuleKey = 'dashboard' | 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about';
+type ModuleKey = 'assistant' | 'dashboard' | 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
 
 
@@ -1136,6 +1137,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
 }
 
 const menuItems: { key: ModuleKey; title: string; icon: string; color: string; description: string }[] = [
+  { key: 'assistant', title: 'دستیار هوشمند', icon: 'robot-outline', color: colors.cyan, description: 'پرسش و پاسخ هوشمند روی همین گوشی، بدون اینترنت' },
   { key: 'exchange', title: 'خرید و فروش ارز', icon: 'swap-horizontal', color: colors.cyan, description: 'ثبت معاملات خرید و فروش ارز' },
   { key: 'remittances', title: 'حواله‌ها', icon: 'send', color: colors.violet, description: 'ثبت و پیگیری حواله‌های ورودی و خروجی' },
   { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.teal, description: 'مشاهده نقدینه، طلب‌ها و بدهی‌ها' },
@@ -3160,7 +3162,7 @@ function AppShell() {
   const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}].filter(x=>isAdmin||allowedModules.includes(x.key));
   const canSee=(key:ModuleKey)=>{
    if(isAdmin)return true;
-   if(key==='dashboard')return true;
+   if(key==='dashboard'||key==='assistant')return true;
    if(['inbox','devices','employees'].includes(key))return false;
    if(key==='about')return true;
    if(key==='parties')return allowedModules.some(module=>['parties','customers','brokers'].includes(module));
@@ -3170,7 +3172,7 @@ function AppShell() {
   };
   return <View style={styles.root}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
-   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId||''} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} allowedModules={allowedModules}/> :
+   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='assistant'?<OfflineAssistantScreen onBack={goBack}/> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId||''} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} allowedModules={allowedModules}/> :
     screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} brokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
