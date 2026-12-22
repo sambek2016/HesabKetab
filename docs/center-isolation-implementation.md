@@ -1,0 +1,45 @@
+# Center isolation implementation audit
+
+Branch: `feature/center-isolation`  
+Base: `react-native-port` at `6218da3accd389479889e0299e321d0cab38bfff`
+
+## Safety boundary
+
+This branch is an isolated development branch. No production schema, Auth user, financial row, storage object, or active manager account has been changed. Do not apply migrations to the live Supabase project until the full migration and regression plan has been reviewed and explicitly approved.
+
+The existing manager must keep the same Auth user ID, email/login, password, role, device approvals, permissions, and historical records. Existing records must remain attached to the original center; no destructive backfill or data reset is permitted.
+
+## Confirmed current architecture
+
+- `public.user_profiles` has `admin | employee` roles and no center/tenant key.
+- The current live project reports 1 active admin, 2 employee profiles, 13 public tables, and 77 `financial_records` rows. Counts only; no user identifiers or financial payloads were read for this audit.
+- `public.is_active_admin()` is global: it checks whether the caller is an active admin, not which center owns the data.
+- Existing admin RLS policies on `financial_records`, `broker_accounts`, `broker_account_sources`, `daily_cash_openings`, `daily_cash_closings`, `activity_logs`, `user_profiles`, device settings and support flows are not tenant-scoped.
+- `financial_records` is a shared JSON record store. Current uniqueness is based on `source_table, local_id, origin_device_id`; it has no tenant key.
+- Broker identities and employee assignments are global UUID relationships.
+- The mobile sync code uploads many SQLite tables into `financial_records`; offline queue/outbox and local SQLite account switching must also be considered.
+- `create-employee` creates employee Auth users, but there is no center-creation flow.
+- RPCs, triggers, storage policies, push notifications/outbox, activity history, daily cash functions, and remittance helpers also need tenant checks.
+
+## Required design
+
+1. Add a first-class `centers` table with immutable UUID identity and creator/creation metadata.
+2. Add `center_id` to profiles and every center-owned server table. Add tenant identity to broker accounts, broker aliases, financial records, daily cash, activity, device controls, support (if center-visible), push routing and other tenant-owned records.
+3. Backfill every existing profile and every existing row to one legacy center, using the existing active manager as its owner. Preserve all row IDs, payloads, timestamps, and relationships. The backfill must be deterministic and fail closed if ownership is ambiguous.
+4. Replace global admin authorization with a private helper that verifies active admin AND matching `center_id`. Employee authorization must verify the employee's center and assigned broker belong to the same center.
+5. Audit and replace every RLS policy, view, RPC, trigger, Edge Function, storage policy and push query that reads or writes tenant-owned data. A client-supplied `center_id` is never trusted as authorization.
+6. Create a new manager through a server-side Edge Function. Only the current center admin may request it. Create a separate Auth user, profile, and empty center atomically or with compensating cleanup. Never update or reassign the caller's profile.
+7. Partition local SQLite data and pending sync outbox by authenticated center/account. A sign-in to another center must never upload or display the previous account's unsent rows. Do not delete existing local data as a shortcut.
+8. Add regression tests for cross-center SELECT/INSERT/UPDATE/DELETE, broker alias collisions, forwarded remittances, receipts/photos, daily balances, activity, notifications, offline queues, and account switching.
+
+## Implementation sequence
+
+- Phase A: inventory all public tables, RLS policies, SQL functions/triggers, storage buckets/policies, Edge Functions, and every mobile query/sync table.
+- Phase B: design additive tenant schema and a non-destructive legacy-center backfill; validate on a disposable Supabase branch/database.
+- Phase C: implement tenant-aware SQL helpers, policies, RPCs, triggers, and storage rules; add automated cross-tenant denial tests.
+- Phase D: implement server-side center creation and account-scoped mobile UI/session/local-sync behavior.
+- Phase E: run migration rehearsal, data-count and relationship checks, security advisors, and full build/tests; only then prepare a production migration for explicit approval.
+
+## Current status
+
+Audit has confirmed that adding only a UI or a new Auth user would be unsafe. No production changes have been made. Implementation is intentionally gated on completing the table/function/storage/sync inventory and validating the legacy-center backfill.
