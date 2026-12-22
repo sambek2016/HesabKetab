@@ -851,3 +851,18 @@ test('remittance forwarding serializes duplicate operations and releases its loc
  assert.ok(forward.indexOf('forwardMutationLock.current=true;')<forward.indexOf('await db.withTransactionAsync'),'forwarding must lock before the first asynchronous write');
  assert.ok(forward.includes('finally{forwardMutationLock.current=false;setForwardSaving(false);}'),'forwarding lock must release on success and failure');
 });
+
+
+test('customer manual ledger adjustments serialize rapid duplicate submissions',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const start=app.indexOf('function CustomersScreen'),end=app.indexOf('function BrokerCashBalanceCard',start);
+ const block=app.slice(start,end);
+ const p=block.indexOf('const saveEntry=async()=>{');
+ const q=block.indexOf('const scopedCustomers=',p);
+ const save=block.slice(p,q);
+ assert.ok(block.includes('const customerEntrySaveLock=useRef(false)'),'customer manual ledger needs a synchronous save lock');
+ assert.ok(save.includes('customerEntrySaveLock.current)return;'),'duplicate customer adjustments must be rejected');
+ assert.ok(save.indexOf('customerEntrySaveLock.current=true;')<save.indexOf('await db.runAsync'),'customer ledger lock must be acquired before the insert');
+ assert.ok(save.includes('finally{customerEntrySaveLock.current=false;setSaving(false);}'),'customer ledger lock must release in finally');
+ assert.ok(save.includes('INSERT INTO customer_manual_ledger'),'manual adjustment must remain a customer ledger entry');
+});
