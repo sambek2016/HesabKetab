@@ -461,8 +461,8 @@ test('offline cash count screen uses the latest opening in current form and hist
  const start=app.indexOf('const loadClosing=useCallback');
  const end=app.indexOf('const saveOpeningBalance=',start);
  const code=app.slice(start,end);
- assert.match(code,/record_type=\\'OPENING\\' ORDER BY record_date DESC LIMIT 1/,'current opening must use the latest local opening');
- assert.match(code,/o\.record_type=\\'OPENING\\' ORDER BY o\.record_date DESC LIMIT 1/,'closing history must show the latest opening baseline');
+ assert.match(code,/record_type=\\'OPENING\\' AND record_date<=\? ORDER BY record_date DESC LIMIT 1/,'current opening must use the latest local opening no later than the selected closing date');
+ assert.match(code,/o\.record_type=\\'OPENING\\' AND o\.record_date<=c\.record_date ORDER BY o\.record_date DESC LIMIT 1/,'closing history must show the latest opening baseline no later than each closing date');
 });
 
 
