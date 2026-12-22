@@ -458,3 +458,50 @@ This closes the *source-location* gap for the identified live-only entries. It d
 The Supabase organization currently has no development branches. The Supabase branch cost quote for this project is **$0.01344 per hour**. Branch creation has not been performed. The user must explicitly approve this hourly cost before a disposable rehearsal branch is created. The branch should be used only for schema/migration rehearsal and synthetic test data; do not copy production business data or storage objects into it.
 
 The live project remains read-only for this feature. No migration was applied, no branch was created, and no existing manager account, credential, device approval, local SQLite database, financial row, or storage object was changed.
+
+
+## React Native account-switching and SQLite sync code review (read-only, 2026-12-22)
+
+Reviewed `app-rn/App.tsx`, `app-rn/supabase.ts`, and `app-rn/sync-orchestrator.ts` on `feature/center-isolation`.
+
+### Confirmed local database behavior
+
+- `Root` mounts one fixed `SQLiteProvider databaseName="hesab-ketab-rn.db"` outside `AuthGate`. All authenticated users on this app installation therefore share the same SQLite file.
+- The local outbox primary key is `(source_table, local_id)`; inbox is keyed by remote record ID; sync links are keyed by `(source_table, origin_device_id, remote_local_id)`. None carries a center/account namespace.
+- Local business tables (customers, ledgers, remittances, payments, expenses, brokers, rates, etc.) share that same database.
+- Sign-out clears the cached session/profile/device-approval keys and local Supabase auth session, but does not clear the SQLite database. This is valuable for preserving legacy data and queued work, and must not be changed to a destructive wipe.
+- SecureStore profile/session/device-approval keys are singleton keys, and the device fingerprint key is also global to the installation, not namespaced by user or center.
+
+### Critical cross-account outbox risk
+
+- `AuthGate` restores whichever authenticated/cached session is active, while the same SQLite outbox remains mounted across sign-in changes.
+- `syncPendingToCloud` reads pending outbox rows from the shared database and uploads them using the currently active Supabase client/session. The row identity and link lookups are not qualified by a center/account key.
+- Employee-specific ownership filters reduce some cases, but the manager path processes all allowed pending rows; the outbox itself does not retain a cryptographically/server-verified owner-center identity.
+- Consequently, if a second manager/center account is introduced on the same installation, pending changes left by the previous account could be retried under the newly active account. This is a concrete reason not to enable multi-center account switching before local partitioning is implemented and tested.
+
+### Additional sync partition requirements
+
+- Namespace the existing legacy database as the original center without renaming, deleting, clearing, or reassigning its rows.
+- For a new center, use a separate SQLite file/namespace selected only after the server returns and verifies the immutable center UUID. Never accept a client-selected center UUID as authorization.
+- Scope outbox, inbox, links, sync cursors, broker alias mappings, Realtime channels, backup/restore and media references to that verified center.
+- Before upload, prove each pending item belongs to the current center using durable local namespace metadata plus server-side center membership; never infer ownership solely from current session or role.
+- On sign-out/account change, stop timers and Realtime listeners, drain or quarantine pending work without replaying it into another center, and retain the legacy DB intact.
+- SecureStore session/profile/device approval and any per-account local lock state must be keyed by immutable user/center identity. The device fingerprint can remain device-level only if server device registrations are explicitly modeled per user and center.
+
+### Relevant implementation references
+
+- SQLite schema and outbox: `App.tsx` around lines 834-884.
+- Account/session restoration and global SecureStore keys: around 1174-1224.
+- Profile/device approval caching: around 1225-1293.
+- Upload filtering and identity mapping: around 1455-1577 and 1646-1810.
+- Pull cursor and inbox merge: around 2053-2085 and 2316-2385.
+- Shared sync timer/Realtime lifecycle: around 2395-2434.
+- Sign-out leaves SQLite untouched: around 2450.
+- Fixed database mount: around 2497-2500.
+- Bidirectional sync deliberately runs upload and pull independently: `sync-orchestrator.ts`.
+
+### Migration filename comparison correction
+
+A fresh raw comparison of the current branch directory (82 SQL files) against the live migration ledger (68 entries) shows 32 repository filenames and 17 ledger names without a direct normalized filename match when only numeric prefixes and `.sql` are removed. Several of these are known historical aliases whose SQL source was recovered separately (for example, numbered legacy files, daily cash openings, broker cash functions and the live-only entries documented above). Therefore, the raw unmatched counts are not evidence that 32 files were never applied or 17 ledger entries have no source. The duplicate normalized live name `allow_forwarded_remittance_payment` remains two distinct versions and must be compared as an ordered pair. The earlier 31/16 summary used a different alias/matching pass; this raw comparison is recorded to avoid presenting either count as a definitive execution gap.
+
+No app code, SQLite data, SecureStore values, user account, production schema or migration ledger was changed during this review.
