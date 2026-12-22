@@ -3383,10 +3383,12 @@ type DashboardSnapshot={
  fxProfit:{currency_code:string;counter_currency_code:string;profit:number;matchedAmount:number;unmatchedAmount:number}[];
  feeNet:{currency_code:string;income:number;expense:number;net:number}[];
  topAccounts:{id:number;name:string;volume:number;kind:string}[];
+ cashBalances:{currency_code:string;amount:number}[];
+ cashSourceError:string;
 };
 function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assignedBrokerUuid,allowedModules}:{onOpen:(key:ModuleKey)=>void;isAdmin:boolean;currentUserId:string;assignedBrokerId:number|null;assignedBrokerUuid:string|null;allowedModules:ModuleKey[]}) {
  const db=useSQLiteContext();
- const [snapshot,setSnapshot]=useState<DashboardSnapshot>({trades:{count:0,buy:0,sell:0,volume:0},remittances:{count:0,incoming:0,outgoing:0,pending:0},payments:{received:0,paid:0},expenses:{amount:0,count:0},customers:0,brokers:0,rates:[],recent:[],weekly:[],fxProfit:[],feeNet:[],topAccounts:[]});
+ const [snapshot,setSnapshot]=useState<DashboardSnapshot>({trades:{count:0,buy:0,sell:0,volume:0},remittances:{count:0,incoming:0,outgoing:0,pending:0},payments:{received:0,paid:0},expenses:{amount:0,count:0},customers:0,brokers:0,rates:[],recent:[],weekly:[],fxProfit:[],feeNet:[],topAccounts:[],cashBalances:[],cashSourceError:''});
  const [loading,setLoading]=useState(true);
  const [loadError,setLoadError]=useState('');
  const todayKey=today();
@@ -3433,7 +3435,14 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
    ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
    const fxProfit=calculateWeightedFxProfit(profitTrades,monthStart,todayKey);
    const topAccounts=topCustomers.map(x=>({id:x.id,name:x.name,volume:Number(x.volume)||0,kind:'مشتری'}));
-   setSnapshot({trades,remittances,payments,expenses:{amount:expenseRow?.amount||0,count:expenseRow?.count||0},customers:customerRow?.count||0,brokers:brokerRow?.count||0,rates,recent,weekly,fxProfit,feeNet,topAccounts});
+   let cashBalances:{currency_code:string;amount:number}[]=[];let cashSourceError='';
+   try{
+    if(!supabase)throw new Error('برای دریافت موجودی نقد زنده، اتصال سرور لازم است.');
+    if(isAdmin){const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;cashBalances=(Array.isArray(data)?data:[]).map((x:any)=>({currency_code:String(x.currency_code),amount:Number(x.amount)||0}));}
+    else if(assignedBrokerUuid){const {data,error}=await supabase.rpc('get_broker_physical_cash_balances');if(error)throw error;cashBalances=(Array.isArray(data)?data:[]).filter((x:any)=>String(x.broker_uuid)===String(assignedBrokerUuid)).map((x:any)=>({currency_code:String(x.currency_code),amount:Number(x.amount)||0}));}
+    else throw new Error('شناسهٔ صراف برای دریافت موجودی مشخص نیست.');
+   }catch(e){cashSourceError=e instanceof Error?e.message:'موجودی نقد دریافت نشد.';}
+   setSnapshot({trades,remittances,payments,expenses:{amount:expenseRow?.amount||0,count:expenseRow?.count||0},customers:customerRow?.count||0,brokers:brokerRow?.count||0,rates,recent,weekly,fxProfit,feeNet,topAccounts,cashBalances,cashSourceError});
   }catch(e){setLoadError('بارگذاری داشبورد انجام نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}
   finally{setLoading(false);}
  },[db,todayKey,isAdmin,currentUserId,assignedBrokerId,assignedBrokerUuid,allowedModules]);
@@ -3485,10 +3494,9 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     {snapshot.topAccounts.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>هنوز فعالیتی برای رتبه‌بندی حساب‌ها ثبت نشده است.</Text>:snapshot.topAccounts.map((x,i)=><View key={x.id} style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:6,borderBottomWidth:1,borderBottomColor:colors.outline}}><Text style={{color:colors.text}}>{i+1}. {x.name}</Text><Text style={{color:colors.secondary,fontWeight:'700'}}>{money(x.volume)}</Text></View>)}
     <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>رتبه‌بندی بر اساس حجم ثبت‌شدهٔ خرید و فروش و دریافت‌وپرداخت مشتریان است، نه میزان سود یا اعتبار حساب.</Text>
    </Surface>
-   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:8}}>
-    <Text style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>بیلانس و نقدینه</Text>
-    <Text style={{color:colors.muted,textAlign:'right',lineHeight:22}}>جزئیات موجودی، طلب و بدهی و نقدینه در بخش بیلانس نمایش داده می‌شود.</Text>
-    <Button mode="contained" onPress={()=>onOpen('balance')} buttonColor={colors.teal}>بازکردن بیلانس</Button>
+   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:9}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>بیلانس نقد واقعی</Text><Button compact mode="text" onPress={()=>onOpen('balance')} textColor={colors.secondary}>جزئیات بیلانس</Button></View>
+    {snapshot.cashBalances.length===0?<Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{snapshot.cashSourceError||'موجودی نقد دریافت نشد.'}</Text>:snapshot.cashBalances.map(x=><View key={x.currency_code} style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:5}}><Text style={{color:colors.muted}}>{x.currency_code}</Text><Text style={{color:colors.text,fontWeight:'700'}}>{money(x.amount)} {x.currency_code}</Text></View>)}
    </Surface>
    <Text style={{color:colors.muted,textAlign:'center',fontSize:10}}>آخرین تازه‌سازی: {timeOnly(new Date().toISOString())}</Text>
   </ScrollView>
