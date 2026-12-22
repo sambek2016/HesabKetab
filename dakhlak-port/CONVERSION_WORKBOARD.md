@@ -471,3 +471,5 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 
 
 - Customer-to-customer transfer review: the local transfer action writes equal-and-opposite entries to `customer_manual_ledger` inside one SQLite transaction. It does not create a payment row or physical-cash movement. A regression test now guards atomicity, both signs, and separation from cash. Validation is pending CI.
+
+- Customer and broker balance transfer regression coverage: the shared balance-screen transfer handler writes equal-and-opposite entries to the appropriate party ledger in one SQLite transaction, with no payment row or physical-cash movement. This supplements the customer-screen transfer test. CI validation is pending.
