@@ -680,3 +680,41 @@ The draft is additive only:
 - does not modify Auth identities, credentials, roles, devices, business data, existing RLS policies, triggers, routines, storage, or indexes.
 
 This draft has not been applied to Supabase and has not been tested by a database migration runner. It is a design artifact, not a deployable release. Before promotion, review whether the owner/profile invariant should be enforced by a deferred constraint trigger or a provisioning RPC, and test grants/schema ownership on a disposable database. A separate approved migration must later perform explicit legacy-center assignment and full RLS/routine replacement as one coordinated rollout.
+
+
+## Verified tenant-key and uniqueness migration plan (read-only live catalog review, 2026-12-22)
+
+The following live indexes were re-read from `pg_indexes`. They are migration dependencies, not candidates for blind replacement:
+
+| Table | Current identity/unique key | Required center-aware treatment |
+|---|---|---|
+| `financial_records` | `(source_table, local_id, origin_device_id)` | Add trusted `center_id`; retain this key within a center; audit collisions before replacing unique index with `(center_id, source_table, local_id, origin_device_id)`. Preserve record UUIDs and JSON payloads. |
+| `broker_accounts` | partial unique `(source_device_id, source_local_id)` | Add center scope to source identity uniqueness; retain rows with null source identity behavior. |
+| `broker_account_sources` | unique `(source_device_id, source_local_id)` | Add center scope; validate referenced broker belongs to the same center. |
+| `daily_cash_closings` | unique `(close_date, scope_type, broker_uuid, currency_code)` | Include center in uniqueness; enforce same-center broker and creator. |
+| `daily_cash_openings` | unique `(scope_type, coalesce(broker_uuid, zero_uuid), currency_code)` | Include center in uniqueness; preserve null-broker normalization. |
+| `remittance_number_counters` | primary key `broker_uuid` | Scope counter by center and broker; preserve existing counter values/monotonicity. |
+| `remittance_push_outbox` | unique `(source_record_id, event_type)` | Include center in idempotency identity and verify source record/broker/recipient all belong to it. |
+| `push_devices` | globally unique `expo_push_token` | Decide explicitly whether token transfer between centers is allowed; do not casually weaken global uniqueness. Enforce device/user/profile center consistency. |
+| `user_devices` | unique `(user_id, device_fingerprint)` | Keep one fingerprint per user; require the user to belong to a center and preserve existing approvals. |
+| `device_access_settings` | singleton primary key `singleton` | Replace singleton model with center-keyed settings only after copying current singleton values to the legacy center. |
+| `user_profiles` | primary key `user_id` | Keep one profile per Auth identity; add center membership and same-center broker assignment enforcement. |
+
+The current live profile schema includes `user_id`, `display_name`, `role`, `broker_id`, `active`, `assigned_broker_uuid`, `allowed_modules`, and `email`. Existing profile primary key remains user identity, not center identity.
+
+The live financial row includes `id`, `source_table`, `local_id`, `payload`, `broker_id`, `created_by`, `updated_by`, `origin_device_id`, and `broker_uuid`. The center column must be server-trusted and must not be accepted as proof of authorization from the mobile client.
+
+### Required migration sequence (not executed)
+
+1. Add nullable center references to all center-owned tables without changing existing rows.
+2. Create the legacy center and assign the existing admin and employees to it in one audited transaction; preserve Auth user IDs, profile roles, broker assignments, approved devices, row IDs, timestamps, and media paths.
+3. Backfill each legacy-owned row to that legacy center. Validate creator, updater, broker, source, outbox, and recipient relationships before setting NOT NULL where applicable.
+4. Run collision checks for each proposed composite unique key; only then add replacement indexes and remove old global uniqueness where it prevents independent centers.
+5. Make broker references center-safe (prefer composite foreign keys where schema permits) so a broker UUID from one center cannot be attached to another center's employee, cash record, or remittance.
+6. Convert device settings and remittance counters while preserving the legacy values.
+7. Replace global RLS policies and SECURITY DEFINER routines in one coordinated release; verify both positive and negative access tests before enabling new-center creation.
+8. Only after server provisioning, RLS, sync, backups, media, and notification isolation pass, enable the mobile center switch and independent-center creation UI.
+
+### Explicit non-goals
+
+No existing account is re-created, renamed, re-passworded, or deactivated by this plan. No old data is moved to a new center. New centers start empty. No production SQL has been run as part of this review; the only database operations were catalog reads.
