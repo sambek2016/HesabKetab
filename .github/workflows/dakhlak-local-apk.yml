@@ -2,6 +2,13 @@ name: Build Dakhlak Local-Only Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - dakhlak-conversion
+    paths:
+      - 'app-rn/**'
+      - 'supabase/migrations/**'
+      - '.github/workflows/dakhlak-local-apk.yml'
 
 permissions:
   contents: read
