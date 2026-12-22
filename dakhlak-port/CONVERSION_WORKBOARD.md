@@ -653,3 +653,13 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Added detailed matrix and acceptance evidence requirements in `dakhlak-port/SCREEN_PARITY_AUDIT_2026-12-22.md` (commit 20fc83d483aa3961c85def435c725431b7f2fd39).
 - No feature behavior was guessed or changed in this audit. No APK was built and no production/server/Supabase resources were changed.
 - This is a source-level parity inventory, **not** a full parity sign-off. Field-by-field and role-by-role verification still needs a running Dakhlak app or source screenshots/videos plus expected accounting examples.
+
+
+### Phase 3/5 — standalone journal decision and accounting rules (2026-12-22)
+
+- Inspected the live conversion-branch SQLite schema and navigation source. Confirmed party-specific ledgers (`customer_ledger`, `customer_manual_ledger`, `broker_ledger`, `broker_exchange_ledger`, `broker_payment_ledger`) and `audit_logs`; no `journal_entries`, `journal_lines`, or standalone general-journal screen exists.
+- Decision: retain Dakhlak's journal route as a separate general-journal parity requirement. Do not describe party subledgers, cash movements, or audit logs as a double-entry general journal.
+- Documented a safe target model: journal header/lines, explicit chart of accounts, balanced posting invariant, currency-model prerequisite, atomic writes, posted-entry reversal rather than silent mutation, deterministic source identities/idempotency, auditability, role/offline behavior, and trial-balance acceptance tests.
+- No journal table, UI, generated chart of accounts, opening balance, migration, or auto-posting was implemented. Existing operational entries must not be mapped to debit/credit accounts until Dakhlak screens, account catalogue, representative balanced examples, currency rules, and correction/period-lock behavior are supplied or verified.
+- Design record: `dakhlak-port/STANDALONE_JOURNAL_DESIGN_2026-12-22.md`, commit `95befd903b3c9a13b447e2f466cdd310dbb19c27`.
+- No APK, production/Supabase, server, or existing HesabKetab app changes were made.
