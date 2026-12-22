@@ -204,3 +204,10 @@ Branch: `dakhlak-conversion`
 - Customer-to-customer, broker-to-broker and BalanceScreen account transfers use synchronous duplicate-submit locks while preserving atomic equal-and-opposite account ledger entries and avoiding physical cash movements.
 - Exchange rate save, trade save/edit and local-only trade deletion share a synchronous mutation lock. A stale trade edit aborts before dependent broker-ledger replacement unless exactly one parent trade row is updated.
 - GitHub Actions run `51004751108` for commit `9e75f14ddefdcf97523a4d213b86ba9045b40885` passed TypeScript and all 65 accounting tests. Automated CI is not physical-device/airplane-mode validation and does not establish full Dakhlak feature parity.
+
+
+## Customer ledger and remittance action concurrency — CI verified (2026-12-22)
+
+- Customer manual-ledger adjustments now prevent rapid duplicate inserts through a synchronous in-flight lock.
+- Remittance status changes use per-record locks in both local and server modes; local conditional pending-state updates and server-authoritative transition guards are preserved. Remittance forwarding is also serialized against duplicate taps.
+- Tests cover these safeguards. GitHub Actions run `51005527955` for commit `45757999bee6aa49173df3a32de446fe51771fcf` passed TypeScript and all 67 accounting tests. This does not replace real-device/airplane-mode verification.
