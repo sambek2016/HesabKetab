@@ -498,3 +498,14 @@ test('offline remittance terminal transitions are atomic, audited, and never imp
  assert.ok(!local.includes('local_cash_movements')&&!local.includes('local_cash_attributions'),'remittance status alone must not be treated as physical cash');
  assert.ok(local.includes('بدون فرض گردش نقدی'),'audit details must state that no cash movement is assumed');
 });
+
+test('manager balance screen exposes account transfer while keeping the action hidden from employees',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('function BalanceScreen');
+ const end=app.indexOf('type Broker =',start);
+ const screen=app.slice(start,end);
+ assert.ok(screen.includes("{!isEmployee&&<Button mode=\"outlined\" icon=\"swap-horizontal\" onPress={()=>openTransfer('customer')}"),'manager must have an entry point to open the transfer dialog');
+ assert.ok(screen.includes('const openTransfer=async(kind:'),'transfer dialog must load the selected party list');
+ assert.ok(screen.includes('<Dialog visible={transferOpen}'),'transfer dialog must be mounted');
+});
