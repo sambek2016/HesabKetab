@@ -1024,3 +1024,12 @@ test('customer and broker screen transfers commit equal-and-opposite ledger legs
  assert.ok(broker.includes("VALUES(?,NULL,?,?,?,?)',to.id,transferCurrency,n"),'broker destination leg must be positive and have no remittance link');
  assert.ok(!broker.includes('payments')&&!broker.includes('local_cash_movements'),'broker account transfer must not move cash');
 });
+
+
+test('financial activity export preserves transaction details for payments trades remittances and expenses',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes("SELECT category,currency_code,amount,date,details FROM ("),'financial report query must load detail text');
+ assert.ok(app.includes("['تاریخ','بخش','ارز','مبلغ','جزئیات']"),'financial report export must include a details column');
+ assert.ok(app.includes("x.details||''"),'financial report export must retain each row detail');
+});
