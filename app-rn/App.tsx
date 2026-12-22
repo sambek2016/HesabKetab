@@ -3876,6 +3876,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [forwardFee,setForwardFee]=useState('0');
  const [forwardFeeCurrency,setForwardFeeCurrency]=useState('');
  const [forwardSaving,setForwardSaving]=useState(false);
+ const forwardMutationLock=useRef(false);
  const [paymentReceiptTarget,setPaymentReceiptTarget]=useState<Remittance|null>(null);
  const [paymentReceiptBusy,setPaymentReceiptBusy]=useState(false);
  const [dialog,setDialog]=useState(false);
@@ -4303,12 +4304,13 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const startEdit=async(r:Remittance)=>{if(employeeReceivedRemittance(r)){Alert.alert('امکان ویرایش نیست','حوالهٔ دریافتی از مرکز قابل ویرایش توسط صراف نیست.');return;}if(isEmployee&&Number(r.broker_id)!==Number(employeeAssignedBrokerId)){Alert.alert('دسترسی محدود','فقط حوالهٔ مربوط به صراف تعیین‌شدهٔ شما قابل ویرایش است.');return;}if(r.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','فقط حواله‌های در انتظار قابل ویرایش هستند.');return;}const bf=await db.getFirstAsync<{amount:number;currency_code:string}>("SELECT amount,currency_code FROM broker_ledger WHERE remittance_id=? AND description='کارمزد صراف حواله ارسالی' LIMIT 1",r.id);setEditId(r.id);setTracking(r.tracking_number);setDirection(r.direction as 'OUTGOING'|'INCOMING');setSender(r.sender_name);setReceiver(r.receiver_name);setSourceCity(r.source_city||'');setDestinationCity(r.destination_city||'');setAmount(r.amount?String(r.amount):'');setCurrency(r.currency_code||'USD');setPaymentAmount(String(r.payment_amount||''));setPaymentCurrency(r.payment_currency_code||'AFN');setFee(String(r.fee||0));setFeeCurrency(r.fee_currency_code||'AFN');setBrokerFee(String(bf?.amount?Math.abs(bf.amount):0));setBrokerFeeCurrency(bf?.currency_code||r.currency_code||'AFN');setDate(r.date);setDueDate(r.due_date||'');setNote(r.note||'');setSenderId(r.sender_customer_id||0);setReceiverId(r.receiver_customer_id||0);setBrokerId(r.broker_id||0);setSelectedRemittance(null);setDialog(true);};
  const forwardRemittance=async()=>{
   if(isEmployee){Alert.alert('دسترسی محدود','کارمند اجازه پاس‌دادن حواله را ندارد.');return;}
+  if(forwardMutationLock.current)return;
   const r=selectedRemittance;
   if(!r||!canManagerForward(r)||forwardTarget<=0||forwardTarget===r.broker_id||forwardSaving)return;
   const target=brokers.find(b=>b.id===forwardTarget);
   const commission=Number(forwardFee.replace(/,/g,''));
   if(!target||!Number.isFinite(commission)||commission<0||(commission>0&&!forwardFeeCurrency)){Alert.alert('اطلاعات کارمزد',commission>0&&!forwardFeeCurrency?'ارز کارمزد را انتخاب کنید.':'مبلغ کارمزد باید معتبر و غیرمنفی باشد.');return;}
-  setForwardSaving(true);
+  forwardMutationLock.current=true;setForwardSaving(true);
   try{
    await db.withTransactionAsync(async()=>{
     const current=await db.getFirstAsync<{status:string;direction:string;forwarded_broker_id:number;sender_party_type:string|null;sender_customer_id:number|null}>('SELECT status,direction,forwarded_broker_id,sender_party_type,sender_customer_id FROM remittances WHERE id=?',r.id);
@@ -4326,7 +4328,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    });
    setForwardOpen(false);setForwardNote('');setForwardTarget(0);setForwardFee('0');setForwardFeeCurrency('');setSelectedRemittance(null);await load();
    Alert.alert('موفق','حواله به '+target.name+' پاس شد.');
-  }catch(e){Alert.alert('خطا',e instanceof Error?e.message:'پاس‌کردن حواله انجام نشد.');}finally{setForwardSaving(false);}
+  }catch(e){Alert.alert('خطا',e instanceof Error?e.message:'پاس‌کردن حواله انجام نشد.');}finally{forwardMutationLock.current=false;setForwardSaving(false);}
  };
  const statusLabel=(s:string)=>s==='PAID'?'پرداخت شد':s==='CANCELLED'?'لغو شده':'در انتظار';
  const attachReceipt=async(r:Remittance,source:'camera'|'gallery')=>{
