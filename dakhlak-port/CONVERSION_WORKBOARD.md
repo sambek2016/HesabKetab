@@ -549,3 +549,10 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 
 - Profile edit handlers now check the SQLite UPDATE result and require exactly one affected row before updating the selected profile in UI state. A deleted or unauthorized stale customer/broker record is reported as an error rather than shown as successfully edited.
 - Regression test covers both customer and broker edit paths. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests.
+
+
+### Exchange reports — export coverage extended (2026-12-22)
+
+- The exchange profit/loss report now exports one row per currency pair, with matched sale quantity, unmatched sale quantity, result amount and result currency. This prevents mixing results across pairs and discloses sales not covered by recorded purchase cost. GitHub Actions run `51007168556` passed TypeScript and accounting tests for this export.
+- The exchange screen's pair-wise turnover summary now also has an export with transaction count and buy/sell volumes in both currencies, kept separate for each pair. Regression test added; CI run for this second export is pending at the time of this note.
+- These are exports of the currently loaded/filtered trade dataset, not a full reconciliation or physical-cash report. Full settlement/reconciliation semantics and Dakhlak APK parity remain open; no cash-on-hand claim is made.
