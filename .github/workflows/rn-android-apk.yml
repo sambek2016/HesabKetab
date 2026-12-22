@@ -62,4 +62,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# APK rebuild trigger: Android autolinking compatibility fix
+# APK rebuild trigger: avoid loading the optional ReactNativeFS peer from the STT JS entry
