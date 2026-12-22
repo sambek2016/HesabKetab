@@ -526,3 +526,26 @@ No app code, SQLite data, SecureStore values, user account, production schema or
 6. Build the APK from the tested feature commit only after these gates pass; then test install/upgrade and account switching on a real Android device without clearing app data.
 
 No workflow was dispatched and no APK was built in this review.
+
+
+## First additive local isolation primitives (2026-12-22)
+
+Added `app-rn/center-isolation.ts` with pure, fail-closed helpers:
+- The legacy database filename is a fixed constant: `hesab-ketab-rn.db`.
+- New-center SQLite filenames are derived from a validated UUID and a matching `center:<uuid>` namespace.
+- A server-returned active profile is accepted only when its `user_id` matches the current authenticated user and `center_id` is a valid UUID. This is explicitly a client-side consistency check, not authorization; the server must still derive and enforce center membership.
+- Outbox classification allows unmarked legacy rows only in the legacy namespace. New-center namespaces reject unmarked legacy rows and rows marked for another center. Legacy namespace rejects center-marked rows.
+
+Added five focused tests covering the legacy filename, profile/user mismatch, inactive/invalid profile, cross-center outbox rejection, and missing/inconsistent namespace. Updated the test TypeScript compile command to include the new helper. Updated `.github/workflows/react-native-checks.yml` so push and pull requests targeting `feature/center-isolation` are eligible for the same typecheck and test workflow.
+
+Commits:
+- `ac54978d66f4e5b5a26e4afeba24ffb296ba4fe2` — add pure namespace/outbox helpers
+- `176e2751ca68712946acd8efc6c2434890f08846` — add isolation unit tests
+- `6616719d9d3ea8f1abc9879a8dab2e90aef6b22f` — compile helper in test command
+- `900a37d90583d59597d91c40933a58b909b7929e` — enable checks on feature branch
+
+### Deliberate non-integration boundary
+
+These helpers are not yet imported by `App.tsx` and do not change database mounting, login, session restoration, uploads, downloads, or sign-out. This is intentional: wiring the new namespace into the live app before the server-side center membership/profile contract exists could strand existing data or change legacy sync behavior. The feature branch's workflow trigger was added, but no workflow run result was returned during this check; therefore these tests are authored but not yet reported as executed or passing.
+
+No SQLite file, SecureStore entry, Auth account, production Supabase object, or live migration was changed.
