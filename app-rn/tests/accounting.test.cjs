@@ -935,6 +935,17 @@ test('full backup captures all table rows inside one read transaction before med
  assert.ok(mediaLoop>rowRead&&mediaRead>mediaLoop,'media extraction must happen after the consistent database snapshot');
 });
 
+test('local cash closing uses only opening counts dated on or before the selected closing date',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const loadClosing=useCallback(async()=>{');
+ const end=app.indexOf('const saveOpeningBalance=async()=>{',start);
+ assert.ok(start>=0&&end>start,'cash closing loader must exist');
+ const load=app.slice(start,end);
+ assert.ok(load.includes("record_type=\\'OPENING\\' AND record_date<=? ORDER BY record_date DESC LIMIT 1',scopeType,brokerId,closingCurrency,closingDate"),'current local closing must ignore future-dated openings');
+ assert.ok(load.includes("o.record_type=\\'OPENING\\' AND o.record_date<=c.record_date ORDER BY o.record_date DESC LIMIT 1"),'each historical closing must use its latest opening no later than that closing date');
+});
+
 test('backup restore validates embedded media manifest and legacy paths before writing restored files',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
