@@ -4118,8 +4118,11 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(status!=='PAID'&&status!=='CANCELLED')return;
    const nowIso=new Date().toISOString();
    await db.withTransactionAsync(async()=>{
-    await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_by_email=NULL,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_email=NULL,cancelled_by_role=? WHERE id=?',
+    const locked=await db.getFirstAsync<{status:string}>('SELECT status FROM remittances WHERE id=?',r.id);
+    if(!locked||locked.status!=='PENDING')throw new Error('وضعیت حواله هم‌زمان تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
+    const transition=await db.runAsync('UPDATE remittances SET status=?,paid_by_user_id=?,paid_by_name=?,paid_by_email=NULL,paid_at=?,cancelled_by_user_id=?,cancelled_by_name=?,cancelled_by_email=NULL,cancelled_by_role=? WHERE id=? AND status=\'PENDING\'',
      status,status==='PAID'?(currentUserId||'local-only-owner'):null,status==='PAID'?(currentUserName||'مدیر محلی'):null,status==='PAID'?nowIso:null,status==='CANCELLED'?(currentUserId||'local-only-owner'):null,status==='CANCELLED'?'مدیر محلی':null,status==='CANCELLED'?'admin':null,r.id);
+    if(transition.changes!==1)throw new Error('حواله قبلاً تغییر کرده است؛ از ثبت دوباره جلوگیری شد.');
     await db.runAsync('INSERT INTO audit_logs(table_name,operation,record_id,details) VALUES(?,?,?,?)','remittances',status==='PAID'?'پرداخت آفلاین':'لغو آفلاین',String(r.id),'نمبر: '+String(r.tracking_number||r.id)+' | وضعیت قبلی: PENDING | وضعیت جدید: '+status+' | ثبت حسابداری محلی؛ بدون فرض گردش نقدی');
     if(status==='PAID'&&r.direction==='OUTGOING'&&Number(r.broker_fee||0)>0){
      const commissionBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
