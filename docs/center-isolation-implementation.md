@@ -384,3 +384,39 @@ Object path compatibility is a migration invariant: keep existing bucket IDs and
 A targeted GitHub code search for the remaining migration names (broker expense cash deduction, delivery/read receipt additions, receipt rewrite guard, push service-role grant, and manager read-receipt UUID matching), plus broader phrase searches, returned no indexed source matches in the connected repository search. This is not proof that the SQL never existed: the search index may not cover historical commits or the feature branch. These entries remain unresolved and must be recovered from commit/tree history or reconstructed only from verified live catalog definitions before the disposable rehearsal.
 
 No storage policies, functions, buckets, object paths, Auth users, or financial data were changed. This review was read-only.
+
+
+## Exact SQL recovery from the live migration ledger (read-only, 2026-12-22)
+
+A significant reconciliation gap was resolved: the live `supabase_migrations.schema_migrations` table stores the original SQL statement arrays. The five previously unresolved migration names were queried by exact name and their stored SQL recovered directly from the live ledger. This is stronger evidence than filename/code search and does not require reading business rows.
+
+Recovered entries:
+
+1. `20261218075233 / deduct_broker_expenses_from_cash_balance`
+   - The migration obtains the live definition of `public.get_broker_cash_balances()`, verifies the expected source-table filter and daily-opening-balance fragment, then adds `expenses` to the broker cash aggregation and subtracts expense amounts by broker and currency.
+   - The guard checks abort if the expected function fragments are not present. Preserve these checks and the negative expense treatment when rebuilding a baseline.
+
+2. `20261218171204 / add_remittance_delivery_and_read_receipts`
+   - Defines `public.mark_remittance_receipt(uuid, boolean)` as SECURITY DEFINER with an empty search_path.
+   - It records first delivery/read timestamps in the remittance JSON payload and grants EXECUTE to authenticated after revoking PUBLIC.
+   - Initial recipient matching uses the employee's assigned broker against the forwarded broker (falling back to canonical broker), and the manager recipient case depends on creator role and payer/sender party type.
+
+3. `20261218171230 / avoid_rewriting_existing_remittance_receipts`
+   - Replaces the receipt marker function with a guarded update: it updates the financial record only when the resulting JSON payload differs from the existing payload.
+   - This is an important no-op/idempotency behavior and must be retained.
+
+4. `20261218171741 / grant_push_dispatch_service_role_access`
+   - Grants service_role SELECT on push_devices, user_devices and user_profiles, and SELECT/UPDATE on remittance_push_outbox.
+   - These grants explain the service-role dispatcher's current database access. A tenant-safe dispatcher still needs explicit center joins and recipient checks; broad service-role table grants do not establish tenant authorization.
+
+5. `20261220085529 / fix_manager_remittance_read_receipt_uuid_matching`
+   - Replaces employee recipient matching so either the forwarded broker UUID or canonical `financial_records.broker_uuid` can match the employee's assigned broker. A stale/non-empty forwarded UUID must not mask a canonical broker match.
+   - The migration preserves the changed-only update guard and the manager recipient rule.
+
+### Consequence for the migration baseline
+
+These five SQL sources are no longer classified as missing/unresolved. They are recoverable from the live ledger even though the GitHub repository search did not return matching historical files. The SQL should be exported into a reviewed, versioned baseline/reconciliation artifact before any rehearsal. This does not resolve the other live-only migration names, nor prove that repository migrations and live SQL are identical.
+
+The project currently has no Supabase development branches. A disposable branch would be a suitable isolated rehearsal target, but branch creation can incur hourly charges and must be cost-checked and approved before creation. Supabase documents that branches are isolated environments and that a default branch starts without production data/storage objects; migrations build the schema. Treat any branch as disposable test infrastructure, not as a copy of production business data.
+
+No migration was applied, no branch was created, and no production data, Auth identity, storage object, or financial record was modified.
