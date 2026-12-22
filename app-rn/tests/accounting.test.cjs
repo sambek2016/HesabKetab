@@ -918,3 +918,22 @@ test('financial report exports expenses broker fees and employee net by currency
  assert.ok(app.includes("['نام صراف','ارز','درآمد کارمزد']"),'broker fee export must retain broker and currency');
  assert.ok(app.includes("['کارمند','ارز','درآمد کارمزد','مصرف','خالص']"),'employee export must disclose income expense and net');
 });
+
+
+test('backup restore validates embedded media manifest and legacy paths before writing restored files',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const restoreBackup=useCallback(async()=>{');
+ const end=app.indexOf('return <View style={styles.screen}>',start);
+ assert.ok(start>=0&&end>start,'backup restore handler must exist');
+ const restore=app.slice(start,end);
+ const manifest=restore.indexOf('const embeddedMediaPaths=new Set<string>()');
+ const manifestValidation=restore.indexOf("typeof file.originalPath!=='string'||typeof file.base64!=='string'||!file.base64");
+ const legacyValidation=restore.indexOf('embeddedMediaPaths.has(value)');
+ const mediaWriteLoop=restore.indexOf('for(let i=0;i<files.length;i++)');
+ const mediaWrite=restore.indexOf('FileSystem.writeAsStringAsync(newPath,file.base64');
+ const databaseTransaction=restore.indexOf('await db.withTransactionAsync(async()=>{');
+ assert.ok(manifest>=0&&manifestValidation>manifest,'embedded media manifest must be validated before use');
+ assert.ok(legacyValidation>manifestValidation&&legacyValidation<mediaWriteLoop,'legacy references must be checked against the complete manifest before file writes');
+ assert.ok(mediaWriteLoop>legacyValidation&&mediaWrite>mediaWriteLoop&&databaseTransaction>mediaWrite,'restored files must be written only after media references validate and before the database transaction');
+});
