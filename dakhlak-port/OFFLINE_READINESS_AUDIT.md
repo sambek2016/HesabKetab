@@ -180,3 +180,10 @@ Branch: `dakhlak-conversion`
 - The earlier exchange-trade deletion gap above is superseded by the local-only manager delete implementation documented immediately below it; GitHub Actions run `50999231653` passed TypeScript and accounting tests for that implementation.
 - Offline remittance terminal transitions now re-read the current row inside the SQLite transaction, require `status='PENDING'` in the conditional UPDATE, and abort unless exactly one row changes. Audit and broker-ledger posting occur only after this guard succeeds, preventing a stale/double action from producing duplicate local terminal postings.
 - Regression test added in commit `dff90237a60d491e7512793946c1ad32fc2771c4`. GitHub Actions run `51001228714` completed successfully: TypeScript check and accounting tests passed. This is automated validation only; no physical-device or airplane-mode validation is implied.
+
+
+### Offline payment and expense duplicate-submit guards — CI verified (2026-12-22)
+
+- Payment and expense save handlers use synchronous in-flight refs acquired before awaiting SQLite, preventing rapid duplicate taps. Both release the lock in `finally`.
+- Editing requires exactly one affected row from the UPDATE before related broker-ledger cleanup/reposting or local cash attribution/movement replacement. Missing or unauthorized stale edits abort before those dependent changes.
+- Regression tests cover both forms. GitHub Actions run `51001885617` for commit `232268454282d1cca4ace1e49ff2daeafddd0917` passed TypeScript check and accounting tests. Automated CI does not establish physical-device or airplane-mode validation.
