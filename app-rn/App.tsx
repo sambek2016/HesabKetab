@@ -3459,7 +3459,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>نمایش مبلغ به ارز:</Text>
     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
      <Chip selected={overviewCurrency==='AFN'} onPress={()=>setOverviewCurrency('AFN')}>AFN</Chip>
-     {snapshot.rates.filter(rate=>Number(rate.sell_rate)>0).map(rate=><Chip key={rate.currency_code} selected={overviewCurrency===rate.currency_code} onPress={()=>setOverviewCurrency(rate.currency_code)}>{rate.currency_code}</Chip>)}
+     {snapshot.rates.map(rate=><Chip key={rate.currency_code} selected={overviewCurrency===rate.currency_code} onPress={()=>setOverviewCurrency(rate.currency_code)}>{rate.currency_code}</Chip>)}
     </View>
     <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>تبدیل بر اساس نرخ فروش ثبت‌شده انجام می‌شود؛ آمار اصلی معاملات تغییر نمی‌کند.</Text>
     <Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{loading?'در حال دریافت اطلاعات…':'آمار از اطلاعات ثبت‌شده همین برنامه'}</Text>
