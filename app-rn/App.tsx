@@ -6148,13 +6148,29 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
     writtenMediaPaths.push(newPath);
     mediaMap.set(file.originalPath,newPath);restoredFiles++;
    }
+   // Keep parent rows ahead of dependent rows on insert, and reverse that
+   // order on delete. This also works when SQLite foreign-key checks are enabled.
+   const restoreDependencies:Record<string,string[]>={customer_manual_ledger:['customers']};
+   const orderedTables:string[]=[];
+   const visitedTables=new Set<string>();
+   const visitingTables=new Set<string>();
+   const visitRestoreTable=(table:string)=>{
+    if(visitedTables.has(table))return;
+    if(visitingTables.has(table))throw new Error('وابستگی دوری بین جدول‌های فایل پشتیبان وجود دارد.');
+    visitingTables.add(table);
+    for(const dependency of restoreDependencies[table]||[])if(importTables.includes(dependency))visitRestoreTable(dependency);
+    visitingTables.delete(table);
+    visitedTables.add(table);
+    orderedTables.push(table);
+   };
+   for(const table of importTables)if(table!=='audit_logs')visitRestoreTable(table);
    await db.withTransactionAsync(async()=>{
-    for(const table of [...importTables].reverse())await db.runAsync('DELETE FROM "'+table+'"');
+    for(const table of [...orderedTables].reverse())await db.runAsync('DELETE FROM "'+table+'"');
     // DELETE triggers may have appended restore-generated audit events. Clear
     // them before importing the original audit history from the backup.
     if(importTables.includes('audit_logs'))await db.runAsync('DELETE FROM audit_logs');
     // Restore audit history last so trigger-generated events cannot contaminate it.
-    const restoreOrder=importTables.filter(table=>table!=='audit_logs');
+    const restoreOrder=[...orderedTables];
     if(importTables.includes('audit_logs'))restoreOrder.push('audit_logs');
     for(const table of restoreOrder){
      for(const row of parsed.tables[table]){
