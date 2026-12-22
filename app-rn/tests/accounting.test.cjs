@@ -294,7 +294,7 @@ test('local cash movement ledger records both currency legs for center exchange 
  assert.ok(app.includes('DELETE FROM local_cash_movements WHERE source_type=')&&app.includes('source_id=?'),'editing an exchange trade must replace its prior local movement rows');
  assert.ok(app.includes("const foreignMovement=direction==='BUY'?amount:-amount"),'BUY adds and SELL subtracts the foreign currency leg');
  assert.ok(app.includes("const counterMovement=direction==='BUY'?-counterAmount:counterAmount"),'BUY subtracts and SELL adds the counter currency leg');
- assert.ok(app.includes('if(brokerId===null){'),'broker-account trades must not be mistaken for center physical cash movements');
+ assert.ok(app.includes('if(brokerId===null&&customerId===null){'),'only unlinked center trades may affect center physical cash');
 });
 
 
@@ -535,4 +535,22 @@ test('customer-linked exchange trades do not imply center physical cash movement
  assert.ok(block.includes('if(brokerId===null&&customerId===null){'),'center cash movements must be limited to unlinked center trades');
  assert.ok(block.includes('customer-linked trade changes the customer\'s account balance, but does not prove a physical cash handoff'),'the conservative cash-attribution rule must be documented inline');
  assert.ok(block.includes('if (brokerId !== null && tradeId !== null)'),'broker-linked trades must continue to use broker exchange ledger');
+});
+
+
+test('exchange trade signs are opposite for customer accounts, broker accounts and center cash',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const customerStart=app.indexOf('const rows=await db.getAllAsync<CustomerBalance');
+ const customerEnd=app.indexOf('const g:Record<number,CustomerBalance[]>',customerStart);
+ const customer=app.slice(customerStart,customerEnd);
+ assert.ok(customer.includes("CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END"),'customer foreign leg: BUY negative, SELL positive');
+ assert.ok(customer.includes("CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END"),'customer counter leg: BUY positive, SELL negative');
+ const tradeStart=app.indexOf('const saveTrade = async () =>');
+ const tradeEnd=app.indexOf('return <View style={styles.screen}>',tradeStart);
+ const trade=app.slice(tradeStart,tradeEnd);
+ assert.ok(trade.includes("direction === 'BUY' ? amount : -amount"),'broker foreign leg: BUY positive, SELL negative');
+ assert.ok(trade.includes("direction === 'BUY' ? -counterAmount : counterAmount"),'broker counter leg: BUY negative, SELL positive');
+ assert.ok(trade.includes("const foreignMovement=direction==='BUY'?amount:-amount"),'center foreign cash leg: BUY positive, SELL negative');
+ assert.ok(trade.includes("const counterMovement=direction==='BUY'?-counterAmount:counterAmount"),'center counter cash leg: BUY negative, SELL positive');
 });
