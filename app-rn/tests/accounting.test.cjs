@@ -800,3 +800,24 @@ test('customer and broker account transfers synchronously reject duplicate submi
   assert.ok(save.includes('finally{transferSaveLock.current=false;setTransferSaving(false);}'),'transfer screen '+name+' must release lock in finally');
  }
 });
+
+
+test('exchange rate and trade mutations serialize duplicate taps and protect stale edits',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const start=app.indexOf('function ExchangeScreen'),end=app.indexOf('function PaymentsScreen',start);
+ const block=app.slice(start,end);
+ assert.ok(block.includes('const exchangeMutationLock=useRef(false)'),'exchange screen needs a shared mutation lock');
+ const rate=block.slice(block.indexOf('const saveRate = async () =>'),block.indexOf('const startEditTrade = async'));
+ assert.ok(rate.includes('exchangeMutationLock.current) return;'),'rate save must reject duplicate mutations');
+ assert.ok(rate.indexOf('exchangeMutationLock.current=true;')<rate.indexOf('await db.withTransactionAsync'),'rate save must lock before its first async write');
+ assert.ok(rate.includes('finally { exchangeMutationLock.current=false;setSaving(false); }'),'rate save must release the shared lock');
+ const trade=block.slice(block.indexOf('const saveTrade = async () =>'),block.indexOf('const deleteSelectedTrade='));
+ assert.ok(trade.includes('if(exchangeMutationLock.current)return;'),'trade save must reject duplicate mutations');
+ assert.ok(trade.indexOf('exchangeMutationLock.current=true;')<trade.indexOf('await db.withTransactionAsync'),'trade save must lock before its transaction');
+ assert.ok(trade.includes('if(updated.changes!==1)throw new Error'),'stale trade edit must abort before dependent ledger cleanup');
+ assert.ok(trade.indexOf('if(updated.changes!==1)')<trade.indexOf('DELETE FROM broker_exchange_ledger'),'broker ledger replacement must follow a successful trade update');
+ assert.ok(trade.includes('finally { exchangeMutationLock.current=false;setSaving(false); }'),'trade save must release the shared lock');
+ const deletion=block.slice(block.indexOf('const deleteSelectedTrade='),block.indexOf('return <View style={styles.screen}>'));
+ assert.ok(deletion.includes('exchangeMutationLock.current=true;'),'trade delete must share the mutation lock');
+ assert.ok(deletion.includes('finally{exchangeMutationLock.current=false;setSaving(false);}'),'trade delete must release the shared lock');
+});
