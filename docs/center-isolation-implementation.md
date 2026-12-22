@@ -56,3 +56,27 @@ Audit has confirmed that adding only a UI or a new Auth user would be unsafe. No
 - The current Supabase client persists one auth session in SecureStore. Account switching and local database separation need explicit design and regression coverage.
 
 These findings are from schema/policy/function definitions and code inspection. No financial payloads, emails, passwords, or user IDs were read.
+
+
+## Mobile local-data isolation audit (2026-12-22)
+
+A targeted review of `app-rn/App.tsx` and `app-rn/sync-orchestrator.ts` confirms a blocking local-isolation issue:
+
+- The app mounts one fixed SQLite database, `hesab-ketab-rn.db`, outside the authenticated session boundary. The database contains business tables (customers, ledgers, rates, transactions, payments, expenses, remittances, brokers) as well as `cloud_sync_inbox`, `cloud_sync_outbox`, `cloud_sync_links`, broker identity mappings, and sync state.
+- The outbox primary key is only `(source_table, local_id)`; it has no account or center key. Upload reads pending rows from that shared outbox and sends them using whichever `session.user.id` and profile are currently active.
+- Sync links and inbox rows are also not center/account keyed. Pull/merge and Realtime subscriptions are started for the current session while operating on the same local database.
+- Sign-out clears cached session/profile/device-approval credentials and the local auth session, but does not partition or archive the SQLite business database. Therefore signing in as another center on the same installation could expose prior local rows or replay queued writes as the new user unless local storage is redesigned first.
+- The root `SQLiteProvider` currently wraps the auth gate and uses the fixed database name, so safe account partitioning is an architectural change, not a small column addition. Existing users' current database must be preserved as the legacy center database; no rename/delete/clear operation is allowed until a verified, restart-safe migration/backup strategy exists.
+- The sync orchestrator itself is a generic three-callback runner. The tenant boundary must be enforced in the caller, database selection, every query and server RLS—not by assuming the orchestrator provides isolation.
+
+### Required mobile implementation gate
+
+Before enabling a second center:
+1. Resolve the active authenticated identity and verified center before opening a center-specific SQLite database.
+2. Preserve the existing `hesab-ketab-rn.db` as the legacy center's database, including all queued outbox/inbox rows and local media paths.
+3. Give each new center a distinct database namespace derived from a server-verified immutable center UUID (never a user-editable label or untrusted metadata).
+4. Scope SecureStore cached profile/session/device approval to the matching account and center; prevent offline fallback from one account being accepted for another.
+5. Ensure sync, inbox merge, links, realtime channels, media uploads, backups, and notifications operate only against the verified active center.
+6. Add tests for switching accounts while online/offline, pending outbox rows, app restart, revoked sessions, and legacy database preservation.
+
+This confirms that implementing only the server schema or a "create center" button would still be unsafe. The feature remains gated until both server-side tenant enforcement and this local database partition are implemented and tested.
