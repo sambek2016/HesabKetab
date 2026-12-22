@@ -6101,14 +6101,6 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    const mediaMap=new Map<string,string>();
    const files=Array.isArray(parsed.files)?parsed.files:[];
    let restoredFiles=0;
-   for(let i=0;i<files.length;i++){
-    const file=files[i];
-    if(!file||typeof file.originalPath!=='string'||typeof file.base64!=='string'||!file.base64)throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
-    const ext=safeMediaExtension(file.fileName||file.originalPath);
-    const newPath=(FileSystem.documentDirectory||FileSystem.cacheDirectory||'')+'restored-media-'+Date.now()+'-'+i+'.'+ext;
-    await FileSystem.writeAsStringAsync(newPath,file.base64,{encoding:FileSystem.EncodingType.Base64});
-    mediaMap.set(file.originalPath,newPath);restoredFiles++;
-   }
    const existingColumns:Record<string,Set<string>>={};
    for(const table of importTables){
     const cols=await db.getAllAsync<{name:string}>('PRAGMA table_info("'+table+'")');
@@ -6119,6 +6111,28 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('رکورد نامعتبر در '+table);
      for(const key of Object.keys(row))if(!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key))throw new Error('نام ستون نامعتبر است.');
     }
+   }
+   // Validate legacy media paths before touching the database. Older backups may not
+   // contain embedded files; preserve a path only when it still exists on this device.
+   for(const table of importTables){
+    for(const row of parsed.tables[table]){
+     for(const [column,value] of Object.entries(row)){
+      if(!existingColumns[table].has(column)||!isMediaPathColumn(column)||typeof value!=='string'||!value||mediaMap.has(value))continue;
+      const info=await FileSystem.getInfoAsync(value);
+      if(!info.exists||info.isDirectory)throw new Error('یک عکس در فایل پشتیبان موجود نیست و مسیر قدیمی آن نیز در این گوشی قابل دسترسی نیست: '+value.split('/').pop());
+     }
+    }
+   }
+   // Only write restored media after the backup's table and media references validate.
+   for(let i=0;i<files.length;i++){
+    const file=files[i];
+    if(!file||typeof file.originalPath!=='string'||typeof file.base64!=='string'||!file.base64)throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
+    const ext=safeMediaExtension(file.fileName||file.originalPath);
+    const root=FileSystem.documentDirectory||FileSystem.cacheDirectory;
+    if(!root)throw new Error('فضای ذخیره‌سازی برای بازیابی عکس‌ها در دسترس نیست.');
+    const newPath=root+'restored-media-'+Date.now()+'-'+i+'.'+ext;
+    await FileSystem.writeAsStringAsync(newPath,file.base64,{encoding:FileSystem.EncodingType.Base64});
+    mediaMap.set(file.originalPath,newPath);restoredFiles++;
    }
    await db.withTransactionAsync(async()=>{
     for(const table of [...importTables].reverse())await db.runAsync('DELETE FROM "'+table+'"');
