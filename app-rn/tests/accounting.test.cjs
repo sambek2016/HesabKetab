@@ -837,3 +837,17 @@ test('remittance status changes are serialized per remittance in local and serve
  assert.ok(change.includes("WHERE id=? AND status=\\'PENDING\\''"),'local terminal status transition must retain its conditional pending-state update');
  assert.ok(change.includes('database trigger serializes')||change.includes('serverTransition'),'server transition path must remain authoritative');
 });
+
+
+test('remittance forwarding serializes duplicate operations and releases its lock',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const start=app.indexOf('function RemittancesScreen'),end=app.indexOf('function ExchangeScreen',start);
+ const block=app.slice(start,end);
+ const p=block.indexOf('const forwardRemittance=async()=>{');
+ const q=block.indexOf('const statusLabel=',p);
+ const forward=block.slice(p,q);
+ assert.ok(block.includes('const forwardMutationLock=useRef(false)'),'remittance forwarding needs a synchronous lock');
+ assert.ok(forward.includes('if(forwardMutationLock.current)return;'),'duplicate forwarding calls must be rejected');
+ assert.ok(forward.indexOf('forwardMutationLock.current=true;')<forward.indexOf('await db.withTransactionAsync'),'forwarding must lock before the first asynchronous write');
+ assert.ok(forward.includes('finally{forwardMutationLock.current=false;setForwardSaving(false);}'),'forwarding lock must release on success and failure');
+});
