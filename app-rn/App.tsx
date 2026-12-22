@@ -5285,6 +5285,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
  const openTransfer=async(kind: 'customer'|'broker'=transferKind)=>{
+  if(isEmployee)return;
   setTransferKind(kind);
   const rows=kind==='customer'
    ? await db.getAllAsync<{id:number;name:string}>('SELECT id,name FROM customers ORDER BY name COLLATE NOCASE')
@@ -5292,6 +5293,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   setTransferParties(rows);setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);
  };
  const saveTransfer=async()=>{
+  if(isEmployee)return;
   const amount=Number(transferAmount.replace(/,/g,''));
   if(!transferFrom||!transferTo||transferFrom===transferTo||!Number.isFinite(amount)||amount<=0){Alert.alert('اطلاعات ناقص','مبدا، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}
   const from=transferParties.find(x=>x.id===transferFrom),to=transferParties.find(x=>x.id===transferTo);

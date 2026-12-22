@@ -507,5 +507,7 @@ test('manager balance screen exposes account transfer while keeping the action h
  const screen=app.slice(start,end);
  assert.ok(screen.includes("{!isEmployee&&<Button mode=\"outlined\" icon=\"swap-horizontal\" onPress={()=>openTransfer('customer')}"),'manager must have an entry point to open the transfer dialog');
  assert.ok(screen.includes('const openTransfer=async(kind:'),'transfer dialog must load the selected party list');
+ assert.ok(screen.includes("const openTransfer=async(kind: 'customer'|'broker'=transferKind)=>{\n  if(isEmployee)return;"),'employee must be blocked inside the transfer-opening handler');
+ assert.ok(screen.includes('const saveTransfer=async()=>{\n  if(isEmployee)return;'),'employee must be blocked inside the transfer-save handler');
  assert.ok(screen.includes('<Dialog visible={transferOpen}'),'transfer dialog must be mounted');
 });
