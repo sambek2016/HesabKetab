@@ -655,3 +655,14 @@ A safe rollout cannot be a one-step blanket addition of NOT NULL center_id colum
 ### Safety status
 
 This inventory is observational only. No production rows, Auth users, policies, functions, triggers, indexes, storage objects, or migration ledger entries were changed. No Supabase branch was created. The live legacy center assignment has not been performed.
+
+
+### Additional live RLS policy findings
+
+A separate read-only `pg_policies` inspection confirmed two important policy hazards:
+
+- `push_devices` has two permissive `ALL` policies for authenticated users. PostgreSQL combines permissive policies with OR, so the older broader policy can grant access even when the stricter broker-aware policy would deny it. Center isolation must replace/consolidate these into one complete policy set; adding another restrictive-looking permissive policy is not sufficient.
+- `financial_records` policy `employees read remittances forwarded to assigned broker` is declared for role `public`, not just `authenticated`. Its predicate checks an approved device and employee broker assignment, but the role target is broader than intended. The migration review must determine whether anon has table privileges and change the policy target to `authenticated` as part of a coordinated RLS replacement, with regression tests for employee forwarded-remittance access.
+- Other inspected admin policies on activity logs, broker accounts/sources, cash openings/closings, financial records, profiles, and device settings are global role-based policies today. All must be rewritten to derive center membership from trusted server-side profile state while preserving employee module, assigned-broker, approved-device, and record-state constraints.
+
+These findings are release blockers, not a reason to apply an isolated emergency policy change: changing policies before the full replacement set is ready could lock out the existing manager or break employee workflows.
