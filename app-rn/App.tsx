@@ -5109,7 +5109,7 @@ setProductSalesRows(await db.getAllAsync<ProductSalesReportRow>(`SELECT i.produc
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
-   <View style={{alignItems:'flex-start',marginBottom:8}}><ExportMenu title="گزارش مالی" fileBase="گزارش-مالی" rows={ [['تاریخ','بخش','ارز','مبلغ'],...items.slice().reverse().map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)])] }/></View>
+   <View style={{alignItems:'flex-start',marginBottom:8}}><ExportMenu title="گزارش مالی" fileBase="گزارش-مالی" rows={ [['تاریخ','بخش','ارز','مبلغ','جزئیات'],...items.slice().reverse().map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount),x.details||''])] }/></View>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بازهٔ گزارش مالی</Text>
     <TextInput mode="outlined" label="از تاریخ (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} keyboardType="numbers-and-punctuation" style={[styles.formInput,{marginTop:12}]}/>
