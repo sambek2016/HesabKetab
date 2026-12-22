@@ -173,3 +173,10 @@ Branch: `dakhlak-conversion`
 - Read-only comparison of `supabase/migrations/20261218130000_broker_physical_cash_balance.sql` with the app's broker-payment ledger posting shows a direction mismatch in the RPC's payment branch. The app records `RECEIVE` as a negative broker-ledger amount (cash received from the broker reduces cash held by that broker) and `PAY` as positive (cash paid to the broker increases cash held by that broker). The RPC currently calculates `RECEIVE` as `+amount` and `PAY` as `-amount`, reversing both physical-cash directions.
 - This affects the server-authoritative broker physical-cash display/daily-close calculation; it is distinct from the local settlement-ledger balance and must not be “fixed” by changing local broker statement signs.
 - Deferred deliberately: no Supabase branch, CLI migration, production schema, RPC, or server data was changed. In the later approved server phase, verify original Dakhlak semantics and add a new migration that corrects the RPC, then test both payment directions and customer-linked payments before deployment.
+
+
+### Offline remittance concurrency guard — CI verified (2026-12-22)
+
+- The earlier exchange-trade deletion gap above is superseded by the local-only manager delete implementation documented immediately below it; GitHub Actions run `50999231653` passed TypeScript and accounting tests for that implementation.
+- Offline remittance terminal transitions now re-read the current row inside the SQLite transaction, require `status='PENDING'` in the conditional UPDATE, and abort unless exactly one row changes. Audit and broker-ledger posting occur only after this guard succeeds, preventing a stale/double action from producing duplicate local terminal postings.
+- Regression test added in commit `dff90237a60d491e7512793946c1ad32fc2771c4`. GitHub Actions run `51001228714` completed successfully: TypeScript check and accounting tests passed. This is automated validation only; no physical-device or airplane-mode validation is implied.
