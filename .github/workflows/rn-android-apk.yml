@@ -1,6 +1,13 @@
 name: Build React Native Android APK
 
 on:
+  push:
+    branches: [feature/offline-ai-assistant]
+    paths:
+      - '.github/workflows/rn-android-apk.yml'
+      - 'app-rn/app.json'
+      - 'app-rn/package.json'
+      - 'app-rn/OfflineAssistantScreen.tsx'
   workflow_dispatch:
 
 permissions:
@@ -13,7 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: react-native-port
+          ref: ${{ github.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
