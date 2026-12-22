@@ -666,3 +666,17 @@ A separate read-only `pg_policies` inspection confirmed two important policy haz
 - Other inspected admin policies on activity logs, broker accounts/sources, cash openings/closings, financial records, profiles, and device settings are global role-based policies today. All must be rewritten to derive center membership from trusted server-side profile state while preserving employee module, assigned-broker, approved-device, and record-state constraints.
 
 These findings are release blockers, not a reason to apply an isolated emergency policy change: changing policies before the full replacement set is ready could lock out the existing manager or break employee workflows.
+
+
+## Non-deployable SQL foundation draft (2026-12-22)
+
+Added `supabase/drafts/center_identity_foundation.sql` on the feature branch (commit `7412a0b68cb361f93b84c08925a1982459241def`). This file is deliberately outside `supabase/migrations` so it is not picked up by ordinary migration deployment.
+
+The draft is additive only:
+- creates a center registry with a unique manager owner;
+- adds nullable `user_profiles.center_id` with a NOT VALID foreign key and lookup index;
+- enables RLS on the registry and denies client-role access until the full authorization design is ready;
+- does not backfill or update any existing rows;
+- does not modify Auth identities, credentials, roles, devices, business data, existing RLS policies, triggers, routines, storage, or indexes.
+
+This draft has not been applied to Supabase and has not been tested by a database migration runner. It is a design artifact, not a deployable release. Before promotion, review whether the owner/profile invariant should be enforced by a deferred constraint trigger or a provisioning RPC, and test grants/schema ownership on a disposable database. A separate approved migration must later perform explicit legacy-center assignment and full RLS/routine replacement as one coordinated rollout.
