@@ -530,3 +530,10 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - Customer-to-customer, broker-to-broker, and BalanceScreen account transfers now use synchronous locks to prevent duplicate submissions from rapid taps. Each path retains its existing atomic equal-and-opposite ledger writes and does not create physical cash movements.
 - Exchange rate save, trade save/edit, and local-only trade deletion share one synchronous mutation lock. Editing a trade now requires the UPDATE to affect exactly one row before deleting/rebuilding its broker ledger legs. The lock is released in `finally`.
 - Regression tests cover all three transfer forms and exchange rate/trade save/delete concurrency. GitHub Actions run `51004751108` for commit `9e75f14ddefdcf97523a4d213b86ba9045b40885` passed TypeScript and all 65 accounting tests. This is CI validation only; no physical-device or airplane-mode validation is implied.
+
+
+### Customer ledger and remittance action concurrency — CI verified (2026-12-22)
+
+- Manual customer-ledger adjustments now acquire a synchronous lock before the SQLite insert, preventing rapid duplicate debt/credit entries.
+- Remittance status changes are serialized per remittance ID in both local-only and server-backed modes; the existing local conditional `PENDING` update and server-side authoritative transition checks remain intact. Forwarding a remittance also uses a synchronous lock to prevent repeated rapid forwarding.
+- Regression tests cover manual customer-ledger adjustments, per-record status changes, and remittance forwarding. GitHub Actions run `51005527955` for commit `45757999bee6aa49173df3a32de446fe51771fcf` passed TypeScript and all 67 accounting tests. This remains CI-only validation, not device or airplane-mode verification.
