@@ -47,6 +47,7 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
     return () => {
       active = false;
       try { void contextRef.current?.release?.(); } catch {}
+      void Speech.stop();
       contextRef.current = null;
     };
   }, []);
@@ -118,9 +119,15 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
     if (!text) return;
     try {
       await Speech.stop();
+      const voices = await Speech.getAvailableVoicesAsync();
+      const offlinePersianVoice = voices.find(voice => /^fa([_-]|$)/i.test(voice.language) && !voice.networkConnectionRequired);
+      if (!offlinePersianVoice) {
+        setError('صدای فارسی آفلاین روی گوشی پیدا نشد. از تنظیمات تبدیل متن به گفتار، صدای فارسی را دریافت و نصب کن.');
+        return;
+      }
       setSpeakingMessage(index);
       Speech.speak(text, {
-        language: 'fa-IR',
+        voice: offlinePersianVoice.identifier,
         rate: 0.9,
         onDone: () => setSpeakingMessage(null),
         onStopped: () => setSpeakingMessage(null),
