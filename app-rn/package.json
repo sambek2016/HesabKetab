@@ -8,7 +8,7 @@
     "android": "expo start --android",
     "prebuild": "expo prebuild",
     "typecheck": "tsc --noEmit",
-    "test:accounting": "tsc accounting.ts sync-orchestrator.ts center-isolation.ts --target es2020 --module commonjs --outDir .test-build --strict --skipLibCheck && node tests/accounting.test.cjs",
+    "test:accounting": "tsc accounting.ts sync-orchestrator.ts --target es2020 --module commonjs --outDir .test-build --strict --skipLibCheck && node tests/accounting.test.cjs",
     "test": "npm run test:accounting"
   },
   "dependencies": {
