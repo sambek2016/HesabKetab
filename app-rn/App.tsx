@@ -3684,6 +3684,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState(''); const [saving,setSaving]=useState(false); const setBrokerPhoto=async()=>{if(isEmployee)return;if(!selected)return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';const uri=(FileSystem.documentDirectory||'')+'broker-profile-'+selected.id+'-'+Date.now()+'.'+ext;await FileSystem.copyAsync({from:asset.uri,to:uri});await db.runAsync('UPDATE brokers SET image_path=? WHERE id=?',uri,selected.id);setSelected({...selected,image_path:uri});await load();}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد.');}}; const currencies=['USD','AFN','PKR','IRR','SAR','TRY']; const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setSelectedBrokerUuid(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;let brokerUuid:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);brokerUuid=alias?.broker_uuid||null;if(!brokerUuid){const cached=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?',selected.id);brokerUuid=cached?.broker_uuid||null;}if(brokerUuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',brokerUuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);setSelectedBrokerUuid(brokerUuid);const [cs,es]=await Promise.all([brokerUuid?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY name',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE owner_user_id=? ORDER BY name',ownerId):Promise.resolve([]),brokerUuid?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY date DESC,id DESC',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId):Promise.resolve([])]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}catch(e){console.warn(e);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
  const load=useCallback(async()=>{
+  let localFallback:Record<number,BrokerBalance[]>={};
   try{
    let nextBrokers:Broker[];
    if(isEmployee&&showManagerData){
@@ -3730,6 +3731,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
    ) GROUP BY broker_id,currency_code`);
    const grouped:Record<number,BrokerBalance[]>={};
    rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
+   localFallback=grouped;
    if(!supabase){
     // Offline broker settlement balances are calculated only from the local ledgers.
     // Do not discard these usable local balances merely because server RPCs are unavailable.
@@ -3750,8 +3752,8 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
    setBalances({...grouped,...serverBalances});
    setBalanceError('');
   }catch(e:any){
-   setBalances({});
-   setBalanceError(e?.message||'دریافت بیلانس صراف‌ها ناموفق بود.');
+   setBalances(localFallback);
+   setBalanceError(Object.keys(localFallback).length?'اتصال سرور برقرار نشد؛ مانده‌های محلی نمایش داده می‌شوند و ممکن است اطلاعات دستگاه‌های دیگر را نداشته باشند.':'دریافت بیلانس صراف‌ها ناموفق بود: '+(e?.message||'خطای نامشخص'));
    console.warn('Broker balance load failed',e);
   }
  },[db,isEmployee,assignedBrokerId,assignedBrokerUuid,showManagerData]);
