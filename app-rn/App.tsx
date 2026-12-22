@@ -4699,7 +4699,8 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
             {brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);setBrokerListOpen(false);}}>{x.name}</Chip>)}
            </View></ScrollView>}
           </Surface>
-          <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
+          {isEmployee&&<Text style={{color:colors.muted,textAlign:'right',marginTop:8}}>ثبت فقط برای مشتریان متعلق به شما یا حساب صراف تعیین‌شده مجاز است. ویرایش و حذف گردش‌های قبلی در دسترس کارمند نیست.</Text>}
+        <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/>
         </Dialog.Content>
         <Dialog.Actions><Button onPress={()=>setTradeOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveTrade} loading={saving} disabled={!foreignAmount||!exchangeRate||saving}>ثبت معامله</Button></Dialog.Actions>
       </Dialog>
@@ -4732,17 +4733,27 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const load = useCallback(async () => {
     const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
     setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']:[])));
-    setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
-    setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
+    if(isEmployee){
+      setCustomers(currentUserId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers WHERE owner_user_id=? ORDER BY name',currentUserId):[]);
+      setBrokers(assignedBrokerId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers WHERE id=? ORDER BY name',assignedBrokerId):[]);
+    }else{
+      setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
+      setBrokers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers ORDER BY name'));
+    }
   }, [db,isEmployee,currentUserId,assignedBrokerId,assignedBrokerUuid,showManagerData,employeeScope]);
   useEffect(() => { load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh); }, [load]);
   const money = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:2});
   const [editingPaymentId,setEditingPaymentId]=useState<number|null>(null);
   const save = async () => {
-    if(isEmployee)return;
+    if(isEmployee&&editingPaymentId!==null)return;
     const n=Number(amount.replace(/,/g,''));
     if (!Number.isFinite(n)||n<=0||saving) return;
     if(customerId!==null&&brokerId>0){Alert.alert('حساب نامعتبر','یک گردش را فقط به یک مشتری یا یک صراف وصل کنید.');return;}
+    if(isEmployee){
+      if(!currentUserId||((customerId===null)&&(brokerId<=0))){Alert.alert('انتخاب حساب','برای ثبت گردش، حساب یکی از مشتریان خودتان یا حساب صراف تعیین‌شده را انتخاب کنید.');return;}
+      if(customerId!==null){const owned=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE id=? AND owner_user_id=?',customerId,currentUserId);if(!owned){Alert.alert('دسترسی غیرمجاز','فقط در حساب مشتریان متعلق به خودتان می‌توانید گردش ثبت کنید.');return;}}
+      if(brokerId>0&&(!assignedBrokerId||brokerId!==assignedBrokerId||!(await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE id=?',brokerId)))){Alert.alert('دسترسی غیرمجاز','فقط در حساب صراف تعیین‌شده برای شما می‌توانید گردش ثبت کنید.');return;}
+    }
     if(!isValidLocalDate(date)){Alert.alert('تاریخ نامعتبر','تاریخ را به شکل درست YYYY-MM-DD وارد کنید.');return;}
     setSaving(true);
     try {
@@ -4779,7 +4790,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <Text style={{fontWeight:'700',color:p.type==='RECEIVE'?'#70DDB6':'#FF9B9B'}}>{money(p.amount)} {p.currency_code}</Text>
       </Card.Content></Card>)}
     </ScrollView>
-    {!isEmployee&&<FAB icon="plus" label="ثبت گردش" style={styles.fab} color="#fff" onPress={start}/>}
+    <FAB icon="plus" label="ثبت گردش" style={styles.fab} color="#fff" onPress={start}/>
     <Portal>
     <Dialog visible={selectedPayment!==null} onDismiss={()=>setSelectedPayment(null)} style={styles.dialog}>
       <Dialog.Title style={styles.dialogTitle}>جزئیات دریافت و پرداخت</Dialog.Title>
@@ -4793,7 +4804,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       </Dialog.Content>
       <Dialog.Actions>{!isEmployee&&selectedPayment&&<><Button onPress={()=>deletePayment(selectedPayment)} textColor="#D9534F">حذف</Button><Button onPress={()=>editPayment(selectedPayment)}>ویرایش</Button></>}<Button onPress={()=>setSelectedPayment(null)}>بستن</Button></Dialog.Actions>
     </Dialog>
-    <Dialog visible={open&&!isEmployee} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}>
+    <Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}>
       <Dialog.Title style={styles.dialogTitle}>{editingPaymentId!==null?'ویرایش':'ثبت'} {kind==='RECEIVE'?'دریافت پول':'پرداخت پول'}</Dialog.Title>
       <Dialog.ScrollArea style={{maxHeight:500}}><ScrollView contentContainerStyle={{paddingHorizontal:20,paddingVertical:10}}>
         <View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={kind==='RECEIVE'?'contained':'outlined'} onPress={()=>setKind('RECEIVE')}>دریافت</Button><Button mode={kind==='PAY'?'contained':'outlined'} onPress={()=>setKind('PAY')}>پرداخت</Button></View>
@@ -4801,11 +4812,11 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
         <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
          <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست مشتریان</Text>
-         <View style={styles.currencyChoices}><Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون مشتری</Chip>{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
+         <View style={styles.currencyChoices}>{!isEmployee&&<Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون مشتری</Chip>}{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
         </Surface>
         <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
          <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست صرافان</Text>
-         <View style={styles.currencyChoices}><Chip selected={brokerId===0} onPress={()=>{setBrokerId(0);setCustomerId(null);}}>بدون صراف</Chip>{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
+         <View style={styles.currencyChoices}>{!isEmployee&&<Chip selected={brokerId===0} onPress={()=>{setBrokerId(0);setCustomerId(null);}}>بدون صراف</Chip>}{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
         </Surface>
         <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
         <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
