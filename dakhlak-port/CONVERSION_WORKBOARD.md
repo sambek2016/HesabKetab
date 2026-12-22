@@ -674,3 +674,13 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Existing branch-only center cash migration excludes canonical forwarded incoming payouts from center cash, but is not deployed and does not resolve legacy identity rows.
 - Added detailed issue register, non-inference rules, recommended posting boundaries, and required scenario matrix in `dakhlak-port/CASH_REMITTANCE_RECONCILIATION_AUDIT_2026-12-22.md`, commit `a7e48cb9b6fe9732bf988bde0df338ca2ec8900d`.
 - **Status: not financially signed off.** No code behavior, live data, production/Supabase schema/function/RLS, migration deployment, or APK was changed. Fixes require verified business semantics, reviewed non-production SQL workflow, and scenario tests.
+
+
+### Phase 5/5 — dashboard KPI definitions (2026-12-22)
+
+- Inspected the current `Dashboard`: it shows user/role, server connectivity and module navigation; it does not calculate exchange-house financial KPIs.
+- Inspected `ReportsScreen` and `calculateWeightedFxProfit()`. Existing report data supports pair-wise buy/sell turnover, weighted-average realized FX result with matched/unmatched sell quantities, PAID remittance fee income, general expenses, broker commission allocation, employee fee/expense subtotals, and categorized operational activity.
+- Recorded conservative formulas and display boundaries: group by currency or currency pair; never add unlike currencies; keep turnover separate from cash and profit; label fee-minus-expenses as a limited subtotal rather than net profit; show unmatched sales; respect employee/assigned-broker visibility and data freshness.
+- Explicitly deferred unsupported KPIs: available cash, consolidated net profit, cross-currency total balances, remittance physical-cash flow totals, supplier/payable balances, and treating count variance as income. Cash/fee attribution and settlement reconciliation are not signed off.
+- Added `dakhlak-port/DASHBOARD_KPI_DEFINITIONS_2026-12-22.md`, commit `2f45c6b4eae6d5a1a699bbc077245fbb3c47ac0b`.
+- No dashboard UI, formula implementation, schema, server function, production data, or APK was changed. Exact Dakhlak dashboard parity remains unverified without screenshots/expected examples from the original app.
