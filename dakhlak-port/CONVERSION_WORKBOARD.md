@@ -565,3 +565,24 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - GitHub Actions run `51010387207` completed successfully: dependency installation, TypeScript check, and all configured accounting tests passed.
 - Together with the separately verified currency-pair turnover export (run `51007425489`) and exchange profit/loss export (run `51007168556`), the current reports now provide downloadable CSV views for these loaded datasets.
 - Scope remains limited to records loaded by the existing report queries and filters. These exports do not constitute complete settlement reconciliation, physical cash proof, or full Dakhlak parity.
+
+
+## Consolidated milestone status — 2026-12-22
+
+### Completed in the current offline-first conversion branch
+- Local-only startup defaults to no Supabase client; local SQLite remains the operating store. Existing production auth/sync source is retained but not activated in local-only mode.
+- Core exchange rates, rate history, BUY/SELL transactions, customer/broker association, local account statements, account transfers, local remittance status, local cash counts, explicitly classified local cash movements, backup/restore and audit snapshots are implemented as recorded above.
+- Exchange profit/loss CSV, currency-pair turnover CSV, general expense CSV, broker-fee CSV, and employee financial summary CSV are implemented.
+- Current accounting test file contains 71 regression tests. Relevant report-export CI runs passed: `51007168556`, `51007425489`, and `51010387207`. The latest documentation CI run `51010743612` also passed TypeScript and accounting tests.
+- Read-only source scan of `App.tsx`, `supabase.ts`, `.env.example`, and `package.json` found no Dakhlak API host or service-role key reference. The app retains the existing HesabKetab project URL and a public publishable key; local-only mode does not instantiate its client.
+
+### Not signed off / cannot be truthfully marked complete yet
+- Physical Android device and airplane-mode cold-start / restart / database-upgrade validation.
+- Full APK screen-by-screen and business-rule parity: the supplied APK is compiled Flutter/Dart, not editable source; route strings alone do not define accounting semantics.
+- Full double-entry/general journal, if that is what Dakhlak's journal screen represents.
+- Authoritative physical cash reconciliation: local counts and explicitly classified movements are available, but cash-vs-account attribution and all remittance/fee payer cases are not fully established.
+- Dashboard KPI definitions and reconciliation totals require confirmed Dakhlak formulas; no guessed financial KPI has been added.
+- Multi-device sync, server-side RPC discrepancies, remote backup and production integration are outside the approved offline-first phase.
+
+### Release gate
+The offline-first source milestone is CI-validated, but it is **not a device-tested or full-parity release**. Keep the APK build, production/server changes, Supabase paid branch, and any data migration deferred until the user explicitly authorizes those separate steps. Continue all code work only on `dakhlak-conversion`.
