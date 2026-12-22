@@ -782,3 +782,21 @@ test('remittance save serializes rapid taps and rechecks editable pending status
  assert.ok(save.includes("if(!current||current.status!=='PENDING')"),'edited remittance must be rechecked as pending before writing');
  assert.ok(save.includes("if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.')"),'transaction must recheck pending status before editing');
 });
+
+
+test('customer and broker account transfers synchronously reject duplicate submissions',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const cases=[
+  ['BalanceScreen','DueRemindersScreen','const saveTransfer=async()=>{'],
+  ['CustomersScreen','BrokerCashBalanceCard','const saveCustomerTransfer=async()=>{'],
+  ['BrokersScreen','RemittancesScreen','const saveBrokerTransfer=async()=>{']
+ ];
+ for(const [name,next,handler] of cases){
+  const start=app.indexOf('function '+name),end=app.indexOf('function '+next,start+10);
+  const block=app.slice(start,end),p=block.indexOf(handler),save=block.slice(p);
+  assert.ok(block.includes('const transferSaveLock=useRef(false)'),'transfer screen '+name+' needs a synchronous lock');
+  assert.ok(save.includes('if(isEmployee||transferSaveLock.current)return;'),'transfer screen '+name+' must reject employee and duplicate calls');
+  assert.ok(save.indexOf('transferSaveLock.current=true;')<save.indexOf('await db.withTransactionAsync'),'transfer screen '+name+' must acquire lock before its first async transaction');
+  assert.ok(save.includes('finally{transferSaveLock.current=false;setTransferSaving(false);}'),'transfer screen '+name+' must release lock in finally');
+ }
+});
