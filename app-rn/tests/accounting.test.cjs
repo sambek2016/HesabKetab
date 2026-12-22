@@ -161,3 +161,34 @@ test('new center secure-store keys are isolated by center and user',()=>{
  assert.match(keyA,/center:11111111-1111-4111-8111-111111111111:user:manager-a/);
  assert.throws(()=>getAccountScopedSecureKey('offline-profile','',{kind:'legacy',key:'legacy'}),/Missing/);
 });
+
+
+test('center namespace rejects malformed runtime values and forged namespace keys',()=>{
+ assert.equal(createVerifiedCenterNamespace({user_id:'manager-a',center_id:42,is_active:true},'manager-a'),null);
+ assert.equal(createVerifiedCenterNamespace({user_id:'manager-a',center_id:centerA,is_active:1},'manager-a'),null);
+ assert.throws(()=>getLocalDatabaseName({kind:'center',key:'center:'+centerB,centerId:centerA}),/Invalid/);
+ assert.deepEqual(
+  decideOutboxUploadNamespace(centerA,{kind:'center',key:'center:'+centerB,centerId:centerA}),
+  {allowed:false,reason:'missing_center_context'}
+ );
+});
+
+test('center UUID matching is case-insensitive but row values must be strings',()=>{
+ const namespace=createVerifiedCenterNamespace(managerA,'manager-a');
+ assert.deepEqual(
+  decideOutboxUploadNamespace(centerA.toUpperCase(),namespace),
+  {allowed:true,namespaceKey:'center:'+centerA}
+ );
+ assert.deepEqual(
+  decideOutboxUploadNamespace(123,namespace),
+  {allowed:false,reason:'center_mismatch'}
+ );
+});
+
+test('legacy namespace rejects a forged key instead of silently selecting legacy storage',()=>{
+ assert.throws(()=>getLocalDatabaseName({kind:'legacy',key:'other'}),/Invalid/);
+ assert.deepEqual(
+  decideOutboxUploadNamespace(null,{kind:'legacy',key:'other'}),
+  {allowed:false,reason:'missing_center_context'}
+ );
+});
