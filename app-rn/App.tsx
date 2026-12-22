@@ -5962,7 +5962,9 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      }
     }
    }
-   const tableManifest=[...tableNames].sort();\n   const tableCounts=Object.fromEntries(tableNames.map(table=>[table,tables[table].length]));\n   const payload:BackupPayload={format:BACKUP_FORMAT,version:BACKUP_VERSION,createdAt:new Date().toISOString(),tables,tableManifest,tableCounts,files};
+   const tableManifest=[...tableNames].sort();
+   const tableCounts=Object.fromEntries(tableNames.map(table=>[table,tables[table].length]));
+   const payload:BackupPayload={format:BACKUP_FORMAT,version:BACKUP_VERSION,createdAt:new Date().toISOString(),tables,tableManifest,tableCounts,files};
    const json=JSON.stringify(payload);
    const filename='hesab-ketab-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
    const uri=(FileSystem.documentDirectory||FileSystem.cacheDirectory||'')+filename;
