@@ -211,3 +211,9 @@ Branch: `dakhlak-conversion`
 - Customer manual-ledger adjustments now prevent rapid duplicate inserts through a synchronous in-flight lock.
 - Remittance status changes use per-record locks in both local and server modes; local conditional pending-state updates and server-authoritative transition guards are preserved. Remittance forwarding is also serialized against duplicate taps.
 - Tests cover these safeguards. GitHub Actions run `51005527955` for commit `45757999bee6aa49173df3a32de446fe51771fcf` passed TypeScript and all 67 accounting tests. This does not replace real-device/airplane-mode verification.
+
+
+## Customer/broker profile stale-edit guard — CI verified (2026-12-22)
+
+- Customer and broker profile edits now require exactly one affected SQLite row before updating the selected profile in UI state. Missing or unauthorized stale edits abort instead of appearing successful.
+- Regression tests cover both flows. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests. Device validation remains outstanding.
