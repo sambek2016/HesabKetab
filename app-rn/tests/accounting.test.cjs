@@ -674,7 +674,8 @@ test('expense save serializes rapid taps and rejects missing or unauthorized edi
  assert.ok(block.includes('expenseSaveLock.current=true;'),'expense save must acquire lock before awaiting SQLite');
  assert.ok(block.includes('expenseSaveLock.current=false;setSaving(false);'),'expense lock must release in finally');
  assert.ok(block.includes('if(updated.changes!==1)throw new Error'),'missing or unauthorized expense edit must abort');
- assert.ok(block.indexOf('if(updated.changes!==1)')<block.indexOf("DELETE FROM local_cash_movements WHERE source_type=\\'expense\\'"),'cash movement replacement must only follow a successful expense update');
+ const saveBlock=block.slice(block.indexOf('const save=async()=>'));
+ assert.ok(saveBlock.indexOf('if(updated.changes!==1)')<saveBlock.indexOf('DELETE FROM local_cash_movements'),'cash movement replacement must only follow a successful expense update');
 });
 
 test('broker balance totals and statements use matching settlement and legacy fallback rules',()=>{
