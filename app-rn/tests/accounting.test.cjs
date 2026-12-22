@@ -908,3 +908,13 @@ test('currency-pair turnover report exports buy and sell volumes separately per 
  assert.ok(app.includes("['جفت‌ارز','تعداد معاملات','مقدار خرید ارز','مقدار خرید ارز مقابل','مقدار فروش ارز','مقدار فروش ارز مقابل']"),'export must disclose both currencies and directions');
  assert.ok(app.includes('...tradeTurnover.map(x=>[x.currency+\'/\'+x.counter'),'export must preserve separate currency pairs');
 });
+
+
+test('financial report exports expenses broker fees and employee net by currency',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ for(const title of ['گزارش مصارف عمومی','گزارش کارمزد صراف‌ها','گزارش عملکرد مالی کارمندان']) assert.ok(app.includes(title),title+' export must be available');
+ assert.ok(app.includes("['ارز','مجموع مصرف']"),'expense export must retain currency totals');
+ assert.ok(app.includes("['نام صراف','ارز','درآمد کارمزد']"),'broker fee export must retain broker and currency');
+ assert.ok(app.includes("['کارمند','ارز','درآمد کارمزد','مصرف','خالص']"),'employee export must disclose income expense and net');
+});
