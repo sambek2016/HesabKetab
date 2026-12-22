@@ -549,3 +549,32 @@ Commits:
 These helpers are not yet imported by `App.tsx` and do not change database mounting, login, session restoration, uploads, downloads, or sign-out. This is intentional: wiring the new namespace into the live app before the server-side center membership/profile contract exists could strand existing data or change legacy sync behavior. The feature branch's workflow trigger was added, but no workflow run result was returned during this check; therefore these tests are authored but not yet reported as executed or passing.
 
 No SQLite file, SecureStore entry, Auth account, production Supabase object, or live migration was changed.
+
+
+## Backup, restore, media and notification isolation review (read-only, 2026-12-22)
+
+A second pass over the full current app-rn/App.tsx confirms that local center partitioning must include more than SQLite and SecureStore:
+
+- JSON backup export serializes selected SQLite tables and can embed local media files as base64. Restore writes extracted media to shared documentDirectory paths named with a timestamp. Backup format currently has no verified center identity or account binding. A backup made in one center could therefore be imported while another account is active unless restore/export are made center-aware.
+- The Java legacy DB importer copies the selected database to a temporary file and merges its records into the currently mounted SQLite database. It is an additive legacy import. It must remain available for the legacy center, but be disabled or explicitly scoped for new centers until import semantics are center-safe.
+- Customer photo paths can refer to local filesystem URIs or remote objects under the shared customer-photos bucket. Remittance receipt objects use the shared remittance-receipts bucket. Server storage policies and signed-URL paths must enforce center membership; local file references and backup media manifests must also be center-scoped.
+- Due-date notifications are scheduled from local records and use stable notification tags. Remittance push token registration and notification response listeners are initialized in the app. On account/center switch, scheduled notifications and listeners must be reconciled so one center's details are not surfaced while another center is active.
+- PDF/Excel exports are generated into the shared cache directory. They are transient exports rather than sync state, but any persisted/shareable export must be generated from the active center database only.
+
+### Additional release gates
+
+1. Add a center identity and schema version to backup metadata; refuse restore when the active verified center does not match. Preserve backwards compatibility by allowing old unscoped backups only through an explicit legacy-center restore path.
+2. Keep Java DB import legacy-only unless a deliberate, tested import-to-new-center workflow is designed.
+3. Store media paths and manifests in a center-specific namespace; retain existing object names and private bucket settings, while server policies enforce same-center access.
+4. On account/center change, cancel and reschedule center-owned due reminders, remove old Realtime/notification listeners, and validate notification payload ownership before navigation or display.
+5. Ensure exports read only from the selected center DB and do not silently combine cached files or backup media from another center.
+
+### New pure SecureStore key helper
+
+Added getAccountScopedSecureKey(baseKey, userId, namespace) to app-rn/center-isolation.ts. It preserves legacy SecureStore key names exactly, and derives new-center keys from the validated center UUID and user ID. Added tests for legacy-key stability and cross-center/user separation. This helper is not yet wired into AuthGate; no existing SecureStore values have been renamed, copied, deleted, or modified.
+
+### CI result correction
+
+The GitHub Actions run associated with the preceding feature-branch workflow update was observed and later completed as cancelled during dependency installation. TypeScript and test steps were skipped. Therefore there is still no verified passing CI result for the new helper tests. Subsequent helper/test commits did not return a workflow run record in the GitHub API response checked here.
+
+No production Supabase change, migration, SQLite mutation, SecureStore mutation, APK build, or Supabase branch creation was performed.
