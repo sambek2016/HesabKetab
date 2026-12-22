@@ -468,3 +468,6 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 ## Offline exchange-only report scope
 
 In local-only mode, the financial report skips the deferred retail/product-sales query and hides the product-sales section. Exchange-trade profit/loss, remittance fees, expenses, broker fees, and exchange-house financial movements remain available. Server-connected mode retains the existing product report. Regression coverage is in `app-rn/tests/accounting.test.cjs`; validation is pending CI.
+
+
+- Customer-to-customer transfer review: the local transfer action writes equal-and-opposite entries to `customer_manual_ledger` inside one SQLite transaction. It does not create a payment row or physical-cash movement. A regression test now guards atomicity, both signs, and separation from cash. Validation is pending CI.
