@@ -516,3 +516,10 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - Payment and expense save handlers now acquire synchronous `useRef` locks before the first asynchronous SQLite operation, preventing rapid repeated taps from starting duplicate saves. Locks are released in `finally`.
 - When editing, each handler requires the targeted UPDATE to affect exactly one row before replacing related broker-ledger or local cash-attribution/movement rows. A missing or unauthorized stale edit therefore aborts before dependent postings are changed.
 - Regression tests cover payment and expense rapid-submit locks and stale-edit guards. GitHub Actions run `51001885617` for commit `232268454282d1cca4ace1e49ff2daeafddd0917` completed successfully: TypeScript check and all accounting tests passed. This is automated CI validation only; no physical-device or airplane-mode validation is implied.
+
+
+### Customer, broker and remittance save integrity — CI verified (2026-12-22)
+
+- Customer and broker deletion now checks all linked financial/remittance references and deletes only when unreferenced, with the reference check and DELETE in one SQLite transaction. Broker deletion also checks expenses linked through `canonical_broker_links`. Both flows use synchronous delete locks, verify exactly one deleted row, and retain an audit snapshot. Employee deletion is blocked.
+- Remittance creation/edit now takes a synchronous in-flight lock before its first asynchronous operation. Edit eligibility is checked after lock acquisition and rechecked inside the SQLite transaction; the lock is released in `finally`.
+- Regression tests cover customer/broker deletion guards and remittance duplicate-save/stale-edit protection. GitHub Actions run `51003836203` for commit `261d6754c1658300b837cb02c3b218e43bdd4864` passed TypeScript and all 62 accounting tests. CI is not device or airplane-mode validation.
