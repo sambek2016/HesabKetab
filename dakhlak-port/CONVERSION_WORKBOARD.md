@@ -556,3 +556,12 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - The exchange profit/loss report now exports one row per currency pair, with matched sale quantity, unmatched sale quantity, result amount and result currency. This prevents mixing results across pairs and discloses sales not covered by recorded purchase cost. GitHub Actions run `51007168556` passed TypeScript and accounting tests for this export.
 - The exchange screen's pair-wise turnover summary now also has an export with transaction count and buy/sell volumes in both currencies, kept separate for each pair. Regression test added; CI run for this second export is pending at the time of this note.
 - These are exports of the currently loaded/filtered trade dataset, not a full reconciliation or physical-cash report. Full settlement/reconciliation semantics and Dakhlak APK parity remain open; no cash-on-hand claim is made.
+
+
+### Financial report export extension — CI verified (2026-12-22)
+
+- Added export actions for general expenses by currency, broker fee income by broker/currency, and employee fee income/expenses/net by employee/currency.
+- Added regression assertions for each export's columns and source fields.
+- GitHub Actions run `51010387207` completed successfully: dependency installation, TypeScript check, and all configured accounting tests passed.
+- Together with the separately verified currency-pair turnover export (run `51007425489`) and exchange profit/loss export (run `51007168556`), the current reports now provide downloadable CSV views for these loaded datasets.
+- Scope remains limited to records loaded by the existing report queries and filters. These exports do not constitute complete settlement reconciliation, physical cash proof, or full Dakhlak parity.
