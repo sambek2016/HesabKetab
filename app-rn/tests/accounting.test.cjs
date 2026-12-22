@@ -1033,3 +1033,20 @@ test('financial activity export preserves transaction details for payments trade
  assert.ok(app.includes("['تاریخ','بخش','ارز','مبلغ','جزئیات']"),'financial report export must include a details column');
  assert.ok(app.includes("x.details||''"),'financial report export must retain each row detail');
 });
+
+
+test('fresh local-only startup bypasses Supabase auth and initializes the local SQLite database',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const supabase=fs.readFileSync(path.join(root,'app-rn','supabase.ts'),'utf8');
+ assert.ok(supabase.includes("process.env.EXPO_PUBLIC_LOCAL_ONLY !== 'false'"),'conversion build must default to local-only mode');
+ assert.ok(supabase.includes(': null;'),'Supabase client must not be created in local-only mode');
+ const authStart=app.indexOf('function AuthGate(');
+ const localStart=app.indexOf('if(isLocalOnlyMode){',authStart);
+ const localEnd=app.indexOf('const raw=await SecureStore.getItemAsync(CACHED_SESSION_KEY)',localStart);
+ assert.ok(authStart>=0&&localStart>authStart&&localEnd>localStart,'local-only AuthGate must short-circuit before cached-session or network auth');
+ const localAuth=app.slice(localStart,localEnd);
+ assert.ok(localAuth.includes("id:'local-only-owner'")&&localAuth.includes('localOnly:true'),'fresh local install must use a distinct synthetic local identity');
+ assert.ok(localAuth.includes("setDeviceState('approved')"),'local-only startup must not wait for server device approval');
+ assert.ok(app.includes('<SQLiteProvider databaseName="hesab-ketab-rn.db" onInit={initializeDatabase}>'),'app root must initialize the local SQLite database before rendering authenticated screens');
+});
