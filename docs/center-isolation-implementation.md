@@ -80,3 +80,35 @@ Before enabling a second center:
 6. Add tests for switching accounts while online/offline, pending outbox rows, app restart, revoked sessions, and legacy database preservation.
 
 This confirms that implementing only the server schema or a "create center" button would still be unsafe. The feature remains gated until both server-side tenant enforcement and this local database partition are implemented and tested.
+
+
+## Live policy, trigger, RPC and migration inventory (read-only, 2026-12-22)
+
+A second read-only inventory against the configured Supabase project confirmed:
+
+- 13 application tables in `public`.
+- 44 RLS policies in `public` and 5 policies on `storage.objects`.
+- 34 routines across `public` and `private`.
+- 18 triggers across the application schema.
+- 1 active admin profile. No profile identifiers or financial payloads were retrieved.
+- The repository contains 82 SQL migration files, while the live migration ledger reports 68 applied migrations. This migration-history drift must be reconciled before any deployment; filenames alone cannot be treated as proof that the live database matches the branch.
+
+The trigger inventory shows tenant-sensitive behavior on `financial_records`: push event enqueue, activity capture, employee identity and cancellation guards, terminal-state protection, tracking-number uniqueness, and updated-at maintenance. Additional triggers enforce employee device and broker-assignment rules. These routines must preserve their existing behavior while deriving tenant ownership from trusted server-side relationships.
+
+The live routine inventory includes admin broker identity/assignment RPCs, device-control RPCs, cash-balance and pending-remittance RPCs, receipt read markers, tracking-number reservation, Auth profile synchronization, storage authorization helpers, and RLS helper functions. Each must be reviewed for tenant predicates and SECURITY DEFINER search-path/authorization safety; adding a tenant column alone does not constrain a SECURITY DEFINER function.
+
+The five storage policies currently authorize customer-photo and remittance-receipt access through global admin or broker/record relationships. Tenant enforcement must validate the center of both the object path's canonical financial record and the authenticated profile. Existing object paths and stored media must remain intact during the legacy-center backfill.
+
+The live Edge Function inventory confirms:
+- `create-employee`, `delete-employee`, and `update-employee-account` are active with JWT verification enabled.
+- `dispatch-remittance-push` is active with JWT verification disabled. Its webhook/event authenticity and tenant routing must be verified before adding center-aware recipient selection; it must not accept an arbitrary event identifier as sufficient authorization.
+
+### Migration-history reconciliation gate
+
+Before authoring or applying a production migration:
+1. Compare every repository migration filename/version with the 68 live ledger entries, including duplicate legacy numeric prefixes and timestamped migrations.
+2. Identify any migrations present in the repository but absent from the live ledger, and any live versions absent from the checked-out branch.
+3. Confirm the actual live definitions of every table, index, constraint, policy, routine, trigger, bucket and storage policy against the intended migration sequence.
+4. Rehearse from a database branch matching the live schema; do not infer a safe baseline from the repository's migration directory alone.
+
+No DDL, DML, Edge Function deployment, Storage change, or Auth operation was executed during this inventory.
