@@ -957,7 +957,13 @@ test('backup restore validates embedded media manifest and legacy paths before w
  assert.ok(mediaWriteLoop>legacyValidation&&mediaWrite>mediaWriteLoop&&writeTracking>mediaWrite&&databaseTransaction>mediaWrite,'restored files must be written only after media references validate and before the database transaction');
  assert.ok(cleanup>databaseTransaction&&restore.indexOf('FileSystem.deleteAsync(path,{idempotent:true})')>cleanup,'newly extracted media must be cleaned up if database restore fails');
  const clearGeneratedAudit=restore.indexOf("if(importTables.includes('audit_logs'))await db.runAsync('DELETE FROM audit_logs')");
- const auditRestoreOrder=restore.indexOf("const restoreOrder=importTables.filter(table=>table!=='audit_logs')");
+ const dependencyMap=restore.indexOf("const restoreDependencies:Record<string,string[]>={customer_manual_ledger:['customers']}");
+ const dependencyVisit=restore.indexOf('const visitRestoreTable=(table:string)=>{');
+ const orderedTables=restore.indexOf('for(const table of importTables)if(table!==\'audit_logs\')visitRestoreTable(table)');
+ const deleteInReverse=restore.indexOf("for(const table of [...orderedTables].reverse())await db.runAsync('DELETE FROM \"'+table+'\"')");
+ const auditRestoreOrder=restore.indexOf('const restoreOrder=[...orderedTables]');
  const auditLast=restore.indexOf("if(importTables.includes('audit_logs'))restoreOrder.push('audit_logs')");
- assert.ok(clearGeneratedAudit>databaseTransaction&&auditRestoreOrder>clearGeneratedAudit&&auditLast>auditRestoreOrder,'clear trigger-generated restore events before restoring the original audit history last');
+ assert.ok(dependencyMap>=0&&dependencyVisit>dependencyMap&&orderedTables>dependencyVisit,'restore must topologically order tables using declared parent dependencies');
+ assert.ok(deleteInReverse>orderedTables&&clearGeneratedAudit>deleteInReverse,'dependent rows must be deleted before parent rows, then generated audit events cleared');
+ assert.ok(auditRestoreOrder>clearGeneratedAudit&&auditLast>auditRestoreOrder,'clear trigger-generated restore events before restoring the original audit history last');
 });
