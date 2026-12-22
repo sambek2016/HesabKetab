@@ -217,3 +217,9 @@ Branch: `dakhlak-conversion`
 
 - Customer and broker profile edits now require exactly one affected SQLite row before updating the selected profile in UI state. Missing or unauthorized stale edits abort instead of appearing successful.
 - Regression tests cover both flows. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests. Device validation remains outstanding.
+
+
+## Customer/broker profile stale-edit protection — CI verified (2026-12-22)
+
+- Customer and broker profile edits now require exactly one affected SQLite row before updating selected profile state. Missing or unauthorized stale edits abort.
+- Regression tests cover both paths. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests. This is automated CI validation only.
