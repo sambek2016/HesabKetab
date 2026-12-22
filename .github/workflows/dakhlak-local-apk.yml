@@ -1,4 +1,5 @@
 name: Build Dakhlak Local-Only Android APK
+# Build is isolated to the conversion branch.
 
 on:
   workflow_dispatch:
