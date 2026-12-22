@@ -5286,14 +5286,15 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      // Server-only opening balances and unclassified remittance settlements remain excluded.
      const row=await db.getFirstAsync<BalanceLine>(`WITH opening AS (
       SELECT amount,record_date FROM local_cash_counts
-      WHERE scope_type='center' AND broker_id=0 AND currency_code=? AND record_type='OPENING'
+      WHERE scope_type='center' AND broker_id=0 AND currency_code=? AND record_type='OPENING' AND record_date<=?
       ORDER BY record_date DESC LIMIT 1
      )
      SELECT COALESCE((SELECT amount FROM opening),0)+COALESCE((
       SELECT SUM(m.amount) FROM local_cash_movements m
       WHERE m.scope_type='center' AND m.broker_id=0 AND m.currency_code=?
       AND m.movement_date>=COALESCE((SELECT record_date FROM opening),'0000-00-00')
-     ),0) amount`,code,code);
+      AND m.movement_date<=?
+     ),0) amount`,code,today(),code,today());
      cashRows.push({currency_code:code,amount:Number(row?.amount)||0});
     }
    }
