@@ -3892,6 +3892,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [customerPickerSide,setCustomerPickerSide]=useState<'sender'|'receiver'>('sender');
  const [customerPickerScope,setCustomerPickerScope]=useState<'center'|'broker'>('center');
  const [saving,setSaving]=useState(false);
+ const statusMutationLocks=useRef(new Set<number>());
  const remittanceSaveLock=useRef(false);
  const [refreshingCloud,setRefreshingCloud]=useState(false);
  const [initialCloudLoadDone,setInitialCloudLoadDone]=useState(false);
@@ -4109,6 +4110,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{remittanceSaveLock.current=false;setSaving(false);}
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
+  if(statusMutationLocks.current.has(r.id))return;
+  statusMutationLocks.current.add(r.id);
   try {
   let actorEmail:string|null=null;
   if(isEmployee){
@@ -4270,7 +4273,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(status==='PAID'&&r.image_path&&remoteRecord?.payload?.image_path!==r.image_path)throw new Error('مسیر عکس رسید هنوز در سرور ثبت نشده است؛ دوباره تلاش کنید.');
   }
   if(selectedRemittance?.id===r.id)setSelectedRemittance(null);
-  }catch(e:any){try{await load();}catch{}Alert.alert('پرداخت/تغییر وضعیت ناموفق بود',e?.message||'ثبت پرداخت در گوشی یا سرور ناموفق شد. اتصال اینترنت و دسترسی کارمند را بررسی کنید.');console.warn('Remittance status update failed',e);}
+  }catch(e:any){try{await load();}catch{}Alert.alert('پرداخت/تغییر وضعیت ناموفق بود',e?.message||'ثبت پرداخت در گوشی یا سرور ناموفق شد. اتصال اینترنت و دسترسی کارمند را بررسی کنید.');console.warn('Remittance status update failed',e);}finally{statusMutationLocks.current.delete(r.id);}
  };
  const requestPayment=(r:Remittance)=>{
   if(r.status!=='PENDING')return;
