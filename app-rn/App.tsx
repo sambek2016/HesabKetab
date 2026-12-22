@@ -3393,6 +3393,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
  const [loadError,setLoadError]=useState('');
  const [convertAmount,setConvertAmount]=useState('');
  const [convertCurrency,setConvertCurrency]=useState('USD');
+ const [overviewCurrency,setOverviewCurrency]=useState('AFN');
  const todayKey=today();
  const money=(n:number)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
  const convertRate=snapshot.rates.find(r=>r.currency_code===convertCurrency);
@@ -3458,9 +3459,15 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.Content title="داشبورد" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={load} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:12,paddingBottom:34,gap:14}}>
-   <Surface style={{backgroundColor:'#0B1919',borderRadius:18,padding:15,borderWidth:1,borderColor:colors.outline,gap:7}}>
+   <Surface style={{backgroundColor:'#0B1919',borderRadius:18,padding:15,borderWidth:1,borderColor:colors.outline,gap:9}}>
     <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'800'}}>نمای کلی امروز • {dateBoth(todayKey)}</Text>
-    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontSize:25,fontWeight:'800'}}>{money(snapshot.trades.volume)} AFN</Text><Text style={{color:colors.muted,fontSize:11}}>حجم معاملات ارز</Text></View>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontSize:25,fontWeight:'800'}}>{overviewCurrency==='AFN'?money(snapshot.trades.volume)+' AFN':(()=>{const rate=snapshot.rates.find(r=>r.currency_code===overviewCurrency);return rate&&rate.sell_rate>0?money(snapshot.trades.volume/rate.sell_rate)+' '+overviewCurrency:'— '+overviewCurrency;})()}</Text><Text style={{color:colors.muted,fontSize:11}}>حجم معاملات ارز</Text></View>
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>نمایش مبلغ به ارز:</Text>
+    <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:7}}>
+     <Chip selected={overviewCurrency==='AFN'} onPress={()=>setOverviewCurrency('AFN')}>AFN</Chip>
+     {snapshot.rates.map(rate=><Chip key={rate.currency_code} selected={overviewCurrency===rate.currency_code} onPress={()=>setOverviewCurrency(rate.currency_code)}>{rate.currency_code}</Chip>)}
+    </View>
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>تبدیل بر اساس نرخ فروش ثبت‌شده انجام می‌شود؛ آمار اصلی معاملات تغییر نمی‌کند.</Text>
     <Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{loading?'در حال دریافت اطلاعات…':'آمار از اطلاعات ثبت‌شده همین برنامه'}</Text>
    </Surface>
    {!!loadError&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{loadError}</Text>}
