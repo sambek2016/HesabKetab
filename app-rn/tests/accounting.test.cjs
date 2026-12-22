@@ -898,3 +898,13 @@ test('exchange profit and loss report exposes a currency-pair CSV export with ma
  assert.ok(app.includes("['جفت‌ارز','مقدار فروش دارای بهای خرید','مقدار فروش بدون سابقه خرید','سود یا زیان','ارز نتیجه']"),'export must disclose matched/unmatched sales and result currency');
  assert.ok(app.includes('...exchangeProfits.map(x=>[x.currency_code+\'/\'+(x.counter_currency_code||\'AFN\')'),'export must preserve separate currency pairs');
 });
+
+
+test('currency-pair turnover report exports buy and sell volumes separately per pair',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes('گردش معاملات به تفکیک جفت‌ارز'),'turnover export must be available');
+ assert.ok(app.includes('گردش-معاملات-جفت-ارز'),'turnover export must use a distinct filename');
+ assert.ok(app.includes("['جفت‌ارز','تعداد معاملات','مقدار خرید ارز','مقدار خرید ارز مقابل','مقدار فروش ارز','مقدار فروش ارز مقابل']"),'export must disclose both currencies and directions');
+ assert.ok(app.includes('...tradeTurnover.map(x=>[x.currency+\'/\'+x.counter'),'export must preserve separate currency pairs');
+});
