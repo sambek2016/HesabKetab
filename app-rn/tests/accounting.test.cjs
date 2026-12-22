@@ -394,3 +394,20 @@ test('full offline backup and restore retain the three local cash ledgers',()=>{
  }
  assert.ok(app.includes('for(const table of [...importTables].reverse())await db.runAsync(\'DELETE FROM "\'+table+\'"\')'),'restore must clear existing rows before re-importing backup rows');
 });
+
+
+test('offline broker balances retain local settlement ledger totals without Supabase',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('function BrokersScreen');
+ const end=app.indexOf('function ',start+10);
+ const screen=app.slice(start,end>start?end:undefined);
+ const localQuery=screen.indexOf('SELECT bl.broker_id,bl.currency_code,bl.amount FROM broker_ledger bl');
+ const offlineBranch=screen.indexOf('if(!supabase){',localQuery);
+ assert.ok(localQuery>=0,'broker screen must calculate settlement balances from local ledgers');
+ assert.ok(offlineBranch>localQuery,'offline branch must follow local ledger aggregation');
+ const branch=screen.slice(offlineBranch,screen.indexOf('const {data:serverRows',offlineBranch));
+ assert.match(branch,/setBalances\(grouped\)/,'offline mode must show local grouped broker balances');
+ assert.match(branch,/setBalanceError\(''\)/,'offline local balances must not be reported as a server error');
+ assert.match(branch,/return;/,'offline branch must exit before server RPC');
+});
