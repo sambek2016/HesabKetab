@@ -537,3 +537,9 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - Manual customer-ledger adjustments now acquire a synchronous lock before the SQLite insert, preventing rapid duplicate debt/credit entries.
 - Remittance status changes are serialized per remittance ID in both local-only and server-backed modes; the existing local conditional `PENDING` update and server-side authoritative transition checks remain intact. Forwarding a remittance also uses a synchronous lock to prevent repeated rapid forwarding.
 - Regression tests cover manual customer-ledger adjustments, per-record status changes, and remittance forwarding. GitHub Actions run `51005527955` for commit `45757999bee6aa49173df3a32de446fe51771fcf` passed TypeScript and all 67 accounting tests. This remains CI-only validation, not device or airplane-mode verification.
+
+
+### Customer/broker profile stale-edit guard — CI verified (2026-12-22)
+
+- Customer and broker profile edits now capture the SQLite UPDATE result and abort unless exactly one row was changed. A deleted or unauthorized stale record can no longer be reflected as a successful profile edit in the screen state.
+- Regression coverage added for both edit paths. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests. This is automated CI validation only.
