@@ -34,7 +34,14 @@
           "faceIDPermission": "اجازه دهید حساب کتاب از احراز هویت برای بازکردن قفل استفاده کند."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "llama.rn",
+        {
+          "forceCxx20": true,
+          "enableOpenCL": true
+        }
+      ]
     ],
     "icon": "./assets/icon.png",
     "extra": {
