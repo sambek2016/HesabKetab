@@ -411,3 +411,16 @@ test('offline broker balances retain local settlement ledger totals without Supa
  assert.match(branch,/setBalanceError\(''\)/,'offline local balances must not be reported as a server error');
  assert.match(branch,/return;/,'offline branch must exit before server RPC');
 });
+
+
+test('broker screen keeps local ledger balances visible if server refresh fails',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('function BrokersScreen');
+ const end=app.indexOf('function ',start+10);
+ const screen=app.slice(start,end>start?end:undefined);
+ assert.match(screen,/let localFallback:Record<number,BrokerBalance\[]>={}\s*;\s*try\{/,'load must retain a local fallback outside the server request');
+ assert.match(screen,/localFallback=grouped/,'calculated local balances must be retained before server refresh');
+ assert.match(screen,/setBalances\(localFallback\)/,'a failed server refresh must not clear locally calculated balances');
+ assert.match(screen,/مانده‌های محلی نمایش داده می‌شوند/,'the user must be told that fallback balances may omit other devices');
+});
