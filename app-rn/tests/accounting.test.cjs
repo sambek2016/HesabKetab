@@ -930,7 +930,7 @@ test('full backup captures all table rows inside one read transaction before med
  const transaction=backup.indexOf('await db.withTransactionAsync(async()=>{');
  const rowRead=backup.indexOf("tables[table]=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM \"'+table+'\"')");
  const mediaLoop=backup.indexOf('for(const table of tableNames){',rowRead);
- const mediaRead=backup.indexOf('FileSystem.readAsStringAsync(value',{encoding:FileSystem.EncodingType.Base64})');
+ const mediaRead=backup.indexOf("FileSystem.readAsStringAsync(value,{encoding:FileSystem.EncodingType.Base64})");
  assert.ok(transaction>=0&&rowRead>transaction,'all table rows must be read within one SQLite transaction');
  assert.ok(mediaLoop>rowRead&&mediaRead>mediaLoop,'media extraction must happen after the consistent database snapshot');
 });
