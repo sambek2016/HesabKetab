@@ -8,11 +8,9 @@ on:
   push:
     branches:
       - react-native-port
-      - feature/center-isolation
   pull_request:
     branches:
       - react-native-port
-      - feature/center-isolation
 
 jobs:
   checks:
