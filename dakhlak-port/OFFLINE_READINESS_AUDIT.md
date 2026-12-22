@@ -230,3 +230,11 @@ Branch: `dakhlak-conversion`
 - Exchange profit/loss export is grouped by currency pair and includes matched and unmatched sale quantities, result amount and result currency. GitHub Actions run `51007168556` passed TypeScript and accounting tests.
 - Pair-wise turnover export includes transaction count and buy/sell volumes in both currencies for each pair. Its regression test was added; CI is pending.
 - Both exports reflect the currently loaded trade dataset only. They are not proof of physical cash, settlement completion, or a full reconciliation. Device validation and APK parity remain outstanding.
+
+
+## Financial report export coverage (2026-12-22)
+
+- Added CSV exports for general expenses by currency, broker fee income by broker/currency, and employee fee income, expenses, and net by employee/currency.
+- Regression tests assert report columns and source mappings. GitHub Actions run `51010387207` passed dependency installation, TypeScript, and accounting tests.
+- Currency-pair turnover export passed CI run `51007425489`; exchange profit/loss export passed CI run `51007168556`.
+- Reports reflect currently loaded local records and filters only. They do not establish physical cash, completed settlement, or complete reconciliation.
