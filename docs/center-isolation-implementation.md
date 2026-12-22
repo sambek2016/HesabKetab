@@ -258,3 +258,54 @@ Both tenant-sensitive buckets are private (not public):
 Preserve the existing private status and media constraints. Isolation must be enforced in object policies and by resolving each object to a center-owned customer/remittance record. Do not change bucket visibility or rewrite existing object paths as a shortcut.
 
 No production grants, policies, buckets, functions, or data were changed during this review.
+
+
+## Proposed additive tenant architecture (design only, not a migration) (2026-12-22)
+
+This is a design proposal derived from the live schema and mobile sync audit. It is not executable SQL and has not been applied to any database.
+
+### Ownership model
+
+- One center has one manager/admin account. That account remains a normal Supabase Auth user and keeps its existing user ID, email, password, role, device approvals, and permissions.
+- Every employee belongs to exactly one center and may be assigned a broker only from that same center. The app's business wording may call these staff/brokers, but the security model keeps the current role distinction: manager/admin versus employee, with broker assignment as a separate relationship.
+- A center has an immutable UUID. Display name and other editable center details are labels, never authorization keys.
+- `centers.owner_user_id` should reference the manager profile and be unique; `user_profiles.center_id` should be required after legacy backfill. Manager creation must not alter the calling manager's profile.
+
+### Server-side data ownership
+
+Introduce `center_id` on every center-owned table and enforce composite same-center relationships where practical. At minimum this includes profiles, user devices, device settings, financial records, broker accounts and source aliases, activity logs, daily cash openings/closings, push devices/outbox, remittance counters, and center-scoped support data. Any future app tables must be included by the RLS auto-enable and tenant-schema checklist.
+
+For `financial_records`, preserve current `id`, `source_table`, `local_id`, `origin_device_id`, payload, and timestamps. Add a non-null `center_id` only after all legacy rows have been assigned and validated. Change uniqueness from the global `(source_table, local_id, origin_device_id)` identity to a center-aware key that includes `center_id`; preserve existing legacy uniqueness and avoid rewriting record IDs. Apply the same tenant-aware keying to broker source aliases, push outbox deduplication, and remittance counters. Broker tracking-number uniqueness should be scoped by both center and canonical broker.
+
+### Authorization invariants
+
+- Derive the caller's center from the authenticated `user_profiles` row on the server. Never accept a client-supplied center UUID as proof of access.
+- Manager authorization means active admin AND a verified center membership. Employee authorization means active employee, approved device, center membership, and any existing module/broker constraints.
+- A broker assignment, financial record, source alias, daily cash row, notification recipient, and storage-backed record must all resolve to the same center.
+- Every SECURITY DEFINER routine must independently validate caller and target center, retain an explicit safe search_path, and have deliberate EXECUTE grants. Policies must be consolidated so stale permissive policies cannot OR-open access.
+- Use composite foreign keys or equivalent server-side checks to prevent cross-center broker/profile/record relationships, including forwarded remittances and receipt acknowledgements.
+
+### Legacy preservation and migration shape
+
+1. Create one legacy center in the migration using a stable migration-owned UUID or a generated UUID captured once in the migration transaction. Do not create a new Auth user for the legacy manager.
+2. Backfill the existing manager and every existing employee profile to that center. Backfill all existing broker, financial, cash, activity, device, push, outbox, counter, and support rows to the same legacy center unless a verified ownership rule proves a different center (none exists in the current single-center production model).
+3. Keep current IDs, Auth identities, payloads, timestamps, device approvals, media object names, and local SQLite contents unchanged. Verify row counts, uniqueness, and all foreign/reference relationships before adding NOT NULL and tenant constraints.
+4. Introduce per-center device settings while preserving the existing singleton's effective values for the legacy center. Do not reset the manager's approved devices or global limit during cutover.
+5. Add center-aware policies/functions in a controlled migration sequence; remove or replace old global policies only after equivalent legacy-center access is proven. Do not leave permissive legacy policies in place beside new restrictive policies.
+
+### New-center provisioning
+
+Provisioning belongs in a server-side Edge Function. Verify the caller's bearer token and active manager profile, derive the caller's center from the database, and require that center to be authorized to create a new center. Create a distinct Auth user and center/profile with a new center UUID; initialize empty center settings. Because Auth Admin API and Postgres changes are not one shared transaction, make the operation idempotent with a provisioning request ID and explicit compensating cleanup/retry states. On any partial failure, do not leave a login-capable Auth user without a valid center profile. Never update, reassign, or rotate the caller's credentials.
+
+### Client/local data boundary
+
+The existing `hesab-ketab-rn.db` remains the legacy center database. After login, the app must fetch and verify the server profile's immutable center UUID before opening the corresponding local database. New centers receive distinct local database namespaces. Scope local credentials, profile cache, device approval, inbox, outbox, sync links, realtime subscriptions, media, and notifications to that verified center. No pending legacy outbox item may be replayed under a new center login. Do not delete or rename the legacy database until a tested, restart-safe backup and migration path exists.
+
+### Preconditions before writing the first migration
+
+- Finish mapping all live migration ledger entries to exact SQL sources or catalog-derived definitions, including unresolved broker-expense, receipt-read, receipt rewrite guard, service-role push grant, and read-receipt UUID matching changes.
+- Confirm all current schema constraints, indexes, grants, bucket/object policies, and SECURITY DEFINER bodies against the live project.
+- Rehearse the additive migration and backfill on a disposable branch copied from the live schema; validate rollback/restore and data invariants.
+- Add automated cross-center denial tests for direct table access, RPCs, storage, Edge Functions, push delivery, and mobile offline/account-switch flows.
+
+Until these gates pass, do not author or apply a production migration. This design does not authorize any production deployment.
