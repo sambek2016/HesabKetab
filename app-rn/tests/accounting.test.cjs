@@ -866,3 +866,25 @@ test('customer manual ledger adjustments serialize rapid duplicate submissions',
  assert.ok(save.includes('finally{customerEntrySaveLock.current=false;setSaving(false);}'),'customer ledger lock must release in finally');
  assert.ok(save.includes('INSERT INTO customer_manual_ledger'),'manual adjustment must remain a customer ledger entry');
 });
+
+
+test('customer and broker profile edits reject stale missing rows before updating UI state',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const cs=app.indexOf('function CustomersScreen'),ce=app.indexOf('function BrokerCashBalanceCard',cs);
+ const customer=app.slice(cs,ce);
+ const cp=customer.indexOf('const saveCustomerEdit=async()=>{');
+ const cq=customer.indexOf('const deleteCustomer=',cp);
+ const customerEdit=customer.slice(cp,cq);
+ assert.ok(customerEdit.includes('const updated=await db.runAsync(\'UPDATE customers'),'customer edit must capture its UPDATE result');
+ assert.ok(customerEdit.includes('if(updated.changes!==1)throw new Error'),'missing or unauthorized customer edit must abort');
+ assert.ok(customerEdit.indexOf('if(updated.changes!==1)')<customerEdit.indexOf('setSelected('),'customer UI must not claim a stale edit succeeded');
+
+ const bs=app.indexOf('function BrokersScreen'),be=app.indexOf('function RemittancesScreen',bs);
+ const broker=app.slice(bs,be);
+ const bp=broker.indexOf('const saveBrokerEdit=async()=>{');
+ const bq=broker.indexOf('const deleteBroker=',bp);
+ const brokerEdit=broker.slice(bp,bq);
+ assert.ok(brokerEdit.includes('const updated=await db.runAsync(\'UPDATE brokers'),'broker edit must capture its UPDATE result');
+ assert.ok(brokerEdit.includes('if(updated.changes!==1)throw new Error'),'missing broker edit must abort');
+ assert.ok(brokerEdit.indexOf('if(updated.changes!==1)')<brokerEdit.indexOf('setSelected('),'broker UI must not claim a stale edit succeeded');
+});
