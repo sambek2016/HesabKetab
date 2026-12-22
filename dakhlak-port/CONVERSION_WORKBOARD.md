@@ -463,3 +463,8 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 
 
 - Offline broker settlement balance: when Supabase is unavailable, the broker list now retains balances calculated from the local broker, exchange, and payment ledgers instead of clearing them as a server error. These are local settlement-ledger totals only; they are not broker physical-cash balances and cannot include remote/other-device activity. Employee broker cash remains server-authoritative.
+
+
+## Offline exchange-only report scope
+
+In local-only mode, the financial report skips the deferred retail/product-sales query and hides the product-sales section. Exchange-trade profit/loss, remittance fees, expenses, broker fees, and exchange-house financial movements remain available. Server-connected mode retains the existing product report. Regression coverage is in `app-rn/tests/accounting.test.cjs`; validation is pending CI.
