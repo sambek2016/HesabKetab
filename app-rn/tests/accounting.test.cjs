@@ -628,3 +628,28 @@ test('editing an exchange trade restores its existing customer or broker account
  assert.ok(block.includes('setCustomerId(linkedBroker ? null : t.customer_id)'),'customer link must be restored when no broker ledger link exists');
  assert.ok(block.includes('setBrokerId(linkedBroker?.broker_id ?? null)'),'broker link must be restored when broker ledger link exists');
 });
+
+
+test('broker balance totals and statements use matching settlement and legacy fallback rules',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const totalStart=app.indexOf('const rows=await db.getAllAsync<BrokerBalance');
+ const totalEnd=app.indexOf('const grouped:Record<number,BrokerBalance[]>',totalStart);
+ const statementStart=app.indexOf('const loadEntries=useCallback',totalStart);
+ const statementEnd=app.indexOf('),[db,isEmployee]);',statementStart);
+ assert.ok(totalStart>=0&&totalEnd>totalStart&&statementStart>totalStart&&statementEnd>statementStart,'broker totals and statement queries must exist');
+ const totals=app.slice(totalStart,totalEnd);
+ const statement=app.slice(statementStart,statementEnd);
+ for(const [name,query] of [['totals',totals],['statement',statement]]){
+  assert.ok(query.includes('broker_ledger'),'remittance broker ledger must be included in '+name);
+  assert.ok(query.includes("status IN ('PENDING','CANCELLED')"),'pending and cancelled remittance postings must be excluded in '+name);
+  assert.ok(query.includes('broker_exchange_ledger'),'broker exchange postings must be included in '+name);
+  assert.ok(query.includes('broker_payment_ledger'),'broker payment postings must be included in '+name);
+  assert.ok(query.includes("r.status='PAID'"),'legacy remittance fallback must include paid remittances in '+name);
+  assert.ok(query.includes('NOT EXISTS(SELECT 1 FROM broker_ledger'),'legacy remittance fallback must avoid duplicate broker ledger rows in '+name);
+  assert.ok(query.includes("p.type='RECEIVE' THEN -p.amount ELSE p.amount END"),'legacy payment signs must match in '+name);
+  assert.ok(query.includes('NOT EXISTS(SELECT 1 FROM broker_payment_ledger'),'legacy payment fallback must avoid duplicate payment ledger rows in '+name);
+ }
+ assert.ok(totals.includes('GROUP BY broker_id,currency_code'),'aggregated broker balance must group by broker and currency');
+ assert.ok(statement.includes('SUM(amount) OVER(PARTITION BY currency_code'),'broker statement running balance must be calculated per currency');
+});
