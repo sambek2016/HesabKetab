@@ -1,11 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PermissionsAndroid, Platform, ScrollView, View } from 'react-native';
+import { PermissionsAndroid, Platform, ScrollView, TurboModuleRegistry, View, type TurboModule } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
 import { createPcmLiveStream } from 'react-native-sherpa-onnx/audio';
-import { createSTT } from 'react-native-sherpa-onnx/stt';
+
+// Use Sherpa's native STT TurboModule directly. The package's /stt JS entry imports
+// download/validation, which statically imports ReactNativeFS; this app intentionally
+// does not autolink that optional peer because its Codegen spec is incompatible with RN 0.81.
+type SherpaSttModule = TurboModule & {
+  resolveModelPath(config: { type: string; path: string }): Promise<string>;
+  initializeStt(
+    instanceId: string, modelDir: string, preferInt8?: boolean, modelType?: string,
+    debug?: boolean, hotwordsFile?: string, hotwordsScore?: number, numThreads?: number,
+    provider?: string, ruleFsts?: string, ruleFars?: string, dither?: number,
+    modelOptions?: Object, modelingUnit?: string, bpeVocab?: string,
+  ): Promise<{ success: boolean; error?: string }>;
+  transcribeSamples(instanceId: string, samples: number[], sampleRate: number): Promise<{ text: string }>;
+  unloadStt(instanceId: string): Promise<void>;
+};
+
+const sherpaStt = TurboModuleRegistry.getEnforcing<SherpaSttModule>('SherpaOnnx');
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type Props = { onBack: () => void };
@@ -194,13 +210,28 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
       if (!speechModelExists) throw new Error('ابتدا مدل تشخیص گفتار فارسی را دریافت کن.');
       setSpeechLoading(true);
       if (!speechEngineRef.current) {
-        speechEngineRef.current = await createSTT({
-          modelPath: { type: 'file', path: speechModelDirectory },
-          modelType: 'whisper',
-          preferInt8: true,
-          numThreads: 4,
-          modelOptions: { whisper: { language: 'fa', task: 'transcribe' } },
-        });
+        const instanceId = 'offline-assistant-whisper';
+        const nativeModelPath = await sherpaStt.resolveModelPath({ type: 'file', path: speechModelDirectory });
+        const initialized = await sherpaStt.initializeStt(
+          instanceId,
+          nativeModelPath,
+          true,
+          'whisper',
+          false,
+          undefined,
+          undefined,
+          4,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { whisper: { language: 'fa', task: 'transcribe' } },
+        );
+        if (!initialized.success) throw new Error(initialized.error || 'راه‌اندازی مدل تشخیص گفتار ناموفق بود.');
+        speechEngineRef.current = {
+          transcribeSamples: (samples: number[], sampleRate: number) => sherpaStt.transcribeSamples(instanceId, samples, sampleRate),
+          destroy: () => sherpaStt.unloadStt(instanceId),
+        };
       }
       setSpeechLoading(false);
       audioSamplesRef.current = [];
