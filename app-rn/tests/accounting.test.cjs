@@ -662,6 +662,21 @@ test('payment save serializes rapid taps and refuses to recreate ledger rows for
  assert.ok(block.indexOf('if(updated.changes!==1)')<block.indexOf("DELETE FROM broker_payment_ledger WHERE payment_id=?"),'broker ledger cleanup/repost must happen only after the payment row update succeeds');
 });
 
+
+test('expense save serializes rapid taps and rejects missing or unauthorized edits before cash attribution',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('function ExpensesScreen');
+ const end=app.indexOf('type ExpenseRow',start);
+ const block=app.slice(start,end>start?end:app.indexOf('return <View style={styles.screen}>',start));
+ assert.ok(block.includes('const expenseSaveLock=useRef(false)'),'expense form needs a synchronous in-flight lock');
+ assert.ok(block.includes('expenseSaveLock.current||'),'rapid duplicate expense saves must be blocked before transaction');
+ assert.ok(block.includes('expenseSaveLock.current=true;'),'expense save must acquire lock before awaiting SQLite');
+ assert.ok(block.includes('expenseSaveLock.current=false;setSaving(false);'),'expense lock must release in finally');
+ assert.ok(block.includes('if(updated.changes!==1)throw new Error'),'missing or unauthorized expense edit must abort');
+ assert.ok(block.indexOf('if(updated.changes!==1)')<block.indexOf("DELETE FROM local_cash_movements WHERE source_type=\\'expense\\'"),'cash movement replacement must only follow a successful expense update');
+});
+
 test('broker balance totals and statements use matching settlement and legacy fallback rules',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
