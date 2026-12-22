@@ -523,3 +523,16 @@ test('customer and broker transfer save handlers independently reject employee c
  assert.ok(app.slice(brokerStart,brokerStart+100).includes('if(isEmployee)return;'),'broker transfer save must reject employee invocation');
  assert.ok(app.slice(genericStart,genericStart+100).includes('if(isEmployee)return;'),'balance transfer save must reject employee invocation');
 });
+
+
+test('customer-linked exchange trades do not imply center physical cash movement',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const saveTrade = async () =>');
+ const end=app.indexOf('return <View style={styles.screen}>',start);
+ assert.ok(start>=0&&end>start,'exchange trade save handler must exist');
+ const block=app.slice(start,end);
+ assert.ok(block.includes('if(brokerId===null&&customerId===null){'),'center cash movements must be limited to unlinked center trades');
+ assert.ok(block.includes('customer-linked trade changes the customer\'s account balance, but does not prove a physical cash handoff'),'the conservative cash-attribution rule must be documented inline');
+ assert.ok(block.includes('if (brokerId !== null && tradeId !== null)'),'broker-linked trades must continue to use broker exchange ledger');
+});

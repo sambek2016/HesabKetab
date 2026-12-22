@@ -4644,7 +4644,9 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         }
         if(isLocalOnlyMode&&tradeId!==null){
           await db.runAsync('DELETE FROM local_cash_movements WHERE source_type=\'exchange_transaction\' AND source_id=?',tradeId);
-          if(brokerId===null){
+          if(brokerId===null&&customerId===null){
+            // A customer-linked trade changes the customer's account balance, but does not prove a physical cash handoff.
+            // Keep it out of the center cash estimate until an explicit cash/account settlement is recorded.
             const foreignMovement=direction==='BUY'?amount:-amount;
             const counterMovement=direction==='BUY'?-counterAmount:counterAmount;
             await db.runAsync('INSERT INTO local_cash_movements(scope_type,broker_id,source_type,source_id,currency_code,amount,movement_date,description) VALUES(\'center\',0,\'exchange_transaction\',?,?,?,?,?)',tradeId,currency,foreignMovement,tradeDate,direction==='BUY'?'دریافت ارز در خرید':'پرداخت ارز در فروش');
