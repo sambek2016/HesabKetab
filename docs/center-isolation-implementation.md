@@ -43,3 +43,16 @@ The existing manager must keep the same Auth user ID, email/login, password, rol
 ## Current status
 
 Audit has confirmed that adding only a UI or a new Auth user would be unsafe. No production changes have been made. Implementation is intentionally gated on completing the table/function/storage/sync inventory and validating the legacy-center backfill.
+
+
+## Additional audit findings (2026-12-22)
+
+- The live public schema currently contains 13 application tables: `user_profiles`, `user_devices`, `device_access_settings`, `financial_records`, `broker_accounts`, `broker_account_sources`, `activity_logs`, `daily_cash_openings`, `daily_cash_closings`, `push_devices`, `remittance_push_outbox`, `remittance_number_counters`, and `support_tickets`.
+- Storage has tenant-sensitive object policies for customer photos and remittance receipts. These are part of the isolation scope; simply adding `center_id` to financial rows would not be sufficient.
+- Financial-record triggers create activity history, enforce employee identity, generate remittance tracking numbers, and enqueue push events. They must propagate and validate tenant identity.
+- The current `create-employee`, `delete-employee`, and `update-employee-account` Edge Functions authorize callers by checking only `role='admin' AND active=true`. They do not check a center membership. This must be fixed consistently before any second manager can safely coexist.
+- The push dispatcher uses service-role access and currently selects events/devices/profiles without a center boundary. Its event-to-recipient routing must be tenant-bound.
+- The current mobile sync orchestrator uploads pending work and then pulls/merges server data. It has no account/center parameter itself; the caller and SQLite schema must be audited to ensure queues are partitioned and never replayed under another login.
+- The current Supabase client persists one auth session in SecureStore. Account switching and local database separation need explicit design and regression coverage.
+
+These findings are from schema/policy/function definitions and code inspection. No financial payloads, emails, passwords, or user IDs were read.
