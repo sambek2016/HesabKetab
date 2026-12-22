@@ -252,3 +252,11 @@ Branch: `dakhlak-conversion`
 - The restore path now validates all embedded media entries and builds the embedded-path manifest before checking legacy media references or writing restored files. This fixes the previous ordering bug where valid embedded media could be mistaken for missing legacy paths.
 - Latest branch head: `8e5a7e468c60c7297086d829b7736b625dfbe2eb` (`Fix embedded media manifest validation`). GitHub Actions run `51015213693` completed successfully: dependency installation, TypeScript check and accounting tests all passed.
 - This CI result validates the configured automated checks only; restore behavior on a real device and compatibility with real backup files remain to be exercised.
+
+
+## Backup media manifest validation — CI verified (2026-12-22)
+
+- Restore now validates the embedded media manifest before writing media files or changing SQLite tables. A media reference supplied by the backup must either match an embedded file or resolve to an existing local file (legacy backup behavior).
+- The manifest is checked before file extraction; embedded paths are collected first so valid references are not incorrectly rejected before extraction.
+- GitHub Actions run `51015213693` for commit `8e5a7e468c60c7297086d829b7736b625dfbe2eb` passed. This is automated CI validation; restore behavior still needs physical-device testing with both current and legacy backup files.
+- Remaining hardening opportunity: duplicate embedded `originalPath` entries and cleanup of extracted media if the subsequent database transaction fails have not been specifically covered by a device-level test.
