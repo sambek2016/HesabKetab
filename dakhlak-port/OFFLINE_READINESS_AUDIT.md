@@ -238,3 +238,17 @@ Branch: `dakhlak-conversion`
 - Regression tests assert report columns and source mappings. GitHub Actions run `51010387207` passed dependency installation, TypeScript, and accounting tests.
 - Currency-pair turnover export passed CI run `51007425489`; exchange profit/loss export passed CI run `51007168556`.
 - Reports reflect currently loaded local records and filters only. They do not establish physical cash, completed settlement, or complete reconciliation.
+
+
+## Fresh-install offline startup source audit and backup restore fix — CI verified (2026-12-22)
+
+### Startup path inspected
+- `Root` loads bundled Vazirmatn font assets and local appearance/language settings from SecureStore before mounting the SQLite provider. The SQLite provider runs `initializeDatabase` before the security and authentication gates.
+- On a fresh install, `SecurityGate` asks the user to create a 4–8 digit local PIN and stores it in device SecureStore; this step does not require an account or server response.
+- In default local-only mode, `AuthGate` creates the clearly labelled `local-only-owner` identity, sets the local manager profile and approved local device state, and bypasses Supabase session, profile and device-approval requests. The provided cloud-sync context is null.
+- Source inspection therefore finds a viable no-login/no-network first-launch path. This is a source-level finding only: an actual Android cold start in airplane mode, database initialization, restart and upgrade still must be tested on a physical device.
+
+### Backup media manifest validation
+- The restore path now validates all embedded media entries and builds the embedded-path manifest before checking legacy media references or writing restored files. This fixes the previous ordering bug where valid embedded media could be mistaken for missing legacy paths.
+- Latest branch head: `8e5a7e468c60c7297086d829b7736b625dfbe2eb` (`Fix embedded media manifest validation`). GitHub Actions run `51015213693` completed successfully: dependency installation, TypeScript check and accounting tests all passed.
+- This CI result validates the configured automated checks only; restore behavior on a real device and compatibility with real backup files remain to be exercised.
