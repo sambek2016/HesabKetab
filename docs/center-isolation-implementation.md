@@ -771,3 +771,20 @@ The following live definitions were inspected with `pg_get_functiondef`. These f
 - The existing `dispatch-remittance-push` Edge Function is a separate server-side work item: its current event-id-only unauthenticated invocation must be replaced with a verifiable internal invocation and center-consistent event/device/profile selection.
 
 No routine was changed. This section is an implementation specification based on live function definitions, not executable SQL. Production remains untouched.
+
+
+## Live push dispatcher source review (2026-12-22)
+
+The deployed `dispatch-remittance-push` function was read from the project (active version 7, `verify_jwt=false`). Its current HTTP contract accepts only an `event_id` UUID. It creates a service-role client and selects the outbox event, push devices, profiles, and approved devices without any center predicate. CORS allows any origin and the request has no caller authentication or internal signature check.
+
+This confirms a critical cross-center notification risk. The replacement must:
+- require an authenticated internal invocation (for example, a server-held shared secret/HMAC or a signed short-lived internal token); never trust an event UUID alone;
+- load the event and derive center identity from its persisted trusted `center_id`;
+- require the source financial record, broker, recipient profile, push device, and approved device record to match that same center;
+- retain existing active-role checks (admin for manager-paid events; employee assigned to the event broker for broker events);
+- preserve idempotency and race-safe `sent_at` updates, Expo batching, ticket results, and duplicate-event behavior;
+- avoid exposing secrets in mobile code, logs, CORS responses, or function errors.
+
+The database trigger currently calls the dispatcher with only `event_id`; both trigger invocation and Edge Function authentication must change together. Until then, do not enable cross-center push delivery or create centers.
+
+No Edge Function was changed or deployed. This is a read-only source inspection.
