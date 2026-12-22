@@ -4556,6 +4556,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [buyRate, setBuyRate] = useState('');
   const [sellRate, setSellRate] = useState('');
   const [saving, setSaving] = useState(false);
+  const exchangeMutationLock=useRef(false);
   const [customerListOpen,setCustomerListOpen]=useState(false);
   const [brokerListOpen,setBrokerListOpen]=useState(false);
 
@@ -4618,7 +4619,8 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     if(isEmployee)return;
     const code = rateCode.trim().toUpperCase();
     const b = Number(buyRate.replace(/,/g,'')), s = Number(sellRate.replace(/,/g,''));
-    if (!code || !rateName.trim() || !Number.isFinite(b) || !Number.isFinite(s) || b <= 0 || s <= 0 || saving) return;
+    if (!code || !rateName.trim() || !Number.isFinite(b) || !Number.isFinite(s) || b <= 0 || s <= 0 || saving || exchangeMutationLock.current) return;
+    exchangeMutationLock.current=true;
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
@@ -4628,26 +4630,29 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       setRateOpen(false); setRateCode(''); setRateName(''); setBuyRate(''); setSellRate('');
       await load();
     } catch(e:any) { Alert.alert('خطا در ذخیره نرخ',e?.message||'ذخیره نرخ ارز ناموفق بود.'); }
-    finally { setSaving(false); }
+    finally { exchangeMutationLock.current=false;setSaving(false); }
   };
   const startEditTrade = async (t: ExchangeTrade) => {
     const linkedBroker = await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',t.id);
     setEditTradeId(t.id);setEditTradeDate(t.date||null); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setCounterCurrency(t.counter_currency_code||'AFN'); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(linkedBroker ? null : t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
   };
   const saveTrade = async () => {
+    if(exchangeMutationLock.current)return;
     if(isEmployee && (!assignedBrokerId || (brokerId!==null&&brokerId!==assignedBrokerId) || (brokerId===null&&customerId===null))) { Alert.alert('حساب معامله مشخص نیست','برای ثبت معامله، مشتری خودتان یا صراف تعیین‌شده را انتخاب کنید.'); return; }
     if(customerId!==null&&brokerId!==null){Alert.alert('حساب نامعتبر','یک معامله را فقط به یک مشتری یا یک صراف وصل کنید.');return;}
     if(!currency||!counterCurrency||currency===counterCurrency){Alert.alert('ارز نامعتبر','ارز مبدأ و مقصد باید متفاوت باشند.');return;}
     const amount = Number(foreignAmount.replace(/,/g,'')), rate = Number(exchangeRate.replace(/,/g,''));
-    if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving) return;
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(rate) || rate <= 0 || saving || exchangeMutationLock.current) return;
     const counterAmount = calculateCounterAmount(amount, rate, currency, counterCurrency);
     const tradeDate=editTradeDate||today();
+    exchangeMutationLock.current=true;
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
         let tradeId = editTradeId;
         if (tradeId !== null) {
-          await db.runAsync('UPDATE exchange_transactions SET direction=?,currency_code=?,foreign_amount=?,exchange_rate=?,afn_amount=?,customer_id=?,date=?,note=?,counter_currency_code=? WHERE id=?',direction,currency,amount,rate,counterAmount,customerId,tradeDate,note.trim()||null,counterCurrency,tradeId);
+          const updated=await db.runAsync('UPDATE exchange_transactions SET direction=?,currency_code=?,foreign_amount=?,exchange_rate=?,afn_amount=?,customer_id=?,date=?,note=?,counter_currency_code=? WHERE id=?',direction,currency,amount,rate,counterAmount,customerId,tradeDate,note.trim()||null,counterCurrency,tradeId);
+          if(updated.changes!==1)throw new Error('این معامله دیگر موجود نیست؛ فهرست را تازه‌سازی کنید.');
           await db.runAsync('DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?',tradeId);
         } else {
           const result = await db.runAsync('INSERT INTO exchange_transactions(direction,currency_code,foreign_amount,exchange_rate,afn_amount,customer_id,date,note,counter_currency_code) VALUES(?,?,?,?,?,?,?,?,?)', direction, currency, amount, rate, counterAmount, customerId, today(), note.trim() || null,counterCurrency);
@@ -4672,15 +4677,15 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       setTradeOpen(false); setEditTradeId(null);setEditTradeDate(null); setForeignAmount(''); setExchangeRate(''); setNote('');
       await load();
     } catch(e:any) { Alert.alert('خطا در ذخیره معامله',e?.message||'ثبت یا ویرایش معامله ارز ناموفق بود.'); }
-    finally { setSaving(false); }
+    finally { exchangeMutationLock.current=false;setSaving(false); }
   };
 
   const deleteSelectedTrade=()=>{
-    if(isEmployee||!isLocalOnlyMode||!selectedTrade||saving)return;
+    if(isEmployee||!isLocalOnlyMode||!selectedTrade||saving||exchangeMutationLock.current)return;
     const trade=selectedTrade;
     Alert.alert('حذف معامله','این عملیات فقط روی همین دستگاه انجام می‌شود. معامله و ثبت‌های وابستهٔ صراف و گردش نقدی محلی حذف می‌شوند؛ سابقهٔ حسابرسی باقی می‌ماند. ادامه می‌دهید؟',[
       {text:'انصراف',style:'cancel'},
-      {text:'حذف معامله',style:'destructive',onPress:()=>{void (async()=>{
+      {text:'حذف معامله',style:'destructive',onPress:()=>{if(exchangeMutationLock.current)return;exchangeMutationLock.current=true;void (async()=>{
         setSaving(true);
         try{
           await db.withTransactionAsync(async()=>{
@@ -4694,7 +4699,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           setSelectedTrade(null);
           await load();
         }catch(e:any){Alert.alert('حذف معامله ناموفق بود',e?.message||'تغییرات ذخیره نشد.');}
-        finally{setSaving(false);}
+        finally{exchangeMutationLock.current=false;setSaving(false);}
       })();}}
     ]);
   };
