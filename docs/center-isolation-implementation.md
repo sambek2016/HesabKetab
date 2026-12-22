@@ -233,3 +233,28 @@ Important additional live findings:
 8. **SECURITY DEFINER routines.** Live catalog returned 34 public/private routines. The center-facing admin RPCs and balance/receipt RPCs listed above use SECURITY DEFINER and currently rely on global role checks. Any future tenant migration must explicitly scope each routine's caller and every target record; RLS alone will not protect a SECURITY DEFINER routine that reads or writes globally.
 
 No data rows, Auth accounts, device approvals, or business records were modified. All queries were catalog-only/read-only.
+
+
+## SECURITY DEFINER grants and storage bucket review (read-only, 2026-12-22)
+
+A further catalog pass enumerated every SECURITY DEFINER routine, checked effective EXECUTE privileges for anon and authenticated, and inspected storage bucket configuration.
+
+### Routine access observations
+
+- Most user-facing SECURITY DEFINER RPCs are executable by authenticated and not by anon, including admin broker/device RPCs, balance RPCs, receipt marker, device registration, and remittance-number reservation. This does not make them tenant-safe: their function bodies still use global admin/broker/record relationships.
+- private.employee_can_write_financial_record(text,jsonb,uuid) currently reports EXECUTE available to anon as well as authenticated. Because it is SECURITY DEFINER, this grant should be explicitly reviewed and narrowed to intended caller role(s), together with schema USAGE, in the tenant security migration. Its body checks employee/broker relationships but has no center predicate.
+- public.guard_remittance_tracking_number() also reports EXECUTE for anon and authenticated; it is a trigger routine, not an ordinary application RPC. Its direct EXECUTE grant should be reviewed and restricted consistently with trigger-only use where PostgreSQL permits, without breaking the trigger.
+- Trigger routines for employee identity/cancellation/email guards, Auth hooks, push enqueue, and device enforcement are not directly executable by anon or authenticated in the inspected privilege check.
+- All inspected SECURITY DEFINER routines set an explicit search_path (empty, except the RLS event-trigger helper which uses pg_catalog). Keep this hardening in replacement definitions and fully qualify object references.
+
+The privilege query used PostgreSQL effective has_function_privilege checks. This is a grant inventory, not proof that an anonymous caller can reach a function through the Data API: schema USAGE and API exposure also matter and must be checked before classifying exploitability.
+
+### Storage buckets
+
+Both tenant-sensitive buckets are private (not public):
+- customer-photos: 5 MiB maximum; JPEG, PNG, and WebP only.
+- remittance-receipts: 5 MiB maximum; JPEG, PNG, and WebP only.
+
+Preserve the existing private status and media constraints. Isolation must be enforced in object policies and by resolving each object to a center-owned customer/remittance record. Do not change bucket visibility or rewrite existing object paths as a shortcut.
+
+No production grants, policies, buckets, functions, or data were changed during this review.
