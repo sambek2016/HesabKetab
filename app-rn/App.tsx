@@ -6102,6 +6102,9 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    const allowed=new Set(available.map(x=>x.name));
    const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)&&/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(t));
    if(importTables.length===0)throw new Error('هیچ جدول سازگار در فایل پشتیبان پیدا نشد.');
+   const requiredBackupTables=['customers','brokers','payments','expenses','exchange_transactions','remittances','audit_logs'];
+   const missingBackupTables=requiredBackupTables.filter(table=>!Object.prototype.hasOwnProperty.call(parsed.tables,table)||!Array.isArray(parsed.tables[table]));
+   if(missingBackupTables.length)throw new Error('فایل پشتیبان ناقص است؛ جدول‌های ضروری موجود نیست: '+missingBackupTables.join('، ')+'. برای جلوگیری از بازیابی ناقص، اطلاعات فعلی تغییر نکرد.');
    for(const table of importTables)if(!Array.isArray(parsed.tables[table]))throw new Error('ساختار جدول '+table+' نادرست است.');
    const mediaMap=new Map<string,string>();
    if(parsed.files!==undefined&&!Array.isArray(parsed.files))throw new Error('فهرست عکس‌های فایل پشتیبان معتبر نیست.');
