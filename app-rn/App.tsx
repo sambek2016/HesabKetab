@@ -5678,7 +5678,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  const visibleRecords=records.filter(r=>{if(!search.trim())return true;const q=search.trim().toLowerCase();return r.local_id.toLowerCase().includes(q)||r.payload_json.toLowerCase().includes(q);});
  const translateTokens=(input:string)=>{
   const words:Record<string,string>={INCOMING:'ورودی',OUTGOING:'خروجی',PENDING:'در انتظار',PAID:'پرداخت‌شده',CANCELLED:'لغوشده',COMPLETED:'تکمیل‌شده',ACTIVE:'فعال',INACTIVE:'غیرفعال',DELETED:'حذف‌شده',TRUE:'بله',FALSE:'خیر',YES:'بله',NO:'خیر',RECEIVE:'دریافت',RECEIVED:'دریافت‌شده',PAY:'پرداخت',PAYMENT:'پرداخت',BUY:'خرید',SELL:'فروش',CASH:'نقدی',TRANSFER:'انتقال',BANK:'بانکی',USD:'دالر',AFN:'افغانی',PKR:'کلدار',IRR:'تومان',EUR:'یورو',TRY:'لیر',NULL:'—'};
-  return input.replace(/\\b[A-Z][A-Z0-9_]*\\b/g,token=>words[token]||token.replace(/_/g,' '));
+  return input.replace(/\b[A-Z][A-Z0-9_]*\b/g,token=>words[token]||token.replace(/_/g,' '));
  };
  const displayValue=(value:unknown):string=>{
   if(value===null||value===undefined||value==='')return '—';
