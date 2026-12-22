@@ -178,3 +178,29 @@ The four deployed-function source files in the branch were reviewed directly. Th
 - `dispatch-remittance-push` reads only an `event_id` from the request body, then uses the service-role key to load the event and select push devices/profiles. The handler contains no caller JWT check, shared-secret signature, or webhook authenticity validation. Its database selection also has no center join/check between the outbox event, broker, recipient profile, and approved device. The deployed function's `verify_jwt=false` setting therefore requires a separate authenticated, signed, or otherwise strongly verified invocation contract before it can safely route notifications across multiple centers.
 
 These are source-level findings; this review did not invoke the functions or alter their deployed versions. The existing employee archive semantics and manager account must remain intact while tenant checks are introduced.
+
+
+## Historical migration source recovery (read-only, 2026-12-22)
+
+The migration-directory commit history was queried with the `react-native-port` ref (the earlier unqualified history request had returned an empty result). This recovered original SQL sources for several live-ledger names that do not exist as exact filenames in the current tree.
+
+Verified historical mappings:
+
+| Live ledger name | Historical repository SQL source | Source commit |
+|---|---|---|
+| `allow_remittance_receipts_for_assigned_broker_aliases` | `0054_secure_remittance_media_access_by_broker_alias.sql` | `7287ee19816a1181b881c47ba3a9fe5b97b5980e` |
+| `add_broker_physical_cash_balance` | `20261218130000_broker_physical_cash_balance.sql` | `82b44337229321dc39da8e569dabe55d16760b5b` |
+| `include_customer_cash_payments_in_broker_cash` | `20261218131500_attribute_customer_cash_to_assigned_broker.sql` | `f3c18aaf612ade98ebc5d7a3b9920540b8ab8304` |
+| `fix_broker_cash_balance_cte_columns` | `20261218132000_fix_broker_cash_balance_attribution.sql` | `7e05c9f3e02dc68739342d34e366124abc721d04` |
+| `use_forwarded_or_original_broker_for_incoming_cash` | `20261218130000_broker_physical_cash_balance.sql` (subsequent correction) | `3e12e57a6a67e4579cbdfc7e3649059a1f129ca8` |
+| `route_manager_outgoing_remittance_push_to_broker` | `20261220120000_route_remittance_push_to_broker.sql` | `7626483f1198ef2c5e0963f5824530c85f05d631` |
+
+The historical file `0058_fix_broker_cash_remittance_attribution.sql` was also recovered from commit `2c95b0aec5034f0a954aec6e901183d4b7613125`; it defines the earlier broker cash aggregation function. Its content does not by itself prove the source of the live-only `deduct_broker_expenses_from_cash_balance` entry, so that mapping remains unresolved.
+
+Additional recovered history confirms:
+- `20261218160000_broker_remittance_push_notifications.sql` introduced the push devices/outbox schema (commit `50b19c950d18b1d5bdd0af1cfaa3262038a80b2e`).
+- `20261218161000_bind_push_tokens_to_approved_device.sql` tightened push token/device binding (commit `6280e7781574f88fc36a860a4ace59d295c18fc1`).
+- `20261220130000_route_paid_center_remittance_push_to_creator.sql` added creator-targeted manager-paid notifications (commit `794265865f49a806d6345ef6a57445d993843831`).
+- The receipt-payment migration was renamed to match the applied version in commit `5b03ad1bdf8a2f9d704bf9a58936a0bc16da8c13`; a duplicate filename was then removed in commit `97605a28a3b171f1303d59c725f1094b0ddf6ab3`.
+
+This is partial source recovery, not full reconciliation. The remaining live-only entries still require exact SQL source identification or a reconstruction from live catalog definitions and commit patches. In particular, no source file is yet confirmed for the live-only broker-expense cash deduction, remittance delivery/read receipt, receipt rewrite guard, push service-role grant, and manager read-receipt UUID matching entries. No production write was performed.
