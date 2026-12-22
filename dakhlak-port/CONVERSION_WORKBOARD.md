@@ -593,3 +593,9 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Backup restore now validates the complete embedded-media manifest before validating legacy paths and before writing restored files. This resolves a validation-order defect found during review.
 - Latest code head at review: `8e5a7e468c60c7297086d829b7736b625dfbe2eb`; CI run `51015213693` passed dependency installation, TypeScript and accounting tests. Documentation update: `76e4954b44d4aadda31e7c57dd98e162d2b24bc4`.
 - CI does not certify physical-device behavior, actual backup compatibility, or full Dakhlak parity. No APK was built and no server/production resources were changed.
+
+
+### Latest verified change — backup restore validation (2026-12-22)
+- Commit `8e5a7e468c60c7297086d829b7736b625dfbe2eb` validates embedded media references before extracting files or replacing SQLite data.
+- GitHub Actions run `51015213693` passed. This verifies the automated project checks, not an on-device restore.
+- Backup restore still requires testing on a physical Android device, including a backup containing photos and a legacy backup that references files already on the device.
