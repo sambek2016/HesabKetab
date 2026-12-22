@@ -738,3 +738,36 @@ The live public schema inventory contains 13 application tables. Center ownershi
 - `remittance_number_counters`: center-bound broker sequence.
 
 The exact live table list also includes all 13 names above. Before any production migration, re-run the inventory and verify no table was added or renamed since this snapshot.
+
+
+## SECURITY DEFINER routine isolation review (live definitions inspected read-only, 2026-12-22)
+
+The following live definitions were inspected with `pg_get_functiondef`. These functions currently rely on global active-admin/profile/broker checks and must be updated as part of the same release as center-aware RLS. Because SECURITY DEFINER bypasses ordinary caller RLS, adding table policies alone is insufficient.
+
+| Routine | Current behavior observed | Required center boundary |
+|---|---|---|
+| `private.is_active_admin()` / `public.is_active_admin()` | Checks only active profile and role=admin. | Require active admin profile with non-null center membership and active center; public wrapper must retain safe execute grants. |
+| `admin_assign_employee_broker(uuid, uuid)` | Checks global admin, employee existence, active broker, then assigns. | Caller, employee, and broker must all share same center; preserve role and active-state semantics. |
+| `admin_link_broker_source(uuid,text,text)` | Global admin and broker check; advisory lock and source mapping uniqueness are global. | Lock and lookup keys must include center; source mapping and target broker must share center; preserve conflict/idempotency behavior. |
+| `admin_register_broker_identity(text,text,text)` | Registers or reactivates canonical broker by globally unique source identity. | Resolve source identity only within caller center; do not rename/reactivate a broker in another center; retain advisory-lock race protection. |
+| `admin_set_device_limit(integer)` | Counts all approved devices and updates singleton settings. | Count and update only caller center; retain 1–100 validation and never change legacy limit while provisioning another center. |
+| `admin_set_device_status(uuid,text)` | Global admin; checks one approved device per employee and global singleton limit. | Target device/profile and count must be same-center; preserve one-approved-device-per-employee rule and existing approvals. |
+| `get_broker_cash_balances()` | Checks active profile, module, approved device and assigned broker, then aggregates global financial records. | Resolve caller center once; filter every financial record, broker, opening balance, linked remittance and profile join to that center. Keep employee broker restriction. |
+| `get_broker_physical_cash_balances()` | Aggregates physical cash from shared financial records and broker/profile joins. | Apply center filter to every source and join; preserve existing accounting attribution rules. |
+| `get_center_cash_balance()` | Checks active admin or balance module, then aggregates center cash globally. | Require caller membership and filter records/openings by that center; preserve employee module gate and exact accounting signs. |
+| `get_pending_balance_remittances()` | Admin sees center-payer pending rows globally; employee sees assigned-broker rows globally. | Filter remittances and both broker alias lookups to caller center; retain admin/employee payer-type and assigned-broker rules. |
+| `mark_remittance_receipt(uuid,boolean)` | Checks authenticated active profile and recipient relationship, but not same-center membership of caller, creator, broker or record. | Require record, creator, recipient profile and resolved broker to belong to caller center before acknowledging; preserve sender-cannot-acknowledge and delivered/read timestamps. |
+| `reserve_remittance_number(uuid)` | Any authenticated user can reserve for any active broker UUID; counter and scan are global by broker UUID. | Require active profile, approved device where employee, broker in caller center, and center-scoped counter/scan; preserve monotonic counter under concurrency. |
+| `enqueue_remittance_push_event()` | Trigger derives event and writes global outbox idempotency key; invokes dispatcher with event ID only. | Write trusted center_id from source record; center-aware dedupe and recipient resolution; invoke an authenticated/cryptographically authenticated dispatcher with strict event-center checks. |
+
+### Mandatory implementation constraints
+
+- Do not simplify or rewrite accounting CTEs while adding tenant predicates. Preserve all existing sign, currency, pending/paid, duplicate-ledger suppression, forwarding, and employee visibility rules.
+- For each SECURITY DEFINER function, keep an empty/fixed `search_path`, schema-qualify object references, explicitly verify `auth.uid()`, active profile, center membership, and any required approved device/module.
+- Keep internal privileged helpers in a non-exposed schema and explicitly revoke default PUBLIC execute where appropriate. Public RPCs must have deliberate grants to authenticated only.
+- For updates, validate both the old row's center and the new row's center; never accept a caller-supplied center UUID as authorization.
+- Trigger functions must use the trusted center_id already stored on the financial record, and must reject missing/mismatched center identity after the backfill phase.
+- Preserve all existing business rules, error/rollback behavior, notification event semantics, and accounting outputs. Add regression tests for legacy center and two isolated centers.
+- The existing `dispatch-remittance-push` Edge Function is a separate server-side work item: its current event-id-only unauthenticated invocation must be replaced with a verifiable internal invocation and center-consistent event/device/profile selection.
+
+No routine was changed. This section is an implementation specification based on live function definitions, not executable SQL. Production remains untouched.
