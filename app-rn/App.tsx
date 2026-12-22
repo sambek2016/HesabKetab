@@ -4831,6 +4831,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [date, setDate] = useState(today());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const paymentSaveLock=useRef(false);
   const currencies = ['AFN','USD','PKR','IRR','SAR','TRY'];
   const load = useCallback(async () => {
     const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
@@ -4844,14 +4845,16 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const save = async () => {
     if(isEmployee)return;
     const n=Number(amount.replace(/,/g,''));
-    if (!Number.isFinite(n)||n<=0||saving) return;
+    if (!Number.isFinite(n)||n<=0||paymentSaveLock.current) return;
     if(customerId!==null&&brokerId>0){Alert.alert('حساب نامعتبر','یک گردش را فقط به یک مشتری یا یک صراف وصل کنید.');return;}
     if(!isValidLocalDate(date)){Alert.alert('تاریخ نامعتبر','تاریخ را به شکل درست YYYY-MM-DD وارد کنید.');return;}
+    paymentSaveLock.current=true;
     setSaving(true);
     try {
       await db.withTransactionAsync(async () => {
         if(editingPaymentId!==null){
-          await db.runAsync('UPDATE payments SET customer_id=?,type=?,amount=?,currency_code=?,broker_id=?,date=?,note=? WHERE id=?',customerId,kind,n,currency,brokerId,date,note.trim()||null,editingPaymentId);
+          const updated=await db.runAsync('UPDATE payments SET customer_id=?,type=?,amount=?,currency_code=?,broker_id=?,date=?,note=? WHERE id=?',customerId,kind,n,currency,brokerId,date,note.trim()||null,editingPaymentId);
+          if(updated.changes!==1)throw new Error('این گردش دیگر موجود نیست؛ فهرست را تازه‌سازی کنید.');
           await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',editingPaymentId);
           if(isLocalOnlyMode){
             await db.runAsync('DELETE FROM local_cash_movements WHERE source_type=\'payment\' AND source_id=?',editingPaymentId);
@@ -4871,7 +4874,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       setOpen(false); setEditingPaymentId(null); setAmount(''); setNote(''); setCustomerId(null); setBrokerId(0); setDate(today()); await load();
     } catch(e:any) {
       Alert.alert('خطا','ثبت یا ویرایش دریافت/پرداخت ناموفق بود: '+(e?.message||'خطای نامشخص'));
-    } finally { setSaving(false); }
+    } finally { paymentSaveLock.current=false;setSaving(false); }
   };
   const start = () => { setEditingPaymentId(null);setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote('');setPaymentMethod('UNSPECIFIED'); setOpen(true); };
   const editPayment=async(p:PaymentRow)=>{setEditingPaymentId(p.id);setKind(p.type as 'RECEIVE'|'PAY');setAmount(String(p.amount));setCurrency(p.currency_code);setCustomerId(p.customer_id);setBrokerId(p.broker_id||0);setDate(p.date);setNote(p.note||'');if(isLocalOnlyMode){const a=await db.getFirstAsync<{payment_method:string}>('SELECT payment_method FROM local_cash_attributions WHERE source_type=\'payment\' AND source_id=?',p.id);setPaymentMethod((a?.payment_method as 'CASH'|'ACCOUNT'|'UNSPECIFIED')||'UNSPECIFIED');}else setPaymentMethod('UNSPECIFIED');setSelectedPayment(null);setOpen(true);};
