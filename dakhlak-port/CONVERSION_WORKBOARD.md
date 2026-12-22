@@ -22,20 +22,20 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 | Dakhlak feature group | Conversion target | Status |
 |---|---|---|
 | Authentication / profile | Existing HesabKetab Supabase Auth + `user_profiles` + approved-device checks, cached offline session/profile, role and module permissions | Existing HesabKetab foundation is reused; no Dakhlak auth service is used. Validate login/device approval and offline recovery on physical devices |
-| Accounts | Map to reviewed HesabKetab account/financial-record concepts; confirm exact semantics before writes | Needs mapping |
+| Accounts | Existing customer/broker balances, statements, manual ledger entries and account-to-account transfers | Core ledgers implemented; Dakhlak account semantics and full parity audit remain open |
 | Currencies | Reuse existing HesabKetab `exchange_rates`, `rate_history` and `exchange_transactions` | Manager rate create/edit/delete, employee read-only rates, rate history, and multi-currency trade flow already exist in the React Native foundation; Dakhlak-specific currency catalogue/precision parity and device validation remain open |
-| Exchanges | Map to existing exchange/remittance workflows only after field/permission review | Needs mapping |
-| Journals | Map to supported financial record types; preserve audit identity | Needs mapping |
+| Exchanges | Existing exchange rates/history, BUY/SELL trades, customer/broker links, currency-pair turnover, edit and local-only manager deletion | Core flow implemented; detailed Dakhlak parity and device validation remain open |
+| Journals | Customer/broker/remittance/payment/trade ledgers and local audit history | Ledger postings exist; a standalone Dakhlak journal module is not yet mapped or implemented |
 | Products | Out of current approved scope | Deferred. Do not expand or validate retail/product features during the exchange-house conversion |
 | Invoices | Out of current approved scope | Deferred. Existing code remains on the conversion branch but is not part of the exchange-house completion target |
-| Transfers | Map to remittance/transfer records with broker ownership and RLS intact | Needs mapping |
-| Categories | Reuse existing category definitions where present | Needs mapping |
+| Transfers | Remittances plus customer-to-customer, broker-to-broker and cross-account transfers | Core paths implemented with balanced ledger entries; other Dakhlak transfer types still need APK confirmation |
+| Categories | Existing expenses use a text category field | Dedicated category master/list management is not implemented; confirm whether Dakhlak requires it |
 | Units | Out of current approved scope | Deferred with the retail/product module |
-| Reports | Exchange-only reports and exports | Exchange transaction export exists. Complete currency-wise turnover, broker/customer exchange ledger, settlement, and reconciliation report parity still needs review |
-| Dashboard analytics | Rebuild from HesabKetab-authorized aggregates | Needs mapping |
-| Local SQLite / offline use | Reuse the existing local database and sync inbox/outbox design | Needs implementation review |
+| Reports | Exchange profit/loss, remittance fees, expenses, broker fees and exchange-trade export | Partial; currency-wise turnover, full settlement/reconciliation and Dakhlak report parity remain open |
+| Dashboard analytics | Existing dashboard is navigation/status-focused | Exchange-specific financial KPIs and analytics are not implemented; calculations must be validated before adding |
+| Local SQLite / offline use | Local-only owner startup, SQLite exchange workflows, local media, backup/restore, counted cash and classified cash movements | Core offline foundations implemented; complete airplane-mode/device verification and authoritative reconciliation remain open |
 | LAN database server/client | Not assumed to be part of HesabKetab; assess separately before deciding whether to reproduce | Not planned yet |
-| Cloud backup | Do not reuse Dakhlak backup service; assess existing HesabKetab backup/export facilities | Needs mapping |
+| Cloud backup | Use HesabKetab backup/export only | Full local device backup/restore exists; remote cloud backup parity is deferred and no Dakhlak endpoint is used |
 
 
 ## Exchange-house parity audit (current code inspection)
@@ -70,7 +70,7 @@ The compiled Dakhlak package exposes references to these feature groups. A route
 
 - Verified the broker statement and balance queries combine three distinct sources by currency: remittance ledger (excluding pending/cancelled remittances), two-leg exchange ledger, and broker payment ledger. Legacy fallback rows are included only when a corresponding ledger row does not exist, preventing ordinary duplicate counting.
 - Verified exchange trade posting signs in the local ledger: BUY posts positive source currency and negative counter currency; SELL posts negative source currency and positive counter currency. Broker payments use the complementary convention: RECEIVE from a broker is negative for the broker balance, PAY to a broker is positive. This is internally consistent with the current ledger convention, but still needs comparison with Dakhlak's original statement semantics before declaring full parity.
-- Editing an exchange trade runs in a SQLite transaction: it updates the parent trade, deletes its old broker-exchange legs, and recreates the two legs using the edited amounts/rate/date. SQLite sync triggers enqueue the affected parent and ledger rows. No user-facing hard-delete action for exchange trades was found in this screen.
+- Editing an exchange trade runs in a SQLite transaction: it updates the parent trade, deletes its old broker-exchange legs, and recreates the two legs using the edited amounts/rate/date. SQLite sync triggers enqueue the affected parent and ledger rows. A later local-only manager delete path was added: it atomically removes the trade and dependent broker/cash legs while preserving an audit snapshot; it is not exposed in server mode.
 - Broker statement rows are sorted newest-first for display; the running balance window is calculated chronologically per currency, so each row's balance-after is chronological even though the list is reverse chronological.
 - Cross-currency conversion helper and tests were inspected. The displayed convention is AFN per source unit when the counter is AFN, otherwise source units per one counter unit; the conversion helper and weighted-profit calculation invert/divide consistently for cross-currency pairs. Existing accounting tests cover AFN and cross-currency examples.
 - Remaining limitation: broker balances may be server-authoritative when remote rows exist; do not change local/server merge semantics without proving how pending local outbox deltas are represented, as naïvely adding both sides can double-count synced movements.
@@ -523,3 +523,10 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - Customer and broker deletion now checks all linked financial/remittance references and deletes only when unreferenced, with the reference check and DELETE in one SQLite transaction. Broker deletion also checks expenses linked through `canonical_broker_links`. Both flows use synchronous delete locks, verify exactly one deleted row, and retain an audit snapshot. Employee deletion is blocked.
 - Remittance creation/edit now takes a synchronous in-flight lock before its first asynchronous operation. Edit eligibility is checked after lock acquisition and rechecked inside the SQLite transaction; the lock is released in `finally`.
 - Regression tests cover customer/broker deletion guards and remittance duplicate-save/stale-edit protection. GitHub Actions run `51003836203` for commit `261d6754c1658300b837cb02c3b218e43bdd4864` passed TypeScript and all 62 accounting tests. CI is not device or airplane-mode validation.
+
+
+### Account-transfer and exchange-mutation concurrency — CI verified (2026-12-22)
+
+- Customer-to-customer, broker-to-broker, and BalanceScreen account transfers now use synchronous locks to prevent duplicate submissions from rapid taps. Each path retains its existing atomic equal-and-opposite ledger writes and does not create physical cash movements.
+- Exchange rate save, trade save/edit, and local-only trade deletion share one synchronous mutation lock. Editing a trade now requires the UPDATE to affect exactly one row before deleting/rebuilding its broker ledger legs. The lock is released in `finally`.
+- Regression tests cover all three transfer forms and exchange rate/trade save/delete concurrency. GitHub Actions run `51004751108` for commit `9e75f14ddefdcf97523a4d213b86ba9045b40885` passed TypeScript and all 65 accounting tests. This is CI validation only; no physical-device or airplane-mode validation is implied.
