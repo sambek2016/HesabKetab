@@ -486,3 +486,10 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 - Corrected the local center-cash attribution rule: only an exchange trade with neither a customer nor a broker linked creates center cash movements. Customer-linked trades affect the customer account ledger but do not, by themselves, prove a physical cash handoff; broker-linked trades remain in the broker exchange ledger.
 - Regression coverage checks BUY/SELL signs for customer foreign/counter legs, broker foreign/counter legs, center cash foreign/counter legs, and verifies that editing a trade removes stale postings before rebuilding entries for its current scope.
 - GitHub Actions run `50996828047` for commit `105248607228119437f1bde96ee1c1427228256d` completed successfully: TypeScript check and accounting tests passed. This is CI validation only; it is not physical-device/airplane-mode validation or full Dakhlak parity sign-off.
+
+
+### Exchange trade deletion gap (2026-12-22)
+
+- Reviewed the exchange-trade detail and save/edit flows. The current React Native screen exposes detail viewing and manager edit, but no exchange-trade delete action or `DELETE FROM exchange_transactions` path is present in `App.tsx`.
+- Therefore deletion and dependent-ledger cleanup are not implemented/verified. Do not delete trade rows through ad-hoc SQL: a safe future implementation must atomically remove/reverse customer account effects, broker exchange ledger rows, and local center cash movements, with role checks and audit history. This is an explicit remaining parity gap, not a completed feature.
+- The account-link restoration regression test in commit `c898b85` passed GitHub Actions run `50997534883` (TypeScript and accounting tests). No device validation is implied.
