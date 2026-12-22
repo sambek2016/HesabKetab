@@ -164,3 +164,5 @@ Branch: `dakhlak-conversion`
 - Reviewed the exchange-trade detail and save/edit flows. The current React Native screen exposes detail viewing and manager edit, but no exchange-trade delete action or `DELETE FROM exchange_transactions` path is present in `App.tsx`.
 - Therefore deletion and dependent-ledger cleanup are not implemented/verified. Do not delete trade rows through ad-hoc SQL: a safe future implementation must atomically remove/reverse customer account effects, broker exchange ledger rows, and local center cash movements, with role checks and audit history. This is an explicit remaining parity gap, not a completed feature.
 - The account-link restoration regression test in commit `c898b85` passed GitHub Actions run `50997534883` (TypeScript and accounting tests). No device validation is implied.
+
+- حذف معاملهٔ ارز در حالت محلی: دکمهٔ حذف فقط برای مدیر و فقط در local-only نمایش داده می‌شود؛ با تأیید کاربر، رکورد معامله، ثبت‌های broker_exchange_ledger و local_cash_movements در یک تراکنش SQLite حذف می‌شوند و snapshot معامله در audit_logs باقی می‌ماند. مسیر سروری حذف ندارد. آزمون CI برای این تغییر در انتظار اجرا/نتیجه است.
