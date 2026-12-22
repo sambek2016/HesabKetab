@@ -511,3 +511,15 @@ test('manager balance screen exposes account transfer while keeping the action h
  assert.ok(screen.includes('const saveTransfer=async()=>{\n  if(isEmployee)return;'),'employee must be blocked inside the transfer-save handler');
  assert.ok(screen.includes('<Dialog visible={transferOpen}'),'transfer dialog must be mounted');
 });
+
+test('customer and broker transfer save handlers independently reject employee calls',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const customerStart=app.indexOf('const saveCustomerTransfer=async()=>{');
+ const brokerStart=app.indexOf('const saveBrokerTransfer=async()=>{');
+ const genericStart=app.indexOf('const saveTransfer=async()=>{',app.indexOf('function BalanceScreen'));
+ assert.ok(customerStart>=0&&brokerStart>customerStart&&genericStart>brokerStart,'all three account transfer handlers must exist');
+ assert.ok(app.slice(customerStart,customerStart+100).includes('if(isEmployee)return;'),'customer transfer save must reject employee invocation');
+ assert.ok(app.slice(brokerStart,brokerStart+100).includes('if(isEmployee)return;'),'broker transfer save must reject employee invocation');
+ assert.ok(app.slice(genericStart,genericStart+100).includes('if(isEmployee)return;'),'balance transfer save must reject employee invocation');
+});
