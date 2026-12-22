@@ -3434,7 +3434,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     ...recentTrades.map(x=>({id:'t'+x.id,title:x.direction==='BUY'?'خرید ارز':'فروش ارز',detail:money(x.foreign_amount)+' '+x.currency_code,date:x.date,target:'exchange' as ModuleKey})),
     ...recentRemittances.map(x=>({id:'r'+x.id,title:x.direction==='INCOMING'?'حواله دریافتی':'حواله ارسالی',detail:x.sender_name+' ← '+x.receiver_name+' • '+money(x.amount)+' '+x.currency_code+' • '+x.status,date:x.date,target:'remittances' as ModuleKey})),
     ...recentPayments.map(x=>({id:'p'+x.id,title:x.type==='RECEIVE'?'دریافت':'پرداخت',detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'payments' as ModuleKey})),
-    ...recentExpenses.map(x=>({id:'e'+x.id,title:'مصرف • '+x.category,detail:money(convertCurrency(x.amount,x.currency_code,overviewCurrency,rates))+' '+overviewCurrency,date:x.date,target:'expenses' as ModuleKey}))
+    ...recentExpenses.map(x=>({id:'e'+x.id,title:'مصرف • '+x.category,detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'expenses' as ModuleKey}))
    ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
    const fxProfit=calculateWeightedFxProfit(profitTrades,monthStart,todayKey);
    const topAccounts=topCustomers.map(x=>({id:x.id,name:x.name,volume:Number(x.volume)||0,kind:'مشتری'}));
