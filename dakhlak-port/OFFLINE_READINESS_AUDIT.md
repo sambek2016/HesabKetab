@@ -223,3 +223,10 @@ Branch: `dakhlak-conversion`
 
 - Customer and broker profile edits now require exactly one affected SQLite row before updating selected profile state. Missing or unauthorized stale edits abort.
 - Regression tests cover both paths. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests. This is automated CI validation only.
+
+
+## Exchange report exports (2026-12-22)
+
+- Exchange profit/loss export is grouped by currency pair and includes matched and unmatched sale quantities, result amount and result currency. GitHub Actions run `51007168556` passed TypeScript and accounting tests.
+- Pair-wise turnover export includes transaction count and buy/sell volumes in both currencies for each pair. Its regression test was added; CI is pending.
+- Both exports reflect the currently loaded trade dataset only. They are not proof of physical cash, settlement completion, or a full reconciliation. Device validation and APK parity remain outstanding.
