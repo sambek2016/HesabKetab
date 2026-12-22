@@ -586,3 +586,10 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 
 ### Release gate
 The offline-first source milestone is CI-validated, but it is **not a device-tested or full-parity release**. Keep the APK build, production/server changes, Supabase paid branch, and any data migration deferred until the user explicitly authorizes those separate steps. Continue all code work only on `dakhlak-conversion`.
+
+
+## Fresh-install startup and latest CI checkpoint — 2026-12-22
+- Source-level review of `Root`, `SecurityGate`, and `AuthGate` confirms a first-install local-only path: bundled fonts/local settings load, SQLite initializes, the user creates a local PIN, and AuthGate supplies a synthetic local manager without Supabase session/profile/device calls. Cloud sync is disabled in this mode. Physical airplane-mode cold-start/restart/database-upgrade testing remains a release gate.
+- Backup restore now validates the complete embedded-media manifest before validating legacy paths and before writing restored files. This resolves a validation-order defect found during review.
+- Latest code head at review: `8e5a7e468c60c7297086d829b7736b625dfbe2eb`; CI run `51015213693` passed dependency installation, TypeScript and accounting tests. Documentation update: `76e4954b44d4aadda31e7c57dd98e162d2b24bc4`.
+- CI does not certify physical-device behavior, actual backup compatibility, or full Dakhlak parity. No APK was built and no server/production resources were changed.
