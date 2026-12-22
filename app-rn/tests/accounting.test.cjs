@@ -554,3 +554,21 @@ test('exchange trade signs are opposite for customer accounts, broker accounts a
  assert.ok(trade.includes("const foreignMovement=direction==='BUY'?amount:-amount"),'center foreign cash leg: BUY positive, SELL negative');
  assert.ok(trade.includes("const counterMovement=direction==='BUY'?-counterAmount:counterAmount"),'center counter cash leg: BUY negative, SELL positive');
 });
+
+
+test('editing an exchange trade clears stale scope postings before rebuilding current scope',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const saveTrade = async () =>');
+ const end=app.indexOf('return <View style={styles.screen}>',start);
+ const block=app.slice(start,end);
+ const brokerDelete=block.indexOf("DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?");
+ const cashDelete=block.indexOf("DELETE FROM local_cash_movements WHERE source_type=\\'exchange_transaction\\' AND source_id=?");
+ const brokerInsert=block.indexOf('INSERT INTO broker_exchange_ledger');
+ const cashInsert=block.indexOf('INSERT INTO local_cash_movements');
+ assert.ok(block.includes('await db.withTransactionAsync(async () => {'),'trade edits and ledger rebuild must be atomic');
+ assert.ok(brokerDelete>=0&&brokerInsert>brokerDelete,'old broker rows must be deleted before current broker rows are rebuilt');
+ assert.ok(cashDelete>=0&&cashInsert>cashDelete,'old center cash rows must be deleted before current center cash rows are rebuilt');
+ assert.ok(block.includes('if (brokerId !== null && tradeId !== null)'),'broker rows must be rebuilt only for the currently selected broker');
+ assert.ok(block.includes('if(brokerId===null&&customerId===null){'),'center cash rows must be rebuilt only for an unlinked center trade');
+});
