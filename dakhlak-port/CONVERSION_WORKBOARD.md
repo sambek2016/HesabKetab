@@ -620,3 +620,9 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Superseding GitHub Actions run `51037765656` completed successfully on `f72bed39cc9048a495fa8dee1da461cd0df874a6`, including the legacy restore UI and post-restore notice plus regression assertions. All configured CI steps passed.
 - The exact code/test commits are `7438d65a9a4844d6f5ddae51d60f2327643a1cf5` and `4fcc7fd122862710b96969ee4bd5b56c285ff20a`. Documentation-only follow-up is `f72bed39cc9048a495fa8dee1da461cd0df874a6`.
 - This confirms automated checks only. No physical device restore or actual user-supplied v1/v2 backup has been tested.
+
+
+### Legacy backup media compatibility tests — CI verified (2026-12-22)
+- Added regression assertions that v1/v2 backups may omit an embedded-media list, and that a legacy media path not included in the archive must be checked on-device before restore proceeds.
+- Exact test commit / branch head `60bf0e4eb3a1d535139dad56ac56e364e6c974ff`. GitHub Actions run `51038232432` completed successfully: dependency installation, TypeScript check, and accounting tests all passed.
+- This validates source-level guards only; no actual legacy backup or photo set has been restored on a physical Android device.
