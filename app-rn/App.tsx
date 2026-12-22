@@ -6112,12 +6112,17 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      for(const key of Object.keys(row))if(!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key))throw new Error('نام ستون نامعتبر است.');
     }
    }
-   // Validate legacy media paths before touching the database. Older backups may not
-   // contain embedded files; preserve a path only when it still exists on this device.
+   // Validate the embedded-file manifest before touching the database.
+   const embeddedMediaPaths=new Set<string>();
+   for(const file of files){
+    if(!file||typeof file.originalPath!=='string'||typeof file.base64!=='string'||!file.base64)throw new Error('اطلاعات یکی از عکس‌های پشتیبان خراب است.');
+    embeddedMediaPaths.add(file.originalPath);
+   }
+   // Older backups may omit embedded files; preserve a legacy path only if it exists here.
    for(const table of importTables){
     for(const row of parsed.tables[table]){
      for(const [column,value] of Object.entries(row)){
-      if(!existingColumns[table].has(column)||!isMediaPathColumn(column)||typeof value!=='string'||!value||mediaMap.has(value))continue;
+      if(!existingColumns[table].has(column)||!isMediaPathColumn(column)||typeof value!=='string'||!value||embeddedMediaPaths.has(value))continue;
       const info=await FileSystem.getInfoAsync(value);
       if(!info.exists||info.isDirectory)throw new Error('یک عکس در فایل پشتیبان موجود نیست و مسیر قدیمی آن نیز در این گوشی قابل دسترسی نیست: '+value.split('/').pop());
      }
