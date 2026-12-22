@@ -204,3 +204,32 @@ Additional recovered history confirms:
 - The receipt-payment migration was renamed to match the applied version in commit `5b03ad1bdf8a2f9d704bf9a58936a0bc16da8c13`; a duplicate filename was then removed in commit `97605a28a3b171f1303d59c725f1094b0ddf6ab3`.
 
 This is partial source recovery, not full reconciliation. The remaining live-only entries still require exact SQL source identification or a reconstruction from live catalog definitions and commit patches. In particular, no source file is yet confirmed for the live-only broker-expense cash deduction, remittance delivery/read receipt, receipt rewrite guard, push service-role grant, and manager read-receipt UUID matching entries. No production write was performed.
+
+
+## Live catalog deepening: policies, routines, triggers, constraints (read-only, 2026-12-22)
+
+A fresh catalog query against the live project confirmed that all 13 public application tables have RLS enabled, but none has `FORCE ROW LEVEL SECURITY`. The application tables still lack center/tenant columns. This is not tenant isolation: current admin policies continue to use the global `is_active_admin()` predicate.
+
+Important additional live findings:
+
+1. **Duplicate permissive push-device policies.** `public.push_devices` currently has two permissive `FOR ALL` policies:
+   - `Users manage own approved broker push devices` (newer policy: admin only when broker_uuid is NULL; employee only for assigned broker)
+   - `Users manage own approved push devices` (older policy: any active admin can manage their own token rows regardless of broker_uuid; employees match assigned broker)
+   
+   PostgreSQL combines permissive policies with OR. The older policy therefore weakens the newer admin restriction. The policy set must be consolidated, not merely supplemented. This also illustrates why additive RLS migrations can leave old access paths active.
+
+2. **Global device control.** `device_access_settings` has a singleton primary key and the admin device-limit RPC counts all approved devices globally. `admin_set_device_status` and `admin_set_device_limit` use global admin checks and global counts. A center-aware design must preserve the existing legacy singleton semantics while introducing per-center limits and approvals; it must not silently change the existing administrator's limit or approved devices.
+
+3. **Broker identity RPCs are global.** `admin_register_broker_identity`, `admin_link_broker_source`, and `admin_assign_employee_broker` check only active-admin status. Their source mapping uniqueness is global on `(source_device_id, source_local_id)`; assignments point to globally shared broker UUIDs. These functions need center ownership validation and center-scoped uniqueness in the new model.
+
+4. **Cash and remittance RPCs are not center-bound.** Live definitions of `get_center_cash_balance()` and `get_pending_balance_remittances()` query all eligible records under global admin/employee role checks. `mark_remittance_receipt()` validates the recipient role/broker relationship but has no center identifier or center membership check. `reserve_remittance_number(uuid)` validates a global broker UUID and increments a global per-broker counter. All need center-aware authorization and keys before independent centers can safely use them.
+
+5. **Push trigger still sends unauthenticated event IDs.** Live `enqueue_remittance_push_event()` posts only `event_id` to the deployed dispatcher with a Content-Type header; no request signature or service-to-service authentication is present in this SQL call. The dispatcher previously reviewed from source accepts the ID and uses service-role queries. This must be redesigned as an authenticated, center-bound delivery flow before independent centers are enabled.
+
+6. **Financial identity constraints are global.** `financial_records_device_record_uidx` is unique on `(source_table, local_id, origin_device_id)`; `broker_account_sources` is unique on `(source_device_id, source_local_id)`; `remittance_push_outbox` unique key is `(source_record_id,event_type)`; broker number counters key on broker UUID. New center-specific keys and foreign keys must be introduced without rewriting existing identifiers or risking collision/backfill errors.
+
+7. **Trigger inventory from live catalog.** Business triggers include financial record push enqueue, updated_at, terminal remittance state, cancellation actor, actor email, activity capture, employee identity guard, tracking number uniqueness, one employee device, and employee broker-before-activation. Storage's own platform lifecycle triggers were also returned by the catalog; those are not application tenant triggers and should not be altered as part of this feature.
+
+8. **SECURITY DEFINER routines.** Live catalog returned 34 public/private routines. The center-facing admin RPCs and balance/receipt RPCs listed above use SECURITY DEFINER and currently rely on global role checks. Any future tenant migration must explicitly scope each routine's caller and every target record; RLS alone will not protect a SECURITY DEFINER routine that reads or writes globally.
+
+No data rows, Auth accounts, device approvals, or business records were modified. All queries were catalog-only/read-only.
