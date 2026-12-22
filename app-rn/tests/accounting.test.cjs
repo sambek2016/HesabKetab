@@ -888,3 +888,13 @@ test('customer and broker profile edits reject stale missing rows before updatin
  assert.ok(brokerEdit.includes('if(updated.changes!==1)throw new Error'),'missing broker edit must abort');
  assert.ok(brokerEdit.indexOf('if(updated.changes!==1)')<brokerEdit.indexOf('setSelected('),'broker UI must not claim a stale edit succeeded');
 });
+
+
+test('exchange profit and loss report exposes a currency-pair CSV export with matched and unmatched quantities',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ assert.ok(app.includes('گزارش سود و زیان معاملات ارز'),'exchange profit report export must be visible');
+ assert.ok(app.includes('گزارش-سود-زیان-ارز'),'exchange profit report must have a distinct export filename');
+ assert.ok(app.includes("['جفت‌ارز','مقدار فروش دارای بهای خرید','مقدار فروش بدون سابقه خرید','سود یا زیان','ارز نتیجه']"),'export must disclose matched/unmatched sales and result currency');
+ assert.ok(app.includes('...exchangeProfits.map(x=>[x.currency_code+\'/\'+(x.counter_currency_code||\'AFN\')'),'export must preserve separate currency pairs');
+});
