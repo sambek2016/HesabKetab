@@ -592,6 +592,31 @@ test('exchange trade deletion is manager-only, local-only, atomic and preserves 
  assert.ok(app.includes('{!isEmployee&&isLocalOnlyMode&&<Button textColor="#FF9B9B" onPress={deleteSelectedTrade}>حذف محلی</Button>}'),'delete action must only be exposed to managers in local-only mode');
 });
 
+
+test('customer balance totals and statements use matching exchange and legacy remittance accounting rules',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const totalStart=app.indexOf('const rows=await db.getAllAsync<CustomerBalance');
+ const totalEnd=app.indexOf('const g:Record<number,CustomerBalance[]>',totalStart);
+ const statementStart=app.indexOf('const loadEntries=useCallback');
+ const statementEnd=app.indexOf('),[db]);',statementStart);
+ assert.ok(totalStart>=0&&totalEnd>totalStart&&statementStart>=0&&statementEnd>statementStart,'customer totals and statement queries must exist');
+ const totals=app.slice(totalStart,totalEnd);
+ const statement=app.slice(statementStart,statementEnd);
+ for(const [name,query] of [['totals',totals],['statement',statement]]){
+  assert.ok(query.includes('customer_manual_ledger'),'customer manual ledger must be included in '+name);
+  assert.ok(query.includes('customer_ledger'),'posted customer ledger must be included in '+name);
+  assert.ok(query.includes("direction='BUY' THEN -foreign_amount ELSE foreign_amount END"),'foreign exchange trade leg signs must match in '+name);
+  assert.ok(query.includes("direction='BUY' THEN afn_amount ELSE -afn_amount END"),'counter-currency trade leg signs must match in '+name);
+  assert.ok(query.includes("type='RECEIVE' THEN amount ELSE -amount END"),'payment signs must match in '+name);
+  assert.ok(query.includes("status<>'CANCELLED'"),'cancelled remittances must be excluded in '+name);
+  assert.ok(query.includes("description LIKE 'مبلغ حواله%'"),'legacy remittance principal fallback must avoid duplicate ledger postings in '+name);
+  assert.ok(query.includes("description LIKE 'کارمزد%'"),'legacy remittance fee fallback must avoid duplicate ledger postings in '+name);
+ }
+ assert.ok(totals.includes('GROUP BY customer_id,currency_code'),'aggregated customer balance must group by customer and currency');
+ assert.ok(statement.includes('SUM(amount) OVER(PARTITION BY currency_code'),'customer statement running balance must be calculated per currency');
+});
+
 test('editing an exchange trade restores its existing customer or broker account link',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
