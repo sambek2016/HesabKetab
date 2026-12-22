@@ -5583,7 +5583,23 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
  };
  const filtered=rows.filter(r=>(filter==='همه'||operationLabel(r.operation)===filter)&&(names[r.table_name]||r.table_name).concat(' ',r.details||'',r.record_id||'',r.actor_name||'').toLowerCase().includes(query.toLowerCase().trim()));
  const auditLabels:Record<string,string>={id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'زمان ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع عملیات',type:'نوع',tracking_number:'شماره حواله',sender_name:'نام فرستنده',receiver_name:'نام گیرنده',sender_customer_id:'شناسه مشتری فرستنده',receiver_customer_id:'شناسه مشتری گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',fee_currency_code:'ارز کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',owner_user_id:'شناسه مالک رکورد',paid_by_name:'پرداخت‌کننده',paid_by_email:'ایمیل پرداخت‌کننده',paid_at:'زمان پرداخت',cancelled_by_name:'لغوکننده',cancelled_at:'زمان لغو',category:'دسته‌بندی',foreign_amount:'مبلغ ارزی',afn_amount:'مبلغ افغانی',buy_rate:'نرخ خرید',sell_rate:'نرخ فروش',exchange_transaction_id:'شناسه معامله ارز',remittance_id:'شناسه حواله',customer_name:'نام مشتری',broker_name:'نام صراف',destination_city:'شهر مقصد',source_city:'شهر مبدأ',due_date:'تاریخ سررسید',counter_currency_code:'ارز مقابل',payment_currency_code:'ارز پرداخت'};
- const renderSnapshot=(heading:string,payload:Record<string,unknown>|null|undefined)=>payload?<View style={{gap:3,marginTop:8}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',marginTop:5}}>{heading}</Text>{Object.entries(payload).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{auditLabels[key]||pretty(key.replace(/_/g,' '))}</Text><Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{value===null||value===undefined||value===''?'—':typeof value==='object'?pretty(JSON.stringify(value)):pretty(String(value))}</Text></View>)}</View>:null;
+ const auditValue=(value:unknown)=>value===null||value===undefined||value===''?'—':typeof value==='object'?pretty(JSON.stringify(value)):pretty(String(value));
+ const renderChangedFields=(before:Record<string,unknown>|null|undefined,after:Record<string,unknown>|null|undefined)=>{
+  const oldData=before||{},newData=after||{};
+  const keys=Array.from(new Set([...Object.keys(oldData),...Object.keys(newData)]));
+  const changed=keys.filter(key=>JSON.stringify(oldData[key])!==JSON.stringify(newData[key]));
+  return <View style={{gap:3,marginTop:8}}>
+   <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',marginTop:5}}>فقط تغییرات ثبت‌شده</Text>
+   {changed.length===0?<Text style={{color:colors.secondary,textAlign:'right',lineHeight:23,marginTop:6}}>تغییری در اطلاعات این رکورد ثبت نشده است.</Text>:changed.map(key=><View key={key} style={{paddingVertical:9,borderBottomWidth:1,borderBottomColor:colors.outline,gap:5}}>
+    <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{auditLabels[key]||pretty(key.replace(/_/g,' '))}</Text>
+    <View style={{flexDirection:'row',gap:8,alignItems:'flex-start'}}>
+     <View style={{flex:1,gap:3}}><Text style={{color:colors.secondary,textAlign:'right',fontSize:11}}>قبل</Text><Text selectable style={{color:colors.secondary,textAlign:'right',lineHeight:22}}>{auditValue(oldData[key])}</Text></View>
+     <View style={{flex:1,gap:3}}><Text style={{color:colors.secondary,textAlign:'right',fontSize:11}}>بعد</Text><Text selectable style={{color:colors.text,textAlign:'right',lineHeight:22}}>{auditValue(newData[key])}</Text></View>
+    </View>
+   </View>)}
+  </View>;
+ };
+ const renderSnapshot=(heading:string,payload:Record<string,unknown>|null|undefined)=>payload?<View style={{gap:3,marginTop:8}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',marginTop:5}}>{heading}</Text>{Object.entries(payload).map(([key,value])=><View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{auditLabels[key]||pretty(key.replace(/_/g,' '))}</Text><Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{auditValue(value)}</Text></View>)}</View>:null;
  const color=(op:string)=>operationLabel(op)==='ثبت'?'#70DDB6':operationLabel(op)==='حذف'?'#FF9B9B':colors.primary;
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="تاریخچه فعالیت‌ها" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
@@ -5617,7 +5633,7 @@ function ActivityScreen({onBack,isEmployee=false,currentUserId=null,assignedBrok
     <Text style={styles.customerMeta}>شناسه صراف مرکزی: {selectedActivity?.broker_uuid||'مرکزی / بدون صراف'}</Text>
     {!!selectedActivity?.details&&<Text style={[styles.customerMeta,{lineHeight:25}]}>خلاصه: {pretty(selectedActivity.details)}</Text>}
     <Divider/>
-    {selectedActivity?.old_payload||selectedActivity?.new_payload?<>{renderSnapshot('معلومات قبل از تغییر',selectedActivity.old_payload)}{renderSnapshot('معلومات بعد از تغییر',selectedActivity.new_payload)}</>:renderSnapshot('تمام معلومات ثبت‌شده در این فعالیت',selectedActivity?.record_payload)}
+    {selectedActivity?.old_payload||selectedActivity?.new_payload?renderChangedFields(selectedActivity.old_payload,selectedActivity.new_payload):renderSnapshot('تمام معلومات ثبت‌شده در این فعالیت',selectedActivity?.record_payload)}
     {!selectedActivity?.record_payload&&!selectedActivity?.old_payload&&!selectedActivity?.new_payload&&<Text style={styles.customerMeta}>برای این فعالیت قدیمی، نسخهٔ کامل رکورد در سرور ذخیره نشده است.</Text>}
    </ScrollView></Dialog.ScrollArea>
    <Dialog.Actions><Button onPress={()=>setSelectedActivity(null)}>بستن</Button></Dialog.Actions>
