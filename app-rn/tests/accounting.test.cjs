@@ -96,3 +96,51 @@ test('counter-currency conversion follows the displayed rate convention for AFN 
  assert.equal(calculateCounterAmount(100,0.25,'USD','PKR'),400);
  assert.equal(calculateCounterAmount(700,0.25,'AFN','PKR'),2800);
 });
+
+const {
+  LEGACY_DATABASE_NAME,
+  createVerifiedCenterNamespace,
+  getLocalDatabaseName,
+  decideOutboxUploadNamespace,
+}=require('../.test-build/center-isolation.js');
+
+const centerA='11111111-1111-4111-8111-111111111111';
+const centerB='22222222-2222-4222-8222-222222222222';
+const managerA={user_id:'manager-a',center_id:centerA,is_active:true};
+const managerB={user_id:'manager-b',center_id:centerB,is_active:true};
+
+test('legacy database name remains unchanged and fixed',()=>{
+ assert.equal(getLocalDatabaseName({kind:'legacy',key:'legacy'}),LEGACY_DATABASE_NAME);
+ assert.equal(LEGACY_DATABASE_NAME,'hesab-ketab-rn.db');
+});
+
+test('center database names are derived only from valid server profile UUIDs',()=>{
+ const namespace=createVerifiedCenterNamespace(managerA,'manager-a');
+ assert.deepEqual(namespace,{kind:'center',key:'center:'+centerA,centerId:centerA});
+ assert.equal(getLocalDatabaseName(namespace),'hesab-ketab-center-'+centerA+'.db');
+ assert.equal(createVerifiedCenterNamespace(managerA,'manager-b'),null);
+ assert.equal(createVerifiedCenterNamespace({...managerA,is_active:false},'manager-a'),null);
+ assert.equal(createVerifiedCenterNamespace({...managerA,center_id:'not-a-uuid'},'manager-a'),null);
+ assert.equal(createVerifiedCenterNamespace(null,'manager-a'),null);
+});
+
+test('legacy outbox rows remain legacy-only and cannot replay into a new center',()=>{
+ const legacy={kind:'legacy',key:'legacy'};
+ assert.deepEqual(decideOutboxUploadNamespace(null,legacy),{allowed:true,namespaceKey:'legacy'});
+ assert.deepEqual(decideOutboxUploadNamespace(centerA,legacy),{allowed:false,reason:'center_row_in_legacy'});
+ const newCenter=createVerifiedCenterNamespace(managerA,'manager-a');
+ assert.deepEqual(decideOutboxUploadNamespace(null,newCenter),{allowed:false,reason:'legacy_row_in_center'});
+});
+
+test('a center outbox row can upload only within its exact center namespace',()=>{
+ const namespaceA=createVerifiedCenterNamespace(managerA,'manager-a');
+ assert.deepEqual(decideOutboxUploadNamespace(centerA,namespaceA),{allowed:true,namespaceKey:'center:'+centerA});
+ assert.deepEqual(decideOutboxUploadNamespace(centerB,namespaceA),{allowed:false,reason:'center_mismatch'});
+ const namespaceB=createVerifiedCenterNamespace(managerB,'manager-b');
+ assert.deepEqual(decideOutboxUploadNamespace(centerB,namespaceB),{allowed:true,namespaceKey:'center:'+centerB});
+});
+
+test('missing or inconsistent namespace fails closed',()=>{
+ assert.deepEqual(decideOutboxUploadNamespace(centerA,null),{allowed:false,reason:'missing_center_context'});
+ assert.deepEqual(decideOutboxUploadNamespace(centerA,{kind:'center',key:'center:'+centerB,centerId:centerA}),{allowed:false,reason:'missing_center_context'});
+});
