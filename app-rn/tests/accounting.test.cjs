@@ -1054,11 +1054,11 @@ test('fresh local-only startup bypasses Supabase auth and initializes the local 
 
 test('broker physical cash treats RECEIVE as broker cash outflow and PAY as inflow',()=>{
  const root=path.resolve(__dirname,'../..');
- const prior=fs.readFileSync(path.join(root,'supabase/migrations','20261218132000_fix_broker_cash_balance_attribution.sql'),'utf8');
+ const prior=fs.readFileSync(path.join(root,'supabase/migrations','20261218130000_broker_physical_cash_balance.sql'),'utf8');
  const migration=fs.readFileSync(path.join(root,'supabase/migrations','20261222120000_fix_broker_physical_cash_payment_signs.sql'),'utf8');
- const oldExpr="CASE WHEN p.payload->>'type'='RECEIVE' THEN coalesce(nullif(p.payload->>'amount','')::numeric,0)\\n           ELSE -coalesce(nullif(p.payload->>'amount','')::numeric,0) END AS amount";
- const newExpr="CASE WHEN p.payload->>'type'='RECEIVE' THEN -coalesce(nullif(p.payload->>'amount','')::numeric,0)\\n           ELSE coalesce(nullif(p.payload->>'amount','')::numeric,0) END AS amount";
- assert.ok(prior.includes(oldExpr),'prior migration must contain the original broker payment sign convention');
- assert.ok(migration.includes(newExpr),'new migration must reverse RECEIVE/PAY signs from the broker perspective');
- assert.equal(migration.replace(newExpr,oldExpr).replace(/^--.*\\n/gm,'').trimEnd(),prior.trimEnd(),'migration must preserve the prior function except for the targeted payment sign correction');
+ const oldExpr="CASE WHEN p.payload->>'type'='RECEIVE' THEN coalesce(nullif(p.payload->>'amount','')::numeric,0)\\n           ELSE -coalesce(nullif(p.payload->>'amount','')::numeric,0) END amount";
+ const newExpr="CASE WHEN p.payload->>'type'='RECEIVE' THEN -coalesce(nullif(p.payload->>'amount','')::numeric,0)\\n           ELSE coalesce(nullif(p.payload->>'amount','')::numeric,0) END amount";
+ assert.ok(prior.includes(oldExpr),'original broker physical cash function must contain the old sign convention');
+ assert.ok(migration.includes(newExpr),'new migration must reverse RECEIVE/PAY signs from broker perspective');
+ assert.equal(migration.replace(newExpr,oldExpr).replace(/^--.*\\n/gm,'').trimEnd(),prior.trimEnd(),'migration must preserve the actual original function except for targeted payment sign correction');
 });
