@@ -7,6 +7,7 @@ on:
       - '.github/workflows/rn-android-apk.yml'
       - 'app-rn/app.json'
       - 'app-rn/package.json'
+      - 'app-rn/react-native.config.js'
       - 'app-rn/OfflineAssistantScreen.tsx'
   workflow_dispatch:
 
@@ -61,4 +62,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# APK rebuild trigger: dependency compatibility fix
+# APK rebuild trigger: Android autolinking compatibility fix
