@@ -606,9 +606,9 @@ test('customer balance totals and statements use matching exchange and legacy re
  for(const [name,query] of [['totals',totals],['statement',statement]]){
   assert.ok(query.includes('customer_manual_ledger'),'customer manual ledger must be included in '+name);
   assert.ok(query.includes('customer_ledger'),'posted customer ledger must be included in '+name);
-  assert.ok(query.includes("direction='BUY' THEN -foreign_amount ELSE foreign_amount END"),'foreign exchange trade leg signs must match in '+name);
-  assert.ok(query.includes("direction='BUY' THEN afn_amount ELSE -afn_amount END"),'counter-currency trade leg signs must match in '+name);
-  assert.ok(query.includes("type='RECEIVE' THEN amount ELSE -amount END"),'payment signs must match in '+name);
+  assert.ok(query.includes("direction='BUY' THEN -foreign_amount ELSE foreign_amount END")||query.includes("t.direction='BUY' THEN -t.foreign_amount ELSE t.foreign_amount END"),'foreign exchange trade leg signs must match in '+name);
+  assert.ok(query.includes("direction='BUY' THEN afn_amount ELSE -afn_amount END")||query.includes("t.direction='BUY' THEN t.afn_amount ELSE -t.afn_amount END"),'counter-currency trade leg signs must match in '+name);
+  assert.ok(query.includes("type='RECEIVE' THEN amount ELSE -amount END")||query.includes("p.type='RECEIVE' THEN p.amount ELSE -p.amount END"),'payment signs must match in '+name);
   assert.ok(query.includes("status<>'CANCELLED'"),'cancelled remittances must be excluded in '+name);
   assert.ok(query.includes("description LIKE 'مبلغ حواله%'"),'legacy remittance principal fallback must avoid duplicate ledger postings in '+name);
   assert.ok(query.includes("description LIKE 'کارمزد%'"),'legacy remittance fee fallback must avoid duplicate ledger postings in '+name);
