@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { PermissionsAndroid, Platform, ScrollView, View } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
+import { createPcmLiveStream } from 'react-native-sherpa-onnx/audio';
+import { createSTT } from 'react-native-sherpa-onnx/stt';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type Props = { onBack: () => void };
@@ -28,26 +30,50 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
+  const [speechModelExists, setSpeechModelExists] = useState(false);
+  const [speechDownloading, setSpeechDownloading] = useState(false);
+  const [speechDownloadProgress, setSpeechDownloadProgress] = useState(0);
+  const [speechLoading, setSpeechLoading] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     { role: 'assistant', content: 'سلام! من دستیار آفلاین حساب‌کتاب هستم. پس از نصب مدل می‌توانی درباره موضوعات عمومی و حساب‌کتاب به فارسی یا دری پرسش کنی. پاسخ‌ها را نیز می‌توانی با صدای گوشی بشنوی.' },
   ]);
   const contextRef = useRef<any>(null);
+  const speechEngineRef = useRef<any>(null);
+  const pcmRef = useRef<any>(null);
+  const pcmUnsubscribeRef = useRef<(() => void) | null>(null);
+  const audioSamplesRef = useRef<number[]>([]);
   const downloadRef = useRef<any>(null);
   const scrollRef = useRef<ScrollView>(null);
   const modelDirectory = (FileSystem.documentDirectory || '') + 'offline-ai/';
   const modelPath = modelDirectory + MODEL_NAME;
+  const speechModelDirectory = modelDirectory + 'whisper-fa/';
+  const speechModelFiles = [
+    { name: 'tiny-encoder.int8.onnx', url: 'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx', minSize: 8_000_000 },
+    { name: 'tiny-decoder.int8.onnx', url: 'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-decoder.int8.onnx', minSize: 50_000_000 },
+    { name: 'tiny-tokens.txt', url: 'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt', minSize: 300_000 },
+  ];
 
   useEffect(() => {
     let active = true;
     void FileSystem.getInfoAsync(modelPath).then(info => {
       if (active) setModelExists(!!info.exists && (info.size || 0) > 4_000_000_000);
     }).catch(() => {});
+    void Promise.all(speechModelFiles.map(async file => FileSystem.getInfoAsync(speechModelDirectory + file.name))).then(infos => {
+      if (active) setSpeechModelExists(infos.every((info, index) => info.exists && (info.size || 0) >= speechModelFiles[index].minSize));
+    }).catch(() => {});
     return () => {
       active = false;
       try { void contextRef.current?.release?.(); } catch {}
       void Speech.stop();
+      try { void pcmRef.current?.stop?.(); } catch {}
+      try { pcmUnsubscribeRef.current?.(); } catch {}
+      try { void speechEngineRef.current?.destroy?.(); } catch {}
+      pcmRef.current = null;
+      speechEngineRef.current = null;
       contextRef.current = null;
     };
   }, []);
@@ -111,6 +137,109 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
       setReady(false);
     } finally {
       setLoadingModel(false);
+    }
+  };
+
+
+  const downloadSpeechModel = async () => {
+    if (speechDownloading) return;
+    setSpeechDownloading(true);
+    setSpeechDownloadProgress(0);
+    setError('');
+    try {
+      await FileSystem.makeDirectoryAsync(speechModelDirectory, { intermediates: true });
+      let completedBytes = 0;
+      const totalExpected = 100_000_000;
+      for (let i = 0; i < speechModelFiles.length; i += 1) {
+        const file = speechModelFiles[i];
+        const target = speechModelDirectory + file.name;
+        const existing = await FileSystem.getInfoAsync(target);
+        if (existing.exists && (existing.size || 0) >= file.minSize) {
+          completedBytes += file.minSize;
+          continue;
+        }
+        const temp = target + '.part';
+        const stale = await FileSystem.getInfoAsync(temp);
+        if (stale.exists) await FileSystem.deleteAsync(temp, { idempotent: true });
+        const task = FileSystem.createDownloadResumable(file.url, temp, {}, progress => {
+          const ratio = progress.totalBytesExpectedToWrite > 0
+            ? progress.totalBytesWritten / progress.totalBytesExpectedToWrite : 0;
+          setSpeechDownloadProgress(Math.min(99, Math.round((completedBytes + file.minSize * ratio) / totalExpected * 100)));
+        });
+        const result = await task.downloadAsync();
+        if (!result || result.status < 200 || result.status >= 300) throw new Error('دریافت فایل تشخیص گفتار کامل نشد.');
+        const info = await FileSystem.getInfoAsync(temp);
+        if (!info.exists || (info.size || 0) < file.minSize) throw new Error('یکی از فایل‌های مدل صوتی ناقص دریافت شد.');
+        await FileSystem.moveAsync({ from: temp, to: target });
+        completedBytes += file.minSize;
+        setSpeechDownloadProgress(Math.min(99, Math.round(completedBytes / totalExpected * 100)));
+      }
+      setSpeechModelExists(true);
+      setSpeechDownloadProgress(100);
+    } catch (e: any) {
+      setError(e?.message || 'دریافت مدل تشخیص گفتار ناموفق بود.');
+    } finally {
+      setSpeechDownloading(false);
+    }
+  };
+
+  const startVoiceInput = async () => {
+    if (recording || transcribing || speechLoading) return;
+    setError('');
+    try {
+      if (Platform.OS === 'android') {
+        const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+        if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('برای استفاده از میکروفون باید اجازه ضبط صدا را بدهی.');
+      }
+      if (!speechModelExists) throw new Error('ابتدا مدل تشخیص گفتار فارسی را دریافت کن.');
+      setSpeechLoading(true);
+      if (!speechEngineRef.current) {
+        speechEngineRef.current = await createSTT({
+          modelPath: { type: 'file', path: speechModelDirectory },
+          modelType: 'whisper',
+          preferInt8: true,
+          numThreads: 4,
+          modelOptions: { whisper: { language: 'fa', task: 'transcribe' } },
+        });
+      }
+      setSpeechLoading(false);
+      audioSamplesRef.current = [];
+      const pcm = createPcmLiveStream({ sampleRate: 16000, channelCount: 1 });
+      pcmRef.current = pcm;
+      pcmUnsubscribeRef.current = pcm.onData((samples: Float32Array) => {
+        const remaining = 60 * 16000 - audioSamplesRef.current.length;
+        if (remaining > 0) audioSamplesRef.current.push(...Array.from(samples.slice(0, remaining)));
+      });
+      pcm.onError((message: string) => setError('خطای میکروفون: ' + message));
+      await pcm.start();
+      setRecording(true);
+    } catch (e: any) {
+      setSpeechLoading(false);
+      setRecording(false);
+      setError(e?.message || 'شروع ضبط صدا ممکن نشد.');
+    }
+  };
+
+  const stopVoiceInput = async () => {
+    if (!recording || transcribing) return;
+    setRecording(false);
+    setTranscribing(true);
+    try {
+      await pcmRef.current?.stop?.();
+      pcmUnsubscribeRef.current?.();
+      pcmUnsubscribeRef.current = null;
+      pcmRef.current = null;
+      const samples = audioSamplesRef.current;
+      audioSamplesRef.current = [];
+      if (samples.length < 8000) throw new Error('صدای ضبط‌شده کوتاه یا خالی است؛ دوباره صحبت کن.');
+      const result = await speechEngineRef.current.transcribeSamples(samples, 16000);
+      const transcript = (result.text || '').trim();
+      if (!transcript) throw new Error('گفتار تشخیص داده نشد. نزدیک‌تر و واضح‌تر صحبت کن.');
+      setDraft(current => current.trim() ? current.trim() + ' ' + transcript : transcript);
+    } catch (e: any) {
+      setError(e?.message || 'تبدیل صدا به متن ناموفق بود.');
+    } finally {
+      setTranscribing(false);
     }
   };
 
@@ -209,6 +338,31 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
               <Text variant="bodySmall" style={{ textAlign: 'right' }}>دانلود چند گیگابایتی است؛ تا پایان دریافت، برنامه را نبند.</Text>
             </View>}
             {loadingModel && <ActivityIndicator />}
+          </Card.Content>
+        </Card>
+
+        <Card>
+          <Card.Content style={{ gap: 10 }}>
+            <Text variant="titleMedium" style={{ textAlign: 'right' }}>گفتگوی صوتی آفلاین</Text>
+            <Text style={{ textAlign: 'right', lineHeight: 23 }}>
+              مدل تشخیص گفتار چندزبانه Whisper Tiny را یک‌بار دریافت کن. سپس با دکمه ضبط، فارسی یا دری صحبت کن؛ متن تشخیص‌داده‌شده در کادر پیام قرار می‌گیرد و می‌توانی آن را ارسال کنی.
+            </Text>
+            <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }}>حجم مدل گفتار حدود ۱۰۰ مگابایت است. برای شنیدن پاسخ آفلاین، صدای فارسی گوشی نیز باید نصب باشد.</Text>
+            {!speechModelExists ? (
+              <Button mode="outlined" icon="download" loading={speechDownloading} disabled={speechDownloading} onPress={downloadSpeechModel}>دریافت مدل تشخیص گفتار</Button>
+            ) : (
+              <Text style={{ textAlign: 'right', color: '#087E8B' }}>مدل تشخیص گفتار فارسی آماده است.</Text>
+            )}
+            {speechDownloading && <View style={{ gap: 6 }}>
+              <Text style={{ textAlign: 'center' }}>{speechDownloadProgress}٪</Text>
+              <View style={{ height: 7, borderRadius: 8, backgroundColor: '#D7E0EA', overflow: 'hidden' }}>
+                <View style={{ height: 7, width: speechDownloadProgress + '%', backgroundColor: '#087E8B' }} />
+              </View>
+            </View>}
+            <Button mode={recording ? 'contained' : 'outlined'} icon={recording ? 'stop' : 'microphone'} buttonColor={recording ? '#B42318' : undefined} textColor={recording ? '#FFFFFF' : undefined} loading={speechLoading || transcribing} disabled={!speechModelExists || speechDownloading || speechLoading || transcribing} onPress={() => void (recording ? stopVoiceInput() : startVoiceInput())}>
+              {recording ? 'پایان ضبط و تبدیل گفتار' : transcribing ? 'در حال تشخیص گفتار…' : speechLoading ? 'آماده‌سازی مدل صوتی…' : 'شروع ضبط صدا'}
+            </Button>
+            <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }}>هر نوبت ضبط حداکثر ۶۰ ثانیه است. صدا برای تشخیص روی خود گوشی پردازش می‌شود و به سرور ارسال نمی‌شود.</Text>
           </Card.Content>
         </Card>
         <Card>
