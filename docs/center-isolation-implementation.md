@@ -505,3 +505,24 @@ Reviewed `app-rn/App.tsx`, `app-rn/supabase.ts`, and `app-rn/sync-orchestrator.t
 A fresh raw comparison of the current branch directory (82 SQL files) against the live migration ledger (68 entries) shows 32 repository filenames and 17 ledger names without a direct normalized filename match when only numeric prefixes and `.sql` are removed. Several of these are known historical aliases whose SQL source was recovered separately (for example, numbered legacy files, daily cash openings, broker cash functions and the live-only entries documented above). Therefore, the raw unmatched counts are not evidence that 32 files were never applied or 17 ledger entries have no source. The duplicate normalized live name `allow_forwarded_remittance_payment` remains two distinct versions and must be compared as an ordered pair. The earlier 31/16 summary used a different alias/matching pass; this raw comparison is recorded to avoid presenting either count as a definitive execution gap.
 
 No app code, SQLite data, SecureStore values, user account, production schema or migration ledger was changed during this review.
+
+
+## Test coverage and Android workflow review (read-only, 2026-12-22)
+
+- `app-rn/package.json` exposes `typecheck` and `npm test`; the test script compiles `accounting.ts` and `sync-orchestrator.ts` and runs `tests/accounting.test.cjs`.
+- The only file under `app-rn/tests` is `accounting.test.cjs`. There are currently no automated tests for AuthGate/session switching, SQLite persistence, outbox ownership, inbox merge, center separation, RLS, RPCs, storage policies, Edge Functions, or offline account switching.
+- `.github/workflows/react-native-checks.yml` runs only on push/PR targeting `react-native-port`, not on `feature/center-isolation`. Do not assume this feature branch receives those checks automatically.
+- `.github/workflows/rn-android-apk.yml` is manual-dispatch only and explicitly checks out `react-native-port`; it cannot validate the feature branch as currently written.
+- `.github/workflows/react-native-android.yml` also targets `react-native-port` for push builds and increments app version/versionCode, commits those changes, and pushes them back before building. It has repository write permission. Do not dispatch or trigger this workflow for the center-isolation branch until the intended branch/ref and side effects are deliberately handled.
+- The current build workflows run only the existing TypeScript and accounting tests; neither is a substitute for cross-center integration tests or a real-device test.
+
+### Required new test layers before any release build
+
+1. Unit tests for a pure account/center namespace resolver and outbox ownership classifier.
+2. SQLite migration tests proving the existing `hesab-ketab-rn.db` contents, IDs, links, inbox, outbox and pending rows remain unchanged and continue to open.
+3. Account-switch tests with two manager accounts on one installation: queued rows from center A must never upload under center B; separate cursors, links, caches, media and backup restore.
+4. Server integration tests for two centers across all 13 app tables, composite relationships, every SECURITY DEFINER RPC, push device policies, storage objects and Edge Functions.
+5. Regression tests for broker aliases/forwarding, receipt delivery/read idempotency, terminal remittance states, cash totals, tracking counters, device limits and existing manager login.
+6. Build the APK from the tested feature commit only after these gates pass; then test install/upgrade and account switching on a real Android device without clearing app data.
+
+No workflow was dispatched and no APK was built in this review.
