@@ -3380,10 +3380,13 @@ type DashboardSnapshot={
  rates:ExchangeRate[];
  recent:{id:string;title:string;detail:string;date:string;target:ModuleKey}[];
  weekly:{day:string;amount:number}[];
+ fxProfit:{currency_code:string;counter_currency_code:string;profit:number;matchedAmount:number;unmatchedAmount:number}[];
+ feeNet:{currency_code:string;income:number;expense:number;net:number}[];
+ topAccounts:{id:number;name:string;volume:number;kind:string}[];
 };
 function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assignedBrokerUuid,allowedModules}:{onOpen:(key:ModuleKey)=>void;isAdmin:boolean;currentUserId:string;assignedBrokerId:number|null;assignedBrokerUuid:string|null;allowedModules:ModuleKey[]}) {
  const db=useSQLiteContext();
- const [snapshot,setSnapshot]=useState<DashboardSnapshot>({trades:{count:0,buy:0,sell:0,volume:0},remittances:{count:0,incoming:0,outgoing:0,pending:0},payments:{received:0,paid:0},expenses:{amount:0,count:0},customers:0,brokers:0,rates:[],recent:[],weekly:[]});
+ const [snapshot,setSnapshot]=useState<DashboardSnapshot>({trades:{count:0,buy:0,sell:0,volume:0},remittances:{count:0,incoming:0,outgoing:0,pending:0},payments:{received:0,paid:0},expenses:{amount:0,count:0},customers:0,brokers:0,rates:[],recent:[],weekly:[],fxProfit:[],feeNet:[],topAccounts:[]});
  const [loading,setLoading]=useState(true);
  const [loadError,setLoadError]=useState('');
  const todayKey=today();
@@ -3401,7 +3404,8 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
    const remParams:any[]=isAdmin?[]:[own,broker,broker];
    const payParams:any[]=isAdmin?[]:[own,broker];
    const expenseParams:any[]=isAdmin?[]:assignedBrokerUuid?[assignedBrokerUuid,own]:[own];
-   const [tradeRows,remRows,payRows,expenseRow,customerRow,brokerRow,rates,recentTrades,recentRemittances,recentPayments,recentExpenses,weekly]=await Promise.all([
+   const monthStart=todayKey.slice(0,7)+'-01';
+   const [tradeRows,remRows,payRows,expenseRow,customerRow,brokerRow,rates,recentTrades,recentRemittances,recentPayments,recentExpenses,weekly,profitTrades,feeNet,topCustomers]=await Promise.all([
     db.getAllAsync<{direction:string;count:number;amount:number}>(`SELECT t.direction,COUNT(*) count,COALESCE(SUM(t.afn_amount),0) amount FROM exchange_transactions t WHERE t.date=?${tradeScope} GROUP BY t.direction`,todayKey,...tradeParams),
     db.getAllAsync<{direction:string;status:string;count:number;amount:number}>(`SELECT r.direction,r.status,COUNT(*) count,COALESCE(SUM(CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END),0) amount FROM remittances r WHERE r.date=? AND r.status<>'CANCELLED'${remScope} GROUP BY r.direction,r.status`,todayKey,...remParams),
     db.getAllAsync<{type:string;count:number;amount:number}>(`SELECT p.type,COUNT(*) count,COALESCE(SUM(p.amount),0) amount FROM payments p WHERE p.date=?${payScope} GROUP BY p.type`,todayKey,...payParams),
@@ -3413,7 +3417,10 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     db.getAllAsync<{id:number;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;date:string;status:string}>(`SELECT r.id,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,r.date,r.status FROM remittances r WHERE r.status<>'CANCELLED'${remScope} ORDER BY r.id DESC LIMIT 5`,...remParams),
     db.getAllAsync<{id:number;type:string;amount:number;currency_code:string;date:string}>(`SELECT p.id,p.type,p.amount,p.currency_code,p.date FROM payments p WHERE 1=1${payScope} ORDER BY p.id DESC LIMIT 5`,...payParams),
     db.getAllAsync<{id:number;category:string;amount:number;currency_code:string;date:string}>('SELECT e.id,e.category,e.amount,e.currency_code,e.date FROM expenses e WHERE 1=1'+(isAdmin?'':expenseScope)+' ORDER BY e.id DESC LIMIT 5',...expenseParams),
-    db.getAllAsync<{day:string;amount:number}>(`SELECT t.date day,COALESCE(SUM(t.afn_amount),0) amount FROM exchange_transactions t WHERE t.date>=date(?,'-6 day') AND t.date<=?${tradeScope} GROUP BY t.date ORDER BY t.date`,todayKey,todayKey,...tradeParams)
+    db.getAllAsync<{day:string;amount:number}>(`SELECT t.date day,COALESCE(SUM(t.afn_amount),0) amount FROM exchange_transactions t WHERE t.date>=date(?,'-6 day') AND t.date<=?${tradeScope} GROUP BY t.date ORDER BY t.date`,todayKey,todayKey,...tradeParams),
+    db.getAllAsync<{id:number;direction:string;currency_code:string;counter_currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>(`SELECT t.id,t.direction,t.currency_code,t.counter_currency_code,t.foreign_amount,t.exchange_rate,t.date FROM exchange_transactions t WHERE t.date<=? AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?) OR (?=1 AND t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id))) ORDER BY t.date ASC,t.id ASC`,todayKey,isAdmin?1:0,own,broker,allowedModules.includes('exchange')?1:0),
+    db.getAllAsync<{currency_code:string;income:number;expense:number;net:number}>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date>=? AND date<=? AND status='PAID' AND fee>0 ${isAdmin?'':"AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)"} UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date>=? AND date<=? ${isAdmin?'':assignedBrokerUuid?'AND (broker_uuid=? OR owner_user_id=?)':'AND owner_user_id=?'}) GROUP BY currency_code ORDER BY currency_code`,...(isAdmin?[monthStart,todayKey,monthStart,todayKey]:[monthStart,todayKey,own,broker,broker,monthStart,todayKey,...expenseParams])),
+    db.getAllAsync<{id:number;name:string;volume:number}>(`SELECT c.id,c.name,COALESCE(SUM(x.volume),0) volume FROM customers c LEFT JOIN (SELECT customer_id,SUM(ABS(foreign_amount)) volume FROM exchange_transactions WHERE customer_id IS NOT NULL GROUP BY customer_id UNION ALL SELECT customer_id,SUM(ABS(amount)) volume FROM payments WHERE customer_id IS NOT NULL GROUP BY customer_id) x ON x.customer_id=c.id ${isAdmin?'':'WHERE c.owner_user_id=?'} GROUP BY c.id,c.name ORDER BY volume DESC LIMIT 5`,...(isAdmin?[]:[own]))
    ]);
    const trades={count:tradeRows.reduce((a,x)=>a+x.count,0),buy:tradeRows.find(x=>x.direction==='BUY')?.amount||0,sell:tradeRows.find(x=>x.direction==='SELL')?.amount||0,volume:tradeRows.reduce((a,x)=>a+x.amount,0)};
    const remittances={count:remRows.reduce((a,x)=>a+x.count,0),incoming:remRows.filter(x=>x.direction==='INCOMING').reduce((a,x)=>a+x.count,0),outgoing:remRows.filter(x=>x.direction==='OUTGOING').reduce((a,x)=>a+x.count,0),pending:remRows.filter(x=>x.status==='PENDING').reduce((a,x)=>a+x.count,0)};
@@ -3424,10 +3431,12 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     ...recentPayments.map(x=>({id:'p'+x.id,title:x.type==='RECEIVE'?'دریافت':'پرداخت',detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'payments' as ModuleKey})),
     ...recentExpenses.map(x=>({id:'e'+x.id,title:'مصرف • '+x.category,detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'expenses' as ModuleKey}))
    ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
-   setSnapshot({trades,remittances,payments,expenses:{amount:expenseRow?.amount||0,count:expenseRow?.count||0},customers:customerRow?.count||0,brokers:brokerRow?.count||0,rates,recent,weekly});
+   const fxProfit=calculateWeightedFxProfit(profitTrades,monthStart,todayKey);
+   const topAccounts=topCustomers.map(x=>({id:x.id,name:x.name,volume:Number(x.volume)||0,kind:'مشتری'}));
+   setSnapshot({trades,remittances,payments,expenses:{amount:expenseRow?.amount||0,count:expenseRow?.count||0},customers:customerRow?.count||0,brokers:brokerRow?.count||0,rates,recent,weekly,fxProfit,feeNet,topAccounts});
   }catch(e){setLoadError('بارگذاری داشبورد انجام نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}
   finally{setLoading(false);}
- },[db,todayKey,isAdmin,currentUserId,assignedBrokerId,allowedModules]);
+ },[db,todayKey,isAdmin,currentUserId,assignedBrokerId,assignedBrokerUuid,allowedModules]);
  useEffect(()=>{load();const timer=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(timer);},[load]);
  const maxWeekly=Math.max(1,...snapshot.weekly.map(x=>x.amount));
  const statCard=(title:string,value:string,sub:string,icon:string,color:string,target:ModuleKey)=><Card mode="contained" onPress={()=>onOpen(target)} style={{width:'48%',flexGrow:1,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.outline}}><Card.Content style={{minHeight:120,padding:13,gap:8}}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{width:36,height:36,borderRadius:12,backgroundColor:color+'30',alignItems:'center',justifyContent:'center'}}><Icon source={icon} size={22} color={color}/></View><Text style={{color:colors.muted,fontSize:12,textAlign:'right',flex:1,marginRight:8}}>{title}</Text></View><Text style={{color:color,fontSize:22,fontWeight:'800',textAlign:'right'}}>{value}</Text><Text style={{color:colors.muted,fontSize:10,textAlign:'right'}}>{sub}</Text></Card.Content></Card>;
@@ -3464,9 +3473,17 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     {snapshot.rates.length===0?<Text style={{color:colors.muted,textAlign:'center',padding:12}}>نرخ ارزی ثبت نشده است.</Text>:snapshot.rates.map(rate=><View key={rate.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:9,borderBottomWidth:1,borderBottomColor:colors.outline}}><Text style={{color:colors.text,fontWeight:'700',width:55}}>{rate.currency_code}</Text><Text style={{color:colors.green,fontWeight:'700'}}>خرید {money(rate.buy_rate)}</Text><Text style={{color:'#E99595',fontWeight:'700'}}>فروش {money(rate.sell_rate)}</Text></View>)}
    </Surface>
    <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
-    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>بهترین حساب‌ها</Text><Button compact mode="text" onPress={()=>onOpen('parties')} textColor={colors.secondary}>مشاهده همه</Button></View>
-    <View style={{flexDirection:'row-reverse',gap:8}}><Chip compact>مشتریان: {snapshot.customers}</Chip><Chip compact>صراف‌ها: {snapshot.brokers}</Chip></View>
-    <Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>برای مشاهده طلب و بدهی و جزئیات هر حساب، فهرست مشتریان یا صراف‌ها را باز کنید.</Text>
+    <Text style={{color:colors.text,fontWeight:'800',textAlign:'right'}}>سود و زیان واقعی</Text>
+    <Text style={{color:colors.muted,fontSize:10,textAlign:'right'}}>از آغاز ماه جاری تا امروز؛ سود معاملات ارز با روش میانگین موزون و جدا از کارمزد حواله محاسبه می‌شود.</Text>
+    {snapshot.fxProfit.length===0&&snapshot.feeNet.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>در این بازه سود یا کارمزد قابل محاسبه ثبت نشده است.</Text>:<>
+     {snapshot.fxProfit.map(x=><View key={'fxp-'+x.currency_code+'-'+x.counter_currency_code} style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:5}}><Text style={{color:colors.muted}}>{x.currency_code}/{x.counter_currency_code}</Text><Text style={{color:x.profit>=0?colors.green:'#FF9B9B',fontWeight:'700'}}>{x.profit<0?'زیان ':'سود '}{money(Math.abs(x.profit))} {x.counter_currency_code}</Text></View>)}
+     {snapshot.feeNet.map(x=><View key={'fee-'+x.currency_code} style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:5}}><Text style={{color:colors.muted}}>کارمزد پس از مصرف • {x.currency_code}</Text><Text style={{color:x.net>=0?colors.green:'#FF9B9B',fontWeight:'700'}}>{money(x.net)} {x.currency_code}</Text></View>)}
+    </>}
+   </Surface>
+   <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:10}}>
+    <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,fontWeight:'800'}}>بهترین حساب‌ها بر اساس حجم فعالیت</Text><Button compact mode="text" onPress={()=>onOpen('parties')} textColor={colors.secondary}>مشاهده همه</Button></View>
+    {snapshot.topAccounts.length===0?<Text style={{color:colors.muted,textAlign:'center'}}>هنوز فعالیتی برای رتبه‌بندی حساب‌ها ثبت نشده است.</Text>:snapshot.topAccounts.map((x,i)=><View key={x.id} style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:6,borderBottomWidth:1,borderBottomColor:colors.outline}}><Text style={{color:colors.text}}>{i+1}. {x.name}</Text><Text style={{color:colors.secondary,fontWeight:'700'}}>{money(x.volume)}</Text></View>)}
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:10}}>رتبه‌بندی بر اساس حجم ثبت‌شدهٔ خرید و فروش و دریافت‌وپرداخت مشتریان است، نه میزان سود یا اعتبار حساب.</Text>
    </Surface>
    <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:8}}>
     <Text style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>بیلانس و نقدینه</Text>
