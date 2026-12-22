@@ -150,3 +150,10 @@ Branch: `dakhlak-conversion`
 
 - Confirmed the customer/broker account-transfer actions are reachable from their respective screens, and the Balance screen exposes a manager-only entry point. The transfer handlers independently reject employee invocation; transfers remain equal-and-opposite account-ledger entries and do not create cash movements.
 - GitHub Actions run `50995835294` for commit `57960f26ab239c39f064cf91a8538959c4835fb0` completed successfully: TypeScript check and accounting tests passed. This is CI validation, not device testing or full feature-parity sign-off.
+
+
+### Exchange trade ledger sign and cash-scope validation (2026-12-22)
+
+- Corrected the local center-cash attribution rule: only an exchange trade with neither a customer nor a broker linked creates center cash movements. Customer-linked trades affect the customer account ledger but do not, by themselves, prove a physical cash handoff; broker-linked trades remain in the broker exchange ledger.
+- Regression coverage checks BUY/SELL signs for customer foreign/counter legs, broker foreign/counter legs, center cash foreign/counter legs, and verifies that editing a trade removes stale postings before rebuilding entries for its current scope.
+- GitHub Actions run `50996828047` for commit `105248607228119437f1bde96ee1c1427228256d` completed successfully: TypeScript check and accounting tests passed. This is CI validation only; it is not physical-device/airplane-mode validation or full Dakhlak parity sign-off.
