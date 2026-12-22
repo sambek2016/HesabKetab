@@ -447,3 +447,18 @@ test('offline cash count screen uses the latest opening in current form and hist
  assert.match(code,/record_type=\\'OPENING\\' ORDER BY record_date DESC LIMIT 1/,'current opening must use the latest local opening');
  assert.match(code,/o\.record_type=\\'OPENING\\' ORDER BY o\.record_date DESC LIMIT 1/,'closing history must show the latest opening baseline');
 });
+
+
+test('customer-to-customer transfers post balanced local ledger entries atomically without cash movement',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const saveCustomerTransfer=async()=>');
+ const end=app.indexOf('const [selectedEntry',start);
+ assert.ok(start>=0&&end>start,'customer transfer handler must exist');
+ const block=app.slice(start,end);
+ assert.ok(block.includes('await db.withTransactionAsync(async()=>{'),'both customer ledger entries must be written in one SQLite transaction');
+ assert.ok(block.includes('customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)'),'transfers must use the local customer manual ledger');
+ assert.ok(block.includes('from.id,transferCurrency,-n'),'source customer must receive the negative ledger entry');
+ assert.ok(block.includes('to.id,transferCurrency,n'),'destination customer must receive the positive ledger entry');
+ assert.ok(!block.includes('local_cash_movements')&&!block.includes('payments'),'account transfers must not be misclassified as physical cash or payment transactions');
+});
