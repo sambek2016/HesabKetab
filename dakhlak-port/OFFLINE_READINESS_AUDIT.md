@@ -11,8 +11,8 @@ Branch: `dakhlak-conversion`
 - BalanceScreen has a local center-cash estimate when Supabase is absent, with an explicit warning that server-only opening balances and other devices' activity are omitted.
 
 ## Confirmed remote dependencies / offline blockers
-- The app imports Supabase client and sync orchestration at the application level. Sync and server-only screens must be optional and must not block local startup.
-- User-facing strings and auth flow indicate first sign-in currently requires internet; offline use depends on a previously saved and approved profile/device. A truly server-free first launch therefore still needs a deliberate local-only owner mode and must not impersonate a remotely authenticated employee.
+- The app imports Supabase client and sync orchestration at the application level, but the conversion branch defaults to a distinct local-only owner mode: the Supabase client is not created, CloudSyncContext is disabled, and server-only destinations are hidden. Server-backed employee identities and shared multi-device authorization still require the existing HesabKetab server.
+- Standalone local-only startup no longer requires a previous server login: it uses a clearly labelled synthetic local manager identity and does not impersonate a server-authenticated employee. This identity is local to the device and has no server authorization or cloud sync.
 - Center cash online uses `get_center_cash_balance`; broker physical cash uses `get_broker_physical_cash_balances`. The local center figure is explicitly only an estimate, not an authoritative cash count.
 - In BalanceScreen, employee personal cash currently reports an error when Supabase is absent instead of deriving a clearly labelled local estimate. Do not substitute broker account receivables for physical cash.
 - Local-only daily opening and counted-closing records are now stored in the device-local `local_cash_counts` table. The UI shows local history, but system closing and variance remain uncomputed; this is a count log, not a complete cash reconciliation. Server-backed mode continues to use the existing server cash RPCs.
@@ -194,3 +194,13 @@ Branch: `dakhlak-conversion`
 - Customer/broker deletion is now reference-safe and atomic: linked financial or remittance records prevent deletion; broker-linked expenses are also checked through `canonical_broker_links`. Successful deletion verifies one affected row and writes an audit snapshot. Employee deletion is blocked and repeated taps are serialized.
 - Remittance create/edit is protected by a synchronous save lock acquired before the first async operation. Pending status and edit permissions are rechecked within the transaction before dependent ledger changes.
 - Regression tests cover these paths. GitHub Actions run `51003836203` for commit `261d6754c1658300b837cb02c3b218e43bdd4864` passed TypeScript and all 62 accounting tests. Automated CI does not replace device/airplane-mode validation.
+
+
+## CI-verified local mutation integrity (2026-12-22)
+
+- Payment and expense create/edit paths use synchronous save locks and require exactly one affected row for edits before replacing related ledger/cash attribution rows. Their delete paths are manager/ownership guarded, serialized, transactional, clean dependent broker/local-cash rows and retain audit snapshots.
+- Customer and broker deletion is reference-safe and transactional. Financial/remittance references prevent deletion; broker-linked expenses are checked through canonical broker identity. Successful deletion verifies one affected row and preserves an audit snapshot; employee deletion is blocked.
+- Remittance create/edit uses a synchronous save lock before its first asynchronous operation and rechecks pending status and edit permissions inside the SQLite transaction. Existing local terminal status transitions retain their separate atomic pending-status guard.
+- Customer-to-customer, broker-to-broker and BalanceScreen account transfers use synchronous duplicate-submit locks while preserving atomic equal-and-opposite account ledger entries and avoiding physical cash movements.
+- Exchange rate save, trade save/edit and local-only trade deletion share a synchronous mutation lock. A stale trade edit aborts before dependent broker-ledger replacement unless exactly one parent trade row is updated.
+- GitHub Actions run `51004751108` for commit `9e75f14ddefdcf97523a4d213b86ba9045b40885` passed TypeScript and all 65 accounting tests. Automated CI is not physical-device/airplane-mode validation and does not establish full Dakhlak feature parity.
