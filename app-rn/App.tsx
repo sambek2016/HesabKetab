@@ -4730,6 +4730,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
       <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginTop:14}}>
         <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>گردش ثبت‌شده به تفکیک جفت‌ارز</Text>
         <Text style={{color:colors.muted,textAlign:'right',fontSize:11,lineHeight:19,marginTop:4}}>جمع معاملات ثبت‌شده در فهرست فعلی؛ این ارقام موجودی نقدی صندوق نیستند.</Text>
+        <View style={{alignItems:'flex-start',marginTop:8}}><ExportMenu title="گردش معاملات به تفکیک جفت‌ارز" fileBase="گردش-معاملات-جفت-ارز" rows={ [['جفت‌ارز','تعداد معاملات','مقدار خرید ارز','مقدار خرید ارز مقابل','مقدار فروش ارز','مقدار فروش ارز مقابل'],...tradeTurnover.map(x=>[x.currency+'/'+x.counter,String(x.count),String(x.buyForeign),String(x.buyCounter),String(x.sellForeign),String(x.sellCounter)])] }/></View>
         {tradeTurnover.length===0?<Text style={{color:colors.muted,textAlign:'center',marginVertical:12}}>برای محاسبه گردش، معامله‌ای ثبت نشده است.</Text>:tradeTurnover.map(x=><View key={x.key} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:colors.outline,gap:5}}>
           <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{x.currency} → {x.counter} • {x.count} معامله</Text>
           <Text style={{color:colors.secondary,textAlign:'right',fontSize:12}}>خرید: {money(x.buyForeign)} {x.currency} / {money(x.buyCounter)} {x.counter}</Text>
