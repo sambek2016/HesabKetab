@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
@@ -26,10 +27,11 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
   const [loadingModel, setLoadingModel] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'assistant', content: 'سلام! من دستیار آفلاین حساب‌کتاب هستم. پس از نصب مدل می‌توانی پرسش‌های عمومی خود را به فارسی یا دری بپرسی.' },
+    { role: 'assistant', content: 'سلام! من دستیار آفلاین حساب‌کتاب هستم. پس از نصب مدل می‌توانی درباره موضوعات عمومی و حساب‌کتاب به فارسی یا دری پرسش کنی. پاسخ‌ها را نیز می‌توانی با صدای گوشی بشنوی.' },
   ]);
   const contextRef = useRef<any>(null);
   const downloadRef = useRef<any>(null);
@@ -111,6 +113,25 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
     }
   };
 
+  const speakMessage = async (content: string, index: number) => {
+    const text = content.trim();
+    if (!text) return;
+    try {
+      await Speech.stop();
+      setSpeakingMessage(index);
+      Speech.speak(text, {
+        language: 'fa-IR',
+        rate: 0.9,
+        onDone: () => setSpeakingMessage(null),
+        onStopped: () => setSpeakingMessage(null),
+        onError: () => setSpeakingMessage(null),
+      });
+    } catch (e: any) {
+      setSpeakingMessage(null);
+      setError('پخش صدا ممکن نشد. صدای فارسی را در تنظیمات تبدیل متن به گفتار گوشی بررسی کن.');
+    }
+  };
+
   const sendMessage = async () => {
     const question = draft.trim();
     if (!question || !contextRef.current || busy) return;
@@ -189,6 +210,9 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
             {messages.map((message, index) => (
               <View key={index} style={{ alignSelf: message.role === 'user' ? 'flex-start' : 'stretch', maxWidth: '96%', backgroundColor: message.role === 'user' ? '#E0ECF8' : '#FFFFFF', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#DCE5EF' }}>
                 <Text style={{ textAlign: 'right', lineHeight: 25 }}>{message.content || (busy ? 'در حال فکر کردن…' : '')}</Text>
+                {message.role === 'assistant' && !!message.content.trim() && <Button compact mode="text" icon={speakingMessage === index ? 'volume-high' : 'volume-medium'} onPress={() => void speakMessage(message.content, index)}>
+                  {speakingMessage === index ? 'در حال پخش صدا' : 'شنیدن پاسخ'}
+                </Button>}
               </View>
             ))}
             {!ready && <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }}>برای گفتگو ابتدا مدل را دریافت و بارگذاری کن.</Text>}
@@ -199,7 +223,7 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
         <Card>
           <Card.Content>
             <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B', lineHeight: 22 }}>
-              نسخه آغازین: فعلاً گفتگو با مدل محلی فعال می‌شود. اتصال امن و فقط‌خواندنی به گزارش‌ها و محاسبات واقعی حساب‌داری در مرحله بعد افزوده خواهد شد؛ مدل اجازه ثبت یا تغییر معاملات را ندارد.
+              گفتگو و تولید پاسخ به‌صورت محلی انجام می‌شود. پخش پاسخ از صدای فارسی نصب‌شده روی گوشی استفاده می‌کند؛ برای گفتگوی صوتی دوطرفه، تشخیص گفتار آفلاین و سازگار با زبان فارسی/دری باید جداگانه روی دستگاه آزمایش شود. اتصال امن و فقط‌خواندنی به گزارش‌ها و محاسبات واقعی حساب‌داری در مرحله بعد افزوده خواهد شد؛ مدل اجازه ثبت یا تغییر معاملات را ندارد.
             </Text>
           </Card.Content>
         </Card>
