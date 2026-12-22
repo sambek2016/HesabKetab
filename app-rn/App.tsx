@@ -5652,7 +5652,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  const [records,setRecords]=useState<{remote_id:string;local_id:string;origin_device_id:string;payload_json:string;broker_id:number|null;remote_updated_at:string|null;received_at:string;deleted_at:string|null}[]>([]);
  const [selectedRecord,setSelectedRecord]=useState<typeof records[number]|null>(null); const [brokerNames,setBrokerNames]=useState<Record<string,string>>({}); const [search,setSearch]=useState('');
  const names:Record<string,string>={customers:'مشتریان',customer_ledger:'دفتر حساب مشتریان',exchange_rates:'نرخ ارز',rate_history:'تاریخچه نرخ ارز',exchange_transactions:'معاملات ارز',products:'اجناس',account_transactions:'معاملات حساب',transaction_items:'اقلام معاملات',payments:'دریافت و پرداخت',expenses:'مصارف',customer_manual_ledger:'حساب دستی مشتریان',remittances:'حواله‌ها',brokers:'صراف‌ها',broker_ledger:'دفتر حساب صراف',broker_exchange_ledger:'دفتر معاملات ارز صراف',broker_payment_ledger:'دفتر پرداخت صراف'};
- const labels:Record<string,string>={id:'شناسه',name:'نام',phone:'شماره تماس',address:'آدرس',date:'تاریخ',created_at:'زمان ثبت',updated_at:'آخرین ویرایش',amount:'مبلغ',currency_code:'ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'نوع',tracking_number:'شماره پیگیری',sender_name:'فرستنده',receiver_name:'گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',buy_rate:'نرخ خرید',sell_rate:'نرخ فروش',foreign_amount:'مبلغ ارز',afn_amount:'مبلغ معادل',type:'نوع گردش',category:'دسته‌بندی',quantity:'تعداد',price:'قیمت',total:'مجموع'};
+ const labels:Record<string,string>={id:'شناسه',uuid:'شناسه یکتا',remote_id:'شناسه سرور',local_id:'شناسه محلی',name:'نام',full_name:'نام کامل',phone:'شماره تماس',email:'ایمیل',address:'آدرس',city:'شهر',source_city:'شهر مبدأ',destination_city:'شهر مقصد',date:'تاریخ',due_date:'تاریخ سررسید',created_at:'زمان ثبت',updated_at:'آخرین ویرایش',deleted_at:'زمان حذف',amount:'مبلغ',currency_code:'ارز',currency_name:'نام ارز',description:'شرح',note:'یادداشت',status:'وضعیت',direction:'جهت عملیات',tracking_number:'شماره پیگیری',sender_name:'نام فرستنده',receiver_name:'نام گیرنده',sender_phone:'شماره فرستنده',receiver_phone:'شماره گیرنده',broker_id:'شناسه صراف',customer_id:'شناسه مشتری',exchange_rate:'نرخ تبدیل',fee:'کارمزد',fee_amount:'مبلغ کارمزد',fee_currency_code:'ارز کارمزد',payment_amount:'مبلغ پرداختی',payment_currency_code:'ارز پرداختی',payment_method:'روش پرداخت',paid_at:'زمان پرداخت',paid_by_name:'پرداخت‌کننده',buy_rate:'نرخ خرید',sell_rate:'نرخ فروش',foreign_amount:'مبلغ ارزی',afn_amount:'مبلغ افغانی',type:'نوع گردش',category:'دسته‌بندی',quantity:'تعداد',price:'قیمت',total:'مجموع',balance:'موجودی',debit:'بدهکار',credit:'بستانکار',is_active:'وضعیت فعالیت',is_deleted:'وضعیت حذف',source_table:'جدول مبدأ',origin_device_id:'شناسه دستگاه مبدأ',remote_updated_at:'آخرین به‌روزرسانی سرور',received_at:'زمان دریافت',owner_user_id:'شناسه مالک',user_id:'شناسه کاربر',transaction_id:'شناسه معامله',remittance_id:'شناسه حواله',items:'اقلام',metadata:'اطلاعات تکمیلی'};
  const load=useCallback(async()=>{
   setBusy(true);setError('');
   try{
@@ -5676,12 +5676,18 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active'){load();if(selectedTable)openTable(selectedTable);}},10000);return()=>clearInterval(refresh);},[load,selectedTable]);
  const visibleRows=rows.filter(r=>(names[r.source_table]||r.source_table).toLowerCase().includes(search.trim().toLowerCase())||r.source_table.toLowerCase().includes(search.trim().toLowerCase()));
  const visibleRecords=records.filter(r=>{if(!search.trim())return true;const q=search.trim().toLowerCase();return r.local_id.toLowerCase().includes(q)||r.payload_json.toLowerCase().includes(q);});
- const displayValue=(value:unknown)=>{
-  if(value===null||value===undefined||value==='')return '—';
-  if(typeof value==='object')return JSON.stringify(value);
-  const s=String(value);
-  return s.replace(/INCOMING/g,'حواله ورودی').replace(/OUTGOING/g,'حواله خروجی').replace(/PENDING/g,'در انتظار').replace(/PAID/g,'پرداخت‌شده').replace(/CANCELLED/g,'لغوشده').replace(/RECEIVE/g,'دریافت').replace(/PAY/g,'پرداخت');
+ const translateTokens=(input:string)=>{
+  const words:Record<string,string>={INCOMING:'ورودی',OUTGOING:'خروجی',PENDING:'در انتظار',PAID:'پرداخت‌شده',CANCELLED:'لغوشده',COMPLETED:'تکمیل‌شده',ACTIVE:'فعال',INACTIVE:'غیرفعال',DELETED:'حذف‌شده',TRUE:'بله',FALSE:'خیر',YES:'بله',NO:'خیر',RECEIVE:'دریافت',RECEIVED:'دریافت‌شده',PAY:'پرداخت',PAYMENT:'پرداخت',BUY:'خرید',SELL:'فروش',CASH:'نقدی',TRANSFER:'انتقال',BANK:'بانکی',USD:'دالر',AFN:'افغانی',PKR:'کلدار',IRR:'تومان',EUR:'یورو',TRY:'لیر',NULL:'—'};
+  return input.replace(/\\b[A-Z][A-Z0-9_]*\\b/g,token=>words[token]||token.replace(/_/g,' '));
  };
+ const displayValue=(value:unknown):string=>{
+  if(value===null||value===undefined||value==='')return '—';
+  if(typeof value==='boolean')return value?'بله':'خیر';
+  if(Array.isArray(value))return value.length?value.map(item=>displayValue(item)).join('، '):'—';
+  if(typeof value==='object')return Object.entries(value as Record<string,unknown>).map(([key,item])=>(labels[key]||key.replace(/_/g,' '))+': '+displayValue(item)).join('، ');
+  return translateTokens(String(value));
+ };
+ const displayFieldLabel=(key:string)=>labels[key]||translateTokens(key.replace(/_/g,' '));
  let parsed:Record<string,unknown>={};
  if(selectedRecord){try{const value=JSON.parse(selectedRecord.payload_json);if(value&&typeof value==='object'&&!Array.isArray(value))parsed=value;}catch{}}
  return <View style={styles.screen}>
@@ -5723,7 +5729,7 @@ function CloudInboxScreen({ onBack }: { onBack: () => void }) {
      const brokerId=key==='broker_id'?String(value):'';
      const shownValue=key==='broker_id'?(brokerNames[brokerId]||('صراف با شماره '+brokerId+' (نام در صندوق موجود نیست)')):displayValue(value);
      return <View key={key} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:colors.outline,gap:3}}>
-      <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{key==='broker_id'?'نام صراف':labels[key]||key}</Text>
+      <Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700'}}>{key==='broker_id'?'نام صراف':displayFieldLabel(key)}</Text>
       <Text selectable style={{color:colors.text,textAlign:'right',lineHeight:23}}>{shownValue}</Text>
      </View>;
     })}
