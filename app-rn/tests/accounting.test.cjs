@@ -133,6 +133,23 @@ const paidOutgoing={
  broker_fee_currency_code:'USD',currency_code:'AFN',payment_amount:0,
  payment_currency_code:'AFN',amount:100,date:'2026-12-22',actual:[]
 };
+
+test('offline remittance terminal transition rechecks pending status atomically before audit or ledger postings',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('if(isLocalOnlyMode){',app.indexOf('const changeStatus=async(r:Remittance'));
+ const end=app.indexOf('  let serverPayload:',start);
+ assert.ok(start>=0&&end>start,'local terminal transition block must exist');
+ const block=app.slice(start,end);
+ const guard=block.indexOf("SELECT status FROM remittances WHERE id=?");
+ const conditional=block.indexOf("WHERE id=? AND status='PENDING'");
+ const audit=block.indexOf("INSERT INTO audit_logs");
+ const brokerPosting=block.indexOf("INSERT INTO broker_ledger");
+ assert.ok(guard>=0&&conditional>guard,'local transition must re-read and conditionally update only a pending row inside the transaction');
+ assert.ok(block.includes('transition.changes!==1'),'a lost concurrent transition must abort');
+ assert.ok(audit>conditional&&brokerPosting>conditional,'audit and ledger postings must happen only after the guarded transition succeeds');
+});
+
 test('paid outgoing remittance audit identifies missing commission without inventing base postings',()=>{
  const audit=auditRemittanceTerminalPostings(paidOutgoing);
  assert.deepEqual(audit.missing,[{broker_id:7,currency_code:'USD',amount:3,description:'کارمزد صراف حواله ارسالی',date:'2026-12-22'}]);
