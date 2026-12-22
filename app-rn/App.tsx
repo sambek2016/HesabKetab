@@ -6146,8 +6146,10 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
    }
    await db.withTransactionAsync(async()=>{
     for(const table of [...importTables].reverse())await db.runAsync('DELETE FROM "'+table+'"');
-    // Restore audit history last: INSERT/DELETE triggers on financial tables
-    // otherwise append synthetic events to the imported audit log.
+    // DELETE triggers may have appended restore-generated audit events. Clear
+    // them before importing the original audit history from the backup.
+    if(importTables.includes('audit_logs'))await db.runAsync('DELETE FROM audit_logs');
+    // Restore audit history last so trigger-generated events cannot contaminate it.
     const restoreOrder=importTables.filter(table=>table!=='audit_logs');
     if(importTables.includes('audit_logs'))restoreOrder.push('audit_logs');
     for(const table of restoreOrder){
