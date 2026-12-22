@@ -1062,5 +1062,5 @@ test('broker physical cash treats RECEIVE as broker cash outflow and PAY as infl
            ELSE coalesce(nullif(p.payload->>'amount','')::numeric,0) END amount`;
  assert.ok(prior.includes(oldExpr),'original broker physical cash function must contain the old sign convention');
  assert.ok(migration.includes(newExpr),'new migration must reverse RECEIVE/PAY signs from broker perspective');
- assert.equal(migration.replace(newExpr,oldExpr).replace(/^--.*\\n/gm,'').trimEnd(),prior.trimEnd(),'migration must preserve the actual original function except for targeted payment sign correction');
+ assert.equal(migration.replace(newExpr,oldExpr).replace(/^--[^\\n]*\\n/gm,'').trimEnd(),prior.trimEnd(),'migration must preserve the actual original function except for targeted payment sign correction');
 });
