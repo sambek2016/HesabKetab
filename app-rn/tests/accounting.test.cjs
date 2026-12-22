@@ -525,7 +525,7 @@ test('manager balance screen exposes account transfer while keeping the action h
  assert.ok(screen.includes("{!isEmployee&&<Button mode=\"outlined\" icon=\"swap-horizontal\" onPress={()=>openTransfer('customer')}"),'manager must have an entry point to open the transfer dialog');
  assert.ok(screen.includes('const openTransfer=async(kind:'),'transfer dialog must load the selected party list');
  assert.ok(screen.includes("const openTransfer=async(kind: 'customer'|'broker'=transferKind)=>{\n  if(isEmployee)return;"),'employee must be blocked inside the transfer-opening handler');
- assert.ok(screen.includes('const saveTransfer=async()=>{\n  if(isEmployee)return;'),'employee must be blocked inside the transfer-save handler');
+ assert.ok(screen.includes('const saveTransfer=async()=>{\n  if(isEmployee||transferSaveLock.current)return;'),'employee and duplicate calls must be blocked inside the transfer-save handler');
  assert.ok(screen.includes('<Dialog visible={transferOpen}'),'transfer dialog must be mounted');
 });
 
@@ -536,9 +536,9 @@ test('customer and broker transfer save handlers independently reject employee c
  const brokerStart=app.indexOf('const saveBrokerTransfer=async()=>{');
  const genericStart=app.indexOf('const saveTransfer=async()=>{',app.indexOf('function BalanceScreen'));
  assert.ok(customerStart>=0&&brokerStart>customerStart&&genericStart>brokerStart,'all three account transfer handlers must exist');
- assert.ok(app.slice(customerStart,customerStart+100).includes('if(isEmployee)return;'),'customer transfer save must reject employee invocation');
- assert.ok(app.slice(brokerStart,brokerStart+100).includes('if(isEmployee)return;'),'broker transfer save must reject employee invocation');
- assert.ok(app.slice(genericStart,genericStart+100).includes('if(isEmployee)return;'),'balance transfer save must reject employee invocation');
+ assert.ok(app.slice(customerStart,customerStart+140).includes('if(isEmployee||transferSaveLock.current)return;'),'customer transfer save must reject employee and duplicate invocation');
+ assert.ok(app.slice(brokerStart,brokerStart+140).includes('if(isEmployee||transferSaveLock.current)return;'),'broker transfer save must reject employee and duplicate invocation');
+ assert.ok(app.slice(genericStart,genericStart+140).includes('if(isEmployee||transferSaveLock.current)return;'),'balance transfer save must reject employee and duplicate invocation');
 });
 
 
