@@ -142,7 +142,7 @@ test('offline remittance terminal transition rechecks pending status atomically 
  assert.ok(start>=0&&end>start,'local terminal transition block must exist');
  const block=app.slice(start,end);
  const guard=block.indexOf("SELECT status FROM remittances WHERE id=?");
- const conditional=block.indexOf("WHERE id=? AND status='PENDING'");
+ const conditional=block.indexOf("WHERE id=? AND status=\\'PENDING\\'");
  const audit=block.indexOf("INSERT INTO audit_logs");
  const brokerPosting=block.indexOf("INSERT INTO broker_ledger");
  assert.ok(guard>=0&&conditional>guard,'local transition must re-read and conditionally update only a pending row inside the transaction');
