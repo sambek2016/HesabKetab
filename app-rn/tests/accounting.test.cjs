@@ -950,6 +950,8 @@ test('backup restore validates embedded media manifest and legacy paths before w
  assert.ok(restore.indexOf('if(parsed.version===BACKUP_VERSION)')>=0&&restore.indexOf('payloadTables.some((table,index)=>table!==manifestTables[index])')>restore.indexOf('if(parsed.version===BACKUP_VERSION)'),'version 3 restore must reject missing or extra table names');
  assert.ok(restore.indexOf('parsed.tableCounts[table]!==parsed.tables[table].length')>restore.indexOf('if(parsed.version===BACKUP_VERSION)'),'version 3 restore must reject truncated table row arrays');
  assert.ok(app.includes('![1,2,BACKUP_VERSION].includes(parsed?.version)'),'version 1 and 2 backups must remain supported');
+ assert.ok(restore.includes('const legacyNotice=parsed.version<BACKUP_VERSION?'),'successful legacy restores must disclose the absence of v3 manifest and row-count checks');
+ assert.ok(app.includes('پشتیبان‌های نسخهٔ ۱ و ۲ نیز پذیرفته می‌شوند'),'restore screen must warn about reduced validation for legacy backups');
  const manifest=restore.indexOf('const embeddedMediaPaths=new Set<string>()');
  const manifestValidation=restore.indexOf("typeof file.originalPath!=='string'||!file.originalPath.trim()||typeof file.base64!=='string'||!validBase64(file.base64)");
  const duplicateValidation=restore.indexOf("if(embeddedMediaPaths.has(file.originalPath))");
