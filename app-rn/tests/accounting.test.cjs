@@ -462,3 +462,20 @@ test('customer-to-customer transfers post balanced local ledger entries atomical
  assert.ok(block.includes('to.id,transferCurrency,n'),'destination customer must receive the positive ledger entry');
  assert.ok(!block.includes('local_cash_movements')&&!block.includes('payments'),'account transfers must not be misclassified as physical cash or payment transactions');
 });
+
+test('customer and broker balance transfers post equal-and-opposite ledger rows atomically without physical cash movement',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const saveTransfer=async()=>');
+ const end=app.indexOf('const openBalanceDetail=',start);
+ assert.ok(start>=0&&end>start,'balance transfer handler must exist');
+ const block=app.slice(start,end);
+ assert.ok(block.includes('await db.withTransactionAsync(async()=>{'),'both sides must commit in one SQLite transaction');
+ assert.ok(block.includes("transferKind==='customer'"),'customer transfer path must be explicit');
+ assert.ok(block.includes('customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)'),'customer transfers must use customer manual ledger');
+ assert.ok(block.includes('broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,NULL,?,?,?,?)'),'broker transfers must use broker ledger without a remittance link');
+ assert.ok(block.includes('transferFrom,transferCurrency,-amount'),'source party must receive a negative ledger entry');
+ assert.ok(block.includes('transferTo,transferCurrency,amount'),'destination party must receive a positive ledger entry');
+ assert.ok(!block.includes('local_cash_movements')&&!block.includes('payments'),'account transfers must not create cash movements or payment rows');
+ assert.ok(block.includes('این انتقال نقدینهٔ صندوق را تغییر نمی‌دهد'),'UI must explain that an account transfer does not change physical cash');
+});
