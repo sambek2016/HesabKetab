@@ -37,9 +37,7 @@
     "expo-constants": "~18.0.13",
     "llama.rn": "0.13.0",
     "expo-speech": "~14.0.7",
-    "react-native-sherpa-onnx": "0.4.4",
-    "@dr.pogodin/react-native-fs": "^2.37.0",
-    "@kesha-antonov/react-native-background-downloader": "^4.5.4"
+    "react-native-sherpa-onnx": "0.4.4"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
