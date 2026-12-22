@@ -299,7 +299,7 @@ test('local cash count data is included in full offline backup and restore',()=>
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
  assert.ok(app.includes("const tableRows=await db.getAllAsync<{name:string}>(\"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name\")"),'backup must enumerate all local SQLite tables, including the cash count ledger');
- assert.ok(app.includes("tables[table]=rows"),'backup must serialize each discovered table');
+ assert.ok(app.includes("tables[table]=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM \"'+table+'\"')"),'backup must serialize each discovered table');
  assert.ok(app.includes("const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)"),'restore must import the local cash count table when present in a compatible backup');
 });
 
@@ -406,7 +406,7 @@ test('full offline backup and restore retain the three local cash ledgers',()=>{
  const schema=app.slice(schemaStart,schemaEnd);
  for(const table of ['local_cash_counts','local_cash_movements','local_cash_attributions']){
   assert.ok(schema.includes('CREATE TABLE IF NOT EXISTS '+table),table+' must be created locally');
-  assert.ok(app.includes('tables[table]=rows'),'backup must serialize dynamically discovered local tables');
+  assert.ok(app.includes("tables[table]=await db.getAllAsync<Record<string,unknown>>('SELECT * FROM \"'+table+'\"')"),'backup must serialize dynamically discovered local tables');
   assert.ok(app.includes('const importTables=Object.keys(parsed.tables).filter(t=>allowed.has(t)'), 'restore must accept compatible tables present in the backup');
  }
  assert.ok(app.includes('for(const table of [...importTables].reverse())await db.runAsync(\'DELETE FROM "\'+table+\'"\')'),'restore must clear existing rows before re-importing backup rows');
