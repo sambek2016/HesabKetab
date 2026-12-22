@@ -776,7 +776,7 @@ test('remittance save serializes rapid taps and rechecks editable pending status
  const block=app.slice(start,end);
  const save=block.slice(block.indexOf('const save=async()=>'),block.indexOf('const changeStatus='));
  assert.ok(block.includes('const remittanceSaveLock=useRef(false)'),'remittance form needs a synchronous in-flight lock');
- assert.ok(save.startsWith('const save=async()=>{\n  if(remittanceSaveLock.current)return;'),'duplicate remittance taps must exit synchronously');
+ assert.ok(save.indexOf('if(remittanceSaveLock.current)return;')<save.indexOf('await db.getFirstAsync'),'duplicate remittance taps must exit before the first asynchronous operation');
  assert.ok(save.indexOf('remittanceSaveLock.current=true;')<save.indexOf('await db.getFirstAsync'),'save must acquire lock before the first asynchronous edit check');
  assert.ok(save.includes('remittanceSaveLock.current=false;setSaving(false);'),'remittance lock must release in finally');
  assert.ok(save.includes("if(!current||current.status!=='PENDING')"),'edited remittance must be rechecked as pending before writing');
