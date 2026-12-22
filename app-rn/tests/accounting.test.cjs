@@ -959,11 +959,13 @@ test('backup restore validates embedded media manifest and legacy paths before w
  const clearGeneratedAudit=restore.indexOf("if(importTables.includes('audit_logs'))await db.runAsync('DELETE FROM audit_logs')");
  const dependencyMap=restore.indexOf("const restoreDependencies:Record<string,string[]>={customer_manual_ledger:['customers']}");
  const dependencyVisit=restore.indexOf('const visitRestoreTable=(table:string)=>{');
+ const dependencyTraversal=restore.indexOf('for(const dependency of restoreDependencies[table]||[])if(importTables.includes(dependency))visitRestoreTable(dependency)');
+ const dependencyAppend=restore.indexOf('orderedTables.push(table)');
  const orderedTables=restore.indexOf('for(const table of importTables)if(table!==\'audit_logs\')visitRestoreTable(table)');
  const deleteInReverse=restore.indexOf("for(const table of [...orderedTables].reverse())await db.runAsync('DELETE FROM \"'+table+'\"')");
  const auditRestoreOrder=restore.indexOf('const restoreOrder=[...orderedTables]');
  const auditLast=restore.indexOf("if(importTables.includes('audit_logs'))restoreOrder.push('audit_logs')");
- assert.ok(dependencyMap>=0&&dependencyVisit>dependencyMap&&orderedTables>dependencyVisit,'restore must topologically order tables using declared parent dependencies');
+ assert.ok(dependencyMap>=0&&dependencyVisit>dependencyMap&&dependencyTraversal>dependencyVisit&&dependencyAppend>dependencyTraversal&&orderedTables>dependencyAppend,'restore must visit each parent dependency before appending its child table');
  assert.ok(deleteInReverse>orderedTables&&clearGeneratedAudit>deleteInReverse,'dependent rows must be deleted before parent rows, then generated audit events cleared');
  assert.ok(auditRestoreOrder>clearGeneratedAudit&&auditLast>auditRestoreOrder,'clear trigger-generated restore events before restoring the original audit history last');
 });
