@@ -141,3 +141,6 @@ Branch: `dakhlak-conversion`
 - Confirmed on branch `dakhlak-conversion`: GitHub Actions run `50890612695` for commit `67606bf62b` completed successfully; TypeScript check and accounting tests both passed. This is source/CI validation only, not a physical-device, airplane-mode, multi-device, or full Dakhlak parity sign-off.
 - Offline remittance terminal transitions are local-only and audited, but their `PAID` status is not proof of cash settlement. No remittance principal/payout movement is included in the offline center-cash estimate until cash-versus-account and payer ownership are explicitly established.
 - Offline cash counts retain counted opening/closing values; system closing and variance remain uncalculated. The center estimate is partial and must not be described as reconciled cash.
+
+
+- Offline broker settlement balance: when Supabase is unavailable, the broker list now retains balances calculated from the local broker, exchange, and payment ledgers instead of clearing them as a server error. These are local settlement-ledger totals only; they are not broker physical-cash balances and cannot include remote/other-device activity. Employee broker cash remains server-authoritative.
