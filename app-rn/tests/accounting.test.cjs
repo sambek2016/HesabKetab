@@ -572,3 +572,16 @@ test('editing an exchange trade clears stale scope postings before rebuilding cu
  assert.ok(block.includes('if (brokerId !== null && tradeId !== null)'),'broker rows must be rebuilt only for the currently selected broker');
  assert.ok(block.includes('if(brokerId===null&&customerId===null){'),'center cash rows must be rebuilt only for an unlinked center trade');
 });
+
+
+test('editing an exchange trade restores its existing customer or broker account link',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('const startEditTrade = async (t: ExchangeTrade) =>');
+ const end=app.indexOf('const saveTrade = async () =>',start);
+ assert.ok(start>=0&&end>start,'trade edit loader must exist');
+ const block=app.slice(start,end);
+ assert.ok(block.includes('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=?'),'existing broker link must be recovered from broker exchange ledger');
+ assert.ok(block.includes('setCustomerId(linkedBroker ? null : t.customer_id)'),'customer link must be restored when no broker ledger link exists');
+ assert.ok(block.includes('setBrokerId(linkedBroker?.broker_id ?? null)'),'broker link must be restored when broker ledger link exists');
+});
