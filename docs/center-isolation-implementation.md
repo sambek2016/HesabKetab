@@ -578,3 +578,46 @@ Added getAccountScopedSecureKey(baseKey, userId, namespace) to app-rn/center-iso
 The GitHub Actions run associated with the preceding feature-branch workflow update was observed and later completed as cancelled during dependency installation. TypeScript and test steps were skipped. Therefore there is still no verified passing CI result for the new helper tests. Subsequent helper/test commits did not return a workflow run record in the GitHub API response checked here.
 
 No production Supabase change, migration, SQLite mutation, SecureStore mutation, APK build, or Supabase branch creation was performed.
+
+
+## Server-side center identity contract and Edge Function findings (2026-12-22)
+
+### Existing Edge Function gap confirmed
+
+Read-only review of create-employee, delete-employee, and update-employee-account confirms that each authenticates the caller token and then uses a service-role client to read caller/target profiles. All three currently authorize by global role=admin and active=true only. None verifies that a target employee belongs to the same center as the caller. create-employee also creates the Auth user before writing the profile and compensates by deleting the new Auth user if the profile write fails. That compensation pattern must be preserved when center_id is added. Existing manager account credentials must never be changed as part of center provisioning.
+
+### Required authenticated center-context response
+
+Before the mobile app chooses a non-legacy SQLite file, it needs a server response tied to the verified bearer token. Proposed response shape:
+
+- user_id: UUID of the Auth user returned by Supabase Auth getUser(token)
+- role: existing profile role
+- active: existing active flag
+- center_id: immutable UUID assigned by the server-side profile/membership record
+- center_status: active/suspended lifecycle state
+- namespace_version: integer for local namespace/schema compatibility
+
+The endpoint must reject missing/invalid bearer tokens, missing/inactive profiles, missing center membership, and inconsistent profile/center ownership. It must not accept center_id, role, active status, or owner identity from request JSON, user_metadata, or app_metadata as authorization input. The client must compare response.user_id with the current authenticated user and validate the UUID, but database RLS and server routines remain the real security boundary. Do not infer that a legacy profile with no center_id belongs to a newly created center; legacy assignment must be an explicit, reviewed backfill preserving the current admin's user_id and all existing data.
+
+### Proposed provisioning transaction (design only; not implemented)
+
+1. Verify the caller JWT with Auth getUser and read the caller's active admin profile from trusted database state.
+2. Resolve the caller's existing center membership; require caller to be the authorized manager of that center.
+3. Validate the new manager email/password/display name. Do not accept client-selected center UUID or role.
+4. Create a new Auth user using the server-side service-role client. Never update, rotate, or otherwise mutate the caller's Auth user, email, password, role, approved devices, or session.
+5. In a database transaction/RPC, create exactly one new center and its manager profile/membership, with unique constraints preventing duplicate ownership and cross-center manager assignment. The new manager starts with empty center-owned business tables and fresh per-center settings.
+6. If database provisioning fails after Auth user creation, delete/ban only the newly created Auth user and record a safe failure; never compensate by touching the caller.
+7. Return the new manager user_id and center_id only after the database transaction succeeds. The new manager signs in independently with the credentials supplied for that new account.
+
+Because Auth user creation and Postgres writes are not one atomic transaction, the endpoint must be idempotent or have a durable provisioning state/reconciliation mechanism. Email uniqueness remains global at the Auth layer; center ownership and business data uniqueness are center-scoped.
+
+### Edge Function hardening required before release
+
+- create-employee: require same-center caller/employee/broker relationship and write the caller's server-derived center_id; preserve existing Auth-create compensation.
+- delete-employee: verify target employee center matches caller before deactivation, device revocation, or Auth ban. Preserve historical profile/financial references.
+- update-employee-account: verify target center before any Auth email/password mutation; do not permit cross-center target changes.
+- dispatch-remittance-push: do not trust event_id alone. Require authenticated service-to-service invocation or a signed, short-lived request; verify outbox event, recipient, approved device, and center match before dispatch. Preserve existing event semantics and idempotency.
+
+### Supabase implementation boundary
+
+This is an architecture/contract note only. No SQL was executed, no Edge Function source was changed, no migration was created or deployed, and no Supabase development branch was created. Current Supabase guidance supports forwarding the caller Authorization header to a user-context client for RLS enforcement and verifying the token with Auth getUser; service-role operations must still perform explicit authorization because they bypass RLS. References: https://supabase.com/docs/guides/functions/auth-legacy-jwt and https://supabase.com/docs/guides/database/postgres/row-level-security.
