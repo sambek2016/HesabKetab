@@ -6198,7 +6198,8 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
      }
     }
    });
-   setMessage(activeLanguage==='en'?'Restore complete: '+importTables.length+' tables and '+restoredFiles+' photos restored. Close and reopen the app.':'بازیابی موفق شد: '+importTables.length+' جدول و '+restoredFiles+' عکس بازیابی شد. برنامه را یک‌بار ببند و باز کن.');
+   const legacyNotice=parsed.version<BACKUP_VERSION?(activeLanguage==='en'?' Legacy backup v1/v2: table manifest and row-count checks are not available.':' توجه: پشتیبان نسخهٔ ۱ یا ۲ است و بررسی فهرست جدول‌ها و تعداد رکوردهای نسخهٔ ۳ را ندارد.'):'';
+   setMessage(activeLanguage==='en'?'Restore complete: '+importTables.length+' tables and '+restoredFiles+' photos restored. Close and reopen the app.'+legacyNotice:'بازیابی موفق شد: '+importTables.length+' جدول و '+restoredFiles+' عکس بازیابی شد. برنامه را یک‌بار ببند و باز کن.'+legacyNotice);
   }catch(e){
    for(const path of writtenMediaPaths){try{await FileSystem.deleteAsync(path,{idempotent:true});}catch{}}
    setMessage('بازیابی انجام نشد: '+(e instanceof Error?e.message:'فایل نامعتبر یا ناسازگار'));
@@ -6218,6 +6219,7 @@ function BackupScreen({ onBack }: { onBack: () => void }) {
     <Avatar.Icon size={58} icon="backup-restore" style={{backgroundColor:colors.orange,alignSelf:'center'}} color="#FFFFFF"/>
     <Text variant="titleLarge" style={{color:colors.text,textAlign:'center',marginTop:12}}>بازیابی اطلاعات و عکس‌ها</Text>
     <Text style={{color:'#FFBE91',textAlign:'right',lineHeight:24,marginTop:8}}>بازیابی، اطلاعات فعلی جدول‌های موجود را با نسخهٔ پشتیبان جایگزین می‌کند. پیش از بازیابی، از اطلاعات فعلی نیز پشتیبان بگیر.</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:23,marginTop:8}}>پشتیبان‌های نسخهٔ ۱ و ۲ نیز پذیرفته می‌شوند؛ اما بررسی فهرست جدول‌ها و تعداد رکوردها که در نسخهٔ ۳ اضافه شده، برای آن‌ها در دسترس نیست.</Text>
     <Button mode="outlined" icon="file-upload-outline" loading={busy} disabled={busy} onPress={()=>setConfirmRestore(true)} style={{marginTop:16}}>انتخاب فایل و بازیابی</Button>
    </Surface>
    {!!message&&<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:14}}><Text style={{color:colors.text,textAlign:'right',lineHeight:24}}>{message}</Text></Surface>}
