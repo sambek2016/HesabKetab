@@ -684,3 +684,11 @@ The offline-first source milestone is CI-validated, but it is **not a device-tes
 - Explicitly deferred unsupported KPIs: available cash, consolidated net profit, cross-currency total balances, remittance physical-cash flow totals, supplier/payable balances, and treating count variance as income. Cash/fee attribution and settlement reconciliation are not signed off.
 - Added `dakhlak-port/DASHBOARD_KPI_DEFINITIONS_2026-12-22.md`, commit `2f45c6b4eae6d5a1a699bbc077245fbb3c47ac0b`.
 - No dashboard UI, formula implementation, schema, server function, production data, or APK was changed. Exact Dakhlak dashboard parity remains unverified without screenshots/expected examples from the original app.
+
+
+### Broker physical-cash sign correction — branch implementation (2026-12-22)
+
+- Implemented a new branch-only migration, `supabase/migrations/20261222120000_fix_broker_physical_cash_payment_signs.sql`, by preserving the latest broker physical-cash RPC and changing only the broker-perspective payment signs: `RECEIVE` subtracts from broker physical cash; `PAY` adds to it.
+- Added a regression test in `app-rn/tests/accounting.test.cjs` that verifies the migration changes only this targeted expression and preserves the rest of the prior function definition.
+- Commits: migration `8f67ca9daa42b181a55ae974572d05de38d92278`; regression test `f521ec0297bdebfccb7feabbddf0aa4793f89175` (assertion hardening `a55f092543fc63e100f01f84c41be5f8cba82a6b`).
+- **Not deployed.** CI is running for the migration/test commits. No non-production PostgreSQL instance is connected here, so runtime SQL behavior, role authorization, and scenario-level balances are not yet validated. Do not deploy to production based on the static regression test alone.
