@@ -328,3 +328,22 @@ The live function definitions were fetched from pg_catalog for the broker admini
 These function bodies preserve important accounting, alias, forwarding, and receipt behavior. Tenant rewrites must retain those business rules while adding center checks to every base/linked row; do not simplify the balance calculations as part of isolation.
 
 No function definitions, grants, records, or production schema were modified. This is a catalog-only review.
+
+
+## Live business-trigger body review (read-only, 2026-12-22)
+
+The non-internal public-table trigger definitions and their trigger functions were retrieved from the live catalog. Tenant-sensitive conclusions:
+
+- `capture_financial_record_activity()` writes an `activity_logs` row for financial-record insert/update/delete and copies actor, broker, payload and timestamps, but it does not propagate a center key. Once activity logs become center-owned, the trigger must copy the trusted `NEW/OLD.center_id` (or derive and verify it from the record) and preserve the old/new payload audit trail.
+- `guard_employee_financial_record_identity()` enforces many important employee rules: assigned-broker writes, employee-owned customers/expenses, customer-ledger ownership, permitted financial tables, outgoing remittance creation, cancellation, and forwarded payment. However, its lookups validate broker UUID and employee role globally, not that the employee, canonical broker, referenced customer/remittance, creator, forwarder and target record share one center. These checks must be augmented, not replaced.
+- `guard_employee_remittance_cancellation_actor()` and `guard_employee_remittance_actor_email()` bind cancellation/payment identity to the authenticated employee. Preserve those actor integrity checks and add same-center validation to the profile and target record.
+- `guard_remittance_tracking_number()` locks and checks uniqueness by `(broker_uuid, lower(tracking_number))` and advances a broker-keyed counter. Keep broker-level duplicate prevention and counter monotonicity, while ensuring broker UUID is center-owned and all relevant lookups/counters are scoped to that center.
+- `guard_remittance_terminal_state()` prevents paid/cancelled remittances from being reopened or switched to another terminal state. It has no direct tenant lookup, but must remain active on all center rows after migration.
+- `enqueue_remittance_push_event()` is an AFTER INSERT/UPDATE trigger on financial records and currently uses global outbox dedupe and an unauthenticated event-id HTTP call. It needs trusted center propagation, center-aware idempotency, and authenticated dispatcher invocation.
+- `enforce_single_employee_device()` prevents more than one approved device per employee. Its current per-user check is compatible with independent centers if user IDs remain globally unique, but any future center-scoped device setting/count logic must preserve this invariant.
+- `enforce_employee_broker_before_activation()` deactivates an employee profile if no broker is assigned. It should additionally reject or deactivate cross-center broker assignments.
+- `set_financial_record_updated_at()` is tenant-neutral timestamp maintenance and can remain functionally unchanged.
+
+The trigger set also confirms activity capture occurs on DELETE, so any migration or retention policy must not accidentally lose the old-row center when writing audit history. Do not disable audit, employee guards, terminal-state protection, tracking uniqueness, or push triggers during the cutover without a tested replacement in the same transaction.
+
+No triggers or business records were changed.
