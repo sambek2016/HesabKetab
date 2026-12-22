@@ -1,0 +1,68 @@
+name: Build Dakhlak Local-Only Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-local-apk:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_LOCAL_ONLY: "true"
+    steps:
+      - name: Checkout conversion branch
+        uses: actions/checkout@v4
+        with:
+          ref: dakhlak-conversion
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app-rn/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        working-directory: app-rn
+        run: npm ci --no-audit --no-fund
+
+      - name: TypeScript check
+        working-directory: app-rn
+        run: npm run typecheck
+
+      - name: Accounting tests
+        working-directory: app-rn
+        run: npm test
+
+      - name: Generate Android icon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          rsvg-convert -w 1024 -h 1024 app-rn/assets/icon.svg > app-rn/assets/icon.png
+
+      - name: Generate Android project
+        working-directory: app-rn
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build local-only release APK
+        working-directory: app-rn/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK exists
+        run: test -s app-rn/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload local-only APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dakhlak-local-only-android-apk
+          path: app-rn/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
