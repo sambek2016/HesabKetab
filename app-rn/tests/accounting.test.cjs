@@ -647,6 +647,21 @@ test('editing an exchange trade restores its existing customer or broker account
 });
 
 
+
+test('payment save serializes rapid taps and refuses to recreate ledger rows for a missing edited payment',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf('function PaymentsScreen');
+ const end=app.indexOf('function today()',start);
+ const block=app.slice(start,end);
+ assert.ok(block.includes('const paymentSaveLock=useRef(false)'),'payment form needs a synchronous in-flight lock, not only React state');
+ assert.ok(block.includes('paymentSaveLock.current) return;'),'rapid repeated save calls must exit before opening a second transaction');
+ assert.ok(block.includes('paymentSaveLock.current=true;'),'save must acquire the lock before its first await');
+ assert.ok(block.includes('paymentSaveLock.current=false;setSaving(false);'),'save must release the lock in finally');
+ assert.ok(block.includes('if(updated.changes!==1)throw new Error'),'editing a deleted/missing payment must abort before broker ledger replacement');
+ assert.ok(block.indexOf('if(updated.changes!==1)')<block.indexOf("DELETE FROM broker_payment_ledger WHERE payment_id=?"),'broker ledger cleanup/repost must happen only after the payment row update succeeds');
+});
+
 test('broker balance totals and statements use matching settlement and legacy fallback rules',()=>{
  const root=path.resolve(__dirname,'../..');
  const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
