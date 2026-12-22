@@ -479,3 +479,22 @@ test('customer and broker balance transfers post equal-and-opposite ledger rows 
  assert.ok(!block.includes('local_cash_movements')&&!block.includes('payments'),'account transfers must not create cash movements or payment rows');
  assert.ok(block.includes('این انتقال نقدینهٔ صندوق را تغییر نمی‌دهد'),'UI must explain that an account transfer does not change physical cash');
 });
+
+test('offline remittance terminal transitions are atomic, audited, and never imply physical cash settlement',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const app=fs.readFileSync(path.join(root,'app-rn','App.tsx'),'utf8');
+ const start=app.indexOf("const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>");
+ const end=app.indexOf('const requestPayment=',start);
+ assert.ok(start>=0&&end>start,'remittance status handler must exist');
+ const block=app.slice(start,end);
+ const localStart=block.indexOf('if(isLocalOnlyMode){');
+ const localEnd=block.indexOf('let serverPayload:',localStart);
+ assert.ok(localStart>=0&&localEnd>localStart,'local-only terminal transition branch must exist');
+ const local=block.slice(localStart,localEnd);
+ assert.ok(local.includes('await db.withTransactionAsync(async()=>{'),'status and dependent ledger postings must be atomic');
+ assert.ok(local.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)"),'terminal transition must leave a local audit record');
+ assert.ok(local.includes("INSERT INTO broker_ledger"),'paid remittances must create required broker settlement ledger postings');
+ assert.ok(local.includes("DELETE FROM customer_ledger WHERE remittance_id=?")&&local.includes("DELETE FROM broker_ledger WHERE remittance_id=?"),'cancellation must remove linked party ledger rows');
+ assert.ok(!local.includes('local_cash_movements')&&!local.includes('local_cash_attributions'),'remittance status alone must not be treated as physical cash');
+ assert.ok(local.includes('بدون فرض گردش نقدی'),'audit details must state that no cash movement is assumed');
+});
