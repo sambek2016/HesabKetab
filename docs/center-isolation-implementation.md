@@ -788,3 +788,37 @@ This confirms a critical cross-center notification risk. The replacement must:
 The database trigger currently calls the dispatcher with only `event_id`; both trigger invocation and Edge Function authentication must change together. Until then, do not enable cross-center push delivery or create centers.
 
 No Edge Function was changed or deployed. This is a read-only source inspection.
+
+
+## React Native auth / SQLite integration review (feature branch source inspection, 2026-12-22)
+
+The current app structure has a hard dependency that prevents safely switching databases by changing only the SQLite filename:
+
+- `Root` mounts one fixed `SQLiteProvider databaseName="hesab-ketab-rn.db"`.
+- That provider currently wraps `SecurityGate`, `AuthGate`, and `AppShell`.
+- `AuthGate` calls `useSQLiteContext()` immediately and performs profile loading, device checks, sync, outbox counting, broker identity reconciliation, and sign-out push cleanup.
+- Auth profile queries currently select `display_name, role, active, broker_id, assigned_broker_uuid, allowed_modules`; they do not request or validate `center_id`.
+- The offline profile cache uses one global `CACHED_PROFILE_KEY`; the session and device approval caches are also global keys. The legacy device fingerprint key is shared.
+- The Realtime channel watches all `financial_records` changes and currently has no center filter.
+- Both background and manual sync call the shared SQLite outbox upload path.
+
+### Safe client integration design (blocked on server membership contract)
+
+1. Split authentication/bootstrap from the SQLite-bound gate. A small outer auth bootstrap must restore the existing session and fetch a server-verified center context before mounting any business database provider. It must not call `useSQLiteContext()`.
+2. The bootstrap response must explicitly identify either the immutable legacy center or a new center UUID, tied to the authenticated `auth.uid()`, with active membership. A missing `center_id` must not be guessed to mean legacy for arbitrary users. Until the server contract exists, keep the current app path unchanged.
+3. Mount a keyed `SQLiteProvider` only after the verified namespace is available. For the existing manager/legacy center, use the exact filename `hesab-ketab-rn.db`; do not rename, copy, clear, or reinitialize that file. A new center gets its own UUID-derived filename.
+4. Pass the same verified namespace to the database-bound AuthGate and all sync/backup/media/realtime services. Reject a mismatch before any outbox upload. Legacy rows with no center marker remain legacy-only.
+5. Preserve legacy SecureStore key strings exactly. New-center cached profiles, device approvals, device fingerprints, and other account-specific values need namespaced keys. Keep the existing global auth session handling only where it is intentionally user-session scoped; never use a cached profile alone to authorize a center.
+6. Scope Realtime subscriptions and server pull cursors to center identity. Realtime is only a wake-up signal; the server query must still enforce center membership.
+7. Scope push-token registration/deactivation, notification listeners, backup metadata, restore validation, media paths, and export cache to the same verified namespace.
+8. On sign-out, stop listeners and timers and clear only the signed-in account's scoped caches. Do not delete SQLite files, outbox rows, backup files, or the existing legacy device key.
+9. Add migration-era compatibility tests: current legacy manager on the existing filename; new manager on a fresh filename; missing membership rejected; switching users never uploads the previous center's pending outbox; app restart preserves both databases.
+
+### Explicit blockers before App.tsx integration
+
+- The live server schema does not yet expose a center membership field/verified bootstrap RPC.
+- Legacy center backfill and new-center provisioning are not deployed.
+- Existing RLS, SECURITY DEFINER routines, Edge Functions, storage policies, backup format, and dispatcher still lack center enforcement.
+- A client-only center UUID check cannot establish authorization.
+
+Therefore the existing `App.tsx` and fixed legacy provider were intentionally left unchanged in this pass. Integrating the local helper before the server contract would either break the current manager's profile query or create an unsafe fallback for accounts without membership. No SQLite data was read, migrated, renamed, or deleted by this source review.
