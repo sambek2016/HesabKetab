@@ -543,3 +543,9 @@ In local-only mode, the financial report skips the deferred retail/product-sales
 
 - Customer and broker profile edits now capture the SQLite UPDATE result and abort unless exactly one row was changed. A deleted or unauthorized stale record can no longer be reflected as a successful profile edit in the screen state.
 - Regression coverage added for both edit paths. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests. This is automated CI validation only.
+
+
+### Customer/broker profile stale-edit protection — CI verified (2026-12-22)
+
+- Profile edit handlers now check the SQLite UPDATE result and require exactly one affected row before updating the selected profile in UI state. A deleted or unauthorized stale customer/broker record is reported as an error rather than shown as successfully edited.
+- Regression test covers both customer and broker edit paths. GitHub Actions run `51005903153` for commit `c89b407b9838367cce49e1fa864164dc66150813` passed TypeScript and all 68 accounting tests.
