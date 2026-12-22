@@ -166,3 +166,15 @@ These observations reinforce that the existing manager's global authorization an
 ### Duplicate-aware ledger note
 
 The live ledger includes two distinct version entries with the same normalized name, `allow_forwarded_remittance_payment`. Therefore, ledger-entry match counts and unique repository-file match counts differ by one. Migration history must be reconciled by version and SQL content, not by filename count alone.
+
+
+## Edge Function source review (read-only, 2026-12-22)
+
+The four deployed-function source files in the branch were reviewed directly. This confirms concrete tenant-boundary gaps that must be addressed before center creation is enabled:
+
+- `create-employee` validates the caller's bearer token, then loads only `role,active` from `user_profiles`. It accepts any active admin globally, creates an Auth user with the service role, and updates the new profile without a center membership check or center assignment. Its compensating delete only covers profile-update failure; the new center workflow needs a transaction-like server-side provisioning design and must never mutate the calling manager.
+- `delete-employee` validates an active admin globally and selects a target by user ID plus `role='employee'`; it does not prove that the target belongs to the caller's center. It deactivates the profile, revokes devices and bans login while preserving the Auth identity for historical financial references. The archive behavior should be preserved, but every target lookup and mutation must be center-scoped.
+- `update-employee-account` also checks only global admin status and target role. Its target lookup, Auth email/password update, duplicate-email check, and profile update are not scoped to a center. These operations must enforce that both caller and target belong to the same verified center before any Auth mutation.
+- `dispatch-remittance-push` reads only an `event_id` from the request body, then uses the service-role key to load the event and select push devices/profiles. The handler contains no caller JWT check, shared-secret signature, or webhook authenticity validation. Its database selection also has no center join/check between the outbox event, broker, recipient profile, and approved device. The deployed function's `verify_jwt=false` setting therefore requires a separate authenticated, signed, or otherwise strongly verified invocation contract before it can safely route notifications across multiple centers.
+
+These are source-level findings; this review did not invoke the functions or alter their deployed versions. The existing employee archive semantics and manager account must remain intact while tenant checks are introduced.
