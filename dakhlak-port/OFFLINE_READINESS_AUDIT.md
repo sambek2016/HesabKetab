@@ -166,3 +166,10 @@ Branch: `dakhlak-conversion`
 - The account-link restoration regression test in commit `c898b85` passed GitHub Actions run `50997534883` (TypeScript and accounting tests). No device validation is implied.
 
 - حذف معاملهٔ ارز در حالت محلی: دکمهٔ حذف فقط برای مدیر و فقط در local-only نمایش داده می‌شود؛ با تأیید کاربر، رکورد معامله، ثبت‌های broker_exchange_ledger و local_cash_movements در یک تراکنش SQLite حذف می‌شوند و snapshot معامله در audit_logs باقی می‌ماند. مسیر سروری حذف ندارد. آزمون CI برای این تغییر در انتظار اجرا/نتیجه است.
+
+
+### Broker physical-cash RPC sign issue — deferred server phase (2026-12-22)
+
+- Read-only comparison of `supabase/migrations/20261218130000_broker_physical_cash_balance.sql` with the app's broker-payment ledger posting shows a direction mismatch in the RPC's payment branch. The app records `RECEIVE` as a negative broker-ledger amount (cash received from the broker reduces cash held by that broker) and `PAY` as positive (cash paid to the broker increases cash held by that broker). The RPC currently calculates `RECEIVE` as `+amount` and `PAY` as `-amount`, reversing both physical-cash directions.
+- This affects the server-authoritative broker physical-cash display/daily-close calculation; it is distinct from the local settlement-ledger balance and must not be “fixed” by changing local broker statement signs.
+- Deferred deliberately: no Supabase branch, CLI migration, production schema, RPC, or server data was changed. In the later approved server phase, verify original Dakhlak semantics and add a new migration that corrects the RPC, then test both payment directions and customer-linked payments before deployment.
