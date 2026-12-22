@@ -3357,7 +3357,7 @@ function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>voi
  </View>;
 }
 
-function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:ModuleKey|'home';isAdmin:boolean;allowedModules:ModuleKey[];onSelect:(key:'home'|'remittances'|'exchange'|'parties'|'balance')=>void}) {
+function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:ModuleKey|'home';isAdmin:boolean;allowedModules:ModuleKey[];onSelect:(key:'home'|'dashboard'|'remittances'|'exchange'|'parties'|'balance')=>void}) {
  const tabs=[
   {key:'home' as const,label:activeLanguage==='en'?'Home':'صفحه اصلی',icon:'home-variant-outline'},
   {key:'dashboard' as const,label:activeLanguage==='en'?'Dashboard':'داشبورد',icon:'view-dashboard-outline'}, 
@@ -3365,7 +3365,7 @@ function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:Mod
   {key:'exchange' as const,label:activeLanguage==='en'?'Exchange':'خرید',icon:'swap-horizontal'},
   {key:'parties' as const,label:activeLanguage==='en'?'Customers':'مشتری',icon:'account-group-outline'},
   {key:'balance' as const,label:activeLanguage==='en'?'Balance':'بیلانس',icon:'scale-balance'}
- ].filter(tab=>tab.key==='home'||isAdmin||(tab.key==='parties'?allowedModules.some(k=>['parties','customers','brokers'].includes(k)):allowedModules.includes(tab.key)));
+ ].filter(tab=>tab.key==='home'||tab.key==='dashboard'||isAdmin||(tab.key==='parties'?allowedModules.some(k=>['parties','customers','brokers'].includes(k)):allowedModules.includes(tab.key)));
  return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:colors.surface,borderTopWidth:1,borderTopColor:colors.outline,paddingHorizontal:6,paddingTop:6,paddingBottom:Platform.OS==='ios'?18:7,minHeight:76,elevation:16}}>
   {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" accessibilityLabel={tab.label} onPress={()=>onSelect(tab.key)} textColor={active?colors.secondary:colors.muted} style={{flex:1,borderRadius:16,marginHorizontal:3,backgroundColor:active?colors.secondary+'20':'transparent'}} contentStyle={{height:60,flexDirection:'column',justifyContent:'center',alignItems:'center',gap:2}} icon={({size,color})=><Icon source={tab.icon} size={23} color={active?colors.secondary:colors.muted}/>}>{tab.label}</PaperButton>;})}
  </View>;
