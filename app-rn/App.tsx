@@ -720,7 +720,7 @@ async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<bool
  }
 }
 
-type ModuleKey = 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about';
+type ModuleKey = 'dashboard' | 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about';
 type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
 
 
@@ -2964,7 +2964,7 @@ function AppShell() {
    const previous=screenHistory.current.pop()??null;
    setScreenState(previous);
   };
-  const selectBottomTab=(key:'home'|'remittances'|'exchange'|'parties'|'balance')=>{screenHistory.current=[];setScreenState(key==='home'?null:key);};
+  const selectBottomTab=(key:'home'|'dashboard'|'remittances'|'exchange'|'parties'|'balance')=>{screenHistory.current=[];setScreenState(key==='home'?null:key);};
   // Hardware and header back actions use the same last-visited screen history.
   useEffect(()=>{
    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -3160,6 +3160,7 @@ function AppShell() {
   const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}].filter(x=>isAdmin||allowedModules.includes(x.key));
   const canSee=(key:ModuleKey)=>{
    if(isAdmin)return true;
+   if(key==='dashboard')return true;
    if(['inbox','devices','employees'].includes(key))return false;
    if(key==='about')return true;
    if(key==='parties')return allowedModules.some(module=>['parties','customers','brokers'].includes(module));
@@ -3169,7 +3170,8 @@ function AppShell() {
   };
   return <View style={styles.root}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
-   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
+   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='dashboard'?<DashboardOverview onOpen={setScreen}/>:
+    screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} brokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
     screen==='brokers'?<BrokersScreen onBack={goBack} isEmployee={!isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('brokers')} onlineBrokerUuids={onlineBrokerUuids}/>:
@@ -3358,6 +3360,7 @@ function SupportScreen({onBack,isAdmin=false,currentUserName=''}:{onBack:()=>voi
 function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:ModuleKey|'home';isAdmin:boolean;allowedModules:ModuleKey[];onSelect:(key:'home'|'remittances'|'exchange'|'parties'|'balance')=>void}) {
  const tabs=[
   {key:'home' as const,label:activeLanguage==='en'?'Home':'صفحه اصلی',icon:'home-variant-outline'},
+  {key:'dashboard' as const,label:activeLanguage==='en'?'Dashboard':'داشبورد',icon:'view-dashboard-outline'}, 
   {key:'remittances' as const,label:activeLanguage==='en'?'Remittances':'حواله',icon:'send'},
   {key:'exchange' as const,label:activeLanguage==='en'?'Exchange':'خرید',icon:'swap-horizontal'},
   {key:'parties' as const,label:activeLanguage==='en'?'Customers':'مشتری',icon:'account-group-outline'},
@@ -3365,6 +3368,47 @@ function BottomNavigation({current,isAdmin,allowedModules,onSelect}:{current:Mod
  ].filter(tab=>tab.key==='home'||isAdmin||(tab.key==='parties'?allowedModules.some(k=>['parties','customers','brokers'].includes(k)):allowedModules.includes(tab.key)));
  return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:colors.surface,borderTopWidth:1,borderTopColor:colors.outline,paddingHorizontal:6,paddingTop:6,paddingBottom:Platform.OS==='ios'?18:7,minHeight:76,elevation:16}}>
   {tabs.map(tab=>{const active=current===tab.key;return <PaperButton key={tab.key} compact mode="text" accessibilityLabel={tab.label} onPress={()=>onSelect(tab.key)} textColor={active?colors.secondary:colors.muted} style={{flex:1,borderRadius:16,marginHorizontal:3,backgroundColor:active?colors.secondary+'20':'transparent'}} contentStyle={{height:60,flexDirection:'column',justifyContent:'center',alignItems:'center',gap:2}} icon={({size,color})=><Icon source={tab.icon} size={23} color={active?colors.secondary:colors.muted}/>}>{tab.label}</PaperButton>;})}
+ </View>;
+}
+
+function DashboardOverview({onOpen}:{onOpen:(key:ModuleKey)=>void}) {
+ const tiles=[
+  {title:'مجموع خرید و فروش',subtitle:'معاملات خرید و فروش ارز',icon:'swap-horizontal',color:colors.cyan,target:'exchange' as ModuleKey},
+  {title:'حواله‌های صادره و وارده',subtitle:'پیگیری حواله‌ها و وضعیت آن‌ها',icon:'send',color:colors.violet,target:'remittances' as ModuleKey},
+  {title:'تحلیل مفاد',subtitle:'بررسی گزارش‌ها و سود و زیان',icon:'chart-line',color:colors.green,target:'reports' as ModuleKey},
+  {title:'فعالیت‌های امروز',subtitle:'دریافت‌ها، پرداخت‌ها و معاملات روز',icon:'calendar-today',color:colors.orange,target:'activity' as ModuleKey},
+  {title:'آخرین معاملات روزنامه',subtitle:'مشاهده تاریخچه فعالیت‌ها',icon:'history',color:colors.teal,target:'activity' as ModuleKey},
+  {title:'نرخ ارز',subtitle:'مشاهده و ثبت نرخ‌های خرید و فروش',icon:'currency-usd',color:colors.blue,target:'exchange' as ModuleKey},
+  {title:'بهترین حساب‌ها',subtitle:'مشاهده حساب مشتریان و صراف‌ها',icon:'account-group-outline',color:colors.indigo,target:'parties' as ModuleKey},
+  {title:'بیلانس و نقدینه',subtitle:'مشاهده موجودی، طلب و بدهی',icon:'scale-balance',color:colors.purple,target:'balance' as ModuleKey},
+ ];
+ return <View style={styles.screen}>
+  <Appbar.Header style={styles.appbar}><Appbar.Content title="داشبورد" titleStyle={styles.appbarTitle}/></Appbar.Header>
+  <ScrollView contentContainerStyle={{padding:12,paddingBottom:28,gap:14}}>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,gap:6}} elevation={1}>
+    <Text variant="titleLarge" style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>نمای کلی حساب‌کتاب</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:23}}>برای دیدن جزئیات هر بخش، کارت مربوط را لمس کنید. اطلاعات از بخش‌های اصلی برنامه باز می‌شود.</Text>
+   </Surface>
+   <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:10}}>
+    {tiles.map((tile,index)=><Card key={index} mode="contained" onPress={()=>onOpen(tile.target)} style={{width:'48%',flexGrow:1,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.outline}}>
+     <Card.Content style={{minHeight:126,padding:13,gap:10}}>
+      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
+       <View style={{width:38,height:38,borderRadius:12,backgroundColor:tile.color+'30',alignItems:'center',justifyContent:'center'}}><Icon source={tile.icon} size={23} color={tile.color}/></View>
+       <Icon source="chevron-left" size={18} color={colors.muted}/>
+      </View>
+      <View style={{alignItems:'flex-end',gap:4}}>
+       <Text style={{color:colors.text,fontWeight:'800',textAlign:'right'}}>{tile.title}</Text>
+       <Text style={{color:colors.muted,fontSize:11,textAlign:'right',lineHeight:18}}>{tile.subtitle}</Text>
+      </View>
+     </Card.Content>
+    </Card>)}
+   </View>
+   <Surface style={{backgroundColor:colors.surface,borderRadius:16,padding:15,borderWidth:1,borderColor:colors.outline,gap:8}}>
+    <Text style={{color:colors.text,fontWeight:'800',textAlign:'right'}}>گزارش‌ها و نمودارها</Text>
+    <Text style={{color:colors.muted,textAlign:'right',lineHeight:22}}>برای مشاهده آمار و تحلیل مالی، گزارش‌ها را باز کنید.</Text>
+    <Button mode="contained" onPress={()=>onOpen('reports')} buttonColor={colors.teal}>مشاهده گزارش‌ها</Button>
+   </Surface>
+  </ScrollView>
  </View>;
 }
 
