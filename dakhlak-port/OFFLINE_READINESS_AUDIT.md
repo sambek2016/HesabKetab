@@ -134,3 +134,10 @@ Branch: `dakhlak-conversion`
 - تست رگرسیون برای مسیر محلی، تراکنش، ثبت دفتر و عدم ایجاد گردش نقدی اضافه شد. اجرای CI این تغییر باید جداگانه تأیید شود.
 
 - هر تغییر نهایی آفلاین حواله اکنون در `audit_logs` محلی نیز ثبت می‌شود (پرداخت آفلاین/لغو آفلاین، شماره حواله و توضیح عدم فرض گردش نقدی) تا ردپای تغییر روی دستگاه باقی بماند.
+
+
+### Validation and parity note — 2026-12-22
+
+- Confirmed on branch `dakhlak-conversion`: GitHub Actions run `50890612695` for commit `67606bf62b` completed successfully; TypeScript check and accounting tests both passed. This is source/CI validation only, not a physical-device, airplane-mode, multi-device, or full Dakhlak parity sign-off.
+- Offline remittance terminal transitions are local-only and audited, but their `PAID` status is not proof of cash settlement. No remittance principal/payout movement is included in the offline center-cash estimate until cash-versus-account and payer ownership are explicitly established.
+- Offline cash counts retain counted opening/closing values; system closing and variance remain uncalculated. The center estimate is partial and must not be described as reconciled cash.
