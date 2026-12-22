@@ -34,7 +34,8 @@
     "expo-notifications": "~0.32.17",
     "@react-native-community/datetimepicker": "8.4.4",
     "base64-arraybuffer": "^1.0.2",
-    "expo-constants": "~18.0.13"
+    "expo-constants": "~18.0.13",
+    "llama.rn": "0.13.0"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
