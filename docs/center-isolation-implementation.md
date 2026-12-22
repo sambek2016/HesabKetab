@@ -347,3 +347,40 @@ The non-internal public-table trigger definitions and their trigger functions we
 The trigger set also confirms activity capture occurs on DELETE, so any migration or retention policy must not accidentally lose the old-row center when writing audit history. Do not disable audit, employee guards, terminal-state protection, tracking uniqueness, or push triggers during the cutover without a tested replacement in the same transaction.
 
 No triggers or business records were changed.
+
+
+## Storage object policy and authorization-helper review (read-only, 2026-12-22)
+
+The five live policies on `storage.objects` were retrieved with their full USING/WITH CHECK expressions. Both buckets remain private and retain the existing 5 MiB and JPEG/PNG/WebP restrictions.
+
+### Customer photo objects
+
+The current object key convention resolves the customer financial-record UUID from the second folder segment: `storage.foldername(objects.name)[2]`. The policies then look up a non-deleted `financial_records` row with `source_table='customers'`.
+
+- SELECT allows any active global admin. Employee access requires the customer module helper and either a null broker UUID or the employee's assigned broker UUID.
+- INSERT requires the customer module helper and additionally requires `payload.owner_user_id=auth.uid()` and exact assigned-broker equality. A customer with null broker UUID therefore can be readable under the SELECT rule but does not satisfy the employee INSERT/UPDATE rule.
+- UPDATE uses the stricter owner and broker equality test in both USING and WITH CHECK.
+- These differences are existing business semantics and must be consciously preserved or intentionally reconciled; a tenant migration must not accidentally make a previously valid customer photo unreadable or writable by a different employee.
+- The admin branch is global today. In the new design, admin access must require the object’s canonical customer row and caller profile to have the same verified center.
+
+### Remittance receipt objects
+
+The SELECT and INSERT policies delegate to `private.can_access_remittance_media(text)`, passing the second folder segment as the remittance record UUID. The live SECURITY DEFINER helper:
+
+- resolves a non-deleted `financial_records` row with `source_table='remittances'`;
+- grants access to any active global admin; or
+- grants employee access when the employee is active, has an approved device, has an allowed remittance/report/balance module, and matches the record through creator, canonical broker, forwarded broker, or broker source-alias references.
+
+The helper has no center membership predicate on the profile, remittance record, canonical broker, forwarded broker, or source-alias row. All those linked entities must be proven to belong to the caller’s center. Preserve the existing forwarded-broker and alias-recipient cases; do not replace them with a simplistic direct broker equality check.
+
+### Shared authorization helper
+
+`private.current_user_can_access_source(text)` checks active employee status, an approved device and module permissions, but it does not verify center membership. It is used by the customer-photo policies and other app authorization paths. Tenant-aware replacement must add center membership without dropping the existing per-source module matrix.
+
+Object path compatibility is a migration invariant: keep existing bucket IDs and object names, and authorize by joining the path’s canonical financial-record ID to its trusted center. Do not move or rename existing storage objects as a shortcut.
+
+### Migration-source search result
+
+A targeted GitHub code search for the remaining migration names (broker expense cash deduction, delivery/read receipt additions, receipt rewrite guard, push service-role grant, and manager read-receipt UUID matching), plus broader phrase searches, returned no indexed source matches in the connected repository search. This is not proof that the SQL never existed: the search index may not cover historical commits or the feature branch. These entries remain unresolved and must be recovered from commit/tree history or reconstructed only from verified live catalog definitions before the disposable rehearsal.
+
+No storage policies, functions, buckets, object paths, Auth users, or financial data were changed. This review was read-only.
