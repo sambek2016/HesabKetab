@@ -599,7 +599,7 @@ test('exchange trade deletion is manager-only, local-only, atomic and preserves 
  const end=app.indexOf('return <View style={styles.screen}>',start);
  assert.ok(start>=0&&end>start,'local trade deletion handler must exist');
  const block=app.slice(start,end);
- assert.ok(block.includes('if(isEmployee||!isLocalOnlyMode||!selectedTrade||saving)return;'),'deletion must reject employees, server mode, missing selection and concurrent saves');
+ assert.ok(block.includes('if(isEmployee||!isLocalOnlyMode||!selectedTrade||saving||exchangeMutationLock.current)return;'),'deletion must reject employees, server mode, missing selection and concurrent mutations');
  assert.ok(block.includes('await db.withTransactionAsync(async()=>{'),'all trade and ledger cleanup must be atomic');
  assert.ok(block.includes("DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?"),'broker account postings must be removed');
  assert.ok(block.includes("DELETE FROM local_cash_movements WHERE source_type='exchange_transaction' AND source_id=?"),'local center cash postings must be removed');
