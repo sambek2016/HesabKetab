@@ -636,7 +636,7 @@ test('broker balance totals and statements use matching settlement and legacy fa
  const totalStart=app.indexOf('const rows=await db.getAllAsync<BrokerBalance');
  const totalEnd=app.indexOf('const grouped:Record<number,BrokerBalance[]>',totalStart+100);
  const statementStart=app.indexOf('const loadEntries=useCallback',totalStart);
- const statementEnd=app.indexOf('),[db,isEmployee]);',statementStart);
+ const statementEnd=app.indexOf('},[db,isEmployee]);',statementStart);
  assert.ok(totalStart>=0&&totalEnd>totalStart&&statementStart>totalStart&&statementEnd>statementStart,'broker totals and statement queries must exist');
  const totals=app.slice(totalStart,totalEnd);
  const statement=app.slice(statementStart,statementEnd);
