@@ -442,3 +442,19 @@ The later migration drops and recreates `Users manage own approved broker push d
 The live ledger now provides exact original SQL for eleven names previously treated as unresolved (five in the preceding section and six here). Remaining items still need source recovery or catalog-level comparison, including any live-only migration names not yet reconciled. A ledger statement is authoritative evidence of what the live migration history recorded, but it does not by itself prove that the current object definition still equals that historical statement after later replacements.
 
 No SQL was executed from the recovered statement arrays. They were read as text only; no migration, grant, policy, function, record, or push setting was changed.
+
+
+## Live-only migration source recovery checkpoint (2026-12-22)
+
+Combining historical Git commit recovery with the SQL statement arrays retained by the live migration ledger, exact source material has now been located for all 17 live-only migration names identified in the earlier audit:
+
+- Historical Git source/commit recovery: six changes covering assigned-broker receipt storage, broker physical cash, customer cash attribution, broker cash CTE correction, forwarded/original broker cash attribution, and manager outgoing-remittance push routing.
+- Live migration ledger SQL recovery: eleven changes covering broker expense deduction, alias-assigned incoming remittance cash, remittance counter trigger permissions, delivery/read receipt markers, avoiding redundant receipt rewrites, service-role dispatcher grants, manager-created remittance receipt matching, manager read-receipt UUID matching, manager remittance notification routing, the three-event notification model, and paid-center push routing to the creator.
+
+This closes the *source-location* gap for the identified live-only entries. It does not close the full migration reconciliation gate: the 31 repository filenames without exact normalized ledger-name matches still need version/content mapping, and matching names still require SQL equivalence checks. The duplicate live `allow_forwarded_remittance_payment` versions also need their distinct statements compared in sequence.
+
+## Rehearsal environment cost and approval gate
+
+The Supabase organization currently has no development branches. The Supabase branch cost quote for this project is **$0.01344 per hour**. Branch creation has not been performed. The user must explicitly approve this hourly cost before a disposable rehearsal branch is created. The branch should be used only for schema/migration rehearsal and synthetic test data; do not copy production business data or storage objects into it.
+
+The live project remains read-only for this feature. No migration was applied, no branch was created, and no existing manager account, credential, device approval, local SQLite database, financial row, or storage object was changed.
