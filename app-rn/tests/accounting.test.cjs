@@ -738,3 +738,32 @@ test('expense deletion enforces ownership, serializes requests and preserves an 
  assert.ok(deletion.includes("DELETE FROM local_cash_attributions WHERE source_type='expense'"),'local cash attribution must be cleaned');
  assert.ok(deletion.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)"),'expense deletion must preserve audit snapshot');
 });
+
+
+test('customer and broker deletion are serialized, atomic, reference-safe and audited',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../App.tsx'),'utf8');
+ const customerStart=app.indexOf('function CustomersScreen');
+ const brokerCashStart=app.indexOf('function BrokerCashBalanceCard',customerStart);
+ const customerBlock=app.slice(customerStart,brokerCashStart);
+ const customerDelete=customerBlock.slice(customerBlock.indexOf('const deleteCustomer='),customerBlock.indexOf('const saveEntry='));
+ assert.ok(customerBlock.includes('const customerDeleteLock=useRef(false)'),'customer deletion needs a synchronous lock');
+ assert.ok(customerDelete.includes('if(isEmployee||!selected||customerDeleteLock.current)return'),'employees must not delete customers');
+ assert.ok(customerDelete.includes('db.withTransactionAsync'),'customer reference check and deletion must be atomic');
+ assert.ok(customerDelete.includes('if((used?.n||0)>0){blocked=true;return;}'),'customer with financial or remittance history must be retained');
+ assert.ok(customerDelete.includes('if(deleted.changes!==1)throw new Error'),'customer deletion must verify exactly one row');
+ assert.ok(customerDelete.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)"),'customer deletion must preserve an audit snapshot');
+ assert.ok(customerDelete.includes('customerDeleteLock.current=false'),'customer delete lock must release in finally');
+
+ const brokerStart=app.indexOf('function BrokersScreen');
+ const remittanceStart=app.indexOf('function RemittancesScreen',brokerStart);
+ const brokerBlock=app.slice(brokerStart,remittanceStart);
+ const brokerDelete=brokerBlock.slice(brokerBlock.indexOf('const deleteBroker='),brokerBlock.indexOf('const filtered=brokers'));
+ assert.ok(brokerBlock.includes('const brokerDeleteLock=useRef(false)'),'broker deletion needs a synchronous lock');
+ assert.ok(brokerDelete.includes('if(isEmployee||!selected||brokerDeleteLock.current)return'),'employees must not delete brokers');
+ assert.ok(brokerDelete.includes('db.withTransactionAsync'),'broker reference check and deletion must be atomic');
+ assert.ok(brokerDelete.includes('FROM expenses WHERE broker_uuid=(SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?'),'broker-linked expenses must prevent deleting their broker');
+ assert.ok(brokerDelete.includes('if((used?.n||0)>0){blocked=true;return;}'),'broker with financial or expense history must be retained');
+ assert.ok(brokerDelete.includes('if(deleted.changes!==1)throw new Error'),'broker deletion must verify exactly one row');
+ assert.ok(brokerDelete.includes("INSERT INTO audit_logs(table_name,operation,record_id,details)"),'broker deletion must preserve an audit snapshot');
+ assert.ok(brokerDelete.includes('brokerDeleteLock.current=false'),'broker delete lock must release in finally');
+});
