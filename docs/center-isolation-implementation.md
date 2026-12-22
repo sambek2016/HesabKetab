@@ -718,3 +718,23 @@ The live financial row includes `id`, `source_table`, `local_id`, `payload`, `br
 ### Explicit non-goals
 
 No existing account is re-created, renamed, re-passworded, or deactivated by this plan. No old data is moved to a new center. New centers start empty. No production SQL has been run as part of this review; the only database operations were catalog reads.
+
+
+### Complete public-table ownership inventory
+
+The live public schema inventory contains 13 application tables. Center ownership must cover all of them; omitting an auxiliary table can still leak metadata or permit cross-center writes.
+
+- `user_profiles`: membership, role, employee broker assignment, allowed modules.
+- `device_access_settings`: per-center device limit; legacy singleton value must be preserved.
+- `user_devices`: approved/requested device records; membership must match the profile's center.
+- `financial_records`: financial/remittance snapshot store; trusted center key on every row.
+- `broker_accounts`: center-owned broker identities.
+- `broker_account_sources`: center-owned source-device/local-ID mappings to broker identities.
+- `support_tickets`: center ownership and center-limited staff/admin visibility; support operator access, if any, must be an explicit separate role rather than a global admin shortcut.
+- `activity_logs`: center ownership; preserve actor and historical event data while preventing cross-center reads.
+- `daily_cash_closings` and `daily_cash_openings`: center-owned balances and same-center broker references.
+- `push_devices`: center-bound user/device/token registrations; keep the global token uniqueness decision explicit.
+- `remittance_push_outbox`: center-bound event, source record, broker, and recipient.
+- `remittance_number_counters`: center-bound broker sequence.
+
+The exact live table list also includes all 13 names above. Before any production migration, re-run the inventory and verify no table was added or renamed since this snapshot.
