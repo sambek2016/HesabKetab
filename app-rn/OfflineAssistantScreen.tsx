@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as DocumentPicker from 'expo-document-picker';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { initLlama } from 'llama.rn';
@@ -13,6 +14,7 @@ type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnable
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
 const MODEL_SIZE_LABEL = '۵٫۰۳ گیگابایت';
+const WHISPER_MODEL_NAME = 'ggml-medium.bin';
 const SYSTEM_PROMPT = [
   'تو دستیار هوشمند برنامه حساب‌کتاب هستی.',
   'همیشه به فارسی یا دری روشن و محترمانه پاسخ بده، مگر کاربر زبان دیگری بخواهد.',
@@ -50,6 +52,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const palette = darkMode ? { background: '#101820', surface: '#18232D', text: '#F1F5F9', muted: '#B6C2CF', border: '#344454', soft: '#22313D', userBubble: '#263746', accent: '#36B8AD', error: '#FF8A80' } : { background: '#FFFFFF', surface: '#FFFFFF', text: '#172435', muted: '#64748B', border: '#DCE5EF', soft: '#F8FAFC', userBubble: '#EEF2F6', accent: '#087E8B', error: '#B42318' };
   const paperTheme = darkMode ? MD3DarkTheme : MD3LightTheme;
   const [modelExists, setModelExists] = useState(false);
+  const [modelFileSize, setModelFileSize] = useState(0);
+  const [whisperExists, setWhisperExists] = useState(false);
+  const [whisperFileSize, setWhisperFileSize] = useState(0);
+  const [importingFile, setImportingFile] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [loadingModel, setLoadingModel] = useState(false);
@@ -68,6 +74,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const scrollRef = useRef<ScrollView>(null);
   const modelDirectory = (FileSystem.documentDirectory || '') + 'offline-ai/';
   const modelPath = modelDirectory + MODEL_NAME;
+  const whisperDirectory = modelDirectory + 'whisper/';
+  const whisperModelPath = whisperDirectory + WHISPER_MODEL_NAME;
   const historyPath = modelDirectory + 'chat-history.json';
   const downloadResumePath = modelPath + '.resume.json';
 
@@ -117,7 +125,17 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     void (async () => {
       try {
         const info = await FileSystem.getInfoAsync(modelPath);
-        if (active) setModelExists(!!info.exists && (info.size || 0) > 4_000_000_000);
+        if (active) {
+          const validModel = !!info.exists && (info.size || 0) > 4_000_000_000;
+          setModelExists(validModel);
+          setModelFileSize(validModel ? (info.size || 0) : 0);
+        }
+        const whisperInfo = await FileSystem.getInfoAsync(whisperModelPath);
+        if (active) {
+          const validWhisper = !!whisperInfo.exists && (whisperInfo.size || 0) > 500_000_000;
+          setWhisperExists(validWhisper);
+          setWhisperFileSize(validWhisper ? (whisperInfo.size || 0) : 0);
+        }
         const historyInfo = await FileSystem.getInfoAsync(historyPath);
         let loadedChats: ChatSession[] = [];
         if (historyInfo.exists) {
@@ -256,6 +274,64 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     } finally {
       downloadRef.current = null;
       setDownloading(false);
+    }
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (!bytes) return '۰ بایت';
+    const gb = bytes / 1_000_000_000;
+    return gb >= 1 ? gb.toFixed(2) + ' GB' : (bytes / 1_000_000).toFixed(0) + ' MB';
+  };
+
+  const importModelFile = async (kind: 'qwen' | 'whisper') => {
+    if (importingFile || ready) return;
+    setError('');
+    setImportingFile(true);
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      const fileName = asset.name || '';
+      const lowerName = fileName.toLowerCase();
+      if (kind === 'qwen') {
+        if (!lowerName.endsWith('.gguf')) {
+          throw new Error('فایل مدل Qwen باید پسوند .gguf داشته باشد.');
+        }
+        if ((asset.size || 0) < 4_000_000_000) {
+          throw new Error('حجم فایل Qwen انتخاب‌شده کمتر از حد انتظار است؛ فایل کامل Qwen3-8B Q4_K_M را انتخاب کن.');
+        }
+        await FileSystem.makeDirectoryAsync(modelDirectory, { intermediates: true });
+        await FileSystem.copyAsync({ from: asset.uri, to: modelPath });
+        const info = await FileSystem.getInfoAsync(modelPath);
+        if (!info.exists || (info.size || 0) < 4_000_000_000) {
+          throw new Error('کپی مدل Qwen کامل نشد. فضای خالی گوشی را بررسی کن.');
+        }
+        setModelExists(true);
+        setModelFileSize(info.size || asset.size || 0);
+      } else {
+        if (!lowerName.endsWith('.bin') || !lowerName.includes('ggml')) {
+          throw new Error('فایل Whisper باید مدل GGML با نامی مانند ggml-medium.bin باشد.');
+        }
+        if ((asset.size || 0) < 500_000_000) {
+          throw new Error('حجم فایل Whisper خیلی کوچک است؛ مدل چندزبانه Medium را انتخاب کن.');
+        }
+        await FileSystem.makeDirectoryAsync(whisperDirectory, { intermediates: true });
+        await FileSystem.copyAsync({ from: asset.uri, to: whisperModelPath });
+        const info = await FileSystem.getInfoAsync(whisperModelPath);
+        if (!info.exists || (info.size || 0) < 500_000_000) {
+          throw new Error('کپی مدل Whisper کامل نشد. فضای خالی گوشی را بررسی کن.');
+        }
+        setWhisperExists(true);
+        setWhisperFileSize(info.size || asset.size || 0);
+      }
+    } catch (e: any) {
+      setError(e?.message || 'واردکردن فایل مدل ناموفق بود.');
+    } finally {
+      setImportingFile(false);
     }
   };
 
@@ -469,11 +545,29 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                     برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
                   </Text>}
                   {!floatingMode && <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>}
-                  {!modelExists ? (
-                    <Button mode="contained" icon="download" loading={downloading} disabled={downloading} onPress={downloadModel}>دریافت مدل هوش مصنوعی</Button>
-                  ) : (
-                    <Button mode="contained" icon="play-circle" disabled={loadingModel} loading={loadingModel} onPress={loadModel}>بارگذاری مدل و شروع گفتگو</Button>
-                  )}
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ textAlign: 'right', color: palette.text, fontWeight: '600' }}>مدل گفتگوی هوش مصنوعی</Text>
+                    <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>
+                      {modelExists ? 'آماده · ' + formatFileSize(modelFileSize) : 'هنوز وارد نشده است'}
+                    </Text>
+                    <Button mode="outlined" icon="folder-open" loading={importingFile} disabled={importingFile || downloading || ready} onPress={() => void importModelFile('qwen')}>انتخاب فایل Qwen از حافظه گوشی</Button>
+                    {!modelExists ? (
+                      <Button mode="contained" icon="download" loading={downloading} disabled={downloading || importingFile} onPress={downloadModel}>دریافت مدل هوش مصنوعی از اینترنت</Button>
+                    ) : (
+                      <Button mode="contained" icon="play-circle" disabled={loadingModel || importingFile} loading={loadingModel} onPress={loadModel}>بارگذاری مدل و شروع گفتگو</Button>
+                    )}
+                  </View>
+                  <View style={{ height: 1, backgroundColor: palette.border, marginVertical: 4 }} />
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ textAlign: 'right', color: palette.text, fontWeight: '600' }}>مدل تشخیص گفتار فارسی (Whisper)</Text>
+                    <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>
+                      {whisperExists ? 'فایل وارد شده · ' + formatFileSize(whisperFileSize) : 'فایل مدل هنوز وارد نشده است'}
+                    </Text>
+                    <Button mode="outlined" icon="folder-open" loading={importingFile} disabled={importingFile || ready} onPress={() => void importModelFile('whisper')}>انتخاب فایل Whisper از حافظه گوشی</Button>
+                    <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted, lineHeight: 20 }}>
+                      مدل چندزبانه Whisper زبان فارسی را پشتیبانی می‌کند؛ فایل GGML مانند ggml-medium.bin را انتخاب کن. واردکردن فایل انجام می‌شود؛ فعال‌سازی تشخیص گفتار با Whisper در مرحله بعدی پیاده‌سازی می‌شود.
+                    </Text>
+                  </View>
                   {downloading && (
                     <View style={{ gap: 6 }}>
                       <Text style={{ textAlign: 'center' }}>{downloadProgress}٪</Text>
