@@ -1,7 +1,7 @@
 import OfflineAssistantScreen from './OfflineAssistantScreen';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
-import { ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing, PanResponder, Modal, Pressable } from 'react-native';
+import { type LayoutChangeEvent, ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing, PanResponder, Modal, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -3222,7 +3222,7 @@ function AppShell() {
    if(key==='settings')return allowedModules.some(module=>['settings','backup','pinSettings','support','appearance'].includes(module));
    return allowedModules.includes(key);
   };
-  return <View style={styles.root} onLayout={event=>{
+  return <View style={styles.root} onLayout={(event: LayoutChangeEvent)=>{
    const {width,height}=event.nativeEvent.layout;
    floatingLayout.current={width,height};
    const current=(floatingPosition as any).__getValue();
