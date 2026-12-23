@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
-import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme } from 'react-native-paper';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
+import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
@@ -29,6 +29,9 @@ const makeChat = (): ChatSession => ({
 });
 
 export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false }: Props) {
+  const darkMode = useColorScheme() === 'dark';
+  const palette = darkMode ? { background: '#101820', surface: '#18232D', text: '#F1F5F9', muted: '#B6C2CF', border: '#344454', soft: '#22313D', userBubble: '#263746', accent: '#36B8AD', error: '#FF8A80' } : { background: '#FFFFFF', surface: '#FFFFFF', text: '#172435', muted: '#64748B', border: '#DCE5EF', soft: '#F8FAFC', userBubble: '#EEF2F6', accent: '#087E8B', error: '#B42318' };
+  const paperTheme = darkMode ? MD3DarkTheme : MD3LightTheme;
   const [modelExists, setModelExists] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
@@ -288,14 +291,14 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const historyList = [...chats].sort((a, b) => b.updatedAt - a.updatedAt);
 
   return (
-    <PaperProvider theme={MD3LightTheme}>
+    <PaperProvider theme={paperTheme}>
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#FFFFFF' }}
+      style={{ flex: 1, backgroundColor: palette.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
-      <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
-        <Appbar.Header style={{ backgroundColor: '#FFFFFF', elevation: 0 }}>
+      <View style={{ flex: 1, backgroundColor: palette.background }}>
+        <Appbar.Header style={{ backgroundColor: palette.surface, elevation: 0 }}>
           {showHistory ? (
             <Appbar.BackAction onPress={() => setShowHistory(false)} />
           ) : (
@@ -304,8 +307,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           <Appbar.Content
             title={showHistory ? 'گفتگوهای قبلی' : 'دستیار هوشمند'}
             subtitle={ready ? 'Qwen3 · آماده و آفلاین' : 'مدل آفلاین Qwen3'}
-            titleStyle={{ textAlign: 'right', fontWeight: '700' }}
-            subtitleStyle={{ textAlign: 'right' }}
+            titleStyle={{ textAlign: 'right', fontWeight: '700', color: palette.text }}
+            subtitleStyle={{ textAlign: 'right', color: palette.muted }}
           />
           {!showHistory && onToggleFloating && <Appbar.Action icon={floatingEnabled ? 'pin' : 'pin-outline'} onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
           {!showHistory && <Appbar.Action icon="history" onPress={() => setShowHistory(true)} accessibilityLabel="گفتگوهای قبلی" />}
@@ -319,18 +322,18 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             {historyList.length === 0 && historyLoaded && (
               <View style={{ alignItems: 'center', paddingVertical: 48, gap: 8 }}>
                 <Text variant="titleMedium">هنوز گفتگویی ندارید</Text>
-                <Text style={{ color: '#64748B', textAlign: 'center' }}>چت‌های بعدی‌تان در این بخش ذخیره می‌شوند.</Text>
+                <Text style={{ color: palette.muted, textAlign: 'center' }}>چت‌های بعدی‌تان در این بخش ذخیره می‌شوند.</Text>
               </View>
             )}
             {historyList.map(chat => (
               <Pressable key={chat.id} onPress={() => openChat(chat.id)} disabled={busy}>
-                <Card mode="outlined" style={{ borderColor: chat.id === activeChatId ? '#0F766E' : '#E2E8F0', backgroundColor: chat.id === activeChatId ? '#F0FDFA' : '#FFFFFF' }}>
+                <Card mode="outlined" style={{ borderColor: chat.id === activeChatId ? palette.accent : palette.border, backgroundColor: chat.id === activeChatId ? (darkMode ? '#173B3A' : '#F0FDFA') : palette.surface }}>
                   <Card.Content style={{ gap: 5 }}>
-                    <Text style={{ textAlign: 'right', fontWeight: '600' }} numberOfLines={1}>{chat.title || 'گفتگوی جدید'}</Text>
-                    <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }} numberOfLines={1}>
+                    <Text style={{ textAlign: 'right', fontWeight: '600', color: palette.text }} numberOfLines={1}>{chat.title || 'گفتگوی جدید'}</Text>
+                    <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }} numberOfLines={1}>
                       {chat.messages[chat.messages.length - 1]?.content || 'گفتگوی خالی'} · {chat.messages.length} پیام
                     </Text>
-                    <Text variant="labelSmall" style={{ textAlign: 'right', color: '#94A3B8' }}>
+                    <Text variant="labelSmall" style={{ textAlign: 'right', color: palette.muted }}>
                       {new Date(chat.updatedAt).toLocaleDateString('fa-IR')}
                     </Text>
                   </Card.Content>
@@ -341,9 +344,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         ) : (
           <>
             {!ready && (
-              <Card mode="outlined" style={{ marginHorizontal: 16, marginTop: 10, borderColor: '#DCE5EF', backgroundColor: '#F8FAFC' }}>
+              <Card mode="outlined" style={{ marginHorizontal: 16, marginTop: 10, borderColor: palette.border, backgroundColor: palette.soft }}>
                 <Card.Content style={{ gap: 10 }}>
-                  <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700', color: '#172435' }}>راه‌اندازی دستیار آفلاین</Text>
+                  <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700', color: palette.text }}>راه‌اندازی دستیار آفلاین</Text>
                   {onToggleFloating && (
                     <Button
                       mode={floatingEnabled ? 'outlined' : 'contained'}
@@ -359,7 +362,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   <Text style={{ textAlign: 'right', lineHeight: 23, color: '#172435' }}>
                     برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
                   </Text>
-                  <Text variant="bodySmall" style={{ textAlign: 'right', color: '#475569' }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
+                  <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
                   {!modelExists ? (
                     <Button mode="contained" icon="download" loading={downloading} disabled={downloading} onPress={downloadModel}>دریافت مدل هوش مصنوعی</Button>
                   ) : (
@@ -388,7 +391,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             >
               {messages.length === 0 && (
                 <View style={{ alignItems: 'center', paddingVertical: 28, gap: 8 }}>
-                  <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#E8F1F8', alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: palette.soft, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={{ fontSize: 30 }}>✦</Text>
                   </View>
                   <Text variant="titleLarge" style={{ fontWeight: '700', textAlign: 'center' }}>چه کمکی از دستم برمی‌آید؟</Text>
@@ -401,7 +404,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   style={{
                     alignSelf: message.role === 'user' ? 'flex-start' : 'stretch',
                     maxWidth: message.role === 'user' ? '88%' : '100%',
-                    backgroundColor: message.role === 'user' ? '#EEF2F6' : '#FFFFFF',
+                    backgroundColor: message.role === 'user' ? palette.userBubble : palette.surface,
                     paddingVertical: 10,
                     paddingHorizontal: message.role === 'user' ? 14 : 2,
                     borderRadius: 18,
@@ -421,12 +424,12 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                 </View>
               ))}
               {busy && <ActivityIndicator style={{ alignSelf: 'flex-end' }} />}
-              {!!error && <Text style={{ color: '#B42318', textAlign: 'right', lineHeight: 22 }}>{error}</Text>}
+              {!!error && <Text style={{ color: palette.error, textAlign: 'right', lineHeight: 22 }}>{error}</Text>}
             </ScrollView>
 
-            <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: '#EEF0F2', backgroundColor: '#FFFFFF', gap: 7 }}>
+            <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: palette.surface, gap: 7 }}>
               {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: '#475569' }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: '#D5DADF', borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: '#FFFFFF' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: palette.border, borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: palette.surface }}>
                 <Button compact mode="contained" icon="arrow-up" onPress={sendMessage} disabled={!ready || !draft.trim() || busy} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }} />
                 <TextInput
                   mode="flat"
@@ -438,11 +441,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   underlineColor="transparent"
                   activeUnderlineColor="transparent"
                   style={{ flex: 1, maxHeight: 120, backgroundColor: 'transparent', textAlign: 'right' }}
-                  contentStyle={{ textAlign: 'right', paddingTop: 9, paddingBottom: 8 }}
+                  contentStyle={{ textAlign: 'right', paddingTop: 9, paddingBottom: 8, color: palette.text }}
                   onSubmitEditing={() => { if (ready && draft.trim() && !busy) void sendMessage(); }}
                 />
               </View>
-              <Text variant="bodySmall" style={{ textAlign: 'center', color: '#64748B', fontSize: 11 }}>
+              <Text variant="bodySmall" style={{ textAlign: 'center', color: '#64748B', fontSize: 11, color: palette.muted }}>
                 سابقه گفتگو روی همین گوشی ذخیره می‌شود · ورودی صوتی فعلاً غیرفعال است · پخش پاسخ فارسی آفلاین
               </Text>
             </View>
