@@ -51,6 +51,29 @@ jobs:
           CI: "1"
         run: npx expo prebuild --platform android --clean
 
+      - name: Diagnose Expo Android autolinking
+        working-directory: app-rn
+        run: |
+          set -o pipefail
+          npx expo-modules-autolinking resolve --platform android --json > /tmp/expo-autolinking.json || {
+            cat /tmp/expo-autolinking.json
+            exit 1
+          }
+          node - <<'NODE'
+          const data = require('/tmp/expo-autolinking.json');
+          for (const [index, module] of (data.modules || []).entries()) {
+            console.log(JSON.stringify({
+              index,
+              packageName: module.packageName,
+              packageVersion: module.packageVersion,
+              projects: (module.projects || []).map(project => ({
+                name: project.name,
+                publication: project.publication
+              }))
+            }, null, 2));
+          }
+          NODE
+
       - name: Build release APK
         working-directory: app-rn/android
         run: ./gradlew assembleRelease --no-daemon
