@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { ActivityIndicator, Appbar, Button, Card, Text, TextInput } from 'react-native-paper';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Appbar, Button, Card, Divider, Text, TextInput } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
+type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
 type Props = { onBack: () => void };
 
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
@@ -18,7 +19,14 @@ const SYSTEM_PROMPT = [
   'تا وقتی ابزارهای خواندن دیتابیس به تو داده نشده‌اند، صریح بگو که هنوز به اطلاعات مالی برنامه وصل نیستی.',
   'هیچ‌گاه ادعا نکن معامله‌ای ثبت، ویرایش یا حذف کرده‌ای.',
   'برای پاسخ‌های عمومی کوتاه و دقیق باش. /no_think',
-].join('\n');
+].join('\\n');
+
+const makeChat = (): ChatSession => ({
+  id: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8),
+  title: 'گفتگوی جدید',
+  updatedAt: Date.now(),
+  messages: [],
+});
 
 export default function OfflineAssistantScreen({ onBack }: Props) {
   const [modelExists, setModelExists] = useState(false);
@@ -30,21 +38,256 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
   const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'assistant', content: 'سلام! من دستیار آفلاین حساب‌کتاب هستم. پس از نصب مدل می‌توانی درباره موضوعات عمومی و حساب‌کتاب به فارسی یا دری پرسش کنی. پاسخ‌ها را نیز می‌توانی با صدای گوشی بشنوی.' },
-  ]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [chats, setChats] = useState<ChatSession[]>([]);
+  const [activeChatId, setActiveChatId] = useState('');
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const contextRef = useRef<any>(null);
   const downloadRef = useRef<any>(null);
   const scrollRef = useRef<ScrollView>(null);
   const modelDirectory = (FileSystem.documentDirectory || '') + 'offline-ai/';
   const modelPath = modelDirectory + MODEL_NAME;
+  const historyPath = modelDirectory + 'chat-history.json';
+  const activeChat = chats.find(chat => chat.id === activeChatId);
+  const messages = activeChat?.messages || [];
 
   useEffect(() => {
     let active = true;
-    void FileSystem.getInfoAsync(modelPath).then(info => {
-      if (active) setModelExists(!!info.exists && (info.size || 0) > 4_000_000_000);
-    }).catch(() => {});
-    return (
+    void (async () => {
+      try {
+        const info = await FileSystem.getInfoAsync(modelPath);
+        if (active) setModelExists(!!info.exists && (info.size || 0) > 4_000_000_000);
+        const historyInfo = await FileSystem.getInfoAsync(historyPath);
+        let loadedChats: ChatSession[] = [];
+        if (historyInfo.exists) {
+          const raw = await FileSystem.readAsStringAsync(historyPath);
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            loadedChats = parsed.filter((item: any) =>
+              item && typeof item.id === 'string' && Array.isArray(item.messages),
+            );
+          }
+        }
+        if (active) {
+          const safeChats = loadedChats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+          setChats(safeChats);
+          setActiveChatId(safeChats[0]?.id || '');
+          setHistoryLoaded(true);
+        }
+      } catch {
+        if (active) setHistoryLoaded(true);
+      }
+    })();
+    return () => {
+      active = false;
+      try { void contextRef.current?.release?.(); } catch {}
+      void Speech.stop();
+      contextRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!historyLoaded || !FileSystem.documentDirectory) return;
+    void (async () => {
+      try {
+        await FileSystem.makeDirectoryAsync(modelDirectory, { intermediates: true });
+        await FileSystem.writeAsStringAsync(historyPath, JSON.stringify(chats));
+      } catch {
+        setError('ذخیره سابقه گفتگو ممکن نشد؛ فضای خالی گوشی را بررسی کن.');
+      }
+    })();
+  }, [chats, historyLoaded]);
+
+  const updateActiveMessages = (updater: (current: ChatMessage[]) => ChatMessage[]) => {
+    setChats(current => current.map(chat => {
+      if (chat.id !== activeChatId) return chat;
+      const nextMessages = updater(chat.messages);
+      const firstUserMessage = nextMessages.find(message => message.role === 'user')?.content;
+      return {
+        ...chat,
+        messages: nextMessages,
+        title: firstUserMessage ? firstUserMessage.slice(0, 42) : chat.title,
+        updatedAt: Date.now(),
+      };
+    }));
+  };
+
+  const createNewChat = () => {
+    if (busy) return;
+    const next = makeChat();
+    setChats(current => [next, ...current]);
+    setActiveChatId(next.id);
+    setDraft('');
+    setError('');
+    setShowHistory(false);
+    setSpeakingMessage(null);
+    void Speech.stop();
+  };
+
+  const openChat = (chatId: string) => {
+    if (busy) return;
+    setActiveChatId(chatId);
+    setDraft('');
+    setError('');
+    setShowHistory(false);
+    setSpeakingMessage(null);
+    void Speech.stop();
+  };
+
+  const downloadModel = async () => {
+    if (downloading) return;
+    setError('');
+    setDownloading(true);
+    setDownloadProgress(0);
+    try {
+      if (!FileSystem.documentDirectory) throw new Error('فضای ذخیره‌سازی برنامه در دسترس نیست.');
+      await FileSystem.makeDirectoryAsync(modelDirectory, { intermediates: true });
+      const tempPath = modelPath + '.part';
+      const oldTemp = await FileSystem.getInfoAsync(tempPath);
+      if (oldTemp.exists) await FileSystem.deleteAsync(tempPath, { idempotent: true });
+      const task = FileSystem.createDownloadResumable(
+        MODEL_URL,
+        tempPath,
+        { headers: { 'Cache-Control': 'no-cache' } },
+        progress => {
+          const total = progress.totalBytesExpectedToWrite;
+          if (total > 0) setDownloadProgress(Math.min(100, Math.round(progress.totalBytesWritten / total * 100)));
+        },
+      );
+      downloadRef.current = task;
+      const result = await task.downloadAsync();
+      downloadRef.current = null;
+      if (!result || result.status < 200 || result.status >= 300) throw new Error('دریافت فایل مدل کامل نشد.');
+      const info = await FileSystem.getInfoAsync(tempPath);
+      if (!info.exists || (info.size || 0) < 4_000_000_000) throw new Error('حجم فایل دریافت‌شده درست نیست؛ لطفاً دوباره تلاش کن.');
+      await FileSystem.moveAsync({ from: tempPath, to: modelPath });
+      setModelExists(true);
+      setDownloadProgress(100);
+    } catch (e: any) {
+      setError(e?.message || 'دریافت مدل ناموفق بود. اتصال اینترنت و فضای خالی گوشی را بررسی کن.');
+    } finally {
+      downloadRef.current = null;
+      setDownloading(false);
+    }
+  };
+
+  const loadModel = async () => {
+    if (loadingModel || ready) return;
+    setError('');
+    setLoadingModel(true);
+    try {
+      const info = await FileSystem.getInfoAsync(modelPath);
+      if (!info.exists) throw new Error('ابتدا باید مدل را دریافت کنی.');
+      const context = await initLlama({
+        model: modelPath,
+        n_ctx: 4096,
+        n_batch: 256,
+        n_gpu_layers: 0,
+        use_mlock: false,
+      });
+      contextRef.current = context;
+      setReady(true);
+      if (!activeChatId) {
+        const next = makeChat();
+        setChats(current => [next, ...current]);
+        setActiveChatId(next.id);
+      }
+    } catch (e: any) {
+      setError(e?.message || 'بارگذاری مدل روی این گوشی ناموفق بود.');
+      setReady(false);
+    } finally {
+      setLoadingModel(false);
+    }
+  };
+
+  const speakMessage = async (content: string, index: number) => {
+    const text = content.trim();
+    if (!text) return;
+    try {
+      await Speech.stop();
+      const voices = await Speech.getAvailableVoicesAsync();
+      const offlinePersianVoice = voices.find(voice => /^fa([_-]|$)/i.test(voice.language) && !voice.networkConnectionRequired);
+      if (!offlinePersianVoice) {
+        setError('صدای فارسی آفلاین روی گوشی پیدا نشد. از تنظیمات تبدیل متن به گفتار، صدای فارسی را دریافت و نصب کن.');
+        return;
+      }
+      setSpeakingMessage(index);
+      Speech.speak(text, {
+        voice: offlinePersianVoice.identifier,
+        rate: 0.9,
+        onDone: () => setSpeakingMessage(null),
+        onStopped: () => setSpeakingMessage(null),
+        onError: () => setSpeakingMessage(null),
+      });
+    } catch {
+      setSpeakingMessage(null);
+      setError('پخش صدا ممکن نشد. صدای فارسی را در تنظیمات تبدیل متن به گفتار گوشی بررسی کن.');
+    }
+  };
+
+  const sendMessage = async () => {
+    const question = draft.trim();
+    if (!question || !contextRef.current || busy) return;
+    let chatId = activeChatId;
+    if (!chatId) {
+      const next = makeChat();
+      chatId = next.id;
+      setChats(current => [next, ...current]);
+      setActiveChatId(next.id);
+    }
+    setDraft('');
+    setError('');
+    const userMessage: ChatMessage = { role: 'user', content: question };
+    const assistantPlaceholder: ChatMessage = { role: 'assistant', content: '' };
+    setChats(current => current.map(chat => chat.id === chatId ? {
+      ...chat,
+      title: chat.messages.some(message => message.role === 'user') ? chat.title : question.slice(0, 42),
+      messages: [...chat.messages, userMessage, assistantPlaceholder],
+      updatedAt: Date.now(),
+    } : chat));
+    setBusy(true);
+    try {
+      const priorMessages = [...messages, userMessage].filter(message => message.content.trim()).slice(-10);
+      const result = await contextRef.current.completion({
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          ...priorMessages.map(message => ({ role: message.role, content: message.content })),
+        ],
+        n_predict: 512,
+        temperature: 0.4,
+        top_k: 20,
+        top_p: 0.8,
+        stop: ['<|im_end|>', '<|endoftext|>', '<|end|>'],
+      }, (data: any) => {
+        if (data?.token) setChats(current => current.map(chat => {
+          if (chat.id !== chatId) return chat;
+          const copy = [...chat.messages];
+          const last = copy[copy.length - 1];
+          if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: last.content + data.token };
+          return { ...chat, messages: copy, updatedAt: Date.now() };
+        }));
+      });
+      setChats(current => current.map(chat => {
+        if (chat.id !== chatId) return chat;
+        const copy = [...chat.messages];
+        const last = copy[copy.length - 1];
+        if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: result.text || last.content || 'پاسخی تولید نشد.' };
+        return { ...chat, messages: copy, updatedAt: Date.now() };
+      }));
+    } catch (e: any) {
+      setError(e?.message || 'تولید پاسخ با خطا روبه‌رو شد.');
+      setChats(current => current.map(chat => chat.id === chatId ? {
+        ...chat,
+        messages: chat.messages.filter((message, index) => !(index === chat.messages.length - 1 && message.role === 'assistant' && !message.content)),
+      } : chat));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const historyList = [...chats].sort((a, b) => b.updatedAt - a.updatedAt);
+
+  return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: '#FFFFFF' }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -52,128 +295,145 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
     >
       <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
         <Appbar.Header style={{ backgroundColor: '#FFFFFF', elevation: 0 }}>
-          <Appbar.BackAction onPress={onBack} />
+          {showHistory ? (
+            <Appbar.BackAction onPress={() => setShowHistory(false)} />
+          ) : (
+            <Appbar.BackAction onPress={onBack} />
+          )}
           <Appbar.Content
-            title="دستیار هوشمند"
+            title={showHistory ? 'گفتگوهای قبلی' : 'دستیار هوشمند'}
             subtitle={ready ? 'Qwen3 · آماده و آفلاین' : 'مدل آفلاین Qwen3'}
             titleStyle={{ textAlign: 'right', fontWeight: '700' }}
             subtitleStyle={{ textAlign: 'right' }}
           />
+          {!showHistory && <Appbar.Action icon="history" onPress={() => setShowHistory(true)} accessibilityLabel="گفتگوهای قبلی" />}
+          {!showHistory && <Appbar.Action icon="plus" onPress={createNewChat} accessibilityLabel="گفتگوی جدید" />}
         </Appbar.Header>
 
-        <ScrollView
-          ref={scrollRef}
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20, flexGrow: 1, gap: 18 }}
-          keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        >
-          {!ready && (
-            <Card mode="outlined" style={{ borderColor: '#DCE5EF', backgroundColor: '#F8FAFC' }}>
-              <Card.Content style={{ gap: 10 }}>
-                <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700' }}>راه‌اندازی دستیار آفلاین</Text>
-                <Text style={{ textAlign: 'right', lineHeight: 23 }}>
-                  برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
-                </Text>
-                <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
-                {!modelExists ? (
-                  <Button mode="contained" icon="download" loading={downloading} disabled={downloading} onPress={downloadModel}>دریافت مدل هوش مصنوعی</Button>
-                ) : (
-                  <Button mode="contained" icon="play-circle" disabled={loadingModel} loading={loadingModel} onPress={loadModel}>بارگذاری مدل و شروع گفتگو</Button>
-                )}
-                {downloading && (
-                  <View style={{ gap: 6 }}>
-                    <Text style={{ textAlign: 'center' }}>{downloadProgress}٪</Text>
-                    <View style={{ height: 7, borderRadius: 8, backgroundColor: '#D7E0EA', overflow: 'hidden' }}>
-                      <View style={{ height: 7, width: downloadProgress + '%', backgroundColor: '#087E8B' }} />
-                    </View>
-                    <Text variant="bodySmall" style={{ textAlign: 'right' }}>دانلود چند گیگابایتی است؛ تا پایان دریافت، برنامه را نبند.</Text>
-                  </View>
-                )}
-                {loadingModel && <ActivityIndicator />}
-              </Card.Content>
-            </Card>
-          )}
-
-          {!ready && (
-            <View style={{ alignItems: 'center', paddingVertical: 22, gap: 8 }}>
-              <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#E8F1F8', alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontSize: 30 }}>✦</Text>
+        {showHistory ? (
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+            <Button mode="contained" icon="plus" onPress={createNewChat}>گفتگوی جدید</Button>
+            {!historyLoaded && <ActivityIndicator />}
+            {historyList.length === 0 && historyLoaded && (
+              <View style={{ alignItems: 'center', paddingVertical: 48, gap: 8 }}>
+                <Text variant="titleMedium">هنوز گفتگویی ندارید</Text>
+                <Text style={{ color: '#64748B', textAlign: 'center' }}>چت‌های بعدی‌تان در این بخش ذخیره می‌شوند.</Text>
               </View>
-              <Text variant="titleLarge" style={{ fontWeight: '700', textAlign: 'center' }}>چه کمکی از دستم برمی‌آید؟</Text>
-              <Text style={{ color: '#64748B', textAlign: 'center', lineHeight: 22 }}>پس از آماده‌شدن مدل، پرسشت را به فارسی، دری یا انگلیسی بنویس.</Text>
-            </View>
-          )}
+            )}
+            {historyList.map(chat => (
+              <Pressable key={chat.id} onPress={() => openChat(chat.id)} disabled={busy}>
+                <Card mode="outlined" style={{ borderColor: chat.id === activeChatId ? '#0F766E' : '#E2E8F0', backgroundColor: chat.id === activeChatId ? '#F0FDFA' : '#FFFFFF' }}>
+                  <Card.Content style={{ gap: 5 }}>
+                    <Text style={{ textAlign: 'right', fontWeight: '600' }} numberOfLines={1}>{chat.title || 'گفتگوی جدید'}</Text>
+                    <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }} numberOfLines={1}>
+                      {chat.messages[chat.messages.length - 1]?.content || 'گفتگوی خالی'} · {chat.messages.length} پیام
+                    </Text>
+                    <Text variant="labelSmall" style={{ textAlign: 'right', color: '#94A3B8' }}>
+                      {new Date(chat.updatedAt).toLocaleDateString('fa-IR')}
+                    </Text>
+                  </Card.Content>
+                </Card>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <>
+            {!ready && (
+              <Card mode="outlined" style={{ marginHorizontal: 16, marginTop: 10, borderColor: '#DCE5EF', backgroundColor: '#F8FAFC' }}>
+                <Card.Content style={{ gap: 10 }}>
+                  <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700' }}>راه‌اندازی دستیار آفلاین</Text>
+                  <Text style={{ textAlign: 'right', lineHeight: 23 }}>
+                    برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
+                  </Text>
+                  <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
+                  {!modelExists ? (
+                    <Button mode="contained" icon="download" loading={downloading} disabled={downloading} onPress={downloadModel}>دریافت مدل هوش مصنوعی</Button>
+                  ) : (
+                    <Button mode="contained" icon="play-circle" disabled={loadingModel} loading={loadingModel} onPress={loadModel}>بارگذاری مدل و شروع گفتگو</Button>
+                  )}
+                  {downloading && (
+                    <View style={{ gap: 6 }}>
+                      <Text style={{ textAlign: 'center' }}>{downloadProgress}٪</Text>
+                      <View style={{ height: 7, borderRadius: 8, backgroundColor: '#D7E0EA', overflow: 'hidden' }}>
+                        <View style={{ height: 7, width: downloadProgress + '%', backgroundColor: '#087E8B' }} />
+                      </View>
+                      <Text variant="bodySmall" style={{ textAlign: 'right' }}>دانلود چند گیگابایتی است؛ تا پایان دریافت، برنامه را نبند.</Text>
+                    </View>
+                  )}
+                  {loadingModel && <ActivityIndicator />}
+                </Card.Content>
+              </Card>
+            )}
 
-          {messages.map((message, index) => (
-            <View
-              key={index}
-              style={{
-                alignSelf: message.role === 'user' ? 'flex-start' : 'stretch',
-                maxWidth: message.role === 'user' ? '88%' : '100%',
-                backgroundColor: message.role === 'user' ? '#EEF2F6' : '#FFFFFF',
-                paddingVertical: 10,
-                paddingHorizontal: message.role === 'user' ? 14 : 2,
-                borderRadius: 18,
-                gap: 4,
-              }}
+            <ScrollView
+              ref={scrollRef}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 20, flexGrow: 1, gap: 18 }}
+              keyboardShouldPersistTaps="handled"
+              onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
             >
-              <Text style={{ textAlign: 'right', lineHeight: 27, fontSize: 15 }}>
-                {message.content || (busy ? 'در حال فکر کردن…' : '')}
-              </Text>
-              {message.role === 'assistant' && !!message.content.trim() && (
-                <View style={{ alignSelf: 'flex-end', marginTop: 2 }}>
-                  <Button
-                    compact
-                    mode="text"
-                    icon={speakingMessage === index ? 'volume-high' : 'volume-medium'}
-                    onPress={() => void speakMessage(message.content, index)}
-                  >
-                    {speakingMessage === index ? 'در حال پخش' : 'پخش صوتی'}
-                  </Button>
+              {messages.length === 0 && (
+                <View style={{ alignItems: 'center', paddingVertical: 28, gap: 8 }}>
+                  <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#E8F1F8', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontSize: 30 }}>✦</Text>
+                  </View>
+                  <Text variant="titleLarge" style={{ fontWeight: '700', textAlign: 'center' }}>چه کمکی از دستم برمی‌آید؟</Text>
+                  <Text style={{ color: '#64748B', textAlign: 'center', lineHeight: 22 }}>پرسشت را به فارسی، دری یا انگلیسی بنویس.</Text>
                 </View>
               )}
-            </View>
-          ))}
-          {busy && <ActivityIndicator style={{ alignSelf: 'flex-end' }} />}
-          {!!error && <Text style={{ color: '#B42318', textAlign: 'right', lineHeight: 22 }}>{error}</Text>}
-        </ScrollView>
+              {messages.map((message, index) => (
+                <View
+                  key={index}
+                  style={{
+                    alignSelf: message.role === 'user' ? 'flex-start' : 'stretch',
+                    maxWidth: message.role === 'user' ? '88%' : '100%',
+                    backgroundColor: message.role === 'user' ? '#EEF2F6' : '#FFFFFF',
+                    paddingVertical: 10,
+                    paddingHorizontal: message.role === 'user' ? 14 : 2,
+                    borderRadius: 18,
+                    gap: 4,
+                  }}
+                >
+                  <Text style={{ textAlign: 'right', lineHeight: 27, fontSize: 15 }}>
+                    {message.content || (busy ? 'در حال فکر کردن…' : '')}
+                  </Text>
+                  {message.role === 'assistant' && !!message.content.trim() && (
+                    <View style={{ alignSelf: 'flex-end', marginTop: 2 }}>
+                      <Button compact mode="text" icon={speakingMessage === index ? 'volume-high' : 'volume-medium'} onPress={() => void speakMessage(message.content, index)}>
+                        {speakingMessage === index ? 'در حال پخش' : 'پخش صوتی'}
+                      </Button>
+                    </View>
+                  )}
+                </View>
+              ))}
+              {busy && <ActivityIndicator style={{ alignSelf: 'flex-end' }} />}
+              {!!error && <Text style={{ color: '#B42318', textAlign: 'right', lineHeight: 22 }}>{error}</Text>}
+            </ScrollView>
 
-        <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: '#EEF0F2', backgroundColor: '#FFFFFF', gap: 7 }}>
-          {!ready && (
-            <Text variant="bodySmall" style={{ textAlign: 'center', color: '#64748B' }}>
-              برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.
-            </Text>
-          )}
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: '#D5DADF', borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: '#FFFFFF' }}>
-            <Button
-              compact
-              mode="contained"
-              icon="arrow-up"
-              onPress={sendMessage}
-              disabled={!ready || !draft.trim() || busy}
-              loading={busy}
-              style={{ borderRadius: 22, minWidth: 42 }}
-              contentStyle={{ height: 42 }}
-            />
-            <TextInput
-              mode="flat"
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="پیامت را بنویس…"
-              multiline
-              disabled={!ready || busy}
-              underlineColor="transparent"
-              activeUnderlineColor="transparent"
-              style={{ flex: 1, maxHeight: 120, backgroundColor: 'transparent', textAlign: 'right' }}
-              contentStyle={{ textAlign: 'right', paddingTop: 9, paddingBottom: 8 }}
-              onSubmitEditing={() => { if (ready && draft.trim() && !busy) void sendMessage(); }}
-            />
-          </View>
-          <Text variant="bodySmall" style={{ textAlign: 'center', color: '#94A3B8', fontSize: 11 }}>
-            پاسخ‌ها روی گوشی تولید می‌شوند · ورودی صوتی فعلاً غیرفعال است · پخش پاسخ فارسی آفلاین
-          </Text>
-        </View>
+            <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: '#EEF0F2', backgroundColor: '#FFFFFF', gap: 7 }}>
+              {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: '#64748B' }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: '#D5DADF', borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: '#FFFFFF' }}>
+                <Button compact mode="contained" icon="arrow-up" onPress={sendMessage} disabled={!ready || !draft.trim() || busy} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }} />
+                <TextInput
+                  mode="flat"
+                  value={draft}
+                  onChangeText={setDraft}
+                  placeholder="پیامت را بنویس…"
+                  multiline
+                  disabled={!ready || busy}
+                  underlineColor="transparent"
+                  activeUnderlineColor="transparent"
+                  style={{ flex: 1, maxHeight: 120, backgroundColor: 'transparent', textAlign: 'right' }}
+                  contentStyle={{ textAlign: 'right', paddingTop: 9, paddingBottom: 8 }}
+                  onSubmitEditing={() => { if (ready && draft.trim() && !busy) void sendMessage(); }}
+                />
+              </View>
+              <Text variant="bodySmall" style={{ textAlign: 'center', color: '#94A3B8', fontSize: 11 }}>
+                سابقه گفتگو روی همین گوشی ذخیره می‌شود · ورودی صوتی فعلاً غیرفعال است · پخش پاسخ فارسی آفلاین
+              </Text>
+            </View>
+          </>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
