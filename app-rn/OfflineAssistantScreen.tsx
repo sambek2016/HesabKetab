@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
-import { ActivityIndicator, Appbar, Button, Card, Divider, Text, TextInput } from 'react-native-paper';
+import { ActivityIndicator, Appbar, Button, Card, Text, TextInput } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
