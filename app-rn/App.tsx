@@ -2972,7 +2972,7 @@ function AppShell() {
    try{await SecureStore.setItemAsync('offline_ai_floating_enabled_v1',next?'true':'false');}catch{}
   };
   const floatingPanResponder=useMemo(()=>PanResponder.create({
-   onStartShouldSetPanResponder:()=>true,
+   onStartShouldSetPanResponder:()=>false,
    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>3||Math.abs(g.dy)>3,
    onPanResponderGrant:()=>{floatingPosition.setOffset(floatingPosition.__getValue());floatingPosition.setValue({x:0,y:0});},
    onPanResponderMove:Animated.event([null,{dx:floatingPosition.x,dy:floatingPosition.y}],{useNativeDriver:false}),
@@ -3224,7 +3224,7 @@ function AppShell() {
    </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
     {floatingAssistantEnabled&&screen!=='assistant'&&<Animated.View {...floatingPanResponder.panHandlers} style={{position:'absolute',left:0,top:0,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],zIndex:40,elevation:12}}><PaperFAB icon="robot-happy-outline" color="#FFFFFF" style={{backgroundColor:'#087E8B'}} onPress={()=>setFloatingAssistantOpen(true)} accessibilityLabel="بازکردن دستیار شناور"/></Animated.View>}
-    <Modal visible={floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><View style={{width:'100%',height:'88%',maxWidth:620,borderRadius:24,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} floatingMode onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled}/></View></View></Modal>
+    <Modal visible={floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><View style={{width:'100%',height:'88%',maxWidth:620,borderRadius:24,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled}/></View></View></Modal>
   </View>;
 }
 
