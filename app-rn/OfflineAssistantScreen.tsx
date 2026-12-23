@@ -143,11 +143,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           OR sender_customer.name LIKE ? COLLATE NOCASE
           OR receiver_customer.name LIKE ? COLLATE NOCASE)`
       : '1=1';
-    const scope = isAdmin ? '' : ' AND r.broker_id = ?';
+    const scope = isAdmin ? '' : ' AND (r.broker_id = ? OR r.forwarded_broker_id = ?)';
     const params: (string | number)[] = searchTerm
       ? [like, like, like, like, like]
       : [];
-    if (!isAdmin) params.push(assignedBrokerId as number);
+    if (!isAdmin) params.push(assignedBrokerId as number, assignedBrokerId as number);
 
     const rows = await db.getAllAsync<{
       tracking_number: string; direction: string; sender_name: string; receiver_name: string;
