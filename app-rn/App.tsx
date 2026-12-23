@@ -2963,7 +2963,15 @@ function AppShell() {
    void SecureStore.getItemAsync('offline_ai_floating_enabled_v1').then(value=>{if(alive)setFloatingAssistantEnabled(value==='true');}).catch(()=>{});
    void SecureStore.getItemAsync('offline_ai_floating_position_v1').then(value=>{
     if(!alive||!value)return;
-    try{const p=JSON.parse(value);if(Number.isFinite(p.x)&&Number.isFinite(p.y)){floatingPosition.setValue({x:p.x,y:p.y});floatingPositionReady.current=true;}}catch{}
+    try{
+     const p=JSON.parse(value);
+     if(Number.isFinite(p.x)&&Number.isFinite(p.y)){
+      const z=floatingLayout.current;
+      const n={x:Math.max(0,Math.min(p.x,Math.max(0,z.width-64))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};
+      floatingPosition.setValue(n);
+      floatingPositionReady.current=true;
+     }
+    }catch{}
    }).catch(()=>{});
    return()=>{alive=false;};
   },[floatingPosition]);
@@ -3197,7 +3205,16 @@ function AppShell() {
    if(key==='settings')return allowedModules.some(module=>['settings','backup','pinSettings','support','appearance'].includes(module));
    return allowedModules.includes(key);
   };
-  return <View style={styles.root} onLayout={event=>{const {width,height}=event.nativeEvent.layout;floatingLayout.current={width,height};if(!floatingPositionReady.current){floatingPosition.setValue({x:Math.max(0,width-76),y:Math.max(0,height-190)});floatingPositionReady.current=true;}}}>
+  return <View style={styles.root} onLayout={event=>{
+   const {width,height}=event.nativeEvent.layout;
+   floatingLayout.current={width,height};
+   const current=floatingPosition.__getValue();
+   const next=floatingPositionReady.current
+    ? {x:Math.max(0,Math.min(current.x,Math.max(0,width-64))),y:Math.max(0,Math.min(current.y,Math.max(0,height-64)))}
+    : {x:Math.max(0,width-76),y:Math.max(0,height-190)};
+   floatingPosition.setValue(next);
+   floatingPositionReady.current=true;
+  }}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
    {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='assistant'?<OfflineAssistantScreen onBack={goBack} onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled}/> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId||''} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} allowedModules={allowedModules}/> :
     screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
