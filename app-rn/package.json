@@ -38,7 +38,9 @@
     "llama.rn": "0.13.0",
     "expo-speech": "~14.0.7",
     "react-native-sherpa-onnx": "0.4.4",
-    "expo-speech-recognition": "sdk-54"
+    "expo-speech-recognition": "sdk-54",
+    "expo-audio": "~1.1.1",
+    "whisper.rn": "0.7.4"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
