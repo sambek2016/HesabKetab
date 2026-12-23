@@ -343,11 +343,23 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             {!ready && (
               <Card mode="outlined" style={{ marginHorizontal: 16, marginTop: 10, borderColor: '#DCE5EF', backgroundColor: '#F8FAFC' }}>
                 <Card.Content style={{ gap: 10 }}>
-                  <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700' }}>راه‌اندازی دستیار آفلاین</Text>
-                  <Text style={{ textAlign: 'right', lineHeight: 23 }}>
+                  <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700', color: '#172435' }}>راه‌اندازی دستیار آفلاین</Text>
+                  {onToggleFloating && (
+                    <Button
+                      mode={floatingEnabled ? 'outlined' : 'contained'}
+                      icon={floatingEnabled ? 'pin-off-outline' : 'pin'}
+                      onPress={onToggleFloating}
+                      buttonColor={floatingEnabled ? undefined : '#087E8B'}
+                      textColor={floatingEnabled ? '#087E8B' : '#FFFFFF'}
+                      accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'}
+                    >
+                      {floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور در همه صفحه‌ها'}
+                    </Button>
+                  )}
+                  <Text style={{ textAlign: 'right', lineHeight: 23, color: '#172435' }}>
                     برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
                   </Text>
-                  <Text variant="bodySmall" style={{ textAlign: 'right', color: '#64748B' }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
+                  <Text variant="bodySmall" style={{ textAlign: 'right', color: '#475569' }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
                   {!modelExists ? (
                     <Button mode="contained" icon="download" loading={downloading} disabled={downloading} onPress={downloadModel}>دریافت مدل هوش مصنوعی</Button>
                   ) : (
@@ -413,7 +425,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             </ScrollView>
 
             <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: '#EEF0F2', backgroundColor: '#FFFFFF', gap: 7 }}>
-              {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: '#64748B' }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
+              {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: '#475569' }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: '#D5DADF', borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: '#FFFFFF' }}>
                 <Button compact mode="contained" icon="arrow-up" onPress={sendMessage} disabled={!ready || !draft.trim() || busy} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }} />
                 <TextInput
@@ -430,7 +442,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   onSubmitEditing={() => { if (ready && draft.trim() && !busy) void sendMessage(); }}
                 />
               </View>
-              <Text variant="bodySmall" style={{ textAlign: 'center', color: '#94A3B8', fontSize: 11 }}>
+              <Text variant="bodySmall" style={{ textAlign: 'center', color: '#64748B', fontSize: 11 }}>
                 سابقه گفتگو روی همین گوشی ذخیره می‌شود · ورودی صوتی فعلاً غیرفعال است · پخش پاسخ فارسی آفلاین
               </Text>
             </View>
