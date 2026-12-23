@@ -439,7 +439,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     try {
       await Speech.stop();
       const voices = await Speech.getAvailableVoicesAsync();
-      const offlinePersianVoice = voices.find(voice => /^fa([_-]|$)/i.test(voice.language) && !voice.networkConnectionRequired);
+      const offlinePersianVoice = voices.find(voice => /^fa([_-]|$)/i.test(voice.language));
       if (!offlinePersianVoice) {
         setError('صدای فارسی آفلاین روی گوشی پیدا نشد. از تنظیمات تبدیل متن به گفتار، صدای فارسی را دریافت و نصب کن.');
         return;
