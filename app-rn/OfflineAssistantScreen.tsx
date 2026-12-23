@@ -305,26 +305,36 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           throw new Error('حجم فایل Qwen انتخاب‌شده کمتر از حد انتظار است؛ فایل کامل Qwen3-8B Q4_K_M را انتخاب کن.');
         }
         await FileSystem.makeDirectoryAsync(modelDirectory, { intermediates: true });
-        await FileSystem.copyAsync({ from: asset.uri, to: modelPath });
-        const info = await FileSystem.getInfoAsync(modelPath);
+        const tempModelPath = modelPath + '.importing';
+        await FileSystem.deleteAsync(tempModelPath, { idempotent: true });
+        await FileSystem.copyAsync({ from: asset.uri, to: tempModelPath });
+        const info = await FileSystem.getInfoAsync(tempModelPath);
         if (!info.exists || (info.size || 0) < 4_000_000_000) {
+          await FileSystem.deleteAsync(tempModelPath, { idempotent: true });
           throw new Error('کپی مدل Qwen کامل نشد. فضای خالی گوشی را بررسی کن.');
         }
+        await FileSystem.deleteAsync(modelPath, { idempotent: true });
+        await FileSystem.moveAsync({ from: tempModelPath, to: modelPath });
         setModelExists(true);
         setModelFileSize(info.size || asset.size || 0);
       } else {
-        if (!lowerName.endsWith('.bin') || !lowerName.includes('ggml')) {
-          throw new Error('فایل Whisper باید مدل GGML با نامی مانند ggml-medium.bin باشد.');
+        if (!lowerName.endsWith('.bin') || !lowerName.includes('ggml') || /\\.en([._-]|$)/.test(lowerName)) {
+          throw new Error('فایل Whisper باید مدل چندزبانه GGML باشد، نه مدل مخصوص انگلیسی؛ مانند ggml-medium.bin.');
         }
         if ((asset.size || 0) < 500_000_000) {
           throw new Error('حجم فایل Whisper خیلی کوچک است؛ مدل چندزبانه Medium را انتخاب کن.');
         }
         await FileSystem.makeDirectoryAsync(whisperDirectory, { intermediates: true });
-        await FileSystem.copyAsync({ from: asset.uri, to: whisperModelPath });
-        const info = await FileSystem.getInfoAsync(whisperModelPath);
+        const tempWhisperPath = whisperModelPath + '.importing';
+        await FileSystem.deleteAsync(tempWhisperPath, { idempotent: true });
+        await FileSystem.copyAsync({ from: asset.uri, to: tempWhisperPath });
+        const info = await FileSystem.getInfoAsync(tempWhisperPath);
         if (!info.exists || (info.size || 0) < 500_000_000) {
+          await FileSystem.deleteAsync(tempWhisperPath, { idempotent: true });
           throw new Error('کپی مدل Whisper کامل نشد. فضای خالی گوشی را بررسی کن.');
         }
+        await FileSystem.deleteAsync(whisperModelPath, { idempotent: true });
+        await FileSystem.moveAsync({ from: tempWhisperPath, to: whisperModelPath });
         setWhisperExists(true);
         setWhisperFileSize(info.size || asset.size || 0);
       }
