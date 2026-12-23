@@ -7,7 +7,7 @@ import { initLlama } from 'llama.rn';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
-type Props = { onBack: () => void; floatingMode?: boolean; onToggleFloating?: () => void; floatingEnabled?: boolean };
+type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean };
 
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
@@ -28,7 +28,7 @@ const makeChat = (): ChatSession => ({
   messages: [],
 });
 
-export default function OfflineAssistantScreen({ onBack, floatingMode = false, onToggleFloating, floatingEnabled = false }: Props) {
+export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false }: Props) {
   const [modelExists, setModelExists] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
