@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
-import { ActivityIndicator, Appbar, Button, Card, Text, TextInput } from 'react-native-paper';
+import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
@@ -288,6 +288,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const historyList = [...chats].sort((a, b) => b.updatedAt - a.updatedAt);
 
   return (
+    <PaperProvider theme={MD3LightTheme}>
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: '#FFFFFF' }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -437,5 +438,6 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         )}
       </View>
     </KeyboardAvoidingView>
+    </PaperProvider>
   );
 }
