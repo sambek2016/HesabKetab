@@ -6,10 +6,11 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { initLlama } from 'llama.rn';
+import { useSQLiteContext } from 'expo-sqlite';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
-type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean; floatingMode?: boolean };
+type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean; floatingMode?: boolean; isAdmin?: boolean; assignedBrokerId?: number | null; allowedModules?: string[] };
 
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
@@ -19,7 +20,8 @@ const SYSTEM_PROMPT = [
   'تو دستیار هوشمند برنامه حساب‌کتاب هستی.',
   'همیشه به فارسی یا دری روشن و محترمانه پاسخ بده، مگر کاربر زبان دیگری بخواهد.',
   'هیچ مبلغ، مانده، سود، زیان یا اطلاعات حساب‌داری را حدس نزن.',
-  'تا وقتی ابزارهای خواندن دیتابیس به تو داده نشده‌اند، صریح بگو که هنوز به اطلاعات مالی برنامه وصل نیستی.',
+  'اگر اطلاعات حسابداری در پیام زمینهٔ داده‌های خوانده‌شده آمده است، فقط بر اساس همان اطلاعات پاسخ بده؛ هرگز مبلغ، تاریخ، وضعیت یا نام را حدس نزن.',
+  'اگر زمینه اعلام کرد رکوردی پیدا نشد یا دسترسی وجود ندارد، همان را صریح بگو و اطلاعات ساختگی نساز.',
   'هیچ‌گاه ادعا نکن معامله‌ای ثبت، ویرایش یا حذف کرده‌ای.',
   'برای پاسخ‌های عمومی کوتاه و دقیق باش. /no_think',
 ].join('\\n');
@@ -47,7 +49,8 @@ const makeChat = (): ChatSession => ({
   messages: [],
 });
 
-export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false, floatingMode = false }: Props) {
+export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false, floatingMode = false, isAdmin = false, assignedBrokerId = null, allowedModules = [] }: Props) {
+  const db = useSQLiteContext();
   const darkMode = useColorScheme() === 'dark';
   const palette = darkMode ? { background: '#101820', surface: '#18232D', text: '#F1F5F9', muted: '#B6C2CF', border: '#344454', soft: '#22313D', userBubble: '#263746', accent: '#36B8AD', error: '#FF8A80' } : { background: '#FFFFFF', surface: '#FFFFFF', text: '#172435', muted: '#64748B', border: '#DCE5EF', soft: '#F8FAFC', userBubble: '#EEF2F6', accent: '#087E8B', error: '#B42318' };
   const paperTheme = darkMode ? MD3DarkTheme : MD3LightTheme;
@@ -119,6 +122,62 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
 
   const activeChat = chats.find(chat => chat.id === activeChatId);
   const messages = activeChat?.messages || [];
+
+  // Read-only financial lookup: fixed SELECT statement, parameterized values,
+  // and only rows already present in this account's locally synced database.
+  const readRemittanceContext = async (question: string): Promise<string | null> => {
+    if (!/(حواله|remittance|hawala)/i.test(question)) return null;
+    if (!isAdmin && !allowedModules.includes('remittances')) {
+      return 'دسترسی این حساب به بخش حواله‌ها در مجوزهای برنامه فعال نیست. هیچ رکوردی خوانده نشد.';
+    }
+    if (!isAdmin && !assignedBrokerId) {
+      return 'برای این حساب صراف تعیین‌شده‌ای وجود ندارد؛ بنابراین رکورد حواله‌ای خوانده نشد.';
+    }
+
+    const match = question.match(/حواله(?:‌|\\s+)(?:های|برای|شماره)?\\s*([\\p{L}\\d-]+)/u);
+    const searchTerm = (match?.[1] || '').replace(/[؟?!،,؛;:.]+$/u, '').trim();
+    const like = '%' + searchTerm + '%';
+    const filters = searchTerm
+      ? `(r.sender_name LIKE ? COLLATE NOCASE OR r.receiver_name LIKE ? COLLATE NOCASE
+          OR r.tracking_number LIKE ? COLLATE NOCASE
+          OR sender_customer.name LIKE ? COLLATE NOCASE
+          OR receiver_customer.name LIKE ? COLLATE NOCASE)`
+      : '1=1';
+    const scope = isAdmin ? '' : ' AND r.broker_id = ?';
+    const params: (string | number)[] = searchTerm
+      ? [like, like, like, like, like]
+      : [];
+    if (!isAdmin) params.push(assignedBrokerId as number);
+
+    const rows = await db.getAllAsync<{
+      tracking_number: string; direction: string; sender_name: string; receiver_name: string;
+      sender_customer_name: string; receiver_customer_name: string; amount: number;
+      currency_code: string; payment_amount: number | null; payment_currency_code: string;
+      fee: number | null; fee_currency_code: string; status: string; date: string;
+      broker_name: string | null; note: string | null;
+    }>(
+      `SELECT r.tracking_number, r.direction, r.sender_name, r.receiver_name,
+              COALESCE(sender_customer.name, '') AS sender_customer_name,
+              COALESCE(receiver_customer.name, '') AS receiver_customer_name,
+              r.amount, r.currency_code, r.payment_amount, r.payment_currency_code,
+              r.fee, r.fee_currency_code, r.status, r.date, b.name AS broker_name, r.note
+       FROM remittances r
+       LEFT JOIN customers sender_customer ON sender_customer.id = r.sender_customer_id
+       LEFT JOIN customers receiver_customer ON receiver_customer.id = r.receiver_customer_id
+       LEFT JOIN brokers b ON b.id = r.broker_id
+       WHERE ${filters}${scope}
+       ORDER BY r.date DESC, r.id DESC
+       LIMIT 15`,
+      ...params,
+    );
+
+    if (!rows.length) {
+      return searchTerm
+        ? `جستجوی فقط‌خواندنی حواله با عبارت «${searchTerm}» در داده‌های محلی همگام‌شده انجام شد؛ هیچ رکورد مطابقی پیدا نشد. احتمالاً همگام‌سازی انجام نشده یا نام/شماره متفاوت ثبت شده است. مبلغ یا وضعیت را حدس نزن.`
+        : 'در داده‌های محلی همگام‌شده، حواله‌ای برای نمایش پیدا نشد. مبلغ یا وضعیت را حدس نزن.';
+    }
+    return 'نتیجهٔ جستجوی فقط‌خواندنی جدول حواله‌ها (remittances)؛ این داده‌ها مستقیماً از SQLite محلی برنامه خوانده شده‌اند و فقط همین رکوردها معتبرند:\\n' + JSON.stringify(rows);
+  };
 
   useEffect(() => {
     let active = true;
@@ -455,9 +514,17 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     setBusy(true);
     try {
       const priorMessages = [...messages, userMessage].filter(message => message.content.trim()).slice(-10);
+      const accountingContext = await readRemittanceContext(question);
+      const systemMessages = [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...(accountingContext ? [{
+          role: 'system',
+          content: 'زمینهٔ واقعی حسابداری که از پایگاه داده فقط‌خواندنی برنامه دریافت شده است. فقط با استناد به این داده‌ها پاسخ بده؛ اگر رکوردی نیست، نبودن رکورد را اعلام کن. هرگز از دانش عمومی برای ساختن مبلغ یا وضعیت استفاده نکن.\\n' + accountingContext,
+        }] : []),
+      ];
       const result = await contextRef.current.completion({
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
+          ...systemMessages,
           ...priorMessages.map(message => ({ role: message.role, content: message.content })),
         ],
         n_predict: 512,
