@@ -2984,7 +2984,7 @@ function AppShell() {
    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>3||Math.abs(g.dy)>3,
    onPanResponderGrant:()=>{floatingPosition.setOffset(floatingPosition.__getValue());floatingPosition.setValue({x:0,y:0});},
    onPanResponderMove:Animated.event([null,{dx:floatingPosition.x,dy:floatingPosition.y}],{useNativeDriver:false}),
-   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=floatingPosition.__getValue(),z=floatingLayout.current;const n={x:Math.max(0,Math.min(p.x,Math.max(0,z.width-64))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});}
+   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=floatingPosition.__getValue(),z=floatingLayout.current;const n={x:Math.max(0,Math.min(p.x,Math.max(0,z.width-64))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});},
    onPanResponderTerminate:()=>floatingPosition.flattenOffset(),
   }),[floatingPosition]);
   const syncNow=useContext(CloudSyncContext);
