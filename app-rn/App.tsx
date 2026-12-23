@@ -2968,7 +2968,7 @@ function AppShell() {
      const p=JSON.parse(value);
      if(Number.isFinite(p.x)&&Number.isFinite(p.y)){
       const z=floatingLayout.current;
-      const n={x:Math.max(-32,Math.min(p.x,Math.max(-32,z.width-32))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};
+      const n={x:Math.max(-28,Math.min(p.x,Math.max(-28,z.width-28))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};
       floatingPosition.setValue(n);
       floatingDockSide.current=p.x<=-20?"left":p.x>=z.width-44?"right":null;
       floatingPositionReady.current=true;
@@ -2986,7 +2986,7 @@ function AppShell() {
    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>3||Math.abs(g.dy)>3,
    onPanResponderGrant:()=>{floatingPosition.setOffset(floatingPosition.__getValue());floatingPosition.setValue({x:0,y:0});},
    onPanResponderMove:Animated.event([null,{dx:floatingPosition.x,dy:floatingPosition.y}],{useNativeDriver:false}),
-   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=floatingPosition.__getValue(),z=floatingLayout.current;let x=Math.max(-32,Math.min(p.x,Math.max(-32,z.width-32)));floatingDockSide.current=null;if(x<=20){x=-32;floatingDockSide.current="left";}else if(x>=z.width-88){x=z.width-32;floatingDockSide.current="right";}const n={x,y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});},
+   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=floatingPosition.__getValue(),z=floatingLayout.current;let x=Math.max(-28,Math.min(p.x,Math.max(-28,z.width-28)));floatingDockSide.current=null;if(x<=28){x=-28;floatingDockSide.current="left";}else if(x>=z.width-92){x=z.width-28;floatingDockSide.current="right";}const n={x,y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});},
    onPanResponderTerminate:()=>floatingPosition.flattenOffset(),
   }),[floatingPosition]);
   const syncNow=useContext(CloudSyncContext);
