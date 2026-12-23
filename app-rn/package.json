@@ -37,7 +37,8 @@
     "expo-constants": "~18.0.13",
     "llama.rn": "0.13.0",
     "expo-speech": "~14.0.7",
-    "react-native-sherpa-onnx": "0.4.4"
+    "react-native-sherpa-onnx": "0.4.4",
+    "expo-speech-recognition": "sdk-54"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
