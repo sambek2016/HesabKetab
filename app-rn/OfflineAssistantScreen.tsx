@@ -359,6 +359,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                       {floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور در همه صفحه‌ها'}
                     </Button>
                   )}
+                  {floatingEnabled && <Text style={{ textAlign: 'center', color: palette.accent, lineHeight: 22 }}>آیکن شناور فعال است؛ برای دیدن آن به صفحه دیگری از برنامه برگرد.</Text>}
                   <Text style={{ textAlign: 'right', lineHeight: 23, color: palette.text }}>
                     برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
                   </Text>
