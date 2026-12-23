@@ -9,6 +9,7 @@ on:
       - 'app-rn/package.json'
       - 'app-rn/react-native.config.js'
       - 'app-rn/OfflineAssistantScreen.tsx'
+      - 'app-rn/App.tsx'
   workflow_dispatch:
 
 permissions:
