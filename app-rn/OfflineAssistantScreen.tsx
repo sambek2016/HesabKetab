@@ -353,13 +353,13 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                       icon={floatingEnabled ? 'pin-off-outline' : 'pin'}
                       onPress={onToggleFloating}
                       buttonColor={floatingEnabled ? undefined : '#087E8B'}
-                      textColor={floatingEnabled ? '#087E8B' : '#FFFFFF'}
+                      textColor={floatingEnabled ? palette.accent : (darkMode ? palette.text : '#FFFFFF')}
                       accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'}
                     >
                       {floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور در همه صفحه‌ها'}
                     </Button>
                   )}
-                  <Text style={{ textAlign: 'right', lineHeight: 23, color: '#172435' }}>
+                  <Text style={{ textAlign: 'right', lineHeight: 23, color: palette.text }}>
                     برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
                   </Text>
                   <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
@@ -395,7 +395,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                     <Text style={{ fontSize: 30 }}>✦</Text>
                   </View>
                   <Text variant="titleLarge" style={{ fontWeight: '700', textAlign: 'center' }}>چه کمکی از دستم برمی‌آید؟</Text>
-                  <Text style={{ color: '#64748B', textAlign: 'center', lineHeight: 22 }}>پرسشت را به فارسی، دری یا انگلیسی بنویس.</Text>
+                  <Text style={{ color: palette.muted, textAlign: 'center', lineHeight: 22 }}>پرسشت را به فارسی، دری یا انگلیسی بنویس.</Text>
                 </View>
               )}
               {messages.map((message, index) => (
@@ -428,7 +428,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             </ScrollView>
 
             <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: palette.surface, gap: 7 }}>
-              {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: '#475569' }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
+              {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: palette.muted }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: palette.border, borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: palette.surface }}>
                 <Button compact mode="contained" icon="arrow-up" onPress={sendMessage} disabled={!ready || !draft.trim() || busy} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }} />
                 <TextInput
