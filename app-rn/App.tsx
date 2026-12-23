@@ -1,7 +1,7 @@
 import OfflineAssistantScreen from './OfflineAssistantScreen';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
-import { ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing, PanResponder, Modal } from 'react-native';
+import { ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing, PanResponder, Modal, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -3241,7 +3241,7 @@ function AppShell() {
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
    </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
-    {floatingAssistantEnabled&&<Animated.View {...floatingPanResponder.panHandlers} pointerEvents="auto" style={{position:'absolute',left:0,top:0,width:64,height:64,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],zIndex:9999,elevation:9999}}><PaperFAB icon="robot-happy-outline" color="#FFFFFF" style={{width:56,height:56,backgroundColor:'#087E8B'}} onPress={()=>setFloatingAssistantOpen(true)} accessibilityLabel="بازکردن دستیار شناور"/></Animated.View>}
+    {floatingAssistantEnabled&&<Animated.View {...floatingPanResponder.panHandlers} pointerEvents="auto" style={{position:'absolute',left:0,top:0,width:64,height:64,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],zIndex:9999,elevation:9999}}><Pressable onPress={()=>setFloatingAssistantOpen(true)} accessibilityRole="button" accessibilityLabel="بازکردن دستیار شناور" style={{width:56,height:56,borderRadius:28,backgroundColor:'#087E8B',alignItems:'center',justifyContent:'center',elevation:12,borderWidth:2,borderColor:'#FFFFFF'}}><Icon source="robot-happy-outline" size={29} color="#FFFFFF"/></Pressable></Animated.View>}
     <Modal visible={floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><View style={{width:'100%',height:'88%',maxWidth:620,borderRadius:24,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled}/></View></View></Modal>
   </View>;
 }
