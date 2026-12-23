@@ -7,7 +7,7 @@ import { initLlama } from 'llama.rn';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
-type Props = { onBack: () => void };
+type Props = { onBack: () => void; floatingMode?: boolean; onToggleFloating?: () => void; floatingEnabled?: boolean };
 
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
@@ -28,7 +28,7 @@ const makeChat = (): ChatSession => ({
   messages: [],
 });
 
-export default function OfflineAssistantScreen({ onBack }: Props) {
+export default function OfflineAssistantScreen({ onBack, floatingMode = false, onToggleFloating, floatingEnabled = false }: Props) {
   const [modelExists, setModelExists] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
@@ -306,6 +306,7 @@ export default function OfflineAssistantScreen({ onBack }: Props) {
             titleStyle={{ textAlign: 'right', fontWeight: '700' }}
             subtitleStyle={{ textAlign: 'right' }}
           />
+          {!showHistory && onToggleFloating && <Appbar.Action icon={floatingEnabled ? 'pin' : 'pin-outline'} onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
           {!showHistory && <Appbar.Action icon="history" onPress={() => setShowHistory(true)} accessibilityLabel="گفتگوهای قبلی" />}
           {!showHistory && <Appbar.Action icon="plus" onPress={createNewChat} accessibilityLabel="گفتگوی جدید" />}
         </Appbar.Header>
