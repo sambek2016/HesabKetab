@@ -7,7 +7,7 @@ import { initLlama } from 'llama.rn';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
-type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean };
+type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean; floatingMode?: boolean };
 
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
@@ -28,7 +28,7 @@ const makeChat = (): ChatSession => ({
   messages: [],
 });
 
-export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false }: Props) {
+export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false, floatingMode = false }: Props) {
   const darkMode = useColorScheme() === 'dark';
   const palette = darkMode ? { background: '#101820', surface: '#18232D', text: '#F1F5F9', muted: '#B6C2CF', border: '#344454', soft: '#22313D', userBubble: '#263746', accent: '#36B8AD', error: '#FF8A80' } : { background: '#FFFFFF', surface: '#FFFFFF', text: '#172435', muted: '#64748B', border: '#DCE5EF', soft: '#F8FAFC', userBubble: '#EEF2F6', accent: '#087E8B', error: '#B42318' };
   const paperTheme = darkMode ? MD3DarkTheme : MD3LightTheme;
@@ -299,20 +299,20 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     >
       <View style={{ flex: 1, backgroundColor: palette.background }}>
         <Appbar.Header style={{ backgroundColor: palette.surface, elevation: 0 }}>
-          {showHistory ? (
+          {showHistory && !floatingMode ? (
             <Appbar.BackAction onPress={() => setShowHistory(false)} />
           ) : (
             <Appbar.BackAction onPress={onBack} />
           )}
           <Appbar.Content
-            title={showHistory ? 'گفتگوهای قبلی' : 'دستیار هوشمند'}
+            title={showHistory && !floatingMode ? 'گفتگوهای قبلی' : (floatingMode ? 'گفتگوی هوشمند' : 'دستیار هوشمند')}
             subtitle={ready ? 'Qwen3 · آماده و آفلاین' : 'مدل آفلاین Qwen3'}
             titleStyle={{ textAlign: 'right', fontWeight: '700', color: palette.text }}
             subtitleStyle={{ textAlign: 'right', color: palette.muted }}
           />
-          {!showHistory && onToggleFloating && <Appbar.Action icon={floatingEnabled ? 'pin' : 'pin-outline'} onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
-          {!showHistory && <Appbar.Action icon="history" onPress={() => setShowHistory(true)} accessibilityLabel="گفتگوهای قبلی" />}
-          {!showHistory && <Appbar.Action icon="plus" onPress={createNewChat} accessibilityLabel="گفتگوی جدید" />}
+          {!floatingMode && !showHistory && onToggleFloating && <Appbar.Action icon={floatingEnabled ? 'pin' : 'pin-outline'} onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
+          {!floatingMode && !showHistory && <Appbar.Action icon="history" onPress={() => setShowHistory(true)} accessibilityLabel="گفتگوهای قبلی" />}
+          {!floatingMode && !showHistory && <Appbar.Action icon="plus" onPress={createNewChat} accessibilityLabel="گفتگوی جدید" />
         </Appbar.Header>
 
         {showHistory ? (
@@ -344,10 +344,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         ) : (
           <>
             {!ready && (
-              <Card mode="outlined" style={{ marginHorizontal: 16, marginTop: 10, borderColor: palette.border, backgroundColor: palette.soft }}>
+              <Card mode="outlined" style={{ marginHorizontal: floatingMode ? 10 : 16, marginTop: floatingMode ? 6 : 10, borderColor: palette.border, backgroundColor: palette.soft }}>
                 <Card.Content style={{ gap: 10 }}>
-                  <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700', color: palette.text }}>راه‌اندازی دستیار آفلاین</Text>
-                  {onToggleFloating && (
+                  <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700', color: palette.text }}>{floatingMode ? 'برای گفتگو، مدل را آماده کن' : 'راه‌اندازی دستیار آفلاین'}</Text>
+                  {!floatingMode && onToggleFloating && (
                     <Button
                       mode={floatingEnabled ? 'outlined' : 'contained'}
                       icon={floatingEnabled ? 'pin-off-outline' : 'pin'}
@@ -359,11 +359,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                       {floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور در همه صفحه‌ها'}
                     </Button>
                   )}
-                  {floatingEnabled && <Text style={{ textAlign: 'center', color: palette.accent, lineHeight: 22 }}>آیکن شناور فعال است؛ برای دیدن آن به صفحه دیگری از برنامه برگرد.</Text>}
-                  <Text style={{ textAlign: 'right', lineHeight: 23, color: palette.text }}>
+                  {!floatingMode && floatingEnabled && <Text style={{ textAlign: 'center', color: palette.accent, lineHeight: 22 }}>آیکن شناور فعال است؛ برای دیدن آن به صفحه دیگری از برنامه برگرد.</Text>}
+                  {!floatingMode && <Text style={{ textAlign: 'right', lineHeight: 23, color: palette.text }}>
                     برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
-                  </Text>
-                  <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>
+                  </Text>}
+                  {!floatingMode && <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>حجم مدل: {MODEL_SIZE_LABEL} · فضای خالی پیشنهادی: حداقل ۸ گیگابایت</Text>}
                   {!modelExists ? (
                     <Button mode="contained" icon="download" loading={downloading} disabled={downloading} onPress={downloadModel}>دریافت مدل هوش مصنوعی</Button>
                   ) : (
