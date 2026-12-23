@@ -298,7 +298,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
       <View style={{ flex: 1, backgroundColor: palette.background }}>
-        <Appbar.Header style={{ backgroundColor: palette.surface, elevation: 0 }}>
+        <Appbar.Header style={{ backgroundColor: palette.surface, elevation: 0, height: 52 }}>
           {showHistory && !floatingMode ? (
             <Appbar.BackAction onPress={() => setShowHistory(false)} />
           ) : (
@@ -310,7 +310,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             titleStyle={{ textAlign: 'right', fontWeight: '700', color: palette.text }}
             subtitleStyle={{ textAlign: 'right', color: palette.muted }}
           />
-          {!floatingMode && !showHistory && onToggleFloating && <Appbar.Action icon={floatingEnabled ? 'pin' : 'pin-outline'} onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
+          {!floatingMode && !showHistory && onToggleFloating && <Appbar.Action icon="robot-outline" onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
           {!floatingMode && !showHistory && <Appbar.Action icon="history" onPress={() => setShowHistory(true)} accessibilityLabel="گفتگوهای قبلی" />}
           {!floatingMode && !showHistory && <Appbar.Action icon="plus" onPress={createNewChat} accessibilityLabel="گفتگوی جدید" />}
         </Appbar.Header>
@@ -347,19 +347,6 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
               <Card mode="outlined" style={{ marginHorizontal: floatingMode ? 10 : 16, marginTop: floatingMode ? 6 : 10, borderColor: palette.border, backgroundColor: palette.soft }}>
                 <Card.Content style={{ gap: 10 }}>
                   <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700', color: palette.text }}>{floatingMode ? 'برای گفتگو، مدل را آماده کن' : 'راه‌اندازی دستیار آفلاین'}</Text>
-                  {!floatingMode && onToggleFloating && (
-                    <Button
-                      mode={floatingEnabled ? 'outlined' : 'contained'}
-                      icon={floatingEnabled ? 'pin-off-outline' : 'pin'}
-                      onPress={onToggleFloating}
-                      buttonColor={floatingEnabled ? undefined : '#087E8B'}
-                      textColor={floatingEnabled ? palette.accent : (darkMode ? palette.text : '#FFFFFF')}
-                      accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'}
-                    >
-                      {floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور در همه صفحه‌ها'}
-                    </Button>
-                  )}
-                  {!floatingMode && floatingEnabled && <Text style={{ textAlign: 'center', color: palette.accent, lineHeight: 22 }}>آیکن شناور فعال است؛ برای دیدن آن به صفحه دیگری از برنامه برگرد.</Text>}
                   {!floatingMode && <Text style={{ textAlign: 'right', lineHeight: 23, color: palette.text }}>
                     برای شروع گفتگو، مدل Qwen3 را یک‌بار دریافت و سپس روی گوشی بارگذاری کن. بعد از آن برای گفتگو به اینترنت نیاز نیست.
                   </Text>}
@@ -386,7 +373,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             <ScrollView
               ref={scrollRef}
               style={{ flex: 1 }}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 20, flexGrow: 1, gap: 18 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 20, flexGrow: 1, gap: 18 }}
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
             >
