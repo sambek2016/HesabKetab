@@ -1,7 +1,7 @@
 import OfflineAssistantScreen from './OfflineAssistantScreen';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
-import { ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing } from 'react-native';
+import { ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing, PanResponder, Modal } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -2953,6 +2953,32 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
 
 function AppShell() {
   const db=useSQLiteContext();
+  const [floatingAssistantEnabled,setFloatingAssistantEnabled]=useState(false);
+  const [floatingAssistantOpen,setFloatingAssistantOpen]=useState(false);
+  const floatingPosition=useRef(new Animated.ValueXY({x:280,y:500})).current;
+  const floatingLayout=useRef({width:360,height:760});
+  const floatingPositionReady=useRef(false);
+  useEffect(()=>{
+   let alive=true;
+   void SecureStore.getItemAsync('offline_ai_floating_enabled_v1').then(value=>{if(alive)setFloatingAssistantEnabled(value==='true');}).catch(()=>{});
+   void SecureStore.getItemAsync('offline_ai_floating_position_v1').then(value=>{
+    if(!alive||!value)return;
+    try{const p=JSON.parse(value);if(Number.isFinite(p.x)&&Number.isFinite(p.y)){floatingPosition.setValue({x:p.x,y:p.y});floatingPositionReady.current=true;}}catch{}
+   }).catch(()=>{});
+   return()=>{alive=false;};
+  },[floatingPosition]);
+  const toggleFloatingAssistant=async()=>{
+   const next=!floatingAssistantEnabled;setFloatingAssistantEnabled(next);
+   try{await SecureStore.setItemAsync('offline_ai_floating_enabled_v1',next?'true':'false');}catch{}
+  };
+  const floatingPanResponder=useMemo(()=>PanResponder.create({
+   onStartShouldSetPanResponder:()=>true,
+   onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>3||Math.abs(g.dy)>3,
+   onPanResponderGrant:()=>{floatingPosition.setOffset(floatingPosition.__getValue());floatingPosition.setValue({x:0,y:0});},
+   onPanResponderMove:Animated.event([null,{dx:floatingPosition.x,dy:floatingPosition.y}],{useNativeDriver:false}),
+   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=floatingPosition.__getValue(),z=floatingLayout.current;const n={x:Math.max(0,Math.min(p.x,Math.max(0,z.width-64))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});},
+   onPanResponderTerminate:()=>floatingPosition.flattenOffset(),
+  }),[floatingPosition]);
   const syncNow=useContext(CloudSyncContext);
   const [screen,setScreenState]=useState<ModuleKey|null>(null);
   const screenHistory=useRef<ModuleKey[]>([]);
@@ -3170,7 +3196,7 @@ function AppShell() {
    if(key==='settings')return allowedModules.some(module=>['settings','backup','pinSettings','support','appearance'].includes(module));
    return allowedModules.includes(key);
   };
-  return <View style={styles.root}>
+  return <View style={styles.root} onLayout={event=>{const {width,height}=event.nativeEvent.layout;floatingLayout.current={width,height};if(!floatingPositionReady.current){floatingPosition.setValue({x:Math.max(0,width-76),y:Math.max(0,height-190)});floatingPositionReady.current=true;}}}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
    {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='assistant'?<OfflineAssistantScreen onBack={goBack}/> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId||''} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} allowedModules={allowedModules}/> :
     screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
@@ -3197,6 +3223,8 @@ function AppShell() {
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
    </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
+    {floatingAssistantEnabled&&screen!=='assistant'&&<Animated.View {...floatingPanResponder.panHandlers} style={{position:'absolute',left:0,top:0,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],zIndex:40,elevation:12}}><PaperFAB icon="robot-happy-outline" color="#FFFFFF" style={{backgroundColor:'#087E8B'}} onPress={()=>setFloatingAssistantOpen(true)} accessibilityLabel="بازکردن دستیار شناور"/></Animated.View>}
+    <Modal visible={floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><View style={{width:'100%',height:'88%',maxWidth:620,borderRadius:24,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} floatingMode onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled}/></View></View></Modal>
   </View>;
 }
 
