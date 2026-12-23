@@ -396,7 +396,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     <PaperProvider theme={paperTheme}>
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: palette.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
       <View style={{ flex: 1, backgroundColor: palette.background }}>
