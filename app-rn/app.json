@@ -55,6 +55,13 @@
             "com.google.android.tts"
           ]
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "اجازه دهید حساب‌کتاب برای تبدیل گفتار فارسی به متن از میکروفون استفاده کند.",
+          "recordAudioAndroid": true
+        }
       ]
     ],
     "icon": "./assets/icon.png",
