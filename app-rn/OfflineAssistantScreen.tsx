@@ -22,6 +22,22 @@ const SYSTEM_PROMPT = [
   'برای پاسخ‌های عمومی کوتاه و دقیق باش. /no_think',
 ].join('\\n');
 
+const cleanAssistantText = (raw: string): string => {
+  let text = raw;
+  while (true) {
+    const open = text.search(/<think>/i);
+    if (open < 0) break;
+    const closeMatch = /<\/think>/i.exec(text.slice(open + 7));
+    if (!closeMatch || closeMatch.index === undefined) {
+      text = text.slice(0, open);
+      break;
+    }
+    const close = open + 7 + closeMatch.index;
+    text = text.slice(0, open) + text.slice(close + closeMatch[0].length);
+  }
+  return text.replace(/<\/?think>/gi, '').trim();
+};
+
 const makeChat = (): ChatSession => ({
   id: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8),
   title: 'گفتگوی جدید',
@@ -368,7 +384,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           if (chat.id !== chatId) return chat;
           const copy = [...chat.messages];
           const last = copy[copy.length - 1];
-          if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: last.content + data.token };
+          if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: cleanAssistantText(last.content + data.token) };
           return { ...chat, messages: copy, updatedAt: Date.now() };
         }));
       });
@@ -376,7 +392,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         if (chat.id !== chatId) return chat;
         const copy = [...chat.messages];
         const last = copy[copy.length - 1];
-        if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: result.text || last.content || 'پاسخی تولید نشد.' };
+        if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: cleanAssistantText(result.text || last.content || 'پاسخی تولید نشد.') };
         return { ...chat, messages: copy, updatedAt: Date.now() };
       }));
     } catch (e: any) {
@@ -502,7 +518,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   }}
                 >
                   <Text style={{ textAlign: 'right', lineHeight: 27, fontSize: 15 }}>
-                    {message.content || (busy ? 'در حال فکر کردن…' : '')}
+                    {message.role === 'assistant' ? cleanAssistantText(message.content) || (busy ? 'در حال فکر کردن…' : '') : message.content || (busy ? 'در حال فکر کردن…' : '')}
                   </Text>
                   {message.role === 'assistant' && !!message.content.trim() && (
                     <View style={{ alignSelf: 'flex-end', marginTop: 2 }}>
