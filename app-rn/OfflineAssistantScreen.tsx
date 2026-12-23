@@ -24,7 +24,7 @@ const SYSTEM_PROMPT = [
   'اگر زمینه اعلام کرد رکوردی پیدا نشد یا دسترسی وجود ندارد، همان را صریح بگو و اطلاعات ساختگی نساز.',
   'هیچ‌گاه ادعا نکن معامله‌ای ثبت، ویرایش یا حذف کرده‌ای.',
   'برای پاسخ‌های عمومی کوتاه و دقیق باش. /no_think',
-].join('\\n');
+].join('\n');
 
 const cleanAssistantText = (raw: string): string => {
   let text = raw;
@@ -134,7 +134,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return 'برای این حساب صراف تعیین‌شده‌ای وجود ندارد؛ بنابراین رکورد حواله‌ای خوانده نشد.';
     }
 
-    const match = question.match(/حواله(?:‌|\\s+)(?:های|برای|شماره)?\\s*([\\p{L}\\d-]+)/u);
+    const match = question.match(/حواله(?:‌|\s+)(?:های|برای|شماره)?\s*([\p{L}\d-]+)/u);
     const searchTerm = (match?.[1] || '').replace(/[؟?!،,؛;:.]+$/u, '').trim();
     const like = '%' + searchTerm + '%';
     const filters = searchTerm
@@ -176,7 +176,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         ? `جستجوی فقط‌خواندنی حواله با عبارت «${searchTerm}» در داده‌های محلی همگام‌شده انجام شد؛ هیچ رکورد مطابقی پیدا نشد. احتمالاً همگام‌سازی انجام نشده یا نام/شماره متفاوت ثبت شده است. مبلغ یا وضعیت را حدس نزن.`
         : 'در داده‌های محلی همگام‌شده، حواله‌ای برای نمایش پیدا نشد. مبلغ یا وضعیت را حدس نزن.';
     }
-    return 'نتیجهٔ جستجوی فقط‌خواندنی جدول حواله‌ها (remittances)؛ این داده‌ها مستقیماً از SQLite محلی برنامه خوانده شده‌اند و فقط همین رکوردها معتبرند:\\n' + JSON.stringify(rows);
+    return 'نتیجهٔ جستجوی فقط‌خواندنی جدول حواله‌ها (remittances)؛ این داده‌ها مستقیماً از SQLite محلی برنامه خوانده شده‌اند و فقط همین رکوردها معتبرند:\n' + JSON.stringify(rows);
   };
 
   useEffect(() => {
@@ -519,7 +519,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         { role: 'system', content: SYSTEM_PROMPT },
         ...(accountingContext ? [{
           role: 'system',
-          content: 'زمینهٔ واقعی حسابداری که از پایگاه داده فقط‌خواندنی برنامه دریافت شده است. فقط با استناد به این داده‌ها پاسخ بده؛ اگر رکوردی نیست، نبودن رکورد را اعلام کن. هرگز از دانش عمومی برای ساختن مبلغ یا وضعیت استفاده نکن.\\n' + accountingContext,
+          content: 'زمینهٔ واقعی حسابداری که از پایگاه داده فقط‌خواندنی برنامه دریافت شده است. فقط با استناد به این داده‌ها پاسخ بده؛ اگر رکوردی نیست، نبودن رکورد را اعلام کن. هرگز از دانش عمومی برای ساختن مبلغ یا وضعیت استفاده نکن.\n' + accountingContext,
         }] : []),
       ];
       const result = await contextRef.current.completion({
