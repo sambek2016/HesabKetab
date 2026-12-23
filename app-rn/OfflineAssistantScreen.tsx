@@ -581,7 +581,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             titleStyle={{ textAlign: 'right', fontWeight: '700', color: palette.text }}
             subtitleStyle={{ textAlign: 'right', color: palette.muted }}
           />
-          {!floatingMode && !showHistory && onToggleFloating && <Appbar.Action icon="robot-outline" onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
+          {!floatingMode && !showHistory && onToggleFloating && <Appbar.Action icon={floatingEnabled ? 'robot-happy-outline' : 'robot-outline'} iconColor={floatingEnabled ? '#087E8B' : '#64748B'} onPress={onToggleFloating} accessibilityLabel={floatingEnabled ? 'خاموش‌کردن آیکن شناور' : 'فعال‌کردن آیکن شناور'} />}
           {!floatingMode && !showHistory && <Appbar.Action icon="history" onPress={() => setShowHistory(true)} accessibilityLabel="گفتگوهای قبلی" />}
           {!floatingMode && !showHistory && <Appbar.Action icon="plus" onPress={createNewChat} accessibilityLabel="گفتگوی جدید" />}
         </Appbar.Header>
