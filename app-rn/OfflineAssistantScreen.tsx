@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
+import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Speech from 'expo-speech';
@@ -53,6 +53,22 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const modelDirectory = (FileSystem.documentDirectory || '') + 'offline-ai/';
   const modelPath = modelDirectory + MODEL_NAME;
   const historyPath = modelDirectory + 'chat-history.json';
+  const downloadResumePath = modelPath + '.resume.json';
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', async state => {
+      const task = downloadRef.current;
+      if (state === 'active' || !task) return;
+      try {
+        const snapshot = await task.pauseAsync();
+        await FileSystem.writeAsStringAsync(downloadResumePath, JSON.stringify(snapshot));
+        setError('دانلود موقتاً متوقف شد؛ با برگشت به برنامه می‌توانی از همان‌جا ادامه بدهی.');
+      } catch {
+        // Keep the partial model file; a later retry can still inspect its saved state.
+      }
+    });
+    return () => subscription.remove();
+  }, []);
   useEffect(() => {
     const startListener = ExpoSpeechRecognitionModule.addListener('start', () => setVoiceListening(true));
     const endListener = ExpoSpeechRecognitionModule.addListener('end', () => setVoiceListening(false));
@@ -167,33 +183,60 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (downloading) return;
     setError('');
     setDownloading(true);
-    setDownloadProgress(0);
     try {
       if (!FileSystem.documentDirectory) throw new Error('فضای ذخیره‌سازی برنامه در دسترس نیست.');
       await FileSystem.makeDirectoryAsync(modelDirectory, { intermediates: true });
       const tempPath = modelPath + '.part';
-      const oldTemp = await FileSystem.getInfoAsync(tempPath);
-      if (oldTemp.exists) await FileSystem.deleteAsync(tempPath, { idempotent: true });
+      let savedSnapshot: any = null;
+      const savedInfo = await FileSystem.getInfoAsync(downloadResumePath);
+      if (savedInfo.exists) {
+        try {
+          savedSnapshot = JSON.parse(await FileSystem.readAsStringAsync(downloadResumePath));
+        } catch {
+          savedSnapshot = null;
+        }
+      }
+      const partialInfo = await FileSystem.getInfoAsync(tempPath);
+      if (savedSnapshot?.resumeData && partialInfo.exists && (partialInfo.size || 0) > 0) {
+        setDownloadProgress(Math.min(99, Math.floor((partialInfo.size || 0) / 5_030_000_000 * 100)));
+      } else {
+        setDownloadProgress(0);
+      }
       const task = FileSystem.createDownloadResumable(
         MODEL_URL,
         tempPath,
         { headers: { 'Cache-Control': 'no-cache' } },
         progress => {
           const total = progress.totalBytesExpectedToWrite;
-          if (total > 0) setDownloadProgress(Math.min(100, Math.round(progress.totalBytesWritten / total * 100)));
+          if (total > 0) setDownloadProgress(Math.min(99, Math.round(progress.totalBytesWritten / total * 100)));
         },
+        savedSnapshot?.resumeData || undefined,
       );
       downloadRef.current = task;
-      const result = await task.downloadAsync();
-      downloadRef.current = null;
-      if (!result || result.status < 200 || result.status >= 300) throw new Error('دریافت فایل مدل کامل نشد.');
+      const result = savedSnapshot?.resumeData
+        ? await task.resumeAsync()
+        : await task.downloadAsync();
+      if (!result || result.status < 200 || result.status >= 300) {
+        throw new Error('دانلود متوقف شد. فایل دریافت‌شده حفظ شده؛ دوباره دکمه دریافت را بزن تا ادامه پیدا کند.');
+      }
       const info = await FileSystem.getInfoAsync(tempPath);
-      if (!info.exists || (info.size || 0) < 4_000_000_000) throw new Error('حجم فایل دریافت‌شده درست نیست؛ لطفاً دوباره تلاش کن.');
+      if (!info.exists || (info.size || 0) < 4_000_000_000) throw new Error('حجم فایل دریافت‌شده کامل نیست؛ فایل ناقص حفظ شده است. دوباره تلاش کن.');
       await FileSystem.moveAsync({ from: tempPath, to: modelPath });
+      const resumeInfo = await FileSystem.getInfoAsync(downloadResumePath);
+      if (resumeInfo.exists) await FileSystem.deleteAsync(downloadResumePath, { idempotent: true });
       setModelExists(true);
       setDownloadProgress(100);
     } catch (e: any) {
-      setError(e?.message || 'دریافت مدل ناموفق بود. اتصال اینترنت و فضای خالی گوشی را بررسی کن.');
+      const task = downloadRef.current;
+      if (task) {
+        try {
+          const snapshot = await task.pauseAsync();
+          await FileSystem.writeAsStringAsync(downloadResumePath, JSON.stringify(snapshot));
+        } catch {
+          // A transport failure may already have closed the native task.
+        }
+      }
+      setError('اتصال دانلود قطع شد یا ناپایدار بود. فایل ناقص نگه‌داری شده؛ دوباره «دریافت مدل هوش مصنوعی» را بزن تا از نقطه ذخیره‌شده ادامه یابد. ' + (e?.message || ''));
     } finally {
       downloadRef.current = null;
       setDownloading(false);
