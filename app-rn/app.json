@@ -45,18 +45,6 @@
         }
       ],
       [
-        "expo-speech-recognition",
-        {
-          "microphonePermission": "اجازه دهید حساب‌کتاب برای تبدیل گفتار به متن از میکروفون استفاده کند.",
-          "speechRecognitionPermission": "اجازه دهید حساب‌کتاب گفتار شما را به متن تبدیل کند.",
-          "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.as",
-            "com.google.android.tts"
-          ]
-        }
-      ],
-      [
         "expo-audio",
         {
           "microphonePermission": "اجازه دهید حساب‌کتاب برای تبدیل گفتار فارسی به متن از میکروفون استفاده کند.",
