@@ -3011,7 +3011,7 @@ function AppShell() {
 
   // Push v2: a fresh Android channel avoids stale channel settings from older APKs.
   useEffect(()=>{
-   if(!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid))return;
+   if(Constants.executionEnvironment==='storeClient'||!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid))return;
    let alive=true;
    let registering=false;
    let retryTimer: ReturnType<typeof setInterval>|undefined;
@@ -3075,6 +3075,7 @@ function AppShell() {
    };
   },[currentUserId,employeeBrokerUuid,isAdmin]);
   useEffect(()=>{
+   if(Constants.executionEnvironment==='storeClient')return;
    const received=Notifications.addNotificationReceivedListener(notification=>{
     console.info('Push v2 received',notification.request.content.data?.eventType??'event');
    });
