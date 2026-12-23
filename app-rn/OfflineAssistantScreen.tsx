@@ -298,7 +298,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
       <View style={{ flex: 1, backgroundColor: palette.background }}>
-        <Appbar.Header style={{ backgroundColor: palette.surface, elevation: 0, height: 52 }}>
+        <Appbar.Header statusBarHeight={0} style={{ backgroundColor: palette.surface, elevation: 0, height: 52, minHeight: 52 }}>
           {showHistory && !floatingMode ? (
             <Appbar.BackAction onPress={() => setShowHistory(false)} />
           ) : (
