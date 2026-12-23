@@ -42,6 +42,18 @@
           "forceCxx20": true,
           "enableOpenCL": true
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "اجازه دهید حساب‌کتاب برای تبدیل گفتار به متن از میکروفون استفاده کند.",
+          "speechRecognitionPermission": "اجازه دهید حساب‌کتاب گفتار شما را به متن تبدیل کند.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as",
+            "com.google.android.tts"
+          ]
+        }
       ]
     ],
     "icon": "./assets/icon.png",
