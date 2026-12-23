@@ -2967,7 +2967,7 @@ function AppShell() {
      const p=JSON.parse(value);
      if(Number.isFinite(p.x)&&Number.isFinite(p.y)){
       const z=floatingLayout.current;
-      const n={x:Math.max(0,Math.min(p.x,Math.max(0,z.width-64))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};
+      const n={x:Math.max(-32,Math.min(p.x,Math.max(-32,z.width-32))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};
       floatingPosition.setValue(n);
       floatingPositionReady.current=true;
      }
@@ -2984,7 +2984,7 @@ function AppShell() {
    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>3||Math.abs(g.dy)>3,
    onPanResponderGrant:()=>{floatingPosition.setOffset(floatingPosition.__getValue());floatingPosition.setValue({x:0,y:0});},
    onPanResponderMove:Animated.event([null,{dx:floatingPosition.x,dy:floatingPosition.y}],{useNativeDriver:false}),
-   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=floatingPosition.__getValue(),z=floatingLayout.current;const n={x:Math.max(0,Math.min(p.x,Math.max(0,z.width-64))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});},
+   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=floatingPosition.__getValue(),z=floatingLayout.current;let x=Math.max(-32,Math.min(p.x,Math.max(-32,z.width-32)));if(x<=20)x=-32;else if(x>=z.width-88)x=z.width-32;const n={x,y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});},
    onPanResponderTerminate:()=>floatingPosition.flattenOffset(),
   }),[floatingPosition]);
   const syncNow=useContext(CloudSyncContext);
@@ -3210,7 +3210,7 @@ function AppShell() {
    floatingLayout.current={width,height};
    const current=floatingPosition.__getValue();
    const next=floatingPositionReady.current
-    ? {x:Math.max(0,Math.min(current.x,Math.max(0,width-64))),y:Math.max(0,Math.min(current.y,Math.max(0,height-64)))}
+    ? {x:Math.max(-32,Math.min(current.x,Math.max(-32,width-32))),y:Math.max(0,Math.min(current.y,Math.max(0,height-64)))}
     : {x:Math.max(0,width-76),y:Math.max(0,height-190)};
    floatingPosition.setValue(next);
    floatingPositionReady.current=true;
@@ -3241,7 +3241,7 @@ function AppShell() {
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
    </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
-    {floatingAssistantEnabled&&<Portal><Animated.View {...floatingPanResponder.panHandlers} pointerEvents="box-none" style={{position:'absolute',left:0,top:0,width:64,height:64,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],zIndex:99999,elevation:99999}}><Pressable onPress={()=>setFloatingAssistantOpen(true)} accessibilityRole="button" accessibilityLabel="بازکردن دستیار شناور" style={{width:56,height:56,borderRadius:28,backgroundColor:'#087E8B',alignItems:'center',justifyContent:'center',elevation:24,borderWidth:2,borderColor:'#FFFFFF'}}><Icon source="robot-happy-outline" size={29} color="#FFFFFF"/></Pressable></Animated.View></Portal>}
+    {floatingAssistantEnabled&&<Portal><Animated.View {...floatingPanResponder.panHandlers} pointerEvents="box-none" style={{position:'absolute',left:0,top:0,width:64,height:64,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],zIndex:99999,elevation:99999}}><Pressable onPress={()=>{const p=floatingPosition.__getValue(),z=floatingLayout.current;if(p.x<=-20){const n={x:8,y:p.y};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});return;}if(p.x>=z.width-44){const n={x:Math.max(0,z.width-72),y:p.y};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});return;}setFloatingAssistantOpen(true);}} accessibilityRole="button" accessibilityLabel="بازکردن یا آشکارکردن دستیار شناور" style={{width:56,height:56,borderRadius:28,backgroundColor:'#087E8B',alignItems:'center',justifyContent:'center',elevation:24,borderWidth:2,borderColor:'#FFFFFF'}}><Icon source="robot-happy-outline" size={29} color="#FFFFFF"/></Pressable></Animated.View></Portal>}
     <Modal visible={floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><View style={{width:'100%',height:'88%',maxWidth:620,borderRadius:24,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled}/></View></View></Modal>
   </View>;
 }
