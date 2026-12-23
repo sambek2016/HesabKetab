@@ -4,7 +4,6 @@ import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Speech from 'expo-speech';
-import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { initLlama } from 'llama.rn';
 import { useSQLiteContext } from 'expo-sqlite';
 
@@ -65,7 +64,6 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
-  const [voiceListening, setVoiceListening] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
@@ -96,29 +94,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     });
     return () => subscription.remove();
   }, []);
-  useEffect(() => {
-    const startListener = ExpoSpeechRecognitionModule.addListener('start', () => setVoiceListening(true));
-    const endListener = ExpoSpeechRecognitionModule.addListener('end', () => setVoiceListening(false));
-    const resultListener = ExpoSpeechRecognitionModule.addListener('result', event => {
-      const transcript = event.results?.[0]?.transcript?.trim();
-      if (transcript) setDraft(transcript);
-    });
-    const errorListener = ExpoSpeechRecognitionModule.addListener('error', event => {
-      setVoiceListening(false);
-      if (event.error === 'language-not-supported' || event.error === 'not-allowed') {
-        setError('تشخیص گفتار آفلاین فارسی روی گوشی آماده نیست. زبان فارسی را در تنظیمات تشخیص گفتار آفلاین اندروید نصب کن.');
-      } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
-        setError('میکروفون یا سرویس تشخیص گفتار در دسترس نیست. اجازه میکروفون و سرویس گفتار گوشی را بررسی کن.');
-      }
-    });
-    return () => {
-      startListener.remove();
-      endListener.remove();
-      resultListener.remove();
-      errorListener.remove();
-      ExpoSpeechRecognitionModule.abort();
-    };
-  }, []);
+
 
   const activeChat = chats.find(chat => chat.id === activeChatId);
   const messages = activeChat?.messages || [];
@@ -458,38 +434,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     }
   };
 
-  const toggleVoiceInput = async () => {
-    if (voiceListening) {
-      ExpoSpeechRecognitionModule.stop();
-      return;
-    }
-    setError('');
-    try {
-      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-        setError('سرویس تشخیص گفتار در گوشی فعال نیست. سرویس Speech Recognition اندروید را فعال کن.');
-        return;
-      }
-      if (!ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
-        setError('این نسخه اندروید تشخیص گفتار کاملاً آفلاین را پشتیبانی نمی‌کند.');
-        return;
-      }
-      const permission = await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync();
-      if (!permission.granted) {
-        setError('اجازه استفاده از میکروفون داده نشد. از تنظیمات گوشی اجازه میکروفون را فعال کن.');
-        return;
-      }
-      ExpoSpeechRecognitionModule.start({
-        lang: 'fa-IR',
-        interimResults: true,
-        continuous: false,
-        maxAlternatives: 1,
-        requiresOnDeviceRecognition: true,
-      });
-    } catch {
-      setVoiceListening(false);
-      setError('شروع میکروفون ممکن نشد. سرویس تشخیص گفتار و بسته زبان فارسی آفلاین را بررسی کن.');
-    }
-  };
+
 
   const sendMessage = async () => {
     const question = draft.trim();
@@ -649,7 +594,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                     <View style={{ gap: 6 }}>
                       <Text style={{ textAlign: 'center' }}>{downloadProgress}٪</Text>
                       <View style={{ height: 7, borderRadius: 8, backgroundColor: '#D7E0EA', overflow: 'hidden' }}>
-                        <View style={{ height: 7, width: downloadProgress + '%', backgroundColor: '#087E8B' }} />
+                        <View style={{ height: 7, width: (downloadProgress + '%') as `${number}%`, backgroundColor: '#087E8B' }} />
                       </View>
                       <Text variant="bodySmall" style={{ textAlign: 'right' }}>دانلود چند گیگابایتی است؛ تا پایان دریافت، برنامه را نبند.</Text>
                     </View>
@@ -707,8 +652,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: palette.surface, gap: 7 }}>
               {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: palette.muted }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: palette.border, borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: palette.surface }}>
-                <Button compact mode="contained" icon="arrow-up" onPress={sendMessage} disabled={!ready || !draft.trim() || busy} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }} />
-                <Button compact mode={voiceListening ? "contained" : "outlined"} icon={voiceListening ? "stop" : "microphone"} onPress={() => void toggleVoiceInput()} disabled={busy && !voiceListening} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }} />
+                <Button compact mode="contained" icon="arrow-up" onPress={sendMessage} disabled={!ready || !draft.trim() || busy} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }}>ارسال</Button>
+
                 <TextInput
                   mode="flat"
                   value={draft}
@@ -723,8 +668,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   onSubmitEditing={() => { if (ready && draft.trim() && !busy) void sendMessage(); }}
                 />
               </View>
-              <Text variant="bodySmall" style={{ textAlign: 'center', color: '#64748B', fontSize: 11, color: palette.muted }}>
-                سابقه گفتگو روی همین گوشی ذخیره می‌شود · ورودی گفتار فارسی با میکروفون · پخش پاسخ فارسی آفلاین
+              <Text variant="bodySmall" style={{ textAlign: 'center', fontSize: 11, color: palette.muted }}>
+                سابقه گفتگو روی همین گوشی ذخیره می‌شود · پخش پاسخ فارسی آفلاین
               </Text>
             </View>
           </>
