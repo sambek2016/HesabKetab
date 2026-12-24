@@ -6,7 +6,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
 import { calculateWeightedFxProfit } from './accounting';
-import { initWhisper } from 'whisper.rn';
+import { initWhisper } from 'whisper.rn/index';
 import { useSQLiteContext } from 'expo-sqlite';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
