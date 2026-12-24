@@ -68,6 +68,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [loadingModel, setLoadingModel] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [responsePhase, setResponsePhase] = useState('');
+  const [responseTiming, setResponseTiming] = useState('');
   const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
@@ -754,9 +756,16 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       updatedAt: Date.now(),
     } : chat));
     setBusy(true);
+    setResponseTiming('');
+    setResponsePhase('در حال خواندن اطلاعات لازم…');
+    const requestStartedAt = Date.now();
     try {
       const priorMessages = [...messages, userMessage].filter(message => message.content.trim()).slice(-10);
       const accountingContext = await readRemittanceContext(question);
+      const accountingReadMs = Date.now() - requestStartedAt;
+      setResponsePhase('در حال آماده‌سازی و تولید پاسخ…');
+      const generationStartedAt = Date.now();
+      let firstTokenMs: number | null = null;
       const systemMessages = [
         { role: 'system', content: SYSTEM_PROMPT },
         ...(accountingContext ? [{
@@ -775,6 +784,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         top_p: 0.8,
         stop: ['<|im_end|>', '<|endoftext|>', '<|end|>'],
       }, (data: any) => {
+        if (data?.token) {
+          if (firstTokenMs === null) firstTokenMs = Date.now() - generationStartedAt;
+          setResponsePhase('در حال نوشتن پاسخ…');
+        }
         if (data?.token) setChats(current => current.map(chat => {
           if (chat.id !== chatId) return chat;
           const copy = [...chat.messages];
@@ -790,15 +803,20 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: cleanAssistantText(result.text || last.content || 'پاسخی تولید نشد.') };
         return { ...chat, messages: copy, updatedAt: Date.now() };
       }));
+      const generationMs = Date.now() - generationStartedAt;
+      const firstTokenLabel = firstTokenMs === null ? 'نامشخص' : `${(firstTokenMs / 1000).toFixed(1)} ثانیه`;
+      setResponseTiming(`خواندن داده: ${(accountingReadMs / 1000).toFixed(1)} ثانیه · شروع پاسخ: ${firstTokenLabel} · تولید: ${(generationMs / 1000).toFixed(1)} ثانیه`);
       if (speakReply && result.text) void speakMessage(cleanAssistantText(result.text), -1);
     } catch (e: any) {
       setError(e?.message || 'تولید پاسخ با خطا روبه‌رو شد.');
+      setResponsePhase('');
       setChats(current => current.map(chat => chat.id === chatId ? {
         ...chat,
         messages: chat.messages.filter((message, index) => !(index === chat.messages.length - 1 && message.role === 'assistant' && !message.content)),
       } : chat));
     } finally {
       setBusy(false);
+      setResponsePhase('');
     }
   };
 
@@ -952,7 +970,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   )}
                 </View>
               ))}
-              {busy && <ActivityIndicator style={{ alignSelf: 'flex-end' }} />}
+              {busy && <View style={{ alignSelf: 'flex-end', alignItems: 'flex-end', gap: 4 }}><ActivityIndicator /><Text variant="bodySmall" style={{ color: palette.muted }}>{responsePhase || 'در حال پردازش…'}</Text></View>}
+              {!!responseTiming && <Text variant="bodySmall" style={{ color: palette.muted, textAlign: 'right' }}>{responseTiming}</Text>}
               {!!error && <Text style={{ color: palette.error, textAlign: 'right', lineHeight: 22 }}>{error}</Text>}
             </ScrollView>
 
