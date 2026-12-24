@@ -1715,6 +1715,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    const eligible=pending.filter(item=>allowed.includes(item.source_table));
+   const manualRemittanceIds=new Set((await db.getAllAsync<{id:number}>("SELECT id FROM remittances WHERE trim(COALESCE(tracking_number,''))<>''")).map(x=>String(x.id)));
+   eligible.sort((a,b)=>{
+    const priority=(item:any)=>item.source_table!=='remittances'?1:(manualRemittanceIds.has(String(item.local_id))?0:2);
+    return priority(a)-priority(b);
+   });
    const relationMap:Record<string,Record<string,string>>={
     customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
     exchange_transactions:{customer_id:'customers'},account_transactions:{customer_id:'customers'},
@@ -1896,6 +1901,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(parentCustomer?.broker_uuid)recordBrokerUuid=parentCustomer.broker_uuid;
       else if(parentCustomer?.owner_user_id)recordBrokerUuid=ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null;
      }
+    }
+    if(item.source_table==='remittances'&&!String(row.tracking_number||'').trim()){
+     if(!recordBrokerUuid)throw new Error('هویت مرکزی صراف برای شماره‌گذاری حوالهٔ آفلاین مشخص نیست.');
+     const reservationKey='remittance-sync-reservation-'+String(recordBrokerUuid).replace(/[^a-zA-Z0-9._-]/g,'_')+'-'+String(row.id);
+     let assignedNumber=await SecureStore.getItemAsync(reservationKey);
+     if(!assignedNumber||!assignedNumber.trim()){
+      const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:recordBrokerUuid});
+      if(reserveError)throw new Error('شماره‌گذاری حوالهٔ آفلاین ناموفق بود: '+reserveError.message);
+      if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور برای حوالهٔ آفلاین نمبر برنگرداند.');
+      assignedNumber=String(reserved).trim();
+      await SecureStore.setItemAsync(reservationKey,assignedNumber,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+     }
+     await db.runAsync("UPDATE remittances SET tracking_number=? WHERE id=? AND trim(COALESCE(tracking_number,''))=''",assignedNumber,Number(row.id));
+     const persisted=await db.getFirstAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE id=?',Number(row.id));
+     if(!persisted?.tracking_number?.trim())throw new Error('نمبر رسمی حواله در گوشی ذخیره نشد؛ همگام‌سازی دوباره تلاش خواهد شد.');
+     row.tracking_number=persisted.tracking_number;
+     syncPayload={...syncPayload,tracking_number:persisted.tracking_number};
+     try{await SecureStore.deleteItemAsync(reservationKey);}catch{}
     }
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
