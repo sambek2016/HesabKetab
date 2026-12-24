@@ -133,7 +133,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const readRemittanceContext = async (question: string): Promise<string | null> => {
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question);
-    const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question);
+    const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !/(حواله|remittance|hawala)/i.test(question);
     const asksBalances = /(بیلانس|بالانس|مانده|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
 
     if (asksFx) {
@@ -196,6 +196,28 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return rows.length
         ? 'خلاصه قطعی مصارف از جدول expenses در SQLite محلی (فقط‌خواندنی)'+(dateClause?' برای بازه '+(dateParams.length===1?dateParams[0]:dateParams.join(' تا ')):' برای تمام دوره')+': '+JSON.stringify(rows)
         : 'در بازه و داده‌های محلی مجاز، مصرفی پیدا نشد.';
+    }
+
+    // A question about received remittances must query remittances, not the payments ledger.
+    if (/(حواله|remittance|hawala)/i.test(question) && /(دریافتی|دریافت.?شده|رسیده|وارده|incoming)/i.test(question) && /امروز/.test(question)) {
+      if (!isAdmin && !allowedModules.includes('remittances')) {
+        return 'دسترسی این حساب به بخش حواله‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      if (!isAdmin && !assignedBrokerId) {
+        return 'برای این حساب صراف تعیین نشده است؛ بنابراین شمارش حواله‌ها انجام نشد.';
+      }
+      const now = new Date();
+      const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+      const scope = isAdmin ? '' : ' AND (r.broker_id=? OR r.forwarded_broker_id=?)';
+      const rows = await db.getAllAsync<{status:string;count:number}>(
+        `SELECT r.status,COUNT(*) AS count
+         FROM remittances r
+         WHERE r.direction='INCOMING' AND r.date=? AND r.status<>'CANCELLED'${scope}
+         GROUP BY r.status ORDER BY r.status`,
+        ...(isAdmin ? [today] : [today,assignedBrokerId as number,assignedBrokerId as number]),
+      );
+      const count = rows.reduce((sum,row)=>sum+(Number(row.count)||0),0);
+      return 'شمارش قطعی حواله‌های دریافتی امروز از جدول remittances در SQLite محلی (به‌جز لغوشده‌ها): تاریخ '+today+'؛ تعداد '+count+'؛ تفکیک وضعیت: '+JSON.stringify(rows);
     }
 
     if (asksPayments) {
@@ -718,14 +740,25 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const text = content.trim();
     if (!text) return;
     try {
-      await Speech.stop();
+      if (typeof Speech.stop === 'function') await Speech.stop();
+      if (typeof Speech.getAvailableVoicesAsync !== 'function') {
+        setError('نسخهٔ فعلی ماژول گفتار، فهرست صداها را پشتیبانی نمی‌کند. بخش صوتی برنامه باید به‌روزرسانی شود.');
+        return;
+      }
       const voices = await Speech.getAvailableVoicesAsync();
-      const offlinePersianVoice = voices.find(voice => /^fa([_-]|$)/i.test(voice.language));
+      const offlinePersianVoice = Array.isArray(voices)
+        ? voices.find(voice => typeof voice?.language === 'string' && /^fa([_-]|$)/i.test(voice.language))
+        : undefined;
       if (!offlinePersianVoice) {
         setError('صدای فارسی آفلاین روی گوشی پیدا نشد. از تنظیمات تبدیل متن به گفتار، صدای فارسی را دریافت و نصب کن.');
         return;
       }
       setSpeakingMessage(index);
+      if (typeof Speech.speak !== 'function') {
+        setSpeakingMessage(null);
+        setError('ماژول پخش صوت در این نسخه در دسترس نیست.');
+        return;
+      }
       Speech.speak(text, {
         voice: offlinePersianVoice.identifier,
         rate: 0.9,
