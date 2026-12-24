@@ -112,6 +112,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question);
+    const asksBalances = /(بیلانس|بالانس|مانده|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
 
     if (asksFx) {
       if (!isAdmin && !allowedModules.includes('exchange')) {
@@ -188,7 +189,70 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         : 'در داده‌های محلی مجاز، دریافت یا پرداختی پیدا نشد.';
     }
 
-    if (!/(حواله|remittance|hawala)/i.test(question)) return null;
+    if (asksBalances) {
+      if (!isAdmin && !allowedModules.includes('balance')) {
+        return 'دسترسی این حساب به گزارش بیلانس فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      const wantsCustomer = /(مشتری|customer)/i.test(question);
+      const wantsBroker = /(صراف|broker)/i.test(question);
+      const includeCustomers = wantsCustomer || !wantsBroker;
+      const includeBrokers = wantsBroker || !wantsCustomer;
+      const result: { customers?: unknown[]; brokers?: unknown[] } = {};
+      if (includeCustomers) {
+        result.customers = await db.getAllAsync<{name:string;currency_code:string;balance:number}>(
+          `SELECT c.name,x.currency_code,SUM(x.amount) AS balance FROM customers c JOIN (
+             SELECT customer_id,currency_code,amount FROM customer_ledger
+             UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
+             UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+             UNION ALL SELECT customer_id,COALESCE(counter_currency_code,'AFN'),CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
+             UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
+             UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END,
+               CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,
+               CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END
+               FROM remittances r WHERE r.status<>'CANCELLED'
+                 AND ((r.direction='OUTGOING' AND r.sender_customer_id>0) OR (r.direction='INCOMING' AND r.receiver_customer_id>0))
+                 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
+             UNION ALL SELECT r.sender_customer_id,r.fee_currency_code,-r.fee FROM remittances r
+               WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id>0 AND r.fee>0
+                 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
+           ) x ON x.customer_id=c.id
+           WHERE ${isAdmin ? '1=1' : 'c.owner_user_id=?'}
+           GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001
+           ORDER BY c.name,x.currency_code LIMIT 300`,
+          ...(isAdmin?[]:[currentUserId||'']),
+        );
+      }
+      if (includeBrokers) {
+        if (!isAdmin && !assignedBrokerId) {
+          result.brokers = [];
+        } else {
+          result.brokers = await db.getAllAsync<{name:string;currency_code:string;balance:number}>(
+            `SELECT b.name,x.currency_code,SUM(x.amount) AS balance FROM brokers b JOIN (
+               SELECT broker_id,currency_code,amount FROM broker_ledger bl
+                 WHERE NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
+               UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
+               UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
+               UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,
+                 CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END
+                 FROM remittances r WHERE r.status='PAID' AND r.broker_id>0
+                   AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+             ) x ON x.broker_id=b.id
+             WHERE ${isAdmin ? '1=1' : 'b.id=?'}
+             GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001
+             ORDER BY b.name,x.currency_code LIMIT 300`,
+            ...(isAdmin?[]:[assignedBrokerId as number]),
+          );
+        }
+      }
+      return 'بیلانس‌های زیر از دفترکل‌های محلی برنامه محاسبه شده‌اند؛ این گزارش فقط‌خواندنی است و هیچ رکوردی تغییر نکرده است: '+JSON.stringify(result);
+    }
+
+    if (!/(حواله|remittance|hawala)/i.test(question)) {
+      if (/(سود|زیان|فروش|خرید|معامله|گزارش مالی|موجودی|حسابداری|مانده|بدهی|طلب)/i.test(question)) {
+        return 'این پرسش مالی است، اما نوع گزارش در دستیار هنوز به محاسبه قطعی وصل نشده است. برای جلوگیری از رقم‌سازی، پاسخی با مبلغ یا مانده حدسی ارائه نمی‌کنم.';
+      }
+      return null;
+    }
     if (!isAdmin && !allowedModules.includes('remittances')) {
       return 'دسترسی این حساب به بخش حواله‌ها در مجوزهای برنامه فعال نیست. هیچ رکوردی خوانده نشد.';
     }
