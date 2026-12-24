@@ -79,6 +79,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const whisperContextRef = useRef<any>(null);
   const voiceSessionRef = useRef<any>(null);
   const voiceSendLockRef = useRef(false);
+  const voiceTranscriptRef = useRef('');
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const downloadRef = useRef<any>(null);
@@ -687,17 +688,23 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         whisperContextRef.current = await initWhisper({ filePath: whisperModelPath, useGpu: true });
       }
       voiceSendLockRef.current = false;
+      voiceTranscriptRef.current = '';
       const session = await whisperContextRef.current.transcribeRealtime({ language: 'fa' });
       voiceSessionRef.current = session;
       session.subscribe((event: any) => {
         const transcript = String(event?.data?.result || '').trim();
-        if (transcript) setDraft(transcript);
+        if (transcript) {
+          voiceTranscriptRef.current = transcript;
+          setDraft(transcript);
+        }
         if (event?.isCapturing === false) {
           voiceSessionRef.current = null;
           setVoiceActive(false);
-          if (transcript && !voiceSendLockRef.current) {
+          const finalTranscript = transcript || voiceTranscriptRef.current;
+          if (finalTranscript && !voiceSendLockRef.current) {
             voiceSendLockRef.current = true;
-            void sendMessage(transcript, true);
+            voiceTranscriptRef.current = '';
+            void sendMessage(finalTranscript, true);
           }
         }
       });
