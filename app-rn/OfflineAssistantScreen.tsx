@@ -71,6 +71,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const palette = darkMode ? { background: '#101820', surface: '#18232D', text: '#F1F5F9', muted: '#B6C2CF', border: '#344454', soft: '#22313D', userBubble: '#263746', accent: '#36B8AD', error: '#FF8A80' } : { background: '#FFFFFF', surface: '#FFFFFF', text: '#172435', muted: '#64748B', border: '#DCE5EF', soft: '#F8FAFC', userBubble: '#EEF2F6', accent: '#087E8B', error: '#B42318' };
   const paperTheme = darkMode ? MD3DarkTheme : MD3LightTheme;
   const [modelExists, setModelExists] = useState(false);
+  const [checkingModel, setCheckingModel] = useState(true);
   const [modelFileSize, setModelFileSize] = useState(0);
   const [whisperExists, setWhisperExists] = useState(false);
   const [whisperFileSize, setWhisperFileSize] = useState(0);
@@ -705,6 +706,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         }
       } catch {
         if (active) setHistoryLoaded(true);
+      } finally {
+        if (active) setCheckingModel(false);
       }
     })();
     return () => {
@@ -1031,10 +1034,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   // file. The native context only survives while the Android process is alive.
   // This avoids asking the user to press the load button after every app restart.
   useEffect(() => {
-    if (!modelExists || ready || loadingModel || autoLoadStartedRef.current) return;
+    if (checkingModel || !modelExists || ready || loadingModel || autoLoadStartedRef.current) return;
     autoLoadStartedRef.current = true;
     void loadModel();
-  }, [modelExists, ready, loadingModel]);
+  }, [checkingModel, modelExists, ready, loadingModel]);
 
   const speakMessage = async (content: string, index: number) => {
     const text = content.trim();
@@ -1296,7 +1299,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           </ScrollView>
         ) : (
           <>
-            {!ready && (
+            {!ready && !modelExists && !checkingModel && (
               <Card mode="outlined" style={{ marginHorizontal: floatingMode ? 10 : 16, marginTop: floatingMode ? 6 : 10, borderColor: palette.border, backgroundColor: palette.soft }}>
                 <Card.Content style={{ gap: 10 }}>
                   <Text variant="titleMedium" style={{ textAlign: 'right', fontWeight: '700', color: palette.text }}>{floatingMode ? 'برای گفتگو، مدل را آماده کن' : 'راه‌اندازی دستیار آفلاین'}</Text>
@@ -1362,6 +1365,24 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
             >
+              {checkingModel && (
+                <View style={{ alignItems: 'center', paddingVertical: 28, gap: 10 }}>
+                  <ActivityIndicator />
+                  <Text style={{ color: palette.muted, textAlign: 'center' }}>در حال بررسی مدل ذخیره‌شده…</Text>
+                </View>
+              )}
+              {modelExists && !ready && (
+                <Card mode="outlined" style={{ borderColor: palette.border, backgroundColor: palette.soft }}>
+                  <Card.Content style={{ alignItems: 'center', gap: 8 }}>
+                    <ActivityIndicator animating={loadingModel} />
+                    <Text style={{ color: palette.text, textAlign: 'center', fontWeight: '600' }}>
+                      {loadingModel ? 'مدل هوش مصنوعی در حال آماده‌سازی است…' : 'مدل هنوز آماده نشده است'}
+                    </Text>
+                    {!!error && <Text style={{ color: palette.error, textAlign: 'center' }}>{error}</Text>}
+                    {!loadingModel && !checkingModel && <Button mode="contained" onPress={() => { autoLoadStartedRef.current = false; void loadModel(); }}>تلاش دوباره برای آماده‌سازی مدل</Button>}
+                  </Card.Content>
+                </Card>
+              )}
               {messages.length === 0 && (
                 <View style={{ alignItems: 'center', paddingVertical: 28, gap: 8 }}>
                   <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: palette.soft, alignItems: 'center', justifyContent: 'center' }}>
@@ -1402,7 +1423,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             </ScrollView>
 
             <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: palette.surface, gap: 7 }}>
-              {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: palette.muted }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
+              {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: palette.muted }}>
+                {checkingModel ? 'در حال بررسی مدل…' : modelExists ? 'مدل در حال آماده‌سازی است؛ پس از آماده‌شدن می‌توانی پیام بفرستی.' : 'برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.'}
+              </Text>}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: palette.border, borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: palette.surface }}>
                 <Button compact mode={voiceActive ? 'contained' : 'outlined'} icon={voiceActive ? 'stop' : 'microphone'} onPress={() => void toggleVoiceChat()} disabled={!ready || !whisperExists || busy || voiceLoading} loading={voiceLoading} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }}>{voiceActive ? 'پایان' : 'صوت'}</Button>
                 <Button compact mode="contained" icon="arrow-up" onPress={() => void sendMessage()} disabled={!ready || !draft.trim() || busy || voiceActive} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }}>ارسال</Button>
