@@ -173,8 +173,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\\s*نقد|cash|physical\\s*cash)/i.test(question);
     const asksCashBalance = asksPhysicalCash && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\\s*قدر|مقدار|balance|how\\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
-    const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !/(حواله|remittance|hawala)/i.test(question);
-    const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !/(حواله|remittance|hawala)/i.test(question);
+    const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
+    const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
     const asksBalances = /(بیلانس|بالانس|مانده|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
 
     // Physical cash is a separate report from customer/broker ledgers and takes priority.
@@ -228,14 +228,15 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         : /امسال|سال جاری/.test(question) ? today.slice(0,4)+'-01-01'
         : '0000-01-01';
       const profit = calculateWeightedFxProfit(trades, periodStart, today);
-      const totals = trades.reduce((acc,trade)=>{
+      const periodTrades = trades.filter(trade => trade.date >= periodStart && trade.date <= today);
+      const totals = periodTrades.reduce((acc,trade)=>{
         const key=trade.direction+'|'+trade.currency_code+'|'+trade.counter_currency_code;
         const item=acc[key]||(acc[key]={direction:trade.direction,currency_code:trade.currency_code,counter_currency_code:trade.counter_currency_code,count:0,foreign_total:0,counter_total:0});
         item.count+=1; item.foreign_total+=Number(trade.foreign_amount)||0;
         item.counter_total+=(Number(trade.foreign_amount)||0)*(trade.counter_currency_code==='AFN'?Number(trade.exchange_rate)||0:1/(Number(trade.exchange_rate)||1));
         return acc;
       },{} as Record<string,{direction:string;currency_code:string;counter_currency_code:string;count:number;foreign_total:number;counter_total:number}>);
-      return 'گزارش قطعی خریدوفروش ارز از SQLite محلی، فقط‌خواندنی. سود با تابع حسابداری calculateWeightedFxProfit و بر اساس خریدهای قبلی و فروش‌های دوره محاسبه شده است. دوره: '+periodStart+' تا '+today+'. داده‌ها: '+JSON.stringify({totals:Object.values(totals),profit,recentTrades:trades.slice(-20)});
+      return 'گزارش قطعی خریدوفروش ارز از SQLite محلی، فقط‌خواندنی. سود با تابع حسابداری calculateWeightedFxProfit و بر اساس تمام خریدهای قبلی و فروش‌های دوره محاسبه شده است؛ جمع تعداد و حجم فقط مربوط به دوره انتخابی است. دوره: '+periodStart+' تا '+today+'. داده‌ها: '+JSON.stringify({totals:Object.values(totals),profit,recentTrades:periodTrades.slice(-20)});
     }
 
     if (asksExpenses) {
