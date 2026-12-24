@@ -9,6 +9,7 @@ import { initLlama } from 'llama.rn';
 import { calculateWeightedFxProfit } from './accounting';
 import { initWhisper } from 'whisper.rn/index';
 import { useSQLiteContext } from 'expo-sqlite';
+import { supabase } from './supabase';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
@@ -328,6 +329,28 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
 
     if (asksBalances) {
       if (!isAdmin && !allowedModules.includes('balance')) {
+        return 'دسترسی این حساب به گزارش بیلانس فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+
+      // Cash on hand must use the same authoritative server RPC as the Balance screen.
+      // Do not substitute customer/broker ledgers or local partial data when this RPC fails.
+      const asksPhysicalCash = /(نقد|نقدینه|صندوق|cash|physical\\s*cash)/i.test(question);
+      if (isAdmin && asksPhysicalCash) {
+        if (!supabase) return 'اتصال سرور برای خواندن بیلانس نقد در دسترس نیست؛ هیچ مبلغی حدس زده نمی‌شود.';
+        const { data, error } = await supabase.rpc('get_center_cash_balance');
+        if (error) return 'خواندن بیلانس نقد از منبع اصلی صفحه بیلانس ناموفق شد: ' + error.message + '؛ هیچ مبلغی حدس زده نمی‌شود.';
+        if (!Array.isArray(data)) return 'پاسخ منبع اصلی بیلانس نقد معتبر نیست؛ هیچ مبلغی حدس زده نمی‌شود.';
+        const cashRows = data.map((item: any) => ({
+          currency_code: String(item.currency_code || ''),
+          amount: Number(item.amount),
+        }));
+        const afn = cashRows.find((item: any) => item.currency_code.toUpperCase() === 'AFN');
+        if (/افغانی|afn/i.test(question)) {
+          if (!afn || !Number.isFinite(afn.amount)) return 'بیلانس نقد افغانی در پاسخ سرور موجود یا معتبر نیست؛ هیچ مبلغی حدس زده نمی‌شود.';
+          return 'بیلانس نقد افغانی مرکز از همان منبع اصلی صفحه بیلانس برنامه و از تابع get_center_cash_balance خوانده شد: ' + JSON.stringify({ currency_code: 'AFN', amount: afn.amount, source: 'server_rpc_get_center_cash_balance' }) + '. این عدد محاسبه مدل نیست.';
+        }
+        return 'بیلانس نقد مرکز از همان منبع اصلی صفحه بیلانس برنامه و از تابع get_center_cash_balance خوانده شد: ' + JSON.stringify(cashRows) + '. این ارقام محاسبه مدل نیستند.';
+      }
         return 'دسترسی این حساب به گزارش بیلانس فعال نیست؛ هیچ رکوردی خوانده نشد.';
       }
       const wantsCustomer = /(مشتری|customer)/i.test(question);
