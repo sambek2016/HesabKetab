@@ -173,7 +173,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const readRemittanceContext = async (question: string): Promise<string | null> => {
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\s*نقد|cash|physical\s*cash)/i.test(question);
     const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\s*قدر|مقدار|balance|how\s*much)/i.test(question);
-    const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
+    const asksFx = /(ارز|صرافی|خرید\\s*و\\s*فروش|خرید.?فروش|معاملات?\\s*(?:ارز)?|سود.?زیان ارز|exchange|forex)/i.test(question);
     const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\s*مانده|چقدر\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
@@ -363,8 +363,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         : /این ماه|ماه جاری/.test(question) ? [today.slice(0,7)+'-01',today]
         : /امسال|سال جاری/.test(question) ? [today.slice(0,4)+'-01-01',today] : [];
       if (/(آخرین|اخیر|تازه|جدید|recent|last)/i.test(question)) {
-        const directionFilter = /(پرداخت|پرداختی|برداشت|paid out)/i.test(question) ? " AND p.type='PAY'" :
-          /(دریافت|دریافتی|واریز|receive|received)/i.test(question) ? " AND p.type='RECEIVE'" : '';
+        const mentionsPay = /(پرداخت|پرداختی|برداشت|paid out)/i.test(question);
+        const mentionsReceive = /(دریافت|دریافتی|واریز|receive|received)/i.test(question);
+        const directionFilter = mentionsPay && !mentionsReceive ? " AND p.type='PAY'" :
+          mentionsReceive && !mentionsPay ? " AND p.type='RECEIVE'" : '';
         const recentRows = await db.getAllAsync<{type:string;amount:number;currency_code:string;date:string;note:string|null;customer_name:string|null}>(
           isAdmin
             ? `SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name AS customer_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE 1=1${dateClause}${directionFilter} ORDER BY p.date DESC,p.id DESC LIMIT 10`
