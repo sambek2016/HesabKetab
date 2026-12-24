@@ -40,6 +40,12 @@ jobs:
         working-directory: app-rn
         run: npm install --no-audit --no-fund
 
+      - name: TypeScript and accounting tests
+        working-directory: app-rn
+        run: |
+          npx tsc --noEmit --pretty false
+          npm test
+
       - name: Generate Android icon
         run: |
           sudo apt-get update
