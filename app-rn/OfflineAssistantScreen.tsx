@@ -171,6 +171,32 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   // Read-only financial lookup: fixed SELECT statement, parameterized values,
   // and only rows already present in this account's locally synced database.
   const readRemittanceContext = async (question: string): Promise<string | null> => {
+    // Natural-language currency conversion: "785 دالر چقدر میشه؟"
+    // Use the app's latest saved exchange_rates row; never invent or fetch a market rate.
+    const normalizedConversionQuestion = question
+      .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+    const conversionAmountMatch = normalizedConversionQuestion.match(/(?:^|[^\d])([\d,]+(?:\.\d+)?)(?=[^\d]|$)/);
+    const conversionAmount = conversionAmountMatch ? Number(conversionAmountMatch[1].replace(/,/g,'')) : NaN;
+    const asksUsdToAfn = /(دالر|دلار|usd|\$)/i.test(question)
+      && /(چقدر|چه\s*قدر|چند\s*میشه|میشود|حساب\s*کن|تبدیل|افغانی|afn)/i.test(question)
+      && Number.isFinite(conversionAmount) && conversionAmount > 0
+      && !/(نرخ\s*(?:دالر|دلار)|قیمت\s*(?:دالر|دلار))/i.test(question);
+    if (asksUsdToAfn) {
+      const rate = await db.getFirstAsync<{buy_rate:number;sell_rate:number;updated_at:string|null}>(
+        "SELECT buy_rate,sell_rate,updated_at FROM exchange_rates WHERE currency_code='USD' LIMIT 1"
+      );
+      if (!rate || !Number.isFinite(Number(rate.buy_rate)) || !Number.isFinite(Number(rate.sell_rate))
+          || Number(rate.buy_rate)<=0 || Number(rate.sell_rate)<=0) {
+        return 'نرخ خرید و فروش دالر در جدول نرخ ارز برنامه ثبت یا معتبر نیست؛ لطفاً نخست نرخ دالر را در بخش نرخ ارز به‌روز کنید. هیچ مبلغی حدس زده نشد.';
+      }
+      const money = (value:number) => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(value);
+      const amountLabel = money(conversionAmount);
+      const buyTotal = conversionAmount * Number(rate.buy_rate);
+      const sellTotal = conversionAmount * Number(rate.sell_rate);
+      return 'DIRECT_RESULT:تبدیل '+amountLabel+' دالر به افغانی بر اساس آخرین نرخ ثبت‌شده در برنامه: اگر شما دالر را به صراف می‌فروشید (نرخ خرید صراف '+money(Number(rate.buy_rate))+' AFN)، مبلغ '+money(buyTotal)+' افغانی می‌شود؛ اگر از صراف دالر می‌خرید (نرخ فروش صراف '+money(Number(rate.sell_rate))+' AFN)، مبلغ '+money(sellTotal)+' افغانی می‌شود. زمان آخرین به‌روزرسانی نرخ: '+(rate.updated_at||'در رکورد ثبت نشده')+'.';
+    }
+
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\s*نقد|cash|physical\s*cash)/i.test(question);
     const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\s*قدر|مقدار|balance|how\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید\\s*و\\s*فروش|خرید.?فروش|معاملات?\\s*(?:ارز)?|سود.?زیان ارز|exchange|forex)/i.test(question);
