@@ -1085,7 +1085,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
       for(const item of savedTriggers) await db.execAsync(item.sql);
     });
   }
-  await db.execAsync('CREATE UNIQUE INDEX IF NOT EXISTS idx_remittance_tracking_by_broker ON remittances(COALESCE(broker_id,0),tracking_number)');
+  await db.execAsync('DROP INDEX IF EXISTS idx_remittance_tracking_by_broker; CREATE UNIQUE INDEX idx_remittance_tracking_by_broker ON remittances(COALESCE(broker_id,0),tracking_number) WHERE trim(COALESCE(tracking_number,\'\'))<>\'\'');
   // Manager-only payer display override: deliberately excluded from cloud sync.
   await db.execAsync('CREATE TABLE IF NOT EXISTS manager_remittance_overrides (remittance_id INTEGER PRIMARY KEY, payer_broker_id INTEGER NOT NULL, payer_broker_name TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   const syncTables: Array<[string,string]> = [
@@ -4122,33 +4122,12 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){saveLock.current=false;if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
   setSaving(true);
   try{
-   let code=tracking.trim();
-   let reservationKey:string|null=null;
-   if(editId===null){
-    if(!code){
-     if(!supabase)throw new Error('برای شماره‌گذاری مستقل و مطمئن هر صراف، اتصال به سرور ضروری است.');
-     const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT COALESCE((SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?),(SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?)) AS broker_uuid',Number(brokerId)||0,Number(brokerId)||0);
-     if(!linked?.broker_uuid)throw new Error('هویت مرکزی این صراف هنوز مشخص نیست؛ ابتدا همگام‌سازی صراف‌ها را انجام دهید.');
-     reservationKey='remittance-reservation-'+linked.broker_uuid.replace(/[^a-zA-Z0-9._-]/g,'_');
-     const pendingReservation=await SecureStore.getItemAsync(reservationKey);
-     if(pendingReservation&&pendingReservation.trim()){
-      code=pendingReservation.trim();
-     }else{
-      const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
-      if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
-      if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور شمارهٔ حواله را برنگرداند.');
-      code=String(reserved).trim();
-      // Persist immediately so a failed local SQLite write can retry the same reservation.
-      await SecureStore.setItemAsync(reservationKey,code,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
-     }
-    }
+   // An empty tracking number is intentional while offline. The authoritative
+   // server number is assigned during the next successful sync, not before local save.
+   const code=tracking.trim();
+   if(editId===null&&code){
     const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?)) LIMIT 1',Number(brokerId)||0,code);
-    if(duplicate){
-     // A leftover reservation whose number is already present locally means the
-     // earlier attempt committed before the app was interrupted.
-     if(reservationKey){try{await SecureStore.deleteItemAsync(reservationKey);}catch{}}
-     throw new Error('این شماره قبلاً برای همین صراف ثبت شده است؛ حوالهٔ موجود را بررسی کنید.');
-    }
+    if(duplicate)throw new Error('این شماره قبلاً برای همین صراف ثبت شده است؛ حوالهٔ موجود را بررسی کنید.');
    }
    await db.withExclusiveTransactionAsync(async(tx)=>{
     let id:number;
@@ -4188,7 +4167,6 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     
 
    });
-   if(reservationKey){try{await SecureStore.deleteItemAsync(reservationKey);}catch{}}
    setDialog(false);setSelectedRemittance(null);reset();await load();
   }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{saveLock.current=false;setSaving(false);}
  };
@@ -4412,7 +4390,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   const payerIsCenter=payerType==='CENTER'&&!( !isEmployee&&r.manager_payer_broker_id );
   const contactLine=payerIsCenter?(activeLanguage==='en'?'\n📞 Center contact: 0731066648':'\n📞 تماس مرکز: 0731066648'):'';
   const text=`📅 ${activeLanguage==='en'?'Date':'تاریخ'}: ${dateBoth(r.date)}
-🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number}
+🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${r.tracking_number.trim()?((r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number):(activeLanguage==='en'?'Pending server number':'در انتظار دریافت نمبر')}
 🧑‍💼 ${activeLanguage==='en'?'Sender':'فرستنده'}: ${r.sender_name}
 👨‍💼 ${activeLanguage==='en'?'Receiver':'گیرنده'}: ${r.receiver_name}
 🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'}${contactLine}
@@ -4446,7 +4424,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?(!initialCloudLoadDone?<Surface style={styles.empty}><Text style={styles.emptyText}>در حال دریافت حواله‌ها از سرور...</Text></Surface>:<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>):filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>openRemittanceDetails(r)}><Card.Content style={{gap:8}}>
-    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}{r.created_by_user_id===currentUserId&&syncedRemittanceIds[String(r.id)]?<Text style={{color:r.read_at?'#34B7F1':'#8B929A',fontWeight:'800'}}> {r.read_at?'✓✓':r.delivered_at?'✓✓':'✓'}</Text>:null}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
+    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{r.tracking_number.trim()?'حواله '+((r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number):'حواله • در انتظار دریافت نمبر'}{r.created_by_user_id===currentUserId&&syncedRemittanceIds[String(r.id)]?<Text style={{color:r.read_at?'#34B7F1':'#8B929A',fontWeight:'800'}}> {r.read_at?'✓✓':r.delivered_at?'✓✓':'✓'}</Text>:null}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
      <Text style={styles.customerMeta}>کارمزد حواله: {money(r.fee||0)} {r.fee_currency_code}</Text>
@@ -4468,7 +4446,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    <Dialog visible={selectedRemittance!==null} onDismiss={()=>setSelectedRemittance(null)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>جزئیات حواله</Dialog.Title>
     <Dialog.Content>
-     <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
+     <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number?.trim()||'در انتظار دریافت نمبر پس از همگام‌سازی'}</Text>
      <Text style={styles.customerMeta}>نوع حواله: {selectedRemittance?(viewDirection(selectedRemittance)==='INCOMING'?'دریافتی':'ارسالی'):''}</Text>
       <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?(selectedRemittance.status==='CANCELLED'?'لغو شده توسط '+(selectedRemittance.cancelled_by_role==='admin'?'مرکز':selectedRemittance.cancelled_by_name||'صراف'):selectedRemittance.status==='PENDING'&&Number(selectedRemittance.forwarded_broker_id||0)>0?'پاس شد':statusLabel(selectedRemittance.status)):''}</Text>
      {!!selectedRemittance&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name||'نامشخص'} • {isEmployee||selectedRemittance.created_by_user_id!==currentUserId?'صراف: '+detailBrokerName(selectedRemittance.broker_id):'مرکز'} • ساعت ثبت: {timeOnly(selectedRemittance.created_at)}</Text>}
