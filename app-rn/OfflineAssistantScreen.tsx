@@ -10,6 +10,7 @@ import { calculateWeightedFxProfit } from './accounting';
 import { initWhisper } from 'whisper.rn/index';
 import { useSQLiteContext } from 'expo-sqlite';
 import { supabase } from './supabase';
+import { OFFLINE_FINANCE_KNOWLEDGE } from './offline-finance-knowledge';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
@@ -36,6 +37,7 @@ const SYSTEM_PROMPT = [
   'اگر داده از SQLite محلی خوانده شده، روشن بگو که نتیجه بر اساس آخرین همگام‌سازی موجود در همین گوشی است و لزوماً زنده یا لحظه‌ای نیست؛ هرگز تازه‌بودن داده را حدس نزن.',
   'هیچ‌گاه ادعا نکن معامله‌ای ثبت، ویرایش یا حذف کرده‌ای.',
   'برای پاسخ‌های عمومی کوتاه و دقیق باش. /no_think',
+  OFFLINE_FINANCE_KNOWLEDGE,
 ].join('\n');
 
 const cleanAssistantText = (raw: string): string => {
