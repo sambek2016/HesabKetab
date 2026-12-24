@@ -171,10 +171,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   // Read-only financial lookup: fixed SELECT statement, parameterized values,
   // and only rows already present in this account's locally synced database.
   const readRemittanceContext = async (question: string): Promise<string | null> => {
-    const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\\s*نقد|cash|physical\\s*cash)/i.test(question);
-    const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\\s*قدر|مقدار|balance|how\\s*much)/i.test(question);
+    const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\s*نقد|cash|physical\s*cash)/i.test(question);
+    const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\s*قدر|مقدار|balance|how\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
-    const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\\s*مانده|چقدر\\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
+    const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\s*مانده|چقدر\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
 
@@ -371,7 +371,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const result: { customers?: unknown[]; brokers?: unknown[] } = {};
       if (includeCustomers) {
         const stopWords = new Set(['چقدر','چه','قدر','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','مشتری','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
-        const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
+        const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
         const nameFilter = nameTerms.length ? ' AND (' + nameTerms.map(() => 'c.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
         const nameParams = nameTerms.map((word:string) => '%' + word + '%');
         const customerRows = await db.getAllAsync<{name:string;currency_code:string;balance:number}>(
@@ -434,7 +434,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     }
 
     if (!/(حواله|remittance|hawala)/i.test(question)) {
-      const asksForFinancialData = /(چقدر|چه\\s*قدر|چند|مقدار|میزان|بیلانس|بالانس|مانده|بدهی|طلب|نقد|نقدینه|صندوق|موجودی|افغانی|afn|مصرف|مصارف|پرداخت|دریافت|معامله|سود|زیان|حسابداری|balance|cash|profit|expense|payment)/i.test(question);
+      const asksForFinancialData = /(چقدر|چه\s*قدر|چند|مقدار|میزان|بیلانس|بالانس|مانده|بدهی|طلب|نقد|نقدینه|صندوق|موجودی|افغانی|afn|مصرف|مصارف|پرداخت|دریافت|معامله|سود|زیان|حسابداری|balance|cash|profit|expense|payment)/i.test(question);
       if (asksForFinancialData) {
         return 'این پرسش درباره اطلاعات مالی است، اما هنوز به گزارش قطعی و معتبر وصل نشده است. برای جلوگیری از رقم‌سازی، مبلغ یا مانده حدسی ارائه نمی‌کنم.';
       }
