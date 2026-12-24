@@ -87,6 +87,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [activeChatId, setActiveChatId] = useState('');
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const contextRef = useRef<any>(null);
+  const autoLoadStartedRef = useRef(false);
   const whisperContextRef = useRef<any>(null);
   const voiceSessionRef = useRef<any>(null);
   const voiceSendLockRef = useRef(false);
@@ -811,6 +812,15 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       setLoadingModel(false);
     }
   };
+
+  // When the screen opens, automatically initialize Qwen from the already-downloaded
+  // file. The native context only survives while the Android process is alive.
+  // This avoids asking the user to press the load button after every app restart.
+  useEffect(() => {
+    if (!modelExists || ready || loadingModel || autoLoadStartedRef.current) return;
+    autoLoadStartedRef.current = true;
+    void loadModel();
+  }, [modelExists, ready, loadingModel]);
 
   const speakMessage = async (content: string, index: number) => {
     const text = content.trim();
