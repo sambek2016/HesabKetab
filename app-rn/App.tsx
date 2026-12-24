@@ -4141,7 +4141,12 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      }
     }
     const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?)) LIMIT 1',Number(brokerId)||0,code);
-    if(duplicate)throw new Error('این شماره قبلاً برای همین صراف استفاده شده است؛ شمارهٔ دیگری وارد کنید.');
+    if(duplicate){
+     // A leftover reservation whose number is already present locally means the
+     // earlier attempt committed before the app was interrupted.
+     if(reservationKey){try{await SecureStore.deleteItemAsync(reservationKey);}catch{}}
+     throw new Error('این شماره قبلاً برای همین صراف ثبت شده است؛ حوالهٔ موجود را بررسی کنید.');
+    }
    }
    await db.withExclusiveTransactionAsync(async(tx)=>{
     let id:number;
