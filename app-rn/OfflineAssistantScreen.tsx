@@ -334,7 +334,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
 
       // Cash on hand must use the same authoritative server RPC as the Balance screen.
       // Do not substitute customer/broker ledgers or local partial data when this RPC fails.
-      const asksPhysicalCash = /(نقد|نقدینه|صندوق|cash|physical\\s*cash)/i.test(question);
+      const asksPhysicalCash = /(نقد|نقدینه|صندوق|cash|physical\s*cash)/i.test(question);
       if (isAdmin && asksPhysicalCash) {
         if (!supabase) return 'اتصال سرور برای خواندن بیلانس نقد در دسترس نیست؛ هیچ مبلغی حدس زده نمی‌شود.';
         const { data, error } = await supabase.rpc('get_center_cash_balance');
