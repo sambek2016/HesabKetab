@@ -351,8 +351,6 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         }
         return 'بیلانس نقد مرکز از همان منبع اصلی صفحه بیلانس برنامه و از تابع get_center_cash_balance خوانده شد: ' + JSON.stringify(cashRows) + '. این ارقام محاسبه مدل نیستند.';
       }
-        return 'دسترسی این حساب به گزارش بیلانس فعال نیست؛ هیچ رکوردی خوانده نشد.';
-      }
       const wantsCustomer = /(مشتری|customer)/i.test(question);
       const wantsBroker = /(صراف|broker)/i.test(question);
       const includeCustomers = wantsCustomer || !wantsBroker;
