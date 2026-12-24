@@ -363,8 +363,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         : /این ماه|ماه جاری/.test(question) ? [today.slice(0,7)+'-01',today]
         : /امسال|سال جاری/.test(question) ? [today.slice(0,4)+'-01-01',today] : [];
       if (/(آخرین|اخیر|تازه|جدید|recent|last)/i.test(question)) {
-        const directionFilter = /(پرداخت|پرداختی|برداشت|paid out)/i.test(question) ? " AND p.type IN ('PAY','PAYMENT','OUT','EXPENSE')" :
-          /(دریافت|دریافتی|واریز|receive|received)/i.test(question) ? " AND p.type IN ('RECEIVE','IN','DEPOSIT')" : '';
+        const directionFilter = /(پرداخت|پرداختی|برداشت|paid out)/i.test(question) ? " AND p.type='PAY'" :
+          /(دریافت|دریافتی|واریز|receive|received)/i.test(question) ? " AND p.type='RECEIVE'" : '';
         const recentRows = await db.getAllAsync<{type:string;amount:number;currency_code:string;date:string;note:string|null;customer_name:string|null}>(
           isAdmin
             ? `SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name AS customer_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE 1=1${dateClause}${directionFilter} ORDER BY p.date DESC,p.id DESC LIMIT 10`
