@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
+import { AppState, KeyboardAvoidingView, PermissionsAndroid, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
+import { initWhisper } from 'whisper.rn';
 import { useSQLiteContext } from 'expo-sqlite';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
@@ -71,6 +72,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [activeChatId, setActiveChatId] = useState('');
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const contextRef = useRef<any>(null);
+  const whisperContextRef = useRef<any>(null);
+  const voiceSessionRef = useRef<any>(null);
+  const voiceSendLockRef = useRef(false);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceLoading, setVoiceLoading] = useState(false);
   const downloadRef = useRef<any>(null);
   const scrollRef = useRef<ScrollView>(null);
   const modelDirectory = (FileSystem.documentDirectory || '') + 'offline-ai/';
@@ -167,7 +173,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         }
         const whisperInfo = await FileSystem.getInfoAsync(whisperModelPath);
         if (active) {
-          const validWhisper = !!whisperInfo.exists && (whisperInfo.size || 0) > 500_000_000;
+          const validWhisper = !!whisperInfo.exists && (whisperInfo.size || 0) > 50_000_000;
           setWhisperExists(validWhisper);
           setWhisperFileSize(validWhisper ? (whisperInfo.size || 0) : 0);
         }
@@ -194,8 +200,12 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     })();
     return () => {
       active = false;
+      try { void voiceSessionRef.current?.stop?.(); } catch {}
+      try { void whisperContextRef.current?.release?.(); } catch {}
       try { void contextRef.current?.release?.(); } catch {}
       void Speech.stop();
+      voiceSessionRef.current = null;
+      whisperContextRef.current = null;
       contextRef.current = null;
     };
   }, []);
@@ -353,18 +363,18 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         setModelExists(true);
         setModelFileSize(info.size || asset.size || 0);
       } else {
-        if (!lowerName.endsWith('.bin') || !lowerName.includes('ggml') || /\\.en([._-]|$)/.test(lowerName)) {
-          throw new Error('فایل Whisper باید مدل چندزبانه GGML باشد، نه مدل مخصوص انگلیسی؛ مانند ggml-medium.bin.');
+        if (!lowerName.endsWith('.bin') || !lowerName.includes('ggml') || /\.en([._-]|$)/i.test(lowerName)) {
+          throw new Error('فایل Whisper باید مدل چندزبانه GGML باشد، نه مدل مخصوص انگلیسی؛ مانند ggml-base-q5_1.bin.');
         }
-        if ((asset.size || 0) < 500_000_000) {
-          throw new Error('حجم فایل Whisper خیلی کوچک است؛ مدل چندزبانه Medium را انتخاب کن.');
+        if ((asset.size || 0) < 50_000_000) {
+          throw new Error('حجم فایل Whisper خیلی کوچک است؛ مدل چندزبانه Base Q5 را انتخاب کن.');
         }
         await FileSystem.makeDirectoryAsync(whisperDirectory, { intermediates: true });
         const tempWhisperPath = whisperModelPath + '.importing';
         await FileSystem.deleteAsync(tempWhisperPath, { idempotent: true });
         await FileSystem.copyAsync({ from: asset.uri, to: tempWhisperPath });
         const info = await FileSystem.getInfoAsync(tempWhisperPath);
-        if (!info.exists || (info.size || 0) < 500_000_000) {
+        if (!info.exists || (info.size || 0) < 50_000_000) {
           await FileSystem.deleteAsync(tempWhisperPath, { idempotent: true });
           throw new Error('کپی مدل Whisper کامل نشد. فضای خالی گوشی را بررسی کن.');
         }
@@ -436,8 +446,59 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
 
 
 
-  const sendMessage = async () => {
-    const question = draft.trim();
+  const toggleVoiceChat = async () => {
+    if (voiceActive) {
+      try { await voiceSessionRef.current?.stop?.(); } catch {}
+      setVoiceActive(false);
+      return;
+    }
+    if (voiceLoading || busy) return;
+    if (!ready || !contextRef.current) {
+      setError('ابتدا مدل گفتگوی Qwen را بارگذاری کن.');
+      return;
+    }
+    if (!whisperExists) {
+      setError('برای گفتگوی صوتی آفلاین، مدل چندزبانه Whisper Base Q5 را یک‌بار وارد کن (حدود ۶۰ مگابایت).');
+      return;
+    }
+    setVoiceLoading(true);
+    setError('');
+    try {
+      if (Platform.OS === 'android') {
+        const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+        if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+          throw new Error('اجازه استفاده از میکروفون داده نشد.');
+        }
+      }
+      if (!whisperContextRef.current) {
+        whisperContextRef.current = await initWhisper({ filePath: whisperModelPath, useGpu: true });
+      }
+      voiceSendLockRef.current = false;
+      const session = await whisperContextRef.current.transcribeRealtime({ language: 'fa' });
+      voiceSessionRef.current = session;
+      session.subscribe((event: any) => {
+        const transcript = String(event?.data?.result || '').trim();
+        if (transcript) setDraft(transcript);
+        if (event?.isCapturing === false) {
+          voiceSessionRef.current = null;
+          setVoiceActive(false);
+          if (transcript && !voiceSendLockRef.current) {
+            voiceSendLockRef.current = true;
+            void sendMessage(transcript, true);
+          }
+        }
+      });
+      setVoiceActive(true);
+    } catch (e: any) {
+      setVoiceActive(false);
+      setError(e?.message || 'شروع تشخیص گفتار فارسی آفلاین ناموفق بود.');
+    } finally {
+      setVoiceLoading(false);
+    }
+  };
+
+  const sendMessage = async (questionOverride?: string, speakReply = false) => {
+    const question = (questionOverride ?? draft).trim();
     if (!question || !contextRef.current || busy) return;
     let chatId = activeChatId;
     if (!chatId) {
@@ -493,6 +554,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: cleanAssistantText(result.text || last.content || 'پاسخی تولید نشد.') };
         return { ...chat, messages: copy, updatedAt: Date.now() };
       }));
+      if (speakReply && result.text) void speakMessage(cleanAssistantText(result.text), -1);
     } catch (e: any) {
       setError(e?.message || 'تولید پاسخ با خطا روبه‌رو شد.');
       setChats(current => current.map(chat => chat.id === chatId ? {
@@ -587,7 +649,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                     </Text>
                     <Button mode="outlined" icon="folder-open" loading={importingFile} disabled={importingFile || ready} onPress={() => void importModelFile('whisper')}>انتخاب فایل Whisper از حافظه گوشی</Button>
                     <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted, lineHeight: 20 }}>
-                      مدل چندزبانه Whisper زبان فارسی را پشتیبانی می‌کند؛ فایل GGML مانند ggml-medium.bin را انتخاب کن. واردکردن فایل انجام می‌شود؛ فعال‌سازی تشخیص گفتار با Whisper در مرحله بعدی پیاده‌سازی می‌شود.
+                      مدل چندزبانه Whisper زبان فارسی را پشتیبانی می‌کند. برای مصرف اینترنت کمتر، فایل ggml-base-q5_1.bin حدود ۶۰ مگابایت کافی است؛ آن را فقط یک‌بار وارد کن. گفتگوی صوتی پس از بارگذاری هر دو مدل، کاملاً روی گوشی انجام می‌شود.
                     </Text>
                   </View>
                   {downloading && (
@@ -652,7 +714,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Platform.OS === 'android' ? 8 : 12, borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: palette.surface, gap: 7 }}>
               {!ready && <Text variant="bodySmall" style={{ textAlign: 'center', color: palette.muted }}>برای نوشتن پیام، ابتدا مدل را دریافت و بارگذاری کن.</Text>}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderColor: palette.border, borderRadius: 26, paddingLeft: 6, paddingRight: 12, paddingVertical: 5, backgroundColor: palette.surface }}>
-                <Button compact mode="contained" icon="arrow-up" onPress={sendMessage} disabled={!ready || !draft.trim() || busy} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }}>ارسال</Button>
+                <Button compact mode={voiceActive ? 'contained' : 'outlined'} icon={voiceActive ? 'stop' : 'microphone'} onPress={() => void toggleVoiceChat()} disabled={!ready || !whisperExists || busy || voiceLoading} loading={voiceLoading} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }}>{voiceActive ? 'پایان' : 'صوت'}</Button>
+                <Button compact mode="contained" icon="arrow-up" onPress={() => void sendMessage()} disabled={!ready || !draft.trim() || busy || voiceActive} loading={busy} style={{ borderRadius: 22, minWidth: 42 }} contentStyle={{ height: 42 }}>ارسال</Button>
 
                 <TextInput
                   mode="flat"
@@ -669,7 +732,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                 />
               </View>
               <Text variant="bodySmall" style={{ textAlign: 'center', fontSize: 11, color: palette.muted }}>
-                سابقه گفتگو روی همین گوشی ذخیره می‌شود · پخش پاسخ فارسی آفلاین
+                گفتگوی متنی و صوتی آفلاین · میکروفون با لمس روشن و با لمس دوباره خاموش می‌شود
               </Text>
             </View>
           </>
