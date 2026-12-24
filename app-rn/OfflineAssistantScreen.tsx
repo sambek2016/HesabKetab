@@ -164,7 +164,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   // and only rows already present in this account's locally synced database.
   const readRemittanceContext = async (question: string): Promise<string | null> => {
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
-    const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question);
+    const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !/(حواله|remittance|hawala)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !/(حواله|remittance|hawala)/i.test(question);
     const asksBalances = /(بیلانس|بالانس|مانده|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
 
@@ -228,6 +228,46 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return rows.length
         ? 'خلاصه قطعی مصارف از جدول expenses در SQLite محلی (فقط‌خواندنی)'+(dateClause?' برای بازه '+(dateParams.length===1?dateParams[0]:dateParams.join(' تا ')):' برای تمام دوره')+': '+JSON.stringify(rows)
         : 'در بازه و داده‌های محلی مجاز، مصرفی پیدا نشد.';
+    }
+
+    // Count remittances directly from the local ledger for natural Persian count questions.
+    // This branch runs before payment routing so "حواله دریافتی" is never treated as a payment.
+    if (/(حواله|حواله‌ها|remittance|hawala)/i.test(question) && /(چند|تعداد|شمار|آمار|count|how many)/i.test(question)) {
+      if (!isAdmin && !allowedModules.includes('remittances')) {
+        return 'دسترسی این حساب به بخش حواله‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      if (!isAdmin && !assignedBrokerId) {
+        return 'برای این حساب صراف تعیین نشده است؛ بنابراین شمارش حواله‌ها انجام نشد.';
+      }
+      const now = new Date();
+      const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+      const dateClause = /امروز/.test(question) ? ' AND r.date=?'
+        : /دیروز/.test(question) ? ' AND r.date=?'
+        : /این ماه|ماه جاری/.test(question) ? ' AND r.date>=? AND r.date<=?'
+        : /امسال|سال جاری/.test(question) ? ' AND r.date>=? AND r.date<=?' : '';
+      const yesterdayDate = new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
+      const yesterday = [yesterdayDate.getFullYear(),String(yesterdayDate.getMonth()+1).padStart(2,'0'),String(yesterdayDate.getDate()).padStart(2,'0')].join('-');
+      const dateParams = /امروز/.test(question) ? [today]
+        : /دیروز/.test(question) ? [yesterday]
+        : /این ماه|ماه جاری/.test(question) ? [today.slice(0,7)+'-01',today]
+        : /امسال|سال جاری/.test(question) ? [today.slice(0,4)+'-01-01',today] : [];
+      const directionClause = /(دریافتی|دریافت.?شده|رسیده|وارده|ورودی|incoming)/i.test(question) ? " AND r.direction='INCOMING'"
+        : /(ارسالی|فرستاده|صادره|خروجی|outgoing)/i.test(question) ? " AND r.direction='OUTGOING'" : '';
+      const scope = isAdmin ? '' : ' AND (r.broker_id=? OR r.forwarded_broker_id=?)';
+      const rows = await db.getAllAsync<{direction:string;status:string;count:number}>(
+        `SELECT r.direction,r.status,COUNT(*) AS count
+         FROM remittances r
+         WHERE r.status<>'CANCELLED'${dateClause}${directionClause}${scope}
+         GROUP BY r.direction,r.status ORDER BY r.direction,r.status`,
+        ...(isAdmin ? dateParams : [...dateParams,assignedBrokerId as number,assignedBrokerId as number]),
+      );
+      const count = rows.reduce((sum,row)=>sum+(Number(row.count)||0),0);
+      const period = /امروز/.test(question) ? today : /دیروز/.test(question) ? yesterday
+        : /این ماه|ماه جاری/.test(question) ? today.slice(0,7)
+        : /امسال|سال جاری/.test(question) ? today.slice(0,4) : 'تمام دوره';
+      const directionLabel = directionClause.includes('INCOMING') ? 'دریافتی'
+        : directionClause.includes('OUTGOING') ? 'ارسالی' : 'همه جهت‌ها';
+      return 'شمارش قطعی حواله‌ها از جدول remittances در SQLite محلی (فقط‌خواندنی؛ حواله‌های لغوشده حذف شده‌اند): دوره '+period+'؛ نوع '+directionLabel+'؛ تعداد '+count+'؛ تفکیک: '+JSON.stringify(rows);
     }
 
     // A question about received remittances must query remittances, not the payments ledger.
