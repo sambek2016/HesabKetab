@@ -100,7 +100,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const modelPath = modelDirectory + MODEL_NAME;
   const whisperDirectory = modelDirectory + 'whisper/';
   const whisperModelPath = whisperDirectory + WHISPER_MODEL_NAME;
-  const historyPath = modelDirectory + 'chat-history.json';
+  // Keep private conversations isolated per signed-in account on shared phones.
+  const historyScope = currentUserId
+    ? currentUserId.replace(/[^a-zA-Z0-9_-]/g, '_')
+    : (isAdmin ? 'admin-no-user' : 'employee-no-user');
+  const historyPath = modelDirectory + 'chat-history-' + historyScope + '.json';
   const downloadResumePath = modelPath + '.resume.json';
   const whisperResumePath = whisperModelPath + '.resume.json';
 
