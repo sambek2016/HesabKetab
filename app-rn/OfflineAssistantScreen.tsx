@@ -401,7 +401,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           if (!matchedRows.length) return 'مشتری با این نام در فهرست مشتریان مجاز پیدا نشد؛ لطفاً نام ثبت‌شدهٔ مشتری را دقیق‌تر بنویس.';
           result.customers = matchedRows;
           if (!wantsBroker && /(باقی|مانده|بیلانس|بالانس|چقدر|بدهی|طلب)/i.test(question)) {
-            const lines = matchedRows.map(row => row.name + ' — ' + row.currency_code + ': ' + new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(row.balance)));
+            const ledgerRows = matchedRows.filter(row => typeof row.currency_code === 'string' && row.currency_code.trim());
+            if (!ledgerRows.length) return 'مشتری پیدا شد، اما برای او در دفترکل محلی هیچ ماندهٔ ارزی ثبت‌شده‌ای پیدا نشد؛ مبلغ صفر یا بدهی فرض نمی‌کنم.';
+            const lines = ledgerRows.map(row => row.name + ' — ' + row.currency_code + ': ' + new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(row.balance)));
             return 'DIRECT_RESULT:بیلانس ثبت‌شدهٔ مشتری: ' + lines.join('؛ ') + '. این مبلغ از دفترکل محلی برنامه جمع شده است.';
           }
         } else {
