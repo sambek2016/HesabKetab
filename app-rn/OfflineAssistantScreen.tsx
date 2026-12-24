@@ -3,6 +3,7 @@ import { AppState, KeyboardAvoidingView, PermissionsAndroid, Platform, Pressable
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
 import { calculateWeightedFxProfit } from './accounting';
@@ -69,6 +70,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [whisperDownloading, setWhisperDownloading] = useState(false);
   const [whisperDownloadProgress, setWhisperDownloadProgress] = useState(0);
   const [importingFile, setImportingFile] = useState(false);
+  const [sharingFile, setSharingFile] = useState<'qwen' | 'whisper' | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [loadingModel, setLoadingModel] = useState(false);
@@ -566,6 +568,32 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     return gb >= 1 ? gb.toFixed(2) + ' GB' : (bytes / 1_000_000).toFixed(0) + ' MB';
   };
 
+  const exportModelFile = async (kind: 'qwen' | 'whisper') => {
+    if (sharingFile || importingFile || downloading || whisperDownloading) return;
+    const sourcePath = kind === 'qwen' ? modelPath : whisperModelPath;
+    const expectedMinimum = kind === 'qwen' ? 4_000_000_000 : 50_000_000;
+    const fileName = kind === 'qwen' ? MODEL_NAME : WHISPER_MODEL_NAME;
+    setError('');
+    setSharingFile(kind);
+    try {
+      const info = await FileSystem.getInfoAsync(sourcePath);
+      if (!info.exists || (info.size || 0) < expectedMinimum) {
+        throw new Error('فایل مدل کامل و آماده نیست؛ ابتدا وجود و کامل‌بودن فایل را بررسی کن.');
+      }
+      const available = await Sharing.isAvailableAsync();
+      if (!available) throw new Error('انتقال فایل در این دستگاه پشتیبانی نمی‌شود.');
+      await Sharing.shareAsync(sourcePath, {
+        mimeType: 'application/octet-stream',
+        dialogTitle: 'انتقال فایل مدل ' + (kind === 'qwen' ? 'Qwen' : 'Whisper'),
+        UTI: 'public.data',
+      });
+    } catch (e: any) {
+      setError(e?.message || 'بازکردن گزینه‌های انتقال فایل ناموفق بود.');
+    } finally {
+      setSharingFile(null);
+    }
+  };
+
   const importModelFile = async (kind: 'qwen' | 'whisper') => {
     if (importingFile || ready) return;
     setError('');
@@ -573,7 +601,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: '*/*',
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: false,
         multiple: false,
       });
       if (picked.canceled || !picked.assets?.[0]) return;
@@ -909,6 +937,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                     <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>
                       {modelExists ? 'آماده · ' + formatFileSize(modelFileSize) : 'هنوز وارد نشده است'}
                     </Text>
+                    {modelExists && <Button mode="outlined" icon="share-variant" loading={sharingFile === 'qwen'} disabled={!!sharingFile || importingFile || downloading} onPress={() => void exportModelFile('qwen')}>انتقال فایل Qwen به حافظه گوشی</Button>}
                     <Button mode="outlined" icon="folder-open" loading={importingFile} disabled={importingFile || downloading || ready} onPress={() => void importModelFile('qwen')}>انتخاب فایل Qwen از حافظه گوشی</Button>
                     {!modelExists ? (
                       <Button mode="contained" icon="download" loading={downloading} disabled={downloading || importingFile} onPress={downloadModel}>دریافت مدل هوش مصنوعی از اینترنت</Button>
@@ -922,8 +951,12 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                     <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>
                       {whisperExists ? 'فایل وارد شده · ' + formatFileSize(whisperFileSize) : 'فایل مدل هنوز وارد نشده است'}
                     </Text>
+                    {whisperExists && <Button mode="outlined" icon="share-variant" loading={sharingFile === 'whisper'} disabled={!!sharingFile || importingFile || whisperDownloading} onPress={() => void exportModelFile('whisper')}>انتقال فایل Whisper به حافظه گوشی</Button>}
                     <Button mode="outlined" icon="folder-open" loading={importingFile} disabled={importingFile || ready || whisperDownloading} onPress={() => void importModelFile('whisper')}>انتخاب فایل Whisper از حافظه گوشی</Button>
                     {!whisperExists && <Button mode="contained" icon="download" loading={whisperDownloading} disabled={whisperDownloading || importingFile || ready} onPress={() => void downloadWhisperModel()}>دریافت مدل فارسی (حدود ۶۰ مگابایت)</Button>}
+                    <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted, lineHeight: 20 }}>
+                      برای ذخیره در حافظه گوشی، گزینه انتقال را بزن و در فهرست بازشده برنامه «Files/مدیریت فایل» یا محل ذخیره را انتخاب کن. این کار یک نسخه می‌فرستد و فایل اصلی داخل برنامه باقی می‌ماند.
+                    </Text>
                     <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted, lineHeight: 20 }}>
                       مدل چندزبانه Whisper زبان فارسی را پشتیبانی می‌کند. برای مصرف اینترنت کمتر، فایل ggml-base-q5_1.bin حدود ۶۰ مگابایت کافی است؛ آن را فقط یک‌بار وارد کن. گفتگوی صوتی پس از بارگذاری هر دو مدل، کاملاً روی گوشی انجام می‌شود.
                     </Text>
