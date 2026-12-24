@@ -233,6 +233,15 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         : '0000-01-01';
       const profit = calculateWeightedFxProfit(trades, periodStart, today);
       const periodTrades = trades.filter(trade => trade.date >= periodStart && trade.date <= today);
+      if (/(آخرین|اخیر|تازه|جدید|recent|last)/i.test(question)) {
+        const recent = periodTrades.slice(-10).reverse().map(trade => ({
+          ...trade,
+          direction_label: /BUY/i.test(trade.direction) ? 'خرید' : /SELL/i.test(trade.direction) ? 'فروش' : trade.direction,
+        }));
+        return recent.length
+          ? 'DIRECT_RESULT:آخرین معاملات خریدوفروش ارز: ' + JSON.stringify(recent)
+          : 'در بازهٔ خواسته‌شده معاملهٔ خریدوفروش ارزی پیدا نشد.';
+      }
       const totals = periodTrades.reduce((acc,trade)=>{
         const key=trade.direction+'|'+trade.currency_code+'|'+trade.counter_currency_code;
         const item=acc[key]||(acc[key]={direction:trade.direction,currency_code:trade.currency_code,counter_currency_code:trade.counter_currency_code,count:0,foreign_total:0,counter_total:0});
@@ -255,6 +264,17 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const dateParams = /امروز/.test(question) ? [today]
         : /این ماه|ماه جاری/.test(question) ? [today.slice(0,7)+'-01',today]
         : /امسال|سال جاری/.test(question) ? [today.slice(0,4)+'-01-01',today] : [];
+      if (/(آخرین|اخیر|تازه|جدید|recent|last)/i.test(question)) {
+        const recentRows = await db.getAllAsync<{category:string;amount:number;currency_code:string;date:string;note:string|null}>(
+          isAdmin
+            ? `SELECT category,amount,currency_code,date,note FROM expenses WHERE 1=1${dateClause} ORDER BY date DESC,id DESC LIMIT 10`
+            : `SELECT category,amount,currency_code,date,note FROM expenses WHERE owner_user_id=?${dateClause} ORDER BY date DESC,id DESC LIMIT 10`,
+          ...(isAdmin?dateParams:[currentUserId||'',...dateParams]),
+        );
+        return recentRows.length
+          ? 'DIRECT_RESULT:آخرین مصارف ثبت‌شده: ' + JSON.stringify(recentRows)
+          : 'در داده‌های محلی مجاز، مصرفی پیدا نشد.';
+      }
       const rows = await db.getAllAsync<{category:string;currency_code:string;total:number;count:number;latest_date:string}>(
         isAdmin
           ? `SELECT category,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
@@ -342,6 +362,19 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const dateParams = /امروز/.test(question) ? [today]
         : /این ماه|ماه جاری/.test(question) ? [today.slice(0,7)+'-01',today]
         : /امسال|سال جاری/.test(question) ? [today.slice(0,4)+'-01-01',today] : [];
+      if (/(آخرین|اخیر|تازه|جدید|recent|last)/i.test(question)) {
+        const directionFilter = /(پرداخت|پرداختی|برداشت|paid out)/i.test(question) ? " AND p.type IN ('PAY','PAYMENT','OUT','EXPENSE')" :
+          /(دریافت|دریافتی|واریز|receive|received)/i.test(question) ? " AND p.type IN ('RECEIVE','IN','DEPOSIT')" : '';
+        const recentRows = await db.getAllAsync<{type:string;amount:number;currency_code:string;date:string;note:string|null;customer_name:string|null}>(
+          isAdmin
+            ? `SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name AS customer_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE 1=1${dateClause}${directionFilter} ORDER BY p.date DESC,p.id DESC LIMIT 10`
+            : `SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name AS customer_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))${dateClause}${directionFilter} ORDER BY p.date DESC,p.id DESC LIMIT 10`,
+          ...(isAdmin?dateParams:[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'',...dateParams]),
+        );
+        return recentRows.length
+          ? 'DIRECT_RESULT:آخرین رکوردهای دریافت و پرداخت: ' + JSON.stringify(recentRows)
+          : 'در داده‌های محلی مجاز، رکورد دریافت یا پرداختی پیدا نشد.';
+      }
       const rows = await db.getAllAsync<{type:string;currency_code:string;total:number;count:number;latest_date:string}>(
         isAdmin
           ? `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
@@ -449,7 +482,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return 'برای این حساب صراف تعیین‌شده‌ای وجود ندارد؛ بنابراین رکورد حواله‌ای خوانده نشد.';
     }
 
-    const match = question.match(/حواله(?:‌|\s+)(?:های|برای|شماره)?\s*([\p{L}\d-]+)/u);
+    const match = question.match(/حواله(?:‌|\s+)(?:های|برای|شماره|نمبر|نمبره|کد)?\s*([\p{L}\d-]+)/u);
     const searchTerm = (match?.[1] || '').replace(/[؟?!،,؛;:.]+$/u, '').trim();
     const like = '%' + searchTerm + '%';
     const filters = searchTerm
@@ -458,7 +491,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           OR sender_customer.name LIKE ? COLLATE NOCASE
           OR receiver_customer.name LIKE ? COLLATE NOCASE)`
       : '1=1';
-    const scope = isAdmin ? '' : ' AND (r.broker_id = ? OR r.forwarded_broker_id = ?)';
+    const scope = (isAdmin ? '' : ' AND (r.broker_id = ? OR r.forwarded_broker_id = ?)') +
+      (/(پاس\s*شده|پرداخت\s*شده|تکمیل\s*شده|paid|completed)/i.test(question) ? " AND r.status='PAID'" : '');
     const params: (string | number)[] = searchTerm
       ? [like, like, like, like, like]
       : [];
@@ -490,6 +524,12 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return searchTerm
         ? `جستجوی فقط‌خواندنی حواله با عبارت «${searchTerm}» در داده‌های محلی همگام‌شده انجام شد؛ هیچ رکورد مطابقی پیدا نشد. احتمالاً همگام‌سازی انجام نشده یا نام/شماره متفاوت ثبت شده است. مبلغ یا وضعیت را حدس نزن.`
         : 'در داده‌های محلی همگام‌شده، حواله‌ای برای نمایش پیدا نشد. مبلغ یا وضعیت را حدس نزن.';
+    }
+    if (/(کارمزد|کمیشن|commission|fee)/i.test(question)) {
+      const feeRows = rows.filter(row => Number(row.fee) > 0);
+      return feeRows.length
+        ? 'DIRECT_RESULT:کارمزد حواله‌های پیدا‌شده: ' + JSON.stringify(feeRows.map(row => ({tracking_number:row.tracking_number,sender_name:row.sender_name,receiver_name:row.receiver_name,fee:row.fee,fee_currency_code:row.fee_currency_code,status:row.status,date:row.date})))
+        : 'در حواله‌های پیدا‌شده کارمزد ثبت‌شده‌ای وجود ندارد.';
     }
     return 'نتیجهٔ جستجوی فقط‌خواندنی جدول حواله‌ها (remittances)؛ این داده‌ها مستقیماً از SQLite محلی برنامه خوانده شده‌اند و فقط همین رکوردها معتبرند:\n' + JSON.stringify(rows);
   };
