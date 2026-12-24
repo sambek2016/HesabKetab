@@ -3971,6 +3971,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [customerPickerSide,setCustomerPickerSide]=useState<'sender'|'receiver'>('sender');
  const [customerPickerScope,setCustomerPickerScope]=useState<'center'|'broker'>('center');
  const [saving,setSaving]=useState(false);
+ const saveLock=useRef(false);
  const [refreshingCloud,setRefreshingCloud]=useState(false);
  const [initialCloudLoadDone,setInitialCloudLoadDone]=useState(false);
  const [editId,setEditId]=useState<number|null>(null);
@@ -4110,28 +4111,41 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(isEmployee&&(!employeeAssignedBrokerId||Number(brokerId)!==Number(employeeAssignedBrokerId))){Alert.alert('صراف تعیین نشده','صراف اختصاص‌یافته به حساب شما در این دستگاه پیدا نشد. از مدیر بخواهید صراف حساب شما را بررسی و همگام‌سازی کند.');return;}
   if(!Number.isInteger(Number(brokerId))||(isEmployee?Number(brokerId)===0:Number(brokerId)<=0)||!brokers.some(b=>Number(b.id)===Number(brokerId))){Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، ابتدا یک صراف معتبر انتخاب کنید. حوالهٔ عمومی قابل ثبت نیست.');return;}
   if(editId!==null){const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}if(isEmployee&&current.created_by_user_id!==currentUserId){Alert.alert('امکان ویرایش نیست','حوالهٔ دریافتی از مرکز قابل ویرایش توسط صراف نیست.');setDialog(false);reset();return;}if(isEmployee&&Number(current.broker_id)!==Number(employeeAssignedBrokerId)){Alert.alert('دسترسی محدود','فقط حوالهٔ مربوط به صراف تعیین‌شدهٔ شما قابل ویرایش است.');setDialog(false);reset();return;}}
+  if(saveLock.current)return;
+  saveLock.current=true;
   const enteredSource=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   const n=enteredSource>0?enteredSource:payout;
   const sourceCurrency=enteredSource>0?currency:paymentCurrency;
   const brokerFeeValue=Number(brokerFee.replace(/,/g,''));
-  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
+  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){saveLock.current=false;if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
   setSaving(true);
   try{
    let code=tracking.trim();
+   let reservationKey:string|null=null;
+   let reservationWasReused=false;
    if(editId===null){
     if(!code){
      if(!supabase)throw new Error('برای شماره‌گذاری مستقل و مطمئن هر صراف، اتصال به سرور ضروری است.');
      const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT COALESCE((SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?),(SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?)) AS broker_uuid',Number(brokerId)||0,Number(brokerId)||0);
      if(!linked?.broker_uuid)throw new Error('هویت مرکزی این صراف هنوز مشخص نیست؛ ابتدا همگام‌سازی صراف‌ها را انجام دهید.');
-     const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
-     if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
-     if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور شمارهٔ حواله را برنگرداند.');
-     code=String(reserved).trim();
+     reservationKey='remittance-reservation-'+linked.broker_uuid.replace(/[^a-zA-Z0-9._-]/g,'_');
+     const pendingReservation=await SecureStore.getItemAsync(reservationKey);
+     if(pendingReservation&&pendingReservation.trim()){
+      code=pendingReservation.trim();
+      reservationWasReused=true;
+     }else{
+      const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
+      if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
+      if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور شمارهٔ حواله را برنگرداند.');
+      code=String(reserved).trim();
+      // Persist immediately so a failed local SQLite write can retry the same reservation.
+      await SecureStore.setItemAsync(reservationKey,code,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+     }
     }
     const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?)) LIMIT 1',Number(brokerId)||0,code);
     if(duplicate)throw new Error('این شماره قبلاً برای همین صراف استفاده شده است؛ شمارهٔ دیگری وارد کنید.');
    }
-   await db.withTransactionAsync(async()=>{
+   await db.withExclusiveTransactionAsync(async(tx)=>{
     let id:number;
     if(editId!==null){
      const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.');if(isEmployee&&Number(current.broker_id)!==Number(employeeAssignedBrokerId))throw new Error('کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شده را ویرایش کند.');
@@ -4144,33 +4158,34 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
       const payerBrokerId=Number(currentParties?.forwarded_broker_id||0)||Number(brokerId);
       const payerBrokerName=brokers.find(b=>Number(b.id)===payerBrokerId)?.name||selectedBrokerName;
       const payerPartyName=payerPartyType==='BROKER'?payerBrokerName:'مرکز';
-      await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_party_type=?,sender_party_name=?,payer_party_type=?,payer_party_name=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,broker_fee=?,broker_fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=?,due_date=? WHERE id=?',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,date,note.trim(),dueDate.trim()||null,editId);
+      await tx.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_party_type=?,sender_party_name=?,payer_party_type=?,payer_party_name=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,broker_fee=?,broker_fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=?,due_date=? WHERE id=?',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,date,note.trim(),dueDate.trim()||null,editId);
      id=editId;
-     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
-     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
+     await tx.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
+     await tx.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
     }else{
      const senderPartyType=(direction==='INCOMING'||isEmployee)?'BROKER':'CENTER';
       const payerPartyType=senderPartyType==='BROKER'?'CENTER':'BROKER';
       const selectedBrokerName=brokers.find(b=>Number(b.id)===Number(brokerId))?.name||'صراف ثبت‌شده';
       const senderPartyName=senderPartyType==='BROKER'?selectedBrokerName:'مرکز';
       const payerPartyName=payerPartyType==='BROKER'?selectedBrokerName:'مرکز';
-      const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_party_type,sender_party_name,payer_party_type,payer_party_name,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,broker_fee,broker_fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note,due_date,created_by_user_id,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,1,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,'PENDING',date,note.trim(),dueDate.trim()||null,currentUserId,currentUserName);
+      const result=await tx.runAsync('INSERT INTO remittances(tracking_number,direction,sender_party_type,sender_party_name,payer_party_type,payer_party_name,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,broker_fee,broker_fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note,due_date,created_by_user_id,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,1,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,'PENDING',date,note.trim(),dueDate.trim()||null,currentUserId,currentUserName);
      id=result.lastInsertRowId;
     }
     if(direction==='OUTGOING'&&senderId>0&&n>0){
      // مشتری فرستنده در مبدأ با مبلغ و ارز مبدأ حساب می‌شود.
-     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,sourceCurrency,-n,'مبلغ حواله ارسالی (مبدأ)',date);
-     if(f>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,feeCurrency,-f,'کارمزد حواله ارسالی',date);
+     await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,sourceCurrency,-n,'مبلغ حواله ارسالی (مبدأ)',date);
+     if(f>0) await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,feeCurrency,-f,'کارمزد حواله ارسالی',date);
     } else if(direction==='INCOMING'&&receiverId>0&&payout>0) {
      // مشتری گیرنده در مقصد با مبلغ پرداختی مقصد حساب می‌شود.
-     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,paymentCurrency,payout,'مبلغ حواله دریافتی (مقصد)',date);
+     await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,paymentCurrency,payout,'مبلغ حواله دریافتی (مقصد)',date);
     }
-    if(direction==='OUTGOING'&&brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,-n,'حواله ارسالی به صراف',date);
+    if(direction==='OUTGOING'&&brokerId>0&&n>0) await tx.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,-n,'حواله ارسالی به صراف',date);
     
 
    });
+   if(reservationKey)await SecureStore.deleteItemAsync(reservationKey);
    setDialog(false);setSelectedRemittance(null);reset();await load();
-  }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{setSaving(false);}
+  }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{saveLock.current=false;setSaving(false);}
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   try {
