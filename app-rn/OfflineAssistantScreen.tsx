@@ -27,6 +27,8 @@ const WHISPER_MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/
 let sharedLlamaContext: any = null;
 let sharedLlamaModelPath: string | null = null;
 let sharedLlamaLoadPromise: Promise<any> | null = null;
+// llama.rn context is process-wide; serialize completions across all assistant screen instances.
+let sharedLlamaGenerationActive = false;
 const SYSTEM_PROMPT = [
   'تو دستیار هوشمند برنامه حساب‌کتاب هستی.',
   'همیشه به فارسی یا دری روشن و محترمانه پاسخ بده، مگر کاربر زبان دیگری بخواهد.',
@@ -1134,6 +1136,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const sendMessage = async (questionOverride?: string, speakReply = false) => {
     const question = (questionOverride ?? draft).trim();
     if (!question || !contextRef.current || busy) return;
+    if (sharedLlamaGenerationActive) {
+      setError('مدل هوش مصنوعی هنوز مشغول پاسخ قبلی است؛ پس از پایان آن دوباره تلاش کن.');
+      return;
+    }
+    sharedLlamaGenerationActive = true;
     let chatId = activeChatId;
     if (!chatId) {
       const next = makeChat();
@@ -1228,6 +1235,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         messages: chat.messages.filter((message, index) => !(index === chat.messages.length - 1 && message.role === 'assistant' && !message.content)),
       } : chat));
     } finally {
+      sharedLlamaGenerationActive = false;
       setBusy(false);
       setResponsePhase('');
     }
