@@ -174,7 +174,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\\s*نقد|cash|physical\\s*cash)/i.test(question);
     const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\\s*قدر|مقدار|balance|how\\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
-    const asksBalances = /(بیلانس|بالانس|مانده|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
+    const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\\s*مانده|چقدر\\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
 
@@ -370,8 +370,12 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const includeBrokers = wantsBroker || !wantsCustomer;
       const result: { customers?: unknown[]; brokers?: unknown[] } = {};
       if (includeCustomers) {
-        result.customers = await db.getAllAsync<{name:string;currency_code:string;balance:number}>(
-          `SELECT c.name,x.currency_code,SUM(x.amount) AS balance FROM customers c JOIN (
+        const stopWords = new Set(['چقدر','چه','قدر','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','مشتری','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
+        const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
+        const nameFilter = nameTerms.length ? ' AND (' + nameTerms.map(() => 'c.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
+        const nameParams = nameTerms.map((word:string) => '%' + word + '%');
+        const customerRows = await db.getAllAsync<{name:string;currency_code:string;balance:number}>(
+          `SELECT c.name,x.currency_code,COALESCE(SUM(x.amount),0) AS balance FROM customers c LEFT JOIN (
              SELECT customer_id,currency_code,amount FROM customer_ledger
              UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
              UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
@@ -387,11 +391,22 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id>0 AND r.fee>0
                  AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
            ) x ON x.customer_id=c.id
-           WHERE ${isAdmin ? '1=1' : 'c.owner_user_id=?'}
-           GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001
-           ORDER BY c.name,x.currency_code LIMIT 300`,
-          ...(isAdmin?[]:[currentUserId||'']),
+           WHERE ${isAdmin ? '1=1' : 'c.owner_user_id=?'}${nameFilter}
+           GROUP BY c.id,c.name,x.currency_code
+           ORDER BY c.name,x.currency_code LIMIT 500`,
+          [...(isAdmin?[]:[currentUserId||'']),...nameParams],
         );
+        const matchedRows = customerRows.filter(row => Number.isFinite(Number(row.balance)));
+        if (nameTerms.length) {
+          if (!matchedRows.length) return 'مشتری با این نام در فهرست مشتریان مجاز پیدا نشد؛ لطفاً نام ثبت‌شدهٔ مشتری را دقیق‌تر بنویس.';
+          result.customers = matchedRows;
+          if (!wantsBroker && /(باقی|مانده|بیلانس|بالانس|چقدر|بدهی|طلب)/i.test(question)) {
+            const lines = matchedRows.map(row => row.name + ' — ' + row.currency_code + ': ' + new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(row.balance)));
+            return 'DIRECT_RESULT:بیلانس ثبت‌شدهٔ مشتری: ' + lines.join('؛ ') + '. این مبلغ از دفترکل محلی برنامه جمع شده است.';
+          }
+        } else {
+          result.customers = matchedRows.filter(row => Math.abs(Number(row.balance)) > 0.000001);
+        }
       }
       if (includeBrokers) {
         if (!isAdmin && !assignedBrokerId) {
