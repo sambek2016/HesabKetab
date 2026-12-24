@@ -18,6 +18,12 @@ const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-
 const MODEL_SIZE_LABEL = '۵٫۰۳ گیگابایت';
 const WHISPER_MODEL_NAME = 'ggml-medium.bin';
 const WHISPER_MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin';
+
+// Keep the native Qwen context alive across assistant-screen navigation.
+// The operating system releases it when the app process exits.
+let sharedLlamaContext: any = null;
+let sharedLlamaModelPath: string | null = null;
+let sharedLlamaLoadPromise: Promise<any> | null = null;
 const SYSTEM_PROMPT = [
   'تو دستیار هوشمند برنامه حساب‌کتاب هستی.',
   'همیشه به فارسی یا دری روشن و محترمانه پاسخ بده، مگر کاربر زبان دیگری بخواهد.',
@@ -376,7 +382,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       active = false;
       try { void voiceSessionRef.current?.stop?.(); } catch {}
       try { void whisperContextRef.current?.release?.(); } catch {}
-      try { void contextRef.current?.release?.(); } catch {}
+      // Do not release Qwen here: keep it warm across page changes.
       void Speech.stop();
       voiceSessionRef.current = null;
       whisperContextRef.current = null;
@@ -629,13 +635,28 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     try {
       const info = await FileSystem.getInfoAsync(modelPath);
       if (!info.exists) throw new Error('ابتدا باید مدل را دریافت کنی.');
-      const context = await initLlama({
-        model: modelPath,
-        n_ctx: 4096,
-        n_batch: 256,
-        n_gpu_layers: 0,
-        use_mlock: false,
-      });
+      let context = sharedLlamaContext && sharedLlamaModelPath === modelPath
+        ? sharedLlamaContext
+        : null;
+      if (!context) {
+        if (!sharedLlamaLoadPromise) {
+          sharedLlamaLoadPromise = initLlama({
+            model: modelPath,
+            n_ctx: 4096,
+            n_batch: 256,
+            // Keep the stable CPU path until OpenCL is benchmarked on-device.
+            n_gpu_layers: 0,
+            use_mlock: false,
+          }).then(loaded => {
+            sharedLlamaContext = loaded;
+            sharedLlamaModelPath = modelPath;
+            return loaded;
+          }).finally(() => {
+            sharedLlamaLoadPromise = null;
+          });
+        }
+        context = await sharedLlamaLoadPromise;
+      }
       contextRef.current = context;
       setReady(true);
       if (!activeChatId) {
@@ -760,7 +781,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     setResponsePhase('در حال خواندن اطلاعات لازم…');
     const requestStartedAt = Date.now();
     try {
-      const priorMessages = [...messages, userMessage].filter(message => message.content.trim()).slice(-10);
+      const priorMessages = [...messages, userMessage].filter(message => message.content.trim()).slice(-6);
       const accountingContext = await readRemittanceContext(question);
       const accountingReadMs = Date.now() - requestStartedAt;
       setResponsePhase('در حال آماده‌سازی و تولید پاسخ…');
