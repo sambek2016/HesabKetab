@@ -11,7 +11,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
-type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean; floatingMode?: boolean; isAdmin?: boolean; assignedBrokerId?: number | null; currentUserId?: string | null; allowedModules?: string[] };
+type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean; floatingMode?: boolean; isAdmin?: boolean; assignedBrokerId?: number | null; assignedBrokerUuid?: string | null; currentUserId?: string | null; allowedModules?: string[] };
 
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
@@ -50,7 +50,7 @@ const makeChat = (): ChatSession => ({
   messages: [],
 });
 
-export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false, floatingMode = false, isAdmin = false, assignedBrokerId = null, currentUserId = null, allowedModules = [] }: Props) {
+export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false, floatingMode = false, isAdmin = false, assignedBrokerId = null, assignedBrokerUuid = null, currentUserId = null, allowedModules = [] }: Props) {
   const db = useSQLiteContext();
   const darkMode = useColorScheme() === 'dark';
   const palette = darkMode ? { background: '#101820', surface: '#18232D', text: '#F1F5F9', muted: '#B6C2CF', border: '#344454', soft: '#22313D', userBubble: '#263746', accent: '#36B8AD', error: '#FF8A80' } : { background: '#FFFFFF', surface: '#FFFFFF', text: '#172435', muted: '#64748B', border: '#DCE5EF', soft: '#F8FAFC', userBubble: '#EEF2F6', accent: '#087E8B', error: '#B42318' };
@@ -129,7 +129,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         `SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') AS counter_currency_code,
                 t.foreign_amount,t.exchange_rate,t.date
          FROM exchange_transactions t ${scope}
-         ORDER BY t.date ASC,t.id ASC LIMIT 5000`,
+         ORDER BY t.date ASC,t.id ASC`,
         ...params,
       );
       if (!trades.length) return 'در داده‌های محلی مجاز، معامله خریدوفروش ارز پیدا نشد؛ مبلغ یا سودی حدس زده نمی‌شود.';
@@ -179,8 +179,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
              FROM payments p
              WHERE p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)
                 OR p.broker_id=?
+                OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?))
              GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`,
-        ...(isAdmin?[]:[currentUserId||'',assignedBrokerId||0]),
+        ...(isAdmin?[]:[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']),
       );
       return rows.length
         ? 'خلاصه قطعی دریافت‌وپرداخت از جدول payments در SQLite محلی (فقط‌خواندنی): '+JSON.stringify(rows)
