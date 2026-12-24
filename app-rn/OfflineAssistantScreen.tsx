@@ -371,6 +371,39 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return 'DIRECT_RESULT:گزارش حواله‌های پاس‌شده به صراف دیگر از جدول محلی remittances (فقط‌خواندنی؛ حداکثر ۲۰ رکورد اخیر):\n'+lines.join('\n');
     }
 
+    // Aggregate incoming remittances by the named recipient (e.g. "به احمد چقدر حواله آمده؟").
+    // Incoming recipient amount uses payment_amount/payment_currency_code when present.
+    const asksRecipientRemittanceTotal = /(حواله|حواله‌ها|remittance|hawala)/i.test(question)
+      && /(به\s+.+|گیرنده|رسیده|آمده|وصول)/i.test(question)
+      && /(چقدر|چه\s*قدر|مجموع|جمع|کل|چند|مقدار|total|sum)/i.test(question);
+    if (asksRecipientRemittanceTotal) {
+      if (!isAdmin && !allowedModules.includes('remittances')) {
+        return 'دسترسی این حساب به گزارش حواله‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      const stopWords = new Set(['چقدر','چه','قدر','مجموع','جمع','کل','چند','مقدار','حواله','حواله‌ها','گیرنده','رسیده','آمده','وصول','به','برای','از','را','در','است','هست','شده','دریافتی','دریافت','تمام','همه']);
+      const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
+        .filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
+      if (!nameTerms.length) return 'نام گیرنده را هم بنویس؛ مثلاً «به احمد چقدر حواله آمده؟».';
+      const nameFilter = nameTerms.map(() => "(r.receiver_name LIKE ? COLLATE NOCASE OR EXISTS (SELECT 1 FROM customers c WHERE c.id=r.receiver_customer_id AND c.name LIKE ? COLLATE NOCASE))").join(' AND ');
+      const nameParams = nameTerms.flatMap((word:string) => ['%'+word+'%','%'+word+'%']);
+      const scope = isAdmin ? '' : ' AND (r.broker_id=? OR r.forwarded_broker_id=?)';
+      const params: (string|number)[] = [...nameParams,...(isAdmin?[]:[assignedBrokerId||0,assignedBrokerId||0])];
+      const rows = await db.getAllAsync<{currency_code:string;total:number;count:number;latest_date:string}>(
+        `SELECT CASE WHEN r.payment_amount>0 THEN COALESCE(r.payment_currency_code,r.currency_code) ELSE r.currency_code END AS currency_code,
+                SUM(CASE WHEN r.payment_amount>0 THEN r.payment_amount ELSE r.amount END) AS total,
+                COUNT(*) AS count, MAX(r.date) AS latest_date
+         FROM remittances r
+         WHERE r.direction='INCOMING' AND r.status<>'CANCELLED' AND ${nameFilter}${scope}
+         GROUP BY CASE WHEN r.payment_amount>0 THEN COALESCE(r.payment_currency_code,r.currency_code) ELSE r.currency_code END
+         ORDER BY currency_code`,
+        ...params,
+      );
+      if (!rows.length) return 'حوالهٔ دریافتی برای گیرنده‌ای با نام «'+nameTerms.join(' ')+'» در داده‌های محلی پیدا نشد؛ نام ثبت‌شده یا همگام‌سازی را بررسی کن.';
+      const totalCount = rows.reduce((sum,row)=>sum+Number(row.count||0),0);
+      const lines = rows.map(row => row.currency_code+': '+new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(row.total)||0)+' ('+Number(row.count||0)+' حواله)');
+      return 'DIRECT_RESULT:مجموع حواله‌های دریافتی برای گیرنده «'+nameTerms.join(' ')+'» (حواله‌های لغوشده حساب نشده‌اند): '+lines.join('؛ ')+'. تعداد کل: '+totalCount+' حواله. آخرین تاریخ ثبت: '+rows.map(row=>row.latest_date).sort().slice(-1)[0]+'.';
+    }
+
     // Count remittances directly from the local ledger for natural Persian count questions.
     // This branch runs before payment routing so "حواله دریافتی" is never treated as a payment.
     if (/(حواله|حواله‌ها|remittance|hawala)/i.test(question) && /(چند|تعداد|شمار|آمار|count|how many)/i.test(question)) {
