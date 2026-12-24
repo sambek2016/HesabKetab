@@ -326,7 +326,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           : 'در داده‌های محلی همگام‌شده، حواله‌ای که به صراف دیگر پاس شده باشد پیدا نشد.';
       }
       if (/(چند|تعداد|شمار|آمار|count|how many)/i.test(question)) {
-        return 'DIRECT_RESULT:تعداد حواله‌های پاس‌شده به صراف دیگر'+(trackingTerm?' با نمبر '+trackingTerm:' در ۲۰ رکورد اخیر')+': '+forwardedRows.length+'.';
+        const countRow = await db.getFirstAsync<{count:number}>(
+          'SELECT COUNT(*) AS count FROM remittances r WHERE COALESCE(r.forwarded_broker_id,0)>0'+trackingClause,
+          ...params,
+        );
+        return 'DIRECT_RESULT:تعداد کل حواله‌های پاس‌شده به صراف دیگر'+(trackingTerm?' با نمبر '+trackingTerm:'')+': '+Number(countRow?.count||0)+'.';
       }
       const lines = forwardedRows.map((r,i) => {
         const amount = Number(r.amount)>0 ? Number(r.amount) : Number(r.payment_amount||0);
