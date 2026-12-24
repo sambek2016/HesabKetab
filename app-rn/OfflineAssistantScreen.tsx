@@ -17,6 +17,7 @@ const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
 const MODEL_SIZE_LABEL = '۵٫۰۳ گیگابایت';
 const WHISPER_MODEL_NAME = 'ggml-medium.bin';
+const WHISPER_MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin';
 const SYSTEM_PROMPT = [
   'تو دستیار هوشمند برنامه حساب‌کتاب هستی.',
   'همیشه به فارسی یا دری روشن و محترمانه پاسخ بده، مگر کاربر زبان دیگری بخواهد.',
@@ -59,6 +60,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [modelFileSize, setModelFileSize] = useState(0);
   const [whisperExists, setWhisperExists] = useState(false);
   const [whisperFileSize, setWhisperFileSize] = useState(0);
+  const [whisperDownloading, setWhisperDownloading] = useState(false);
+  const [whisperDownloadProgress, setWhisperDownloadProgress] = useState(0);
   const [importingFile, setImportingFile] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
@@ -79,6 +82,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const downloadRef = useRef<any>(null);
+  const whisperDownloadRef = useRef<any>(null);
   const scrollRef = useRef<ScrollView>(null);
   const modelDirectory = (FileSystem.documentDirectory || '') + 'offline-ai/';
   const modelPath = modelDirectory + MODEL_NAME;
@@ -86,17 +90,24 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const whisperModelPath = whisperDirectory + WHISPER_MODEL_NAME;
   const historyPath = modelDirectory + 'chat-history.json';
   const downloadResumePath = modelPath + '.resume.json';
+  const whisperResumePath = whisperModelPath + '.resume.json';
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', async state => {
-      const task = downloadRef.current;
-      if (state === 'active' || !task) return;
-      try {
-        const snapshot = await task.pauseAsync();
-        await FileSystem.writeAsStringAsync(downloadResumePath, JSON.stringify(snapshot));
-        setError('دانلود موقتاً متوقف شد؛ با برگشت به برنامه می‌توانی از همان‌جا ادامه بدهی.');
-      } catch {
-        // Keep the partial model file; a later retry can still inspect its saved state.
+      if (state === 'active') return;
+      const tasks = [
+        { task: downloadRef.current, resumePath: downloadResumePath },
+        { task: whisperDownloadRef.current, resumePath: whisperResumePath },
+      ];
+      for (const item of tasks) {
+        if (!item.task) continue;
+        try {
+          const snapshot = await item.task.pauseAsync();
+          await FileSystem.writeAsStringAsync(item.resumePath, JSON.stringify(snapshot));
+          setError('دانلود موقتاً متوقف شد؛ با برگشت به برنامه می‌توانی از همان‌جا ادامه بدهی.');
+        } catch {
+          // Preserve partial files; a later retry can inspect the saved state.
+        }
       }
     });
     return () => subscription.remove();
@@ -466,6 +477,64 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     }
   };
 
+  const downloadWhisperModel = async () => {
+    if (whisperDownloading || whisperExists) return;
+    setError('');
+    setWhisperDownloading(true);
+    try {
+      if (!FileSystem.documentDirectory) throw new Error('فضای ذخیره‌سازی برنامه در دسترس نیست.');
+      await FileSystem.makeDirectoryAsync(whisperDirectory, { intermediates: true });
+      let savedSnapshot: any = null;
+      const savedInfo = await FileSystem.getInfoAsync(whisperResumePath);
+      if (savedInfo.exists) {
+        try { savedSnapshot = JSON.parse(await FileSystem.readAsStringAsync(whisperResumePath)); } catch {}
+      }
+      const tempPath = whisperModelPath + '.part';
+      const partialInfo = await FileSystem.getInfoAsync(tempPath);
+      if (savedSnapshot?.resumeData && partialInfo.exists && (partialInfo.size || 0) > 0) {
+        setWhisperDownloadProgress(Math.min(99, Math.floor((partialInfo.size || 0) / 59_700_000 * 100)));
+      } else {
+        setWhisperDownloadProgress(0);
+      }
+      const task = FileSystem.createDownloadResumable(
+        WHISPER_MODEL_URL,
+        tempPath,
+        { headers: { 'Cache-Control': 'no-cache' } },
+        progress => {
+          const total = progress.totalBytesExpectedToWrite;
+          if (total > 0) setWhisperDownloadProgress(Math.min(99, Math.round(progress.totalBytesWritten / total * 100)));
+        },
+        savedSnapshot?.resumeData || undefined,
+      );
+      whisperDownloadRef.current = task;
+      const result = savedSnapshot?.resumeData ? await task.resumeAsync() : await task.downloadAsync();
+      if (!result || result.status < 200 || result.status >= 300) {
+        throw new Error('دانلود مدل گفتار کامل نشد؛ فایل ناقص نگه‌داری شده و دریافت دوباره از همان نقطه ادامه می‌یابد.');
+      }
+      const info = await FileSystem.getInfoAsync(tempPath);
+      if (!info.exists || (info.size || 0) < 50_000_000) {
+        throw new Error('فایل مدل گفتار ناقص است؛ فایل دریافت‌شده حفظ شده است.');
+      }
+      await FileSystem.moveAsync({ from: tempPath, to: whisperModelPath });
+      await FileSystem.deleteAsync(whisperResumePath, { idempotent: true });
+      setWhisperExists(true);
+      setWhisperFileSize(info.size || 0);
+      setWhisperDownloadProgress(100);
+    } catch (e: any) {
+      const task = whisperDownloadRef.current;
+      if (task) {
+        try {
+          const snapshot = await task.pauseAsync();
+          await FileSystem.writeAsStringAsync(whisperResumePath, JSON.stringify(snapshot));
+        } catch {}
+      }
+      setError('دریافت مدل گفتار قطع شد؛ فایل ناقص حفظ شده و تلاش بعدی از همان نقطه ادامه می‌یابد. ' + (e?.message || ''));
+    } finally {
+      whisperDownloadRef.current = null;
+      setWhisperDownloading(false);
+    }
+  };
+
   const formatFileSize = (bytes: number) => {
     if (!bytes) return '۰ بایت';
     const gb = bytes / 1_000_000_000;
@@ -791,11 +860,20 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                     <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted }}>
                       {whisperExists ? 'فایل وارد شده · ' + formatFileSize(whisperFileSize) : 'فایل مدل هنوز وارد نشده است'}
                     </Text>
-                    <Button mode="outlined" icon="folder-open" loading={importingFile} disabled={importingFile || ready} onPress={() => void importModelFile('whisper')}>انتخاب فایل Whisper از حافظه گوشی</Button>
+                    <Button mode="outlined" icon="folder-open" loading={importingFile} disabled={importingFile || ready || whisperDownloading} onPress={() => void importModelFile('whisper')}>انتخاب فایل Whisper از حافظه گوشی</Button>
+                    {!whisperExists && <Button mode="contained" icon="download" loading={whisperDownloading} disabled={whisperDownloading || importingFile || ready} onPress={() => void downloadWhisperModel()}>دریافت مدل فارسی (حدود ۶۰ مگابایت)</Button>}
                     <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted, lineHeight: 20 }}>
                       مدل چندزبانه Whisper زبان فارسی را پشتیبانی می‌کند. برای مصرف اینترنت کمتر، فایل ggml-base-q5_1.bin حدود ۶۰ مگابایت کافی است؛ آن را فقط یک‌بار وارد کن. گفتگوی صوتی پس از بارگذاری هر دو مدل، کاملاً روی گوشی انجام می‌شود.
                     </Text>
                   </View>
+                  {whisperDownloading && (
+                    <View style={{ gap: 6 }}>
+                      <Text style={{ textAlign: 'center' }}>مدل گفتار · {whisperDownloadProgress}٪</Text>
+                      <View style={{ height: 7, borderRadius: 8, backgroundColor: '#D7E0EA', overflow: 'hidden' }}>
+                        <View style={{ height: 7, width: (whisperDownloadProgress + '%') as `${number}%`, backgroundColor: '#087E8B' }} />
+                      </View>
+                    </View>
+                  )}
                   {downloading && (
                     <View style={{ gap: 6 }}>
                       <Text style={{ textAlign: 'center' }}>{downloadProgress}٪</Text>
