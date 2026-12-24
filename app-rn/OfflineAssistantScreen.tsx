@@ -5,12 +5,13 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Speech from 'expo-speech';
 import { initLlama } from 'llama.rn';
+import { calculateWeightedFxProfit } from './accounting';
 import { initWhisper } from 'whisper.rn';
 import { useSQLiteContext } from 'expo-sqlite';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatSession = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
-type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean; floatingMode?: boolean; isAdmin?: boolean; assignedBrokerId?: number | null; allowedModules?: string[] };
+type Props = { onBack: () => void; onToggleFloating?: () => void; floatingEnabled?: boolean; floatingMode?: boolean; isAdmin?: boolean; assignedBrokerId?: number | null; currentUserId?: string | null; allowedModules?: string[] };
 
 const MODEL_NAME = 'Qwen3-8B-Q4_K_M.gguf';
 const MODEL_URL = 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf';
@@ -49,7 +50,7 @@ const makeChat = (): ChatSession => ({
   messages: [],
 });
 
-export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false, floatingMode = false, isAdmin = false, assignedBrokerId = null, allowedModules = [] }: Props) {
+export default function OfflineAssistantScreen({ onBack, onToggleFloating, floatingEnabled = false, floatingMode = false, isAdmin = false, assignedBrokerId = null, currentUserId = null, allowedModules = [] }: Props) {
   const db = useSQLiteContext();
   const darkMode = useColorScheme() === 'dark';
   const palette = darkMode ? { background: '#101820', surface: '#18232D', text: '#F1F5F9', muted: '#B6C2CF', border: '#344454', soft: '#22313D', userBubble: '#263746', accent: '#36B8AD', error: '#FF8A80' } : { background: '#FFFFFF', surface: '#FFFFFF', text: '#172435', muted: '#64748B', border: '#DCE5EF', soft: '#F8FAFC', userBubble: '#EEF2F6', accent: '#087E8B', error: '#B42318' };
@@ -108,6 +109,84 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   // Read-only financial lookup: fixed SELECT statement, parameterized values,
   // and only rows already present in this account's locally synced database.
   const readRemittanceContext = async (question: string): Promise<string | null> => {
+    const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
+    const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question);
+    const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question);
+
+    if (asksFx) {
+      if (!isAdmin && !allowedModules.includes('exchange')) {
+        return 'دسترسی این حساب به اطلاعات خریدوفروش ارز فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      const scope = isAdmin ? '' : `WHERE (
+        t.customer_id IN (SELECT id FROM customers WHERE owner_user_id = ?)
+        OR EXISTS (SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id = t.id AND bl.broker_id = ?)
+      )`;
+      const params = isAdmin ? [] : [currentUserId || '', assignedBrokerId || 0];
+      const trades = await db.getAllAsync<{
+        id: number; direction: string; currency_code: string; counter_currency_code: string;
+        foreign_amount: number; exchange_rate: number; date: string;
+      }>(
+        `SELECT t.id,t.direction,t.currency_code,COALESCE(t.counter_currency_code,'AFN') AS counter_currency_code,
+                t.foreign_amount,t.exchange_rate,t.date
+         FROM exchange_transactions t ${scope}
+         ORDER BY t.date ASC,t.id ASC LIMIT 5000`,
+        ...params,
+      );
+      if (!trades.length) return 'در داده‌های محلی مجاز، معامله خریدوفروش ارز پیدا نشد؛ مبلغ یا سودی حدس زده نمی‌شود.';
+      const now = new Date();
+      const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+      const periodStart = /امروز/.test(question) ? today
+        : /این ماه|ماه جاری/.test(question) ? today.slice(0,7)+'-01'
+        : /امسال|سال جاری/.test(question) ? today.slice(0,4)+'-01-01'
+        : '0000-01-01';
+      const profit = calculateWeightedFxProfit(trades, periodStart, today);
+      const totals = trades.reduce((acc,trade)=>{
+        const key=trade.direction+'|'+trade.currency_code+'|'+trade.counter_currency_code;
+        const item=acc[key]||(acc[key]={direction:trade.direction,currency_code:trade.currency_code,counter_currency_code:trade.counter_currency_code,count:0,foreign_total:0,counter_total:0});
+        item.count+=1; item.foreign_total+=Number(trade.foreign_amount)||0;
+        item.counter_total+=(Number(trade.foreign_amount)||0)*(trade.counter_currency_code==='AFN'?Number(trade.exchange_rate)||0:1/(Number(trade.exchange_rate)||1));
+        return acc;
+      },{} as Record<string,{direction:string;currency_code:string;counter_currency_code:string;count:number;foreign_total:number;counter_total:number}>);
+      return 'گزارش قطعی خریدوفروش ارز از SQLite محلی، فقط‌خواندنی. سود با تابع حسابداری calculateWeightedFxProfit و بر اساس خریدهای قبلی و فروش‌های دوره محاسبه شده است. دوره: '+periodStart+' تا '+today+'. داده‌ها: '+JSON.stringify({totals:Object.values(totals),profit,recentTrades:trades.slice(-20)});
+    }
+
+    if (asksExpenses) {
+      if (!isAdmin && !allowedModules.includes('expenses')) {
+        return 'دسترسی این حساب به بخش مصارف فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      const rows = await db.getAllAsync<{category:string;currency_code:string;total:number;count:number;latest_date:string}>(
+        isAdmin
+          ? `SELECT category,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
+             FROM expenses GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`
+          : `SELECT category,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
+             FROM expenses WHERE owner_user_id=? GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`,
+        ...(isAdmin?[]:[currentUserId||'']),
+      );
+      return rows.length
+        ? 'خلاصه قطعی مصارف از جدول expenses در SQLite محلی (فقط‌خواندنی): '+JSON.stringify(rows)
+        : 'در داده‌های محلی مجاز، مصرفی پیدا نشد.';
+    }
+
+    if (asksPayments) {
+      if (!isAdmin && !allowedModules.includes('payments')) {
+        return 'دسترسی این حساب به دریافت‌وپرداخت فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      const rows = await db.getAllAsync<{type:string;currency_code:string;total:number;count:number;latest_date:string}>(
+        isAdmin
+          ? `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
+             FROM payments GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`
+          : `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
+             FROM payments p
+             WHERE p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)
+                OR p.broker_id=?
+             GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`,
+        ...(isAdmin?[]:[currentUserId||'',assignedBrokerId||0]),
+      );
+      return rows.length
+        ? 'خلاصه قطعی دریافت‌وپرداخت از جدول payments در SQLite محلی (فقط‌خواندنی): '+JSON.stringify(rows)
+        : 'در داده‌های محلی مجاز، دریافت یا پرداختی پیدا نشد.';
+    }
+
     if (!/(حواله|remittance|hawala)/i.test(question)) return null;
     if (!isAdmin && !allowedModules.includes('remittances')) {
       return 'دسترسی این حساب به بخش حواله‌ها در مجوزهای برنامه فعال نیست. هیچ رکوردی خوانده نشد.';
