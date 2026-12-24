@@ -288,6 +288,59 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         : 'در بازه و داده‌های محلی مجاز، مصرفی پیدا نشد.';
     }
 
+    // Forwarded remittances are identified by forwarded_broker_id, not by PAID status.
+    // This must run before generic remittance count/search so "پاس‌شده به صراف" is not
+    // confused with a customer-paid remittance or parsed as the word "پاس".
+    const asksForwardedRemittances = /(حواله|حواله‌ها|remittance|hawala)/i.test(question)
+      && /(پاس\s*شده|پاس‌شده|پاس\s*کرده|واگذار\s*شده|forwarded|به\s*صراف\s*دیگر)/i.test(question);
+    if (asksForwardedRemittances) {
+      if (!isAdmin) return 'گزارش حواله‌های پاس‌شده به صراف دیگر فقط برای مدیر فعال است؛ هیچ رکوردی نمایش داده نشد.';
+      const trackingMatch = question.match(/(?:نمبر|شماره|کد)\s*([\p{L}\d-]+)/u);
+      const trackingTerm = trackingMatch?.[1]?.trim() || '';
+      const trackingClause = trackingTerm ? ' AND r.tracking_number LIKE ? COLLATE NOCASE' : '';
+      const params: string[] = trackingTerm ? ['%' + trackingTerm + '%'] : [];
+      const forwardedRows = await db.getAllAsync<{
+        tracking_number:string; direction:string; sender_name:string; receiver_name:string;
+        amount:number; currency_code:string; payment_amount:number|null; payment_currency_code:string;
+        status:string; date:string; forwarded_broker_name:string|null; original_broker_name:string|null;
+        pass_fee:number; pass_fee_currency:string|null;
+      }>(
+        `SELECT r.tracking_number,r.direction,r.sender_name,r.receiver_name,
+                r.amount,r.currency_code,r.payment_amount,r.payment_currency_code,
+                r.status,r.date,fb.name AS forwarded_broker_name,b.name AS original_broker_name,
+                COALESCE((SELECT SUM(ABS(bl.amount)) FROM broker_ledger bl
+                  WHERE bl.remittance_id=r.id AND bl.description LIKE 'کارمزد صراف حواله پاس‌شده%'),0) AS pass_fee,
+                (SELECT bl.currency_code FROM broker_ledger bl
+                  WHERE bl.remittance_id=r.id AND bl.description LIKE 'کارمزد صراف حواله پاس‌شده%'
+                  ORDER BY bl.id DESC LIMIT 1) AS pass_fee_currency
+         FROM remittances r
+         LEFT JOIN brokers fb ON fb.id=r.forwarded_broker_id
+         LEFT JOIN brokers b ON b.id=r.broker_id
+         WHERE COALESCE(r.forwarded_broker_id,0)>0${trackingClause}
+         ORDER BY r.date DESC,r.id DESC LIMIT 20`,
+        ...params,
+      );
+      if (!forwardedRows.length) {
+        return trackingTerm
+          ? 'حوالهٔ پاس‌شده با نمبر «'+trackingTerm+'» در داده‌های محلی پیدا نشد؛ مبلغ یا صراف مقصد حدس زده نمی‌شود.'
+          : 'در داده‌های محلی همگام‌شده، حواله‌ای که به صراف دیگر پاس شده باشد پیدا نشد.';
+      }
+      if (/(چند|تعداد|شمار|آمار|count|how many)/i.test(question)) {
+        return 'DIRECT_RESULT:تعداد حواله‌های پاس‌شده به صراف دیگر'+(trackingTerm?' با نمبر '+trackingTerm:' در ۲۰ رکورد اخیر')+': '+forwardedRows.length+'.';
+      }
+      const lines = forwardedRows.map((r,i) => {
+        const amount = Number(r.amount)>0 ? Number(r.amount) : Number(r.payment_amount||0);
+        const currency = Number(r.amount)>0 ? r.currency_code : r.payment_currency_code;
+        const status = r.status==='PAID'?'پرداخت‌شده':r.status==='PENDING'?'در انتظار پرداخت':r.status==='CANCELLED'?'لغوشده':r.status;
+        return (i+1)+') نمبر '+r.tracking_number+'؛ '+(r.direction==='INCOMING'?'دریافتی':'ارسالی')
+          +'؛ مبلغ '+amount+' '+currency+'؛ صراف مقصد '+(r.forwarded_broker_name||'نامشخص')
+          +'؛ وضعیت '+status+'؛ تاریخ '+r.date
+          +(Number(r.pass_fee)>0?'؛ کارمزد پاس '+r.pass_fee+' '+(r.pass_fee_currency||'ارز نامشخص'):'؛ کارمزد پاس جداگانه ثبت نشده')
+          +(r.sender_name||r.receiver_name?'؛ فرستنده '+(r.sender_name||'—')+'؛ گیرنده '+(r.receiver_name||'—'):'');
+      });
+      return 'DIRECT_RESULT:گزارش حواله‌های پاس‌شده به صراف دیگر از جدول محلی remittances (فقط‌خواندنی؛ حداکثر ۲۰ رکورد اخیر):\n'+lines.join('\n');
+    }
+
     // Count remittances directly from the local ledger for natural Persian count questions.
     // This branch runs before payment routing so "حواله دریافتی" is never treated as a payment.
     if (/(حواله|حواله‌ها|remittance|hawala)/i.test(question) && /(چند|تعداد|شمار|آمار|count|how many)/i.test(question)) {
