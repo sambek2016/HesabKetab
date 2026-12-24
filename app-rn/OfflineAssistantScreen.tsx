@@ -171,7 +171,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   // and only rows already present in this account's locally synced database.
   const readRemittanceContext = async (question: string): Promise<string | null> => {
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\\s*نقد|cash|physical\\s*cash)/i.test(question);
-    const asksCashBalance = asksPhysicalCash && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\\s*قدر|مقدار|balance|how\\s*much)/i.test(question);
+    const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\\s*قدر|مقدار|balance|how\\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
     const asksBalances = /(بیلانس|بالانس|مانده|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
@@ -188,8 +188,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         currency_code: String(item?.currency_code || '').trim().toUpperCase(),
         amount: Number(item?.amount),
       }));
-      if (cashRows.some((item: any) => !item.currency_code || !Number.isFinite(item.amount))) {
+      if (!cashRows.length || cashRows.some((item: any) => !item.currency_code || !Number.isFinite(item.amount))) {
         return 'اطلاعات بیلانس نقد از سرور ناقص یا نامعتبر است؛ هیچ مبلغی حدس زده نمی‌شود.';
+      }
+      if (new Set(cashRows.map((item: any) => item.currency_code)).size !== cashRows.length) {
+        return 'پاسخ سرور برای یک یا چند ارز تکراری است؛ هیچ مبلغی حدس زده نمی‌شود.';
       }
       const afnRows = cashRows.filter((item: any) => item.currency_code === 'AFN');
       if (/افغانی|afn/i.test(question)) {
