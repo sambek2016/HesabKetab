@@ -352,6 +352,12 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           const validModel = !!info.exists && (info.size || 0) > 4_000_000_000;
           setModelExists(validModel);
           setModelFileSize(validModel ? (info.size || 0) : 0);
+          // Reattach to the process-wide native context when returning to this screen.
+          // This avoids showing the setup card again while Qwen is still resident in RAM.
+          if (validModel && sharedLlamaContext && sharedLlamaModelPath === modelPath) {
+            contextRef.current = sharedLlamaContext;
+            setReady(true);
+          }
         }
         const whisperInfo = await FileSystem.getInfoAsync(whisperModelPath);
         if (active) {
@@ -373,7 +379,15 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         if (active) {
           const safeChats = loadedChats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
           setChats(safeChats);
-          setActiveChatId(safeChats[0]?.id || '');
+          if (safeChats[0]) {
+            setActiveChatId(safeChats[0].id);
+          } else if (sharedLlamaContext && sharedLlamaModelPath === modelPath) {
+            const next = makeChat();
+            setChats([next]);
+            setActiveChatId(next.id);
+          } else {
+            setActiveChatId('');
+          }
           setHistoryLoaded(true);
         }
       } catch {
