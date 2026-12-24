@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, KeyboardAvoidingView, PermissionsAndroid, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
+import { AppState, KeyboardAvoidingView, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, View, useColorScheme } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Card, Text, TextInput, PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
@@ -79,6 +79,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const [responsePhase, setResponsePhase] = useState('');
   const [responseTiming, setResponseTiming] = useState('');
   const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
+  const [persianTtsAvailable, setPersianTtsAvailable] = useState<boolean | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
@@ -102,6 +103,37 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
   const historyPath = modelDirectory + 'chat-history.json';
   const downloadResumePath = modelPath + '.resume.json';
   const whisperResumePath = whisperModelPath + '.resume.json';
+
+  useEffect(() => {
+    let active = true;
+    const checkVoice = async () => {
+      try {
+        const voices = await Speech.getAvailableVoicesAsync();
+        const available = Array.isArray(voices) && voices.some(voice =>
+          typeof voice?.language === 'string' && /^fa([_-]|$)/i.test(voice.language),
+        );
+        if (active) setPersianTtsAvailable(available);
+      } catch {
+        if (active) setPersianTtsAvailable(false);
+      }
+    };
+    void checkVoice();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void checkVoice();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  const openPersianTtsEngine = async () => {
+    try {
+      await Linking.openURL('https://github.com/PlayFoundryHQ/AvaCore/releases/latest');
+    } catch {
+      setError('بازکردن صفحه دریافت موتور صدای فارسی ممکن نشد. لینک AvaCore را در مرورگر باز کن.');
+    }
+  };
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', async state => {
@@ -750,9 +782,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         ? voices.find(voice => typeof voice?.language === 'string' && /^fa([_-]|$)/i.test(voice.language))
         : undefined;
       if (!offlinePersianVoice) {
-        setError('صدای فارسی آفلاین روی گوشی پیدا نشد. از تنظیمات تبدیل متن به گفتار، صدای فارسی را دریافت و نصب کن.');
+        setPersianTtsAvailable(false);
+        setError('صدای فارسی آفلاین هنوز فعال نیست. موتور فارسی AvaCore را یک‌بار نصب و در تنظیمات Android به‌عنوان موتور تبدیل متن به گفتار انتخاب کن.');
         return;
       }
+      setPersianTtsAvailable(true);
       setSpeakingMessage(index);
       if (typeof Speech.speak !== 'function') {
         setSpeakingMessage(null);
@@ -1103,6 +1137,17 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   <View style={{ height: 6, width: (whisperDownloadProgress + '%') as `${number}%`, backgroundColor: '#087E8B' }} />
                 </View>
               </View>}
+              {ready && persianTtsAvailable === false && (
+                <Card mode="outlined" style={{ borderColor: palette.border, backgroundColor: palette.soft }}>
+                  <Card.Content style={{ gap: 7 }}>
+                    <Text style={{ textAlign: 'right', color: palette.text, fontWeight: '700' }}>صدای فارسی آفلاین</Text>
+                    <Text variant="bodySmall" style={{ textAlign: 'right', color: palette.muted, lineHeight: 20 }}>
+                      چون گوشی صدای فارسی ندارد، موتور AvaCore را یک‌بار نصب کن (حدود ۸۵ مگابایت)، سپس در تنظیمات تبدیل متن به گفتار Android آن را انتخاب کن. پس از برگشت به برنامه، صدا دوباره بررسی می‌شود. مدل Qwen و Whisper دوباره دانلود نمی‌شوند.
+                    </Text>
+                    <Button mode="outlined" icon="download" onPress={() => void openPersianTtsEngine()}>دریافت موتور صدای فارسی آفلاین</Button>
+                  </Card.Content>
+                </Card>
+              )}
               <Text variant="bodySmall" style={{ textAlign: 'center', fontSize: 11, color: palette.muted }}>
                 گفتگوی متنی و صوتی آفلاین · میکروفون با لمس روشن و با لمس دوباره خاموش می‌شود
               </Text>
