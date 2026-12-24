@@ -49,4 +49,4 @@ export const OFFLINE_FINANCE_KNOWLEDGE = [
   '- DAB regulation: https://dab.gov.af/sites/default/files/2021-02/Activities%20of%20Foreign%20Exchange%20Dealers%20and%20Money%20Service%20Providers%20Regulation.pdf',
   '- FinTRACA MSPCO guidance: https://nra.fintraca.gov.af/MSPCOs.html',
   '- FinTRACA Annual Report 2025: https://nra.fintraca.gov.af/fin_assets/Reports/Annual%20Report%202025%20-%20Final%20%28English%29.pdf',
-].join('\\n');
+].join('\n');
