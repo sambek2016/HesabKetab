@@ -3008,6 +3008,8 @@ function AppShell() {
   const [screen,setScreenState]=useState<ModuleKey|null>(null);
   const screenHistory=useRef<ModuleKey[]>([]);
   const setScreen=(next:ModuleKey|null)=>{
+   // The AI assistant is a manager-only feature, regardless of menu visibility.
+   if(next==='assistant'&&!isAdmin)return;
    if(next===null){screenHistory.current=[];setScreenState(null);return;}
    if(next===screen)return;
    if(screen!==null)screenHistory.current.push(screen);
@@ -3259,10 +3261,10 @@ function AppShell() {
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
    </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
-    <Portal>
+    {isAdmin&&<Portal>
      <Animated.View {...floatingPanResponder.panHandlers} pointerEvents="box-none" style={{position:'absolute',left:0,top:0,width:64,height:64,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],opacity:floatingOpacity,zIndex:99999,elevation:99999}}><Pressable hitSlop={12} onPress={()=>{if(floatingDimTimer.current)clearTimeout(floatingDimTimer.current);floatingOpacity.setValue(1);if(!floatingAssistantEnabled){void toggleFloatingAssistant();return;}if(floatingDockSide.current){const z=floatingLayout.current,p=(floatingPosition as any).__getValue();const x=floatingDockSide.current==="left"?8:Math.max(0,z.width-72);floatingDockSide.current=null;floatingPosition.setValue({x,y:p.y});void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify({x,y:p.y})).catch(()=>{});return;}setFloatingAssistantOpen(open=>!open);}} accessibilityRole="button" accessibilityLabel={floatingAssistantEnabled?'دستیار شناور فعال؛ بازکردن چت':'دستیار شناور خاموش؛ برای فعال‌سازی لمس کنید'} style={{width:56,height:56,borderRadius:28,backgroundColor:floatingAssistantEnabled?'#087E8B':'#64748B',alignItems:'center',justifyContent:'center',elevation:24,borderWidth:3,borderColor:floatingAssistantEnabled?'#8EF0D4':'#E2E8F0'}}><Icon source={floatingAssistantEnabled?'robot-happy-outline':'robot-outline'} size={29} color="#FFFFFF"/><View style={{position:'absolute',bottom:-5,right:-7,minWidth:34,height:19,borderRadius:10,backgroundColor:floatingAssistantEnabled?'#087E8B':'#475569',borderWidth:1,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center',paddingHorizontal:4}}><Text style={{fontSize:9,fontWeight:'bold',color:'#FFFFFF'}}>{floatingAssistantEnabled?'روشن':'خاموش'}</Text></View></Pressable></Animated.View>
-    </Portal>
-    <Modal visible={floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><Pressable onPress={()=>setFloatingAssistantOpen(false)} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/><View style={{width:'94%',height:'78%',maxWidth:460,borderRadius:20,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} floatingMode onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled} isAdmin={isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} allowedModules={allowedModules}/></View></View></Modal>
+    </Portal>}
+    <Modal visible={isAdmin&&floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><Pressable onPress={()=>setFloatingAssistantOpen(false)} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/><View style={{width:'94%',height:'78%',maxWidth:460,borderRadius:20,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} floatingMode onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled} isAdmin={isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} allowedModules={allowedModules}/></View></View></Modal>
   </View>;
 }
 
@@ -3611,6 +3613,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
 
       <View style={styles.grid}>
         {(isAdmin?menuItems.filter(item=>item.key!=='settings'):[...menuItems.filter(item=>{
+          if(item.key==='assistant')return false;
           if(['inbox','devices','employees','settings'].includes(item.key))return false;
           if(item.key==='parties')return allowedModules.some(key=>['parties','customers','brokers'].includes(key));
           if(item.key==='reportCenter')return allowedModules.some(key=>['reportCenter','reports','activity','reminders'].includes(key));
