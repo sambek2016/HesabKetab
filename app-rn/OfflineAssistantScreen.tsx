@@ -167,38 +167,54 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if (!isAdmin && !allowedModules.includes('expenses')) {
         return 'دسترسی این حساب به بخش مصارف فعال نیست؛ هیچ رکوردی خوانده نشد.';
       }
+      const now = new Date();
+      const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+      const dateClause = /امروز/.test(question) ? ' AND date=?'
+        : /این ماه|ماه جاری/.test(question) ? ' AND date>=? AND date<=?'
+        : /امسال|سال جاری/.test(question) ? ' AND date>=? AND date<=?' : '';
+      const dateParams = /امروز/.test(question) ? [today]
+        : /این ماه|ماه جاری/.test(question) ? [today.slice(0,7)+'-01',today]
+        : /امسال|سال جاری/.test(question) ? [today.slice(0,4)+'-01-01',today] : [];
       const rows = await db.getAllAsync<{category:string;currency_code:string;total:number;count:number;latest_date:string}>(
         isAdmin
           ? `SELECT category,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
-             FROM expenses GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`
+             FROM expenses WHERE 1=1${dateClause} GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`
           : `SELECT category,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
-             FROM expenses WHERE owner_user_id=? GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`,
-        ...(isAdmin?[]:[currentUserId||'']),
+             FROM expenses WHERE owner_user_id=?${dateClause} GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`,
+        ...(isAdmin?dateParams:[currentUserId||'',...dateParams]),
       );
       return rows.length
-        ? 'خلاصه قطعی مصارف از جدول expenses در SQLite محلی (فقط‌خواندنی): '+JSON.stringify(rows)
-        : 'در داده‌های محلی مجاز، مصرفی پیدا نشد.';
+        ? 'خلاصه قطعی مصارف از جدول expenses در SQLite محلی (فقط‌خواندنی)'+(dateClause?' برای بازه '+(dateParams.length===1?dateParams[0]:dateParams.join(' تا ')):' برای تمام دوره')+': '+JSON.stringify(rows)
+        : 'در بازه و داده‌های محلی مجاز، مصرفی پیدا نشد.';
     }
 
     if (asksPayments) {
       if (!isAdmin && !allowedModules.includes('payments')) {
         return 'دسترسی این حساب به دریافت‌وپرداخت فعال نیست؛ هیچ رکوردی خوانده نشد.';
       }
+      const now = new Date();
+      const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+      const dateClause = /امروز/.test(question) ? ' AND p.date=?'
+        : /این ماه|ماه جاری/.test(question) ? ' AND p.date>=? AND p.date<=?'
+        : /امسال|سال جاری/.test(question) ? ' AND p.date>=? AND p.date<=?' : '';
+      const dateParams = /امروز/.test(question) ? [today]
+        : /این ماه|ماه جاری/.test(question) ? [today.slice(0,7)+'-01',today]
+        : /امسال|سال جاری/.test(question) ? [today.slice(0,4)+'-01-01',today] : [];
       const rows = await db.getAllAsync<{type:string;currency_code:string;total:number;count:number;latest_date:string}>(
         isAdmin
           ? `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
-             FROM payments GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`
+             FROM payments p WHERE 1=1${dateClause} GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`
           : `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
              FROM payments p
-             WHERE p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)
+             WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)
                 OR p.broker_id=?
-                OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?))
+                OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))${dateClause}
              GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`,
-        ...(isAdmin?[]:[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']),
+        ...(isAdmin?dateParams:[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'',...dateParams]),
       );
       return rows.length
-        ? 'خلاصه قطعی دریافت‌وپرداخت از جدول payments در SQLite محلی (فقط‌خواندنی): '+JSON.stringify(rows)
-        : 'در داده‌های محلی مجاز، دریافت یا پرداختی پیدا نشد.';
+        ? 'خلاصه قطعی دریافت‌وپرداخت از جدول payments در SQLite محلی (فقط‌خواندنی)'+(dateClause?' برای بازه '+(dateParams.length===1?dateParams[0]:dateParams.join(' تا ')):' برای تمام دوره')+': '+JSON.stringify(rows)
+        : 'در بازه و داده‌های محلی مجاز، دریافت یا پرداختی پیدا نشد.';
     }
 
     if (asksBalances) {
