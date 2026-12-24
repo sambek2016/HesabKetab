@@ -960,6 +960,13 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                   onSubmitEditing={() => { if (ready && draft.trim() && !busy) void sendMessage(); }}
                 />
               </View>
+              {ready && !whisperExists && <Button mode="outlined" icon="download" loading={whisperDownloading} disabled={whisperDownloading} onPress={() => void downloadWhisperModel()}>دریافت یک‌باره مدل گفتار فارسی (حدود ۶۰ مگابایت)</Button>}
+              {ready && whisperDownloading && <View style={{ gap: 5 }}>
+                <Text style={{ textAlign: 'center', color: palette.muted }}>دریافت مدل گفتار · {whisperDownloadProgress}٪</Text>
+                <View style={{ height: 6, borderRadius: 8, backgroundColor: '#D7E0EA', overflow: 'hidden' }}>
+                  <View style={{ height: 6, width: (whisperDownloadProgress + '%') as `${number}%`, backgroundColor: '#087E8B' }} />
+                </View>
+              </View>}
               <Text variant="bodySmall" style={{ textAlign: 'center', fontSize: 11, color: palette.muted }}>
                 گفتگوی متنی و صوتی آفلاین · میکروفون با لمس روشن و با لمس دوباره خاموش می‌شود
               </Text>
