@@ -173,9 +173,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\\s*نقد|cash|physical\\s*cash)/i.test(question);
     const asksCashBalance = asksPhysicalCash && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\\s*قدر|مقدار|balance|how\\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید.?فروش|معاملات ارز|سود.?زیان ارز|exchange|forex)/i.test(question);
+    const asksBalances = /(بیلانس|بالانس|مانده|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
-    const asksBalances = /(بیلانس|بالانس|مانده|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
 
     // Physical cash is a separate report from customer/broker ledgers and takes priority.
     if (asksCashBalance) {
