@@ -1217,7 +1217,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         { role: 'system', content: financialQuestion ? financeSystemPrompt : SYSTEM_PROMPT },
         ...(accountingContext ? [{
           role: 'system',
-          content: 'زمینهٔ واقعی حسابداریِ فقط‌خواندنی؛ فقط بر اساس همین داده پاسخ بده و اگر کافی نیست صریح بگو.\\n' + accountingContext,
+          content: 'زمینهٔ واقعی حسابداریِ فقط‌خواندنی؛ فقط بر اساس همین داده پاسخ بده و اگر کافی نیست صریح بگو.\n' + accountingContext,
         }] : []),
       ];
       let promptHistory = priorMessages;
