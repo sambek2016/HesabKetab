@@ -1572,7 +1572,25 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             .slice(-4)
             .map(message => ({ ...message, content: message.content.slice(-1200) }));
       if (accountingContext?.startsWith('DIRECT_RESULT:')) {
-        const directText = accountingContext.slice('DIRECT_RESULT:'.length);
+        let directText = accountingContext.slice('DIRECT_RESULT:'.length);
+        const isLocalResult = /(SQLite محلی|داده‌های محلی|رکوردهای محلی|تاریخچهٔ محلی|جدول‌های کاری محلی)/i.test(directText)
+          && !/(از سرور|سرور، صفحه‌بندی‌شده)/i.test(directText);
+        if (isLocalResult && currentUserId) {
+          try {
+            const syncState = await db.getFirstAsync<{state_value:string}>(
+              'SELECT state_value FROM cloud_sync_state WHERE state_key=?',
+              'last_sync_completed_at_' + currentUserId,
+            );
+            const syncedAt = syncState?.state_value;
+            const validDate = syncedAt ? new Date(syncedAt) : null;
+            const freshness = validDate && Number.isFinite(validDate.getTime())
+              ? 'زمان آخرین همگام‌سازی موفق این گوشی: ' + validDate.toLocaleString('fa-IR') + '. این گزارش فقط داده‌های محلی تا آن زمان را پوشش می‌دهد.'
+              : 'زمان آخرین همگام‌سازی موفق در این نسخه ثبت نشده است؛ تازه‌بودن داده‌های محلی قابل تأیید نیست.';
+            directText += '\\n\\n' + freshness;
+          } catch {
+            directText += '\\n\\nزمان آخرین همگام‌سازی محلی قابل خواندن نیست؛ تازه‌بودن داده‌ها تأیید نمی‌شود.';
+          }
+        }
         setChats(current => current.map(chat => {
           if (chat.id !== chatId) return chat;
           const copy = [...chat.messages];
@@ -1580,7 +1598,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           if (last?.role === 'assistant') copy[copy.length - 1] = { ...last, content: directText };
           return { ...chat, messages: copy, updatedAt: Date.now() };
         }));
-        setResponseTiming('عدد مستقیماً از منبع اصلی بیلانس سرور خوانده شد؛ مدل آن را محاسبه نکرد.');
+        setResponseTiming(isLocalResult ? 'نتیجه مستقیماً از SQLite خوانده شد؛ زمان آخرین همگام‌سازی نیز بررسی شد.' : 'نتیجه مستقیماً از منبع داده خوانده شد؛ مدل آن را محاسبه نکرد.');
         if (speakReply) void speakMessage(directText, -1);
         return;
       }
