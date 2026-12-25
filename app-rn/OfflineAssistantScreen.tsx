@@ -747,7 +747,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksActivity) {
       if (!isAdmin) return 'خواندن تاریخچهٔ کامل فعالیت‌ها فقط برای حساب مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
       const stop = new Set(['تاریخچه','فعالیت','فعالیت‌ها','فعالیتها','اخیر','گزارش','چه','کسی','کی','ثبت','ویرایش','حذف','را','از','برای','نشان','بده','آخرین','audit','activity','log']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
       const searchable = dariSqlName("COALESCE(table_name,'') || ' ' || COALESCE(operation,'') || ' ' || COALESCE(record_id,'') || ' ' || COALESCE(details,'')");
       const termWhere = terms.length ? ' AND '+terms.map(()=> '('+searchable+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{table_name:string;operation:string;record_id:string|null;details:string|null;created_at:string}>(
@@ -761,7 +761,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksTransactionItems) {
       if (!isAdmin) return 'جزئیات فاکتورهای کالا فقط برای مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
       const stop = new Set(['اقلام','فاکتور','جزئیات','جزییات','اجناس','کالاهای','کالا','را','از','برای','نشان','بده','پیدا','کن','آخرین']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
       const searchable = dariSqlName("COALESCE(p.name,'') || ' ' || COALESCE(c.name,'') || ' ' || COALESCE(t.type,'') || ' ' || COALESCE(t.date,'')");
       const termWhere = terms.length ? ' WHERE '+terms.map(()=> '('+searchable+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{transaction_id:number;transaction_type:string;date:string;customer_name:string|null;product_name:string;quantity:number;price:number;total:number}>(
