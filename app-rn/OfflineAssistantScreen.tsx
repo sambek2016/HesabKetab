@@ -685,19 +685,19 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if (!terms.length) return 'برای خواندن دفترکل، نام مشتری را هم بنویس؛ مثلاً «دفترکل مشتری احمد».';
       const nameWhere=terms.map(()=>'(c.name LIKE ? COLLATE NOCASE)').join(' AND ');
       const rows=await db.getAllAsync<{date:string;customer_name:string;currency_code:string;amount:number;description:string;source:string}>(
-        `SELECT date,customer_name,currency_code,amount,description,source FROM (
-          SELECT l.date,c.name AS customer_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'customer_ledger' AS source
+        `SELECT date,customer_id,customer_name,currency_code,amount,description,source FROM (
+          SELECT l.date,c.id AS customer_id,c.name AS customer_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'customer_ledger' AS source
           FROM customer_ledger l JOIN customers c ON c.id=l.customer_id
           UNION ALL
-          SELECT m.date,c.name,m.currency_code,m.amount,COALESCE(m.description,''),'customer_manual_ledger'
+          SELECT m.date,c.id,c.name,m.currency_code,m.amount,COALESCE(m.description,''),'customer_manual_ledger'
           FROM customer_manual_ledger m JOIN customers c ON c.id=m.customer_id
           UNION ALL
-          SELECT p.date,c.name,p.currency_code,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END,COALESCE(p.note,''),'payments'
+          SELECT p.date,c.id,c.name,p.currency_code,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END,COALESCE(p.note,''),'payments'
           FROM payments p JOIN customers c ON c.id=p.customer_id
           UNION ALL
-          SELECT e.date,c.name,e.currency_code,CASE WHEN e.direction='BUY' THEN -e.foreign_amount ELSE e.foreign_amount END,COALESCE(e.note,''),'exchange_transactions'
+          SELECT e.date,c.id,c.name,e.currency_code,CASE WHEN e.direction='BUY' THEN -e.foreign_amount ELSE e.foreign_amount END,COALESCE(e.note,''),'exchange_transactions'
           FROM exchange_transactions e JOIN customers c ON c.id=e.customer_id
-        ) WHERE ${isAdmin?'1=1':'customer_name IN (SELECT name FROM customers WHERE owner_user_id=?)'}
+        ) WHERE ${isAdmin?'1=1':'customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)'}
           AND ${terms.map(()=>'(customer_name LIKE ? COLLATE NOCASE)').join(' AND ')}
         ORDER BY date DESC LIMIT 60`,
         ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%'])
@@ -709,16 +709,16 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksBrokerLedger) {
       if (!isAdmin && (!allowedModules.includes('brokers') && !allowedModules.includes('parties') && !allowedModules.includes('balance'))) return 'دسترسی این حساب به دفترکل صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
       const rows=await db.getAllAsync<{date:string;broker_name:string;currency_code:string;amount:number;description:string;source:string}>(
-        `SELECT date,broker_name,currency_code,amount,description,source FROM (
-          SELECT l.date,b.name AS broker_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'broker_ledger' AS source
+        `SELECT date,broker_id,broker_name,currency_code,amount,description,source FROM (
+          SELECT l.date,b.id AS broker_id,b.name AS broker_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'broker_ledger' AS source
           FROM broker_ledger l JOIN brokers b ON b.id=l.broker_id
           UNION ALL
-          SELECT l.date,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_exchange_ledger'
+          SELECT l.date,b.id,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_exchange_ledger'
           FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id
           UNION ALL
-          SELECT l.date,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_payment_ledger'
+          SELECT l.date,b.id,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_payment_ledger'
           FROM broker_payment_ledger l JOIN brokers b ON b.id=l.broker_id
-        ) WHERE ${isAdmin?'1=1':'broker_name IN (SELECT name FROM brokers WHERE id=?)'}
+        ) WHERE ${isAdmin?'1=1':'broker_id=?'}
         ORDER BY date DESC LIMIT 60`,
         ...(isAdmin?[]:[assignedBrokerId||0])
       );
