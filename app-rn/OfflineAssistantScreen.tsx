@@ -884,7 +884,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         const profiles: any[] = [];
         for (let from = 0; from < 2000; from += 250) {
           const { data, error } = await supabase.from('user_profiles')
-            .select('display_name,role,active,broker_id,allowed_modules,created_at,updated_at')
+            .select('user_id,display_name,role,active,broker_id,allowed_modules,created_at,updated_at')
             .order('created_at', { ascending: true }).range(from, from + 249);
           if (error) throw error;
           profiles.push(...(data || []));
