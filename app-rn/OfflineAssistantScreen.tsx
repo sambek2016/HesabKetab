@@ -811,6 +811,44 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return 'DIRECT_RESULT:جزئیات و مسئولیت ثبت‌شدهٔ حواله از SQLite محلی (فقط‌خواندنی): '+JSON.stringify({remittances:safe,...(isAdmin?{audit_history:auditHistory}:{})});
     }
 
+    // Due-date reminders are a real app module. Keep this lookup read-only and
+    // apply the exact customer/remittance ownership scope used by DueRemindersScreen.
+    const asksDueReminders = /(یادآوری|سررسید|موعد پرداخت|due date|reminder)/i.test(question);
+    if (asksDueReminders) {
+      if (!isAdmin && !allowedModules.includes('reminders')) {
+        return 'دسترسی این حساب به بخش یادآوری سررسید فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      }
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1, Math.min(10000, Number(pageMatch[1]) || 1)) : 1;
+      const pageOffset = (pageNumber - 1) * 50;
+      const now = new Date();
+      const today = [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
+      const asksOverdue = /(عقب.?افتاده|گذشته|معوق|تاخیر|تأخیر|overdue)/i.test(question);
+      const asksToday = /امروز|today/i.test(question);
+      const asksUpcoming = /(آینده|بعدی|نزدیک|پیش.?رو|upcoming)/i.test(question);
+      const dateFilter = asksOverdue ? " AND substr(due_date,1,10) < ?"
+        : asksToday ? " AND substr(due_date,1,10) = ?"
+        : asksUpcoming ? " AND substr(due_date,1,10) > ?" : "";
+      const dateParams = dateFilter ? [today] : [];
+      const stop = new Set(['یادآوری','یادآوری‌ها','سررسید','سررسیدها','موعد','پرداخت','مشتری','حواله','حواله‌ها','عقب','افتاده','گذشته','معوق','امروز','آینده','بعدی','نزدیک','پیشرو','گزارش','فهرست','لیست','همه','تمام','را','از','برای','نشان','بده','صفحه','صفحهٔ','صفحه‌ی','due','date','reminder','reminders','overdue','upcoming','today']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/)
+        .filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\\d+$/.test(w)));
+      const termFilter = terms.length ? ' AND '+terms.map(()=>"("+dariSqlName("COALESCE(title,'') || ' ' || COALESCE(detail,'')") + " LIKE ? COLLATE NOCASE)").join(' AND ') : '';
+      const customerScope = isAdmin ? '' : ' AND owner_user_id=?';
+      const remittanceScope = isAdmin ? '' : ' AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)';
+      const query = "SELECT kind,id,title,due_date,detail FROM ("+
+        "SELECT 'customer' AS kind,CAST(id AS TEXT) AS id,name AS title,due_date,COALESCE(phone,'') AS detail FROM customers WHERE due_date IS NOT NULL AND TRIM(due_date)<>''"+customerScope+
+        " UNION ALL SELECT 'remittance' AS kind,CAST(id AS TEXT) AS id,('حواله شماره '||tracking_number) AS title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) AS detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING'"+remittanceScope+
+        ") WHERE 1=1"+dateFilter+termFilter+" ORDER BY substr(due_date,1,10) ASC,kind ASC,title ASC LIMIT 50 OFFSET ?";
+      const scopeParams = isAdmin ? [] : [currentUserId||'', currentUserId||'', assignedBrokerId||0, assignedBrokerId||0];
+      const rows = await db.getAllAsync<{kind:string;id:string;title:string;due_date:string;detail:string}>(query,...scopeParams,...dateParams,...terms.map(w=>'%'+w+'%'),pageOffset);
+      const label = asksOverdue ? 'سررسیدهای عقب‌افتاده' : asksToday ? 'سررسیدهای امروز' : asksUpcoming ? 'سررسیدهای آینده' : 'فهرست یادآوری‌ها و سررسیدها';
+      return rows.length
+        ? 'DIRECT_RESULT:صفحه '+pageNumber+' '+label+' (۵۰ مورد در هر صفحه؛ فقط‌خواندنی): '+JSON.stringify(rows)+'. '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')
+        : pageNumber>1 ? 'در این صفحه سررسید دیگری نیست؛ صفحهٔ قبلی را بررسی کن.' : 'در محدوده دسترسی این حساب، برای این بازه سررسیدی ثبت نشده است.';
+    }
+
     // Cloud-backed cash opening/closing reports. Paginate instead of silently showing only the newest few rows.
     const asksCashHistory = /(افتتاحیه|اختتامیه|بستن حساب|بستن صندوق|صندوق|شمارش نقد|تفاوت صندوق|daily_cash)/i.test(question)
       && /(گزارش|تاریخچه|سوابق|لیست|فهرست|همه|تمام|چند|مقدار|افتتاحیه|اختتامیه|صندوق)/i.test(question);
