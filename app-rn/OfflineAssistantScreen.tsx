@@ -838,7 +838,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
 
     // Manager-only broad read-only search across the known business tables.
     // Internal sync state, credentials, auth data, and file/blob columns are intentionally excluded.
-    const asksBroadDataSearch = /(جستجو.*(?:تمام|همه|سراسری|عمومی)|(?:تمام|همه).*(?:جدول|اطلاعات|رکورد)|رکورد.*(?:در|از).*(?:تمام|همه)|اطلاعات.*(?:تمام|همه).*(?:پیدا|جستجو))/i.test(question);
+    const asksBroadDataSearch = /(?:(?:جستجو|پیدا).*(?:تمام|همه|سراسری|عمومی)|(?:تمام|همه).*(?:جدول|اطلاعات|رکورد).*(?:جستجو|پیدا)|(?:در|از)\s*(?:تمام|همه)\s*(?:جدول|اطلاعات|رکورد)|(?:تمام|همه)\s*(?:اطلاعات|رکوردها|جدول‌ها?).*(?:را\s*)?(?:جستجو|پیدا)|(?:رکورد|اطلاعات).*(?:در|از).*(?:تمام|همه))/i.test(question);
     if (asksBroadDataSearch) {
       if (!isAdmin) return 'جستجوی سراسری تمام جدول‌های کاری فقط برای مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
       const businessTables = [
@@ -848,7 +848,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         'products','account_transactions','transaction_items','audit_logs',
         'manager_remittance_overrides','broker_directory_cache','legacy_import_runs'
       ];
-      const stop = new Set(['جستجو','جستجوی','تمام','همه','اطلاعات','جدول','جدول‌ها','جدولها','رکورد','رکوردها','سراسری','عمومی','پیدا','کن','نشان','بده','لطفا','لطفاً','در','از','را','برای','مربوط','موجود']);
+      const stop = new Set(['جستجو','جستجوی','تمام','همه','اطلاعات','جدول','جدول‌ها','جدولها','رکورد','رکوردها','سراسری','عمومی','پیدا','کن','نشان','بده','لطفا','لطفاً','در','از','را','برای','مربوط','موجود','را','می','کنید','کنم','کن','بکن','بکنید','جستجو','جستجوی','پیدا','بشود','شود','است','هست','در','از']);
       const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
       if (!terms.length) return 'برای جستجوی سراسری، نام شخص، کالا، شماره، تاریخ یا عبارت مشخصی را هم بنویس.';
       const available = await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'");
