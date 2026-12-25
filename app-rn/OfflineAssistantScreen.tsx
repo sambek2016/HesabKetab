@@ -675,6 +675,78 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return rows.length ? 'DIRECT_RESULT:اطلاعات صراف‌های مجاز: ' + JSON.stringify(rows) : 'صرافی در محدوده دسترسی این حساب پیدا نشد.';
     }
 
+
+    // Detailed customer and broker ledgers: read-only, with the same account scope as the app.
+    const asksCustomerLedger = /(دفترکل مشتری|دفتر کل مشتری|گردش حساب مشتری|تاریخچه حساب مشتری|معاملات مشتری|حساب مشتری)/i.test(question);
+    if (asksCustomerLedger) {
+      if (!isAdmin && !allowedModules.includes('customers') && !allowedModules.includes('parties') && !allowedModules.includes('balance')) return 'دسترسی این حساب به دفترکل مشتریان فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      const stop = new Set(['دفترکل','دفتر','کل','مشتری','مشتریان','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین']);
+      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      if (!terms.length) return 'برای خواندن دفترکل، نام مشتری را هم بنویس؛ مثلاً «دفترکل مشتری احمد».';
+      const nameWhere=terms.map(()=>'(c.name LIKE ? COLLATE NOCASE)').join(' AND ');
+      const rows=await db.getAllAsync<{date:string;customer_name:string;currency_code:string;amount:number;description:string;source:string}>(
+        `SELECT date,customer_name,currency_code,amount,description,source FROM (
+          SELECT l.date,c.name AS customer_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'customer_ledger' AS source
+          FROM customer_ledger l JOIN customers c ON c.id=l.customer_id
+          UNION ALL
+          SELECT m.date,c.name,m.currency_code,m.amount,COALESCE(m.description,''),'customer_manual_ledger'
+          FROM customer_manual_ledger m JOIN customers c ON c.id=m.customer_id
+          UNION ALL
+          SELECT p.date,c.name,p.currency_code,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END,COALESCE(p.note,''),'payments'
+          FROM payments p JOIN customers c ON c.id=p.customer_id
+          UNION ALL
+          SELECT e.date,c.name,e.currency_code,CASE WHEN e.direction='BUY' THEN -e.foreign_amount ELSE e.foreign_amount END,COALESCE(e.note,''),'exchange_transactions'
+          FROM exchange_transactions e JOIN customers c ON c.id=e.customer_id
+        ) WHERE ${isAdmin?'1=1':'customer_name IN (SELECT name FROM customers WHERE owner_user_id=?)'}
+          AND ${terms.map(()=>'(customer_name LIKE ? COLLATE NOCASE)').join(' AND ')}
+        ORDER BY date DESC LIMIT 60`,
+        ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%'])
+      );
+      return rows.length?'DIRECT_RESULT:گردش دفترکل مشتری از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'برای این نام، گردش حسابی در دفترکل محلی مجاز پیدا نشد.';
+    }
+
+    const asksBrokerLedger = /(دفترکل صراف|دفتر کل صراف|گردش حساب صراف|تاریخچه حساب صراف|معاملات صراف)/i.test(question);
+    if (asksBrokerLedger) {
+      if (!isAdmin && (!allowedModules.includes('brokers') && !allowedModules.includes('parties') && !allowedModules.includes('balance'))) return 'دسترسی این حساب به دفترکل صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      const rows=await db.getAllAsync<{date:string;broker_name:string;currency_code:string;amount:number;description:string;source:string}>(
+        `SELECT date,broker_name,currency_code,amount,description,source FROM (
+          SELECT l.date,b.name AS broker_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'broker_ledger' AS source
+          FROM broker_ledger l JOIN brokers b ON b.id=l.broker_id
+          UNION ALL
+          SELECT l.date,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_exchange_ledger'
+          FROM broker_exchange_ledger l JOIN brokers b ON b.id=l.broker_id
+          UNION ALL
+          SELECT l.date,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_payment_ledger'
+          FROM broker_payment_ledger l JOIN brokers b ON b.id=l.broker_id
+        ) WHERE ${isAdmin?'1=1':'broker_name IN (SELECT name FROM brokers WHERE id=?)'}
+        ORDER BY date DESC LIMIT 60`,
+        ...(isAdmin?[]:[assignedBrokerId||0])
+      );
+      return rows.length?'DIRECT_RESULT:گردش دفترکل صراف از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'در دفترکل صراف مجاز، گردش حسابی پیدا نشد.';
+    }
+
+    const asksActivity = /(تاریخچه فعالیت|فعالیت.?های اخیر|چه کسی|کی ثبت|کی ویرایش|کی حذف|گزارش فعالیت|audit|activity log)/i.test(question);
+    if (asksActivity) {
+      if (!isAdmin) return 'خواندن تاریخچهٔ کامل فعالیت‌ها فقط برای حساب مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
+      const rows=await db.getAllAsync<{table_name:string;operation:string;record_id:string|null;details:string|null;created_at:string}>(
+        'SELECT table_name,operation,record_id,details,created_at FROM audit_logs ORDER BY created_at DESC,id DESC LIMIT 50'
+      );
+      return rows.length?'DIRECT_RESULT:آخرین فعالیت‌های ثبت‌شده در برنامه (حداکثر ۵۰ مورد): '+JSON.stringify(rows):'در تاریخچهٔ فعالیت محلی رکوردی موجود نیست.';
+    }
+
+    const asksTransactionItems = /(اقلام فاکتور|جزئیات فاکتور|جزییات فاکتور|اجناس فاکتور|کالاهای فاکتور)/i.test(question);
+    if (asksTransactionItems) {
+      if (!isAdmin) return 'جزئیات فاکتورهای کالا فقط برای مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
+      const rows=await db.getAllAsync<{transaction_id:number;transaction_type:string;date:string;customer_name:string|null;product_name:string;quantity:number;price:number;total:number}>(
+        `SELECT t.id AS transaction_id,t.type AS transaction_type,t.date,c.name AS customer_name,p.name AS product_name,
+          i.quantity,i.price,i.total FROM transaction_items i
+          JOIN account_transactions t ON t.id=i.transaction_id
+          JOIN products p ON p.id=i.product_id LEFT JOIN customers c ON c.id=t.customer_id
+          ORDER BY t.date DESC,t.id DESC LIMIT 60`
+      );
+      return rows.length?'DIRECT_RESULT:جزئیات اقلام فاکتورهای محلی (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'جزئیات اقلام فاکتور در داده‌های محلی موجود نیست.';
+    }
+
     if (!/(حواله|remittance|hawala)/i.test(question)) {
       const asksForFinancialData = /(چقدر|چه\s*قدر|چند|مقدار|میزان|بیلانس|بالانس|مانده|بدهی|طلب|نقد|نقدینه|صندوق|موجودی|افغانی|afn|مصرف|مصارف|پرداخت|دریافت|معامله|سود|زیان|حسابداری|balance|cash|profit|expense|payment)/i.test(question);
       if (asksForFinancialData) {
