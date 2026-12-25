@@ -746,23 +746,33 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksActivity = /(تاریخچه فعالیت|فعالیت.?های اخیر|چه کسی|کی ثبت|کی ویرایش|کی حذف|گزارش فعالیت|audit|activity log)/i.test(question);
     if (asksActivity) {
       if (!isAdmin) return 'خواندن تاریخچهٔ کامل فعالیت‌ها فقط برای حساب مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
+      const stop = new Set(['تاریخچه','فعالیت','فعالیت‌ها','فعالیتها','اخیر','گزارش','چه','کسی','کی','ثبت','ویرایش','حذف','را','از','برای','نشان','بده','آخرین','audit','activity','log']);
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const searchable = dariSqlName("COALESCE(table_name,'') || ' ' || COALESCE(operation,'') || ' ' || COALESCE(record_id,'') || ' ' || COALESCE(details,'')");
+      const termWhere = terms.length ? ' AND '+terms.map(()=> '('+searchable+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{table_name:string;operation:string;record_id:string|null;details:string|null;created_at:string}>(
-        'SELECT table_name,operation,record_id,details,created_at FROM audit_logs ORDER BY created_at DESC,id DESC LIMIT 50'
+        'SELECT table_name,operation,record_id,details,created_at FROM audit_logs WHERE 1=1'+termWhere+' ORDER BY created_at DESC,id DESC LIMIT 50',
+        ...terms.map(w=>'%'+w+'%')
       );
-      return rows.length?'DIRECT_RESULT:آخرین فعالیت‌های ثبت‌شده در برنامه (حداکثر ۵۰ مورد): '+JSON.stringify(rows):'در تاریخچهٔ فعالیت محلی رکوردی موجود نیست.';
+      return rows.length?'DIRECT_RESULT:فعالیت‌های مطابق جستجو در تاریخچهٔ محلی (حداکثر ۵۰ مورد): '+JSON.stringify(rows):terms.length?'در تاریخچهٔ فعالیت، موردی مطابق این عبارت پیدا نشد.':'در تاریخچهٔ فعالیت محلی رکوردی موجود نیست.';
     }
 
     const asksTransactionItems = /(اقلام فاکتور|جزئیات فاکتور|جزییات فاکتور|اجناس فاکتور|کالاهای فاکتور)/i.test(question);
     if (asksTransactionItems) {
       if (!isAdmin) return 'جزئیات فاکتورهای کالا فقط برای مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
+      const stop = new Set(['اقلام','فاکتور','جزئیات','جزییات','اجناس','کالاهای','کالا','را','از','برای','نشان','بده','پیدا','کن','آخرین']);
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const searchable = dariSqlName("COALESCE(p.name,'') || ' ' || COALESCE(c.name,'') || ' ' || COALESCE(t.type,'') || ' ' || COALESCE(t.date,'')");
+      const termWhere = terms.length ? ' WHERE '+terms.map(()=> '('+searchable+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{transaction_id:number;transaction_type:string;date:string;customer_name:string|null;product_name:string;quantity:number;price:number;total:number}>(
         `SELECT t.id AS transaction_id,t.type AS transaction_type,t.date,c.name AS customer_name,p.name AS product_name,
           i.quantity,i.price,i.total FROM transaction_items i
           JOIN account_transactions t ON t.id=i.transaction_id
-          JOIN products p ON p.id=i.product_id LEFT JOIN customers c ON c.id=t.customer_id
-          ORDER BY t.date DESC,t.id DESC LIMIT 60`
+          JOIN products p ON p.id=i.product_id LEFT JOIN customers c ON c.id=t.customer_id`+termWhere+
+          ' ORDER BY t.date DESC,t.id DESC LIMIT 60',
+        ...terms.map(w=>'%'+w+'%')
       );
-      return rows.length?'DIRECT_RESULT:جزئیات اقلام فاکتورهای محلی (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'جزئیات اقلام فاکتور در داده‌های محلی موجود نیست.';
+      return rows.length?'DIRECT_RESULT:جزئیات اقلام فاکتور مطابق جستجو (حداکثر ۶۰ مورد): '+JSON.stringify(rows):terms.length?'در اقلام فاکتورها، کالای یا مشتری مطابق این عبارت پیدا نشد.':'جزئیات اقلام فاکتور در داده‌های محلی موجود نیست.';
     }
 
 
