@@ -722,6 +722,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksBrokerLedger = /(دفترکل صراف|دفتر کل صراف|گردش حساب صراف|تاریخچه حساب صراف|معاملات صراف)/i.test(question);
     if (asksBrokerLedger) {
       if (!isAdmin && (!allowedModules.includes('brokers') && !allowedModules.includes('parties') && !allowedModules.includes('balance'))) return 'دسترسی این حساب به دفترکل صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      const stop = new Set(['دفترکل','دفتر','کل','صراف','صراف‌ها','صرافها','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین']);
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const nameFilter = terms.length ? ' AND ' + terms.map(() => '('+dariSqlName('broker_name')+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{date:string;broker_name:string;currency_code:string;amount:number;description:string;source:string}>(
         `SELECT date,broker_id,broker_name,currency_code,amount,description,source FROM (
           SELECT l.date,b.id AS broker_id,b.name AS broker_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'broker_ledger' AS source
@@ -732,11 +735,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           UNION ALL
           SELECT l.date,b.id,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_payment_ledger'
           FROM broker_payment_ledger l JOIN brokers b ON b.id=l.broker_id
-        ) WHERE ${isAdmin?'1=1':'broker_id=?'}
+        ) WHERE ${isAdmin?'1=1':'broker_id=?'}${nameFilter}
         ORDER BY date DESC LIMIT 60`,
-        ...(isAdmin?[]:[assignedBrokerId||0])
+        ...(isAdmin?[]:[assignedBrokerId||0]),...terms.flatMap(w=>['%'+w+'%'])
       );
-      return rows.length?'DIRECT_RESULT:گردش دفترکل صراف از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'در دفترکل صراف مجاز، گردش حسابی پیدا نشد.';
+      return rows.length?'DIRECT_RESULT:گردش دفترکل صراف از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):terms.length?'برای این نام، گردش حسابی در دفترکل صراف مجاز پیدا نشد.':'در دفترکل صراف مجاز، گردش حسابی پیدا نشد.';
     }
 
     const asksActivity = /(تاریخچه فعالیت|فعالیت.?های اخیر|چه کسی|کی ثبت|کی ویرایش|کی حذف|گزارش فعالیت|audit|activity log)/i.test(question);
