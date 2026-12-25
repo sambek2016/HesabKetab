@@ -568,7 +568,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       }
       if (includeBrokers) {
         const brokerStopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','صراف','صرافی','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
-        const brokerNameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter((word:string) => word.length >= 2 && !brokerStopWords.has(word.toLowerCase()));
+        const brokerNameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !brokerStopWords.has(word.toLowerCase()));
         const brokerNameFilter = brokerNameTerms.length ? ' AND (' + brokerNameTerms.map(() => 'b.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
         const brokerNameParams = brokerNameTerms.map((word:string) => '%' + word + '%');
         if (!isAdmin && !assignedBrokerId) {
