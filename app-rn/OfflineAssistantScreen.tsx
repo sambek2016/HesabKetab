@@ -682,7 +682,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksBrokerDirectory) {
       if (!isAdmin && !allowedModules.includes('brokers') && !allowedModules.includes('parties')) return 'دسترسی این حساب به فهرست صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
       const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','صراف','صراف‌ها','صرافها','کیست','را','از','برای','پیدا','کن','نشان','بده']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
       const nameWhere = terms.length ? ' AND '+terms.map(()=>'('+dariSqlName('name')+' LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null}>(
         'SELECT name,phone,address FROM brokers WHERE '+(isAdmin?'1=1':'id=?')+nameWhere+' ORDER BY name LIMIT '+(isAdmin?'100':'10'),
