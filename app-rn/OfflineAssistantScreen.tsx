@@ -843,7 +843,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksCashHistory = /(افتتاحیه|اختتامیه|بستن حساب|بستن صندوق|صندوق|شمارش نقد|تفاوت صندوق|daily_cash)/i.test(question)
       && /(گزارش|تاریخچه|سوابق|لیست|فهرست|همه|تمام|چند|مقدار|افتتاحیه|اختتامیه|صندوق)/i.test(question);
     if (asksCashHistory) {
-      if (!isAdmin && !allowedModules.includes('balance')) return 'دسترسی این حساب به گزارش صندوق فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      if (!isAdmin && !['balance','reports','reportCenter'].some(module => allowedModules.includes(module))) return 'دسترسی این حساب به گزارش صندوق فعال نیست؛ هیچ رکوردی خوانده نشد.';
       if (!supabase) return 'اتصال سرور برقرار نیست؛ گزارش افتتاحیه و اختتامیه فقط در سرور نگهداری می‌شود و در حالت آفلاین در دسترس نیست.';
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || !authData.user) return 'برای خواندن گزارش صندوق، ورود معتبر به سرور لازم است.';
