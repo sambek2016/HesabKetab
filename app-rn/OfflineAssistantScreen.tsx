@@ -904,71 +904,117 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       }
     }
 
-    // Manager-only broad read-only search across the known business tables.
-    // Internal sync state, credentials, auth data, and file/blob columns are intentionally excluded.
-    const asksBroadDataSearch = /(?:(?:جستجو|پیدا).*(?:تمام|همه|سراسری|عمومی)|(?:تمام|همه).*(?:جدول|اطلاعات|رکورد).*(?:جستجو|پیدا)|(?:در|از)\s*(?:تمام|همه)\s*(?:جدول|اطلاعات|رکورد)|(?:تمام|همه)\s*(?:اطلاعات|رکوردها|جدول‌ها?).*(?:را\s*)?(?:جستجو|پیدا)|(?:رکورد|اطلاعات).*(?:در|از).*(?:تمام|همه))/i.test(question);
+    // Read-only search across the app's real financial modules.
+    // Employees see only modules granted to them and rows within their assigned scope.
+    // Authentication, secrets, sync internals, inventory and merchandise tables are excluded.
+    const asksBroadDataSearch = /(?:(?:جستجو|پیدا).*(?:تمام|همه|سراسری|عمومی)|(?:تمام|همه).*(?:جدول|اطلاعات|رکورد).*(?:جستجو|پیدا)|(?:در|از)\\s*(?:تمام|همه)\\s*(?:جدول|اطلاعات|رکورد)|(?:تمام|همه)\\s*(?:اطلاعات|رکوردها|جدول‌ها?).*(?:را\\s*)?(?:جستجو|پیدا)|(?:رکورد|اطلاعات).*(?:در|از).*(?:تمام|همه))/i.test(question);
     if (asksBroadDataSearch) {
-      if (!isAdmin) return 'جستجوی سراسری تمام جدول‌های کاری فقط برای مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
       const businessTables = [
         'remittances','customers','customer_ledger','customer_manual_ledger',
         'brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger',
         'payments','expenses','exchange_rates','rate_history','exchange_transactions',
-        'audit_logs',
-        'manager_remittance_overrides','broker_directory_cache','legacy_import_runs'
+        'audit_logs','manager_remittance_overrides','broker_directory_cache','legacy_import_runs'
       ];
       const normalizedQuestion = normalizeDariSearchText(question);
-      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\\s*([0-9]+)/);
       const pageNumber = pageMatch ? Math.max(1, Math.min(10000, Number(pageMatch[1]) || 1)) : 1;
       const pageSize = 50;
       const globalStart = (pageNumber - 1) * pageSize;
       const stop = new Set(['جستجو','جستجوی','تمام','همه','اطلاعات','جدول','جدول‌ها','جدولها','رکورد','رکوردها','سراسری','عمومی','پیدا','کن','نشان','بده','لطفا','لطفاً','در','از','را','برای','مربوط','موجود','می','کنید','کنم','بکن','بکنید','بشود','شود','است','هست','صفحه','صفحهٔ','صفحه‌ی']);
-      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
-        .filter(w=>w.length>=2&&!stop.has(w)&&!(/^\d+$/.test(w)&&pageMatch));
-      if (!terms.length) return 'برای جستجوی سراسری، نام شخص، کالا، شماره، تاریخ یا عبارت مشخصی را هم بنویس.';
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/)
+        .filter(w=>w.length>=2&&!stop.has(w)&&!(/^\\d+$/.test(w)&&pageMatch));
+      if (!terms.length) return 'برای جستجوی سراسری، نام شخص، شماره حواله، تاریخ یا عبارت مشخصی را هم بنویس.';
       const available = await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'");
       const availableSet = new Set(available.map(x=>x.name));
       const results: Array<{table:string;rows:Record<string,unknown>[]}> = [];
       let matchedBeforePage = 0;
       let returned = 0;
-      let hasMore = false;
+      const moduleAllowed = (module:string) => isAdmin || allowedModules.includes(module) ||
+        (module==='customers' && allowedModules.includes('parties')) ||
+        (module==='brokers' && allowedModules.includes('parties')) ||
+        (module==='reports' && allowedModules.includes('reportCenter'));
       for (const table of businessTables) {
         if (!availableSet.has(table) || returned >= pageSize + 1) continue;
+        const moduleByTable: Record<string,string> = {
+          remittances:'remittances', customers:'customers', customer_ledger:'customers',
+          customer_manual_ledger:'customers', brokers:'brokers', broker_ledger:'brokers',
+          broker_exchange_ledger:'brokers', broker_payment_ledger:'brokers',
+          payments:'payments', expenses:'expenses', exchange_rates:'exchange',
+          rate_history:'exchange', exchange_transactions:'exchange',
+          audit_logs:'activity', manager_remittance_overrides:'remittances',
+          broker_directory_cache:'brokers', legacy_import_runs:'backup'
+        };
+        if (!moduleAllowed(moduleByTable[table] || '')) continue;
+        // These administrative tables contain broader metadata and remain manager-only.
+        if (!isAdmin && ['audit_logs','manager_remittance_overrides','broker_directory_cache','legacy_import_runs'].includes(table)) continue;
         const columns = await db.getAllAsync<{name:string;type:string}>('PRAGMA table_info("'+table+'")');
-        const searchable = columns.filter(c =>
-          !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature)/i.test(c.name)
+        const safeColumns = columns.filter(c =>
+          !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature|email)/i.test(c.name)
           && !/(BLOB)/i.test(c.type||'')
         );
+        if (!safeColumns.length) continue;
+        const searchable = safeColumns.filter(c => !/(created_by_user_id|owner_user_id|broker_uuid|user_id|device_id)/i.test(c.name));
         if (!searchable.length) continue;
         const combined = searchable.map(c=>"COALESCE(CAST("+JSON.stringify(c.name)+" AS TEXT),'')").join(" || ' ' || ");
-        const where = terms.map(()=>'('+combined+' LIKE ? COLLATE NOCASE)').join(' AND ');
+        const whereParts = terms.map(()=>'('+combined+' LIKE ? COLLATE NOCASE)');
+        const params: (string|number)[] = terms.map(w=>'%'+w+'%');
+        const colSet = new Set(columns.map(c=>c.name));
+        if (!isAdmin) {
+          let scope = '';
+          if (table==='remittances' && colSet.has('broker_id') && colSet.has('forwarded_broker_id')) {
+            scope = '(broker_id=? OR forwarded_broker_id=?)'; params.push(assignedBrokerId||0,assignedBrokerId||0);
+          } else if (table==='customers' && colSet.has('owner_user_id')) {
+            scope = '(owner_user_id=?'+(colSet.has('local_broker_id')?' OR local_broker_id=?':'')+')';
+            params.push(currentUserId||''); if(colSet.has('local_broker_id')) params.push(assignedBrokerId||0);
+          } else if ((table==='customer_ledger'||table==='customer_manual_ledger') && colSet.has('customer_id')) {
+            scope = 'customer_id IN (SELECT id FROM customers WHERE owner_user_id=?'+(isAdmin?'':' OR local_broker_id=?')+')';
+            params.push(currentUserId||''); params.push(assignedBrokerId||0);
+          } else if (['brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger'].includes(table)) {
+            const idColumn = table==='brokers'?'id':'broker_id';
+            if(!colSet.has(idColumn)) continue;
+            scope = idColumn+'=?'; params.push(assignedBrokerId||0);
+          } else if (table==='payments' && colSet.has('customer_id') && colSet.has('broker_id')) {
+            scope = '(customer_id IN (SELECT id FROM customers WHERE owner_user_id=? OR local_broker_id=?) OR broker_id=?)';
+            params.push(currentUserId||'',assignedBrokerId||0,assignedBrokerId||0);
+          } else if (table==='expenses') {
+            const parts:string[]=[];
+            if(colSet.has('owner_user_id')) {parts.push('owner_user_id=?');params.push(currentUserId||'');}
+            if(colSet.has('broker_uuid') && assignedBrokerUuid) {parts.push('broker_uuid=?');params.push(assignedBrokerUuid);}
+            if(!parts.length) continue;
+            scope='('+parts.join(' OR ')+')';
+          } else if (table==='exchange_transactions' && colSet.has('customer_id')) {
+            scope = '(customer_id IN (SELECT id FROM customers WHERE owner_user_id=? OR local_broker_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id='+JSON.stringify('id')+' AND bl.broker_id=?))';
+            params.push(currentUserId||'',assignedBrokerId||0,assignedBrokerId||0);
+          } else if (table==='exchange_rates' || table==='rate_history') {
+            scope = '1=1';
+          } else {
+            continue;
+          }
+          whereParts.push('('+scope+')');
+        }
         let tableOffset = 0;
         const tableRows: Record<string,unknown>[] = [];
         while (returned < pageSize + 1) {
           const batch = await db.getAllAsync<Record<string,unknown>>(
-            'SELECT * FROM "'+table+'" WHERE '+where+' ORDER BY rowid DESC LIMIT 50 OFFSET '+tableOffset,
-            ...terms.map(w=>'%'+w+'%')
+            'SELECT * FROM "'+table+'" WHERE '+whereParts.join(' AND ')+' ORDER BY rowid DESC LIMIT 50 OFFSET '+tableOffset,
+            ...params
           );
           if (!batch.length) break;
           tableOffset += batch.length;
           for (const row of batch) {
-            if (matchedBeforePage < globalStart) {
-              matchedBeforePage += 1;
-              continue;
-            }
-            tableRows.push(row);
+            if (matchedBeforePage < globalStart) { matchedBeforePage += 1; continue; }
+            const safeRow = Object.fromEntries(Object.entries(row).filter(([key]) =>
+              !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature|email)/i.test(key)
+            ));
+            tableRows.push(safeRow);
             returned += 1;
             if (returned >= pageSize + 1) break;
           }
           if (batch.length < 50) break;
         }
-        if (tableRows.length) {
-          const safeRows = tableRows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) =>
-            !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature)/i.test(key)
-          )));
-          results.push({table,rows:safeRows});
-        }
+        if (tableRows.length) results.push({table,rows:tableRows});
       }
-      hasMore = returned > pageSize;
+      const hasMore = returned > pageSize;
       if (hasMore) {
         let excess = 1;
         for (let i=results.length-1;i>=0&&excess>0;i--) {
@@ -979,8 +1025,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         }
       }
       return results.length
-        ? 'DIRECT_RESULT:صفحه '+pageNumber+' از جستجوی سراسری فقط‌خواندنی در جدول‌های کاری محلی ('+pageSize+' رکورد در هر صفحه؛ ترتیب جدول‌ها ثابت است). '+(hasMore?'برای ادامه، همان جستجو را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ نتایج است.')+' '+JSON.stringify({page:pageNumber,page_size:pageSize,has_more:hasMore,matched_tables:results.length,results})
-        : (pageNumber>1?'برای این جستجو صفحهٔ '+pageNumber+' وجود ندارد؛ صفحهٔ اول را بررسی کن.':'در جدول‌های کاری محلی، رکوردی مطابق تمام واژه‌های جستجو پیدا نشد.');
+        ? 'DIRECT_RESULT:صفحه '+pageNumber+' از جستجوی سراسری فقط‌خواندنی در بخش‌های مالی مجاز برنامه ('+pageSize+' رکورد در هر صفحه؛ محدود به مجوز و اطلاعات همین حساب). '+(hasMore?'برای ادامه، همان جستجو را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ نتایج است.')+' '+JSON.stringify({page:pageNumber,page_size:pageSize,has_more:hasMore,matched_tables:results.length,results})
+        : (pageNumber>1?'برای این جستجو صفحهٔ '+pageNumber+' وجود ندارد؛ صفحهٔ اول را بررسی کن.':'در بخش‌های مالی مجاز برنامه، رکوردی مطابق تمام واژه‌های جستجو پیدا نشد.');
     }
 
     if (!/(حواله|remittance|hawala)/i.test(question)) {
