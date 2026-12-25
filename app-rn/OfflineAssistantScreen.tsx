@@ -820,7 +820,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         return 'دسترسی این حساب به بخش یادآوری سررسید فعال نیست؛ هیچ رکوردی خوانده نشد.';
       }
       const normalizedQuestion = normalizeDariSearchText(question);
-      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\\s*([0-9]+)/);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
       const pageNumber = pageMatch ? Math.max(1, Math.min(10000, Number(pageMatch[1]) || 1)) : 1;
       const pageOffset = (pageNumber - 1) * 50;
       const now = new Date();
@@ -833,8 +833,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         : asksUpcoming ? " AND substr(due_date,1,10) > ?" : "";
       const dateParams = dateFilter ? [today] : [];
       const stop = new Set(['یادآوری','یادآوری‌ها','سررسید','سررسیدها','موعد','پرداخت','مشتری','حواله','حواله‌ها','عقب','افتاده','گذشته','معوق','امروز','آینده','بعدی','نزدیک','پیشرو','گزارش','فهرست','لیست','همه','تمام','را','از','برای','نشان','بده','صفحه','صفحهٔ','صفحه‌ی','due','date','reminder','reminders','overdue','upcoming','today']);
-      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/)
-        .filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\\d+$/.test(w)));
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
+        .filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       const termFilter = terms.length ? ' AND '+terms.map(()=>"("+dariSqlName("COALESCE(title,'') || ' ' || COALESCE(detail,'')") + " LIKE ? COLLATE NOCASE)").join(' AND ') : '';
       const customerScope = isAdmin ? '' : ' AND owner_user_id=?';
       const remittanceScope = isAdmin ? '' : ' AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)';
