@@ -836,6 +836,52 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return 'DIRECT_RESULT:جزئیات و مسئولیت ثبت‌شدهٔ حواله از SQLite محلی (فقط‌خواندنی): '+JSON.stringify({remittances:safe,...(isAdmin?{audit_history:auditHistory}:{})});
     }
 
+    // Manager-only broad read-only search across the known business tables.
+    // Internal sync state, credentials, auth data, and file/blob columns are intentionally excluded.
+    const asksBroadDataSearch = /(جستجو.*(?:تمام|همه|سراسری|عمومی)|(?:تمام|همه).*(?:جدول|اطلاعات|رکورد)|رکورد.*(?:در|از).*(?:تمام|همه)|اطلاعات.*(?:تمام|همه).*(?:پیدا|جستجو))/i.test(question);
+    if (asksBroadDataSearch) {
+      if (!isAdmin) return 'جستجوی سراسری تمام جدول‌های کاری فقط برای مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
+      const businessTables = [
+        'remittances','customers','customer_ledger','customer_manual_ledger',
+        'brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger',
+        'payments','expenses','exchange_rates','rate_history','exchange_transactions',
+        'products','account_transactions','transaction_items','audit_logs',
+        'manager_remittance_overrides'
+      ];
+      const stop = new Set(['جستجو','جستجوی','تمام','همه','اطلاعات','جدول','جدول‌ها','جدولها','رکورد','رکوردها','سراسری','عمومی','پیدا','کن','نشان','بده','لطفا','لطفاً','در','از','را','برای','مربوط','موجود']);
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      if (!terms.length) return 'برای جستجوی سراسری، نام شخص، کالا، شماره، تاریخ یا عبارت مشخصی را هم بنویس.';
+      const available = await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'");
+      const availableSet = new Set(available.map(x=>x.name));
+      const results: Array<{table:string;rows:Record<string,unknown>[]}> = [];
+      let remaining = 60;
+      for (const table of businessTables) {
+        if (!availableSet.has(table) || remaining <= 0) continue;
+        const columns = await db.getAllAsync<{name:string;type:string}>('PRAGMA table_info("'+table+'")');
+        const searchable = columns.filter(c =>
+          !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature)/i.test(c.name)
+          && !/(BLOB)/i.test(c.type||'')
+        );
+        if (!searchable.length) continue;
+        const combined = searchable.map(c=>"COALESCE(CAST("+JSON.stringify(c.name)+" AS TEXT),'')").join(" || ' ' || ");
+        const where = terms.map(()=>'('+combined+' LIKE ? COLLATE NOCASE)').join(' AND ');
+        const rows = await db.getAllAsync<Record<string,unknown>>(
+          'SELECT * FROM "'+table+'" WHERE '+where+' ORDER BY rowid DESC LIMIT '+Math.min(10,remaining),
+          ...terms.map(w=>'%'+w+'%')
+        );
+        if (rows.length) {
+          const safeRows = rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) =>
+            !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature)/i.test(key)
+          )));
+          results.push({table,rows:safeRows});
+          remaining -= safeRows.length;
+        }
+      }
+      return results.length
+        ? 'DIRECT_RESULT:نتایج جستجوی سراسری فقط‌خواندنی در جدول‌های کاری محلی (حداکثر ۶۰ رکورد): '+JSON.stringify({matched_tables:results.length,results})
+        : 'در جدول‌های کاری محلی، رکوردی مطابق تمام واژه‌های جستجو پیدا نشد.';
+    }
+
     if (!/(حواله|remittance|hawala)/i.test(question)) {
       const asksForFinancialData = /(چقدر|چه\s*قدر|چند|مقدار|میزان|بیلانس|بالانس|مانده|بدهی|طلب|نقد|نقدینه|صندوق|موجودی|افغانی|afn|مصرف|مصارف|پرداخت|دریافت|معامله|سود|زیان|حسابداری|balance|cash|profit|expense|payment)/i.test(question);
       if (asksForFinancialData) {
