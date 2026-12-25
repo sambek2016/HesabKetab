@@ -756,13 +756,13 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if (!trackingMatch) return 'برای بررسی مسئول ثبت، پرداخت یا لغو، نمبر حواله را هم بنویس.';
       const tracking=trackingMatch[1].trim();
       const rows=await db.getAllAsync<{
-        tracking_number:string;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;
+        id:number;tracking_number:string;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;
         payment_amount:number;payment_currency_code:string;fee:number;fee_currency_code:string;status:string;date:string;
         created_by_name:string|null;created_by_user_id:string|null;paid_by_name:string|null;paid_by_email:string|null;
         cancelled_by_email:string|null;cancelled_by_user_id:string|null;forwarded_broker_name:string|null;
         payer_broker_name:string|null;note:string|null;
       }>(
-        `SELECT r.tracking_number,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,
+        `SELECT r.id,r.tracking_number,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,
           r.payment_amount,r.payment_currency_code,r.fee,r.fee_currency_code,r.status,r.date,
           r.created_by_name,r.created_by_user_id,r.paid_by_name,r.paid_by_email,
           r.cancelled_by_email,r.cancelled_by_user_id,fb.name AS forwarded_broker_name,
@@ -785,7 +785,16 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         cancelled_by:r.cancelled_by_email||r.cancelled_by_user_id||'در رکورد ثبت نشده',
         forwarded_to:r.forwarded_broker_name||null,payer_broker_override:r.payer_broker_name||null,note:r.note
       }));
-      return 'DIRECT_RESULT:جزئیات و مسئولیت ثبت‌شدهٔ حواله از SQLite محلی (فقط‌خواندنی): '+JSON.stringify(safe);
+      let auditHistory: Array<{operation:string;details:string|null;created_at:string}> = [];
+      if (isAdmin) {
+        const ids=rows.map(r=>String(r.id));
+        const placeholders=ids.map(()=>'?').join(',');
+        auditHistory=await db.getAllAsync<{operation:string;details:string|null;created_at:string}>(
+          "SELECT operation,details,created_at FROM audit_logs WHERE table_name='remittances' AND record_id IN ("+placeholders+") ORDER BY created_at DESC,id DESC LIMIT 30",
+          ...ids
+        );
+      }
+      return 'DIRECT_RESULT:جزئیات و مسئولیت ثبت‌شدهٔ حواله از SQLite محلی (فقط‌خواندنی): '+JSON.stringify({remittances:safe,...(isAdmin?{audit_history:auditHistory}:{})});
     }
 
     if (!/(حواله|remittance|hawala)/i.test(question)) {
