@@ -3126,14 +3126,23 @@ function AppShell() {
   },[currentUserId,employeeBrokerUuid,isAdmin]);
   useEffect(()=>{
    if(Constants.executionEnvironment==='storeClient')return;
+   let handledResponse=false;
+   const openFromNotification=()=>{
+    if(handledResponse)return;
+    handledResponse=true;
+    setScreen('remittances');
+    // Consume the launch response so an old notification cannot reopen
+    // the remittances screen on every later app restart.
+    void Notifications.clearLastNotificationResponseAsync().catch(()=>{});
+   };
    const received=Notifications.addNotificationReceivedListener(notification=>{
     console.info('Push v2 received',notification.request.content.data?.eventType??'event');
    });
    const response=Notifications.addNotificationResponseReceivedListener(()=>{
-    setScreen('remittances');
+    openFromNotification();
    });
    void Notifications.getLastNotificationResponseAsync().then(last=>{
-    if(last?.notification?.request?.content?.data?.eventType)setScreen('remittances');
+    if(last?.notification?.request?.content?.data?.eventType)openFromNotification();
    }).catch(()=>{});
    return()=>{received.remove();response.remove();};
   },[]);
