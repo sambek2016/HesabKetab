@@ -205,7 +205,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\s*نقد|cash|physical\s*cash)/i.test(question);
     const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\s*قدر|چند|مقدار|balance|how\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید\s*و\s*فروش|خرید.?فروش|معاملات?\s*(?:ارز)?|سود.?زیان ارز|exchange|forex)/i.test(question);
-    const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\s*مانده|چقدر\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance|چند\\s*(?:پول|افغانی|دالر|دلار)|چند\\s+.*(?:باقی|حساب|مانده)|چه\\s*مقدار\\s+(?:پول|افغانی|دالر|دلار))/i.test(question) && !/(حواله)/i.test(question);
+    const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\s*مانده|چقدر\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance|چند\s*(?:پول|افغانی|دالر|دلار)|چند\s+.*(?:باقی|حساب|مانده)|چه\s*مقدار\s+(?:پول|افغانی|دالر|دلار))/i.test(question) && !/(حواله)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
 
