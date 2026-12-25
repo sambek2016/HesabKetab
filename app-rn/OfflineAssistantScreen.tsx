@@ -534,7 +534,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if (includeCustomers) {
         const stopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','مشتری','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
         const nameTerms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
-        const nameFilter = nameTerms.length ? ' AND (' + nameTerms.map(() => dariSqlName('c.name') + ' LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
+        const nameFilter = nameTerms.length ? ' AND (' + nameTerms.map(() => dariSqlName('c.name') + ' LIKE ? COLLATE NOCASE').join(' AND ') + ')' : '';
         const nameParams = nameTerms.map((word:string) => '%' + word + '%');
         const customerRows = await db.getAllAsync<{name:string;currency_code:string;balance:number}>(
           `SELECT c.name,x.currency_code,COALESCE(SUM(x.amount),0) AS balance FROM customers c LEFT JOIN (
@@ -575,7 +575,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if (includeBrokers) {
         const brokerStopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','صراف','صرافی','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
         const brokerNameTerms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !brokerStopWords.has(word.toLowerCase()));
-        const brokerNameFilter = brokerNameTerms.length ? ' AND (' + brokerNameTerms.map(() => dariSqlName('b.name') + ' LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
+        const brokerNameFilter = brokerNameTerms.length ? ' AND (' + brokerNameTerms.map(() => dariSqlName('b.name') + ' LIKE ? COLLATE NOCASE').join(' AND ') + ')' : '';
         const brokerNameParams = brokerNameTerms.map((word:string) => '%' + word + '%');
         if (!isAdmin && !assignedBrokerId) {
           result.brokers = [];
