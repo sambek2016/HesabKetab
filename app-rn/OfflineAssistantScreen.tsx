@@ -944,15 +944,23 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         'products','account_transactions','transaction_items','audit_logs',
         'manager_remittance_overrides','broker_directory_cache','legacy_import_runs'
       ];
-      const stop = new Set(['جستجو','جستجوی','تمام','همه','اطلاعات','جدول','جدول‌ها','جدولها','رکورد','رکوردها','سراسری','عمومی','پیدا','کن','نشان','بده','لطفا','لطفاً','در','از','را','برای','مربوط','موجود','را','می','کنید','کنم','کن','بکن','بکنید','جستجو','جستجوی','پیدا','بشود','شود','است','هست','در','از']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1, Math.min(10000, Number(pageMatch[1]) || 1)) : 1;
+      const pageSize = 50;
+      const globalStart = (pageNumber - 1) * pageSize;
+      const stop = new Set(['جستجو','جستجوی','تمام','همه','اطلاعات','جدول','جدول‌ها','جدولها','رکورد','رکوردها','سراسری','عمومی','پیدا','کن','نشان','بده','لطفا','لطفاً','در','از','را','برای','مربوط','موجود','می','کنید','کنم','بکن','بکنید','بشود','شود','است','هست','صفحه','صفحهٔ','صفحه‌ی']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
+        .filter(w=>w.length>=2&&!stop.has(w)&&!(/^\d+$/.test(w)&&pageMatch));
       if (!terms.length) return 'برای جستجوی سراسری، نام شخص، کالا، شماره، تاریخ یا عبارت مشخصی را هم بنویس.';
       const available = await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'");
       const availableSet = new Set(available.map(x=>x.name));
       const results: Array<{table:string;rows:Record<string,unknown>[]}> = [];
-      let remaining = 300;
+      let matchedBeforePage = 0;
+      let returned = 0;
+      let hasMore = false;
       for (const table of businessTables) {
-        if (!availableSet.has(table) || remaining <= 0) continue;
+        if (!availableSet.has(table) || returned >= pageSize + 1) continue;
         const columns = await db.getAllAsync<{name:string;type:string}>('PRAGMA table_info("'+table+'")');
         const searchable = columns.filter(c =>
           !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature)/i.test(c.name)
@@ -961,27 +969,46 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         if (!searchable.length) continue;
         const combined = searchable.map(c=>"COALESCE(CAST("+JSON.stringify(c.name)+" AS TEXT),'')").join(" || ' ' || ");
         const where = terms.map(()=>'('+combined+' LIKE ? COLLATE NOCASE)').join(' AND ');
+        let tableOffset = 0;
         const tableRows: Record<string,unknown>[] = [];
-        const tableLimit = Math.min(100, remaining);
-        for (let offset = 0; offset < tableLimit; offset += 50) {
-          const page = await db.getAllAsync<Record<string,unknown>>(
-            'SELECT * FROM "'+table+'" WHERE '+where+' ORDER BY rowid DESC LIMIT '+Math.min(50,tableLimit-offset)+' OFFSET '+offset,
+        while (returned < pageSize + 1) {
+          const batch = await db.getAllAsync<Record<string,unknown>>(
+            'SELECT * FROM "'+table+'" WHERE '+where+' ORDER BY rowid DESC LIMIT 50 OFFSET '+tableOffset,
             ...terms.map(w=>'%'+w+'%')
           );
-          tableRows.push(...page);
-          if (page.length < Math.min(50,tableLimit-offset)) break;
+          if (!batch.length) break;
+          tableOffset += batch.length;
+          for (const row of batch) {
+            if (matchedBeforePage < globalStart) {
+              matchedBeforePage += 1;
+              continue;
+            }
+            tableRows.push(row);
+            returned += 1;
+            if (returned >= pageSize + 1) break;
+          }
+          if (batch.length < 50) break;
         }
         if (tableRows.length) {
           const safeRows = tableRows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) =>
             !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature)/i.test(key)
           )));
           results.push({table,rows:safeRows});
-          remaining -= safeRows.length;
+        }
+      }
+      hasMore = returned > pageSize;
+      if (hasMore) {
+        let excess = 1;
+        for (let i=results.length-1;i>=0&&excess>0;i--) {
+          const take = Math.min(excess,results[i].rows.length);
+          results[i].rows.splice(results[i].rows.length-take,take);
+          excess -= take;
+          if (!results[i].rows.length) results.splice(i,1);
         }
       }
       return results.length
-        ? 'DIRECT_RESULT:نتایج جستجوی سراسری فقط‌خواندنی و صفحه‌بندی‌شده در جدول‌های کاری محلی (حداکثر ۳۰۰ رکورد): '+JSON.stringify({matched_tables:results.length,results})
-        : 'در جدول‌های کاری محلی، رکوردی مطابق تمام واژه‌های جستجو پیدا نشد.';
+        ? 'DIRECT_RESULT:صفحه '+pageNumber+' از جستجوی سراسری فقط‌خواندنی در جدول‌های کاری محلی ('+pageSize+' رکورد در هر صفحه؛ ترتیب جدول‌ها ثابت است). '+(hasMore?'برای ادامه، همان جستجو را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ نتایج است.')+' '+JSON.stringify({page:pageNumber,page_size:pageSize,has_more:hasMore,matched_tables:results.length,results})
+        : (pageNumber>1?'برای این جستجو صفحهٔ '+pageNumber+' وجود ندارد؛ صفحهٔ اول را بررسی کن.':'در جدول‌های کاری محلی، رکوردی مطابق تمام واژه‌های جستجو پیدا نشد.');
     }
 
     if (!/(حواله|remittance|hawala)/i.test(question)) {
