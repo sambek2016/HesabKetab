@@ -4855,6 +4855,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [currency, setCurrency] = useState('AFN');
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [brokerId, setBrokerId] = useState(0);
+  const [partySearch,setPartySearch]=useState('');
   const [date, setDate] = useState(today());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -4940,12 +4941,15 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
         <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
         <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
-         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست مشتریان</Text>
-         <View style={styles.currencyChoices}>{!isEmployee&&<Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون مشتری</Chip>}{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
-        </Surface>
-        <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
-         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست صرافان</Text>
-         <View style={styles.currencyChoices}>{!isEmployee&&<Chip selected={brokerId===0} onPress={()=>{setBrokerId(0);setCustomerId(null);}}>بدون صراف</Chip>}{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
+         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>انتخاب مشتری یا صراف</Text>
+         <TextInput mode="outlined" dense label="نام مشتری یا صراف را بنویسید..." value={partySearch} onChangeText={setPartySearch} style={{marginBottom:9,backgroundColor:colors.surface}} right={<TextInput.Icon icon="magnify"/>}/>
+         <View style={styles.currencyChoices}>
+          {!isEmployee&&<><Chip selected={customerId===null&&brokerId===0} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون حساب</Chip></>}
+          {customers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).map(x=><Chip key={'customer-'+x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{'مشتری • '+x.name}</Chip>)}
+          {brokers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).map(x=><Chip key={'broker-'+x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{'صراف • '+x.name}</Chip>)}
+          {customers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).length===0&&brokers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).length===0&&<Text style={{color:colors.muted,textAlign:'right'}}>موردی پیدا نشد.</Text>}
+         </View>
+         {(customerId!==null||brokerId>0)&&<Text style={{color:colors.secondary,textAlign:'right',marginTop:8}}>انتخاب‌شده: {customerId!==null?'مشتری • '+(customers.find(x=>x.id===customerId)?.name||''):'صراف • '+(brokers.find(x=>x.id===brokerId)?.name||'')}</Text>}
         </Surface>
         <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
         <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
