@@ -773,7 +773,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           WHERE r.tracking_number LIKE ? COLLATE NOCASE
           ${isAdmin?'':'AND (r.broker_id=? OR r.forwarded_broker_id=?)'}
           ORDER BY r.date DESC,r.id DESC LIMIT 5`,
-        ...[...(isAdmin?[]:[assignedBrokerId||0,assignedBrokerId||0]),'%'+tracking+'%']
+        ...['%'+tracking+'%',...(isAdmin?[]:[assignedBrokerId||0,assignedBrokerId||0])]
       );
       if(!rows.length) return 'حواله با نمبر «'+tracking+'» در داده‌های محلی مجاز پیدا نشد.';
       const safe=rows.map(r=>({
