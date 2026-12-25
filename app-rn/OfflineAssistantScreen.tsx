@@ -683,7 +683,6 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const stop = new Set(['دفترکل','دفتر','کل','مشتری','مشتریان','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین']);
       const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
       if (!terms.length) return 'برای خواندن دفترکل، نام مشتری را هم بنویس؛ مثلاً «دفترکل مشتری احمد».';
-      const nameWhere=terms.map(()=>'(c.name LIKE ? COLLATE NOCASE)').join(' AND ');
       const rows=await db.getAllAsync<{date:string;customer_name:string;currency_code:string;amount:number;description:string;source:string}>(
         `SELECT date,customer_id,customer_name,currency_code,amount,description,source FROM (
           SELECT l.date,c.id AS customer_id,c.name AS customer_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'customer_ledger' AS source
