@@ -1550,12 +1550,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
       const ownerBrokerUuid=['customers','expenses'].includes(table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
       if(profile.role==='admin'&&['customers','expenses'].includes(table)&&row.owner_user_id&&!ownerBrokerUuid){waiting++;continue;}
+      const localCustomerBrokerUuid=table==='customers'&&Number(row.local_broker_id||0)>0?(await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.local_broker_id)))?.broker_uuid||null:null;
       let relatedCustomerBrokerUuid:string|null=null;
       if(profile.role==='admin'&&['customer_manual_ledger','customer_ledger','payments','account_transactions'].includes(table)&&Number(row.customer_id||0)>0){
        const parentCustomer=await db.getFirstAsync<{broker_uuid:string|null;owner_user_id:string|null;local_broker_id:number|null}>('SELECT broker_uuid,owner_user_id,local_broker_id FROM customers WHERE id=?',Number(row.customer_id));
        relatedCustomerBrokerUuid=parentCustomer?.broker_uuid||(parentCustomer?.local_broker_id?(await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',parentCustomer.local_broker_id))?.broker_uuid||null:null)||(parentCustomer?.owner_user_id?ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null:null);
       }
-      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_uuid||ownerBrokerUuid||relatedCustomerBrokerUuid||canonicalBroker?.broker_uuid||null);
+      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_uuid||localCustomerBrokerUuid||ownerBrokerUuid||relatedCustomerBrokerUuid||canonicalBroker?.broker_uuid||null);
       const remoteLocalId=existingLink?.remote_local_id||localId;
       const originDeviceId=existingLink?.origin_device_id||deviceId;
       const {local_broker_id:_localBrokerId,...syncableRow}=row;
