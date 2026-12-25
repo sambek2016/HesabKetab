@@ -723,7 +723,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksBrokerLedger) {
       if (!isAdmin && (!allowedModules.includes('brokers') && !allowedModules.includes('parties') && !allowedModules.includes('balance'))) return 'دسترسی این حساب به دفترکل صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
       const stop = new Set(['دفترکل','دفتر','کل','صراف','صراف‌ها','صرافها','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
       const nameFilter = terms.length ? ' AND ' + terms.map(() => '('+dariSqlName('broker_name')+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{date:string;broker_name:string;currency_code:string;amount:number;description:string;source:string}>(
         `SELECT date,broker_id,broker_name,currency_code,amount,description,source FROM (
