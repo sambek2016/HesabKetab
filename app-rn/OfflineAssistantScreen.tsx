@@ -58,6 +58,12 @@ const cleanAssistantText = (raw: string): string => {
   return text.replace(/<\/?think>/gi, '').trim();
 };
 
+const normalizeDariSearchText = (value: string): string => value.normalize('NFKC')
+  .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[\u064B-\u065F\u0670ـ]/g, '');
+
+const dariSqlName = (column: string): string =>
+  `REPLACE(REPLACE(REPLACE(${column}, 'ي', 'ی'), 'ى', 'ی'), 'ك', 'ک')`;
+
 const makeChat = (): ChatSession => ({
   id: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8),
   title: 'گفتگوی جدید',
@@ -386,10 +392,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         return 'دسترسی این حساب به گزارش حواله‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
       }
       const stopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','مجموع','جمع','کل','چند','مقدار','حواله','حواله‌ها','گیرنده','رسیده','آمده','وصول','به','برای','از','را','در','است','هست','شده','دریافتی','دریافت','تمام','همه']);
-      const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
+      const nameTerms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
         .filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
       if (!nameTerms.length) return 'نام گیرنده را هم بنویس؛ مثلاً «به احمد چقدر حواله آمده؟».';
-      const nameFilter = nameTerms.map(() => "(r.receiver_name LIKE ? COLLATE NOCASE OR EXISTS (SELECT 1 FROM customers c WHERE c.id=r.receiver_customer_id AND c.name LIKE ? COLLATE NOCASE))").join(' AND ');
+      const nameFilter = nameTerms.map(() => "(${dariSqlName('r.receiver_name')} LIKE ? COLLATE NOCASE OR EXISTS (SELECT 1 FROM customers c WHERE c.id=r.receiver_customer_id AND ${dariSqlName('c.name')} LIKE ? COLLATE NOCASE))").join(' AND ');
       const nameParams = nameTerms.flatMap((word:string) => ['%'+word+'%','%'+word+'%']);
       const scope = isAdmin ? '' : ' AND (r.broker_id=? OR r.forwarded_broker_id=?)';
       const params: (string|number)[] = [...nameParams,...(isAdmin?[]:[assignedBrokerId||0,assignedBrokerId||0])];
@@ -527,8 +533,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const result: { customers?: unknown[]; brokers?: unknown[] } = {};
       if (includeCustomers) {
         const stopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','مشتری','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
-        const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
-        const nameFilter = nameTerms.length ? ' AND (' + nameTerms.map(() => 'c.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
+        const nameTerms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
+        const nameFilter = nameTerms.length ? ' AND (' + nameTerms.map(() => '${dariSqlName('c.name')} LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
         const nameParams = nameTerms.map((word:string) => '%' + word + '%');
         const customerRows = await db.getAllAsync<{name:string;currency_code:string;balance:number}>(
           `SELECT c.name,x.currency_code,COALESCE(SUM(x.amount),0) AS balance FROM customers c LEFT JOIN (
@@ -568,8 +574,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       }
       if (includeBrokers) {
         const brokerStopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','صراف','صرافی','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
-        const brokerNameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !brokerStopWords.has(word.toLowerCase()));
-        const brokerNameFilter = brokerNameTerms.length ? ' AND (' + brokerNameTerms.map(() => 'b.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
+        const brokerNameTerms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !brokerStopWords.has(word.toLowerCase()));
+        const brokerNameFilter = brokerNameTerms.length ? ' AND (' + brokerNameTerms.map(() => '${dariSqlName('b.name')} LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
         const brokerNameParams = brokerNameTerms.map((word:string) => '%' + word + '%');
         if (!isAdmin && !assignedBrokerId) {
           result.brokers = [];
@@ -637,7 +643,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksInventory = /(کالا|اجناس|محصول|جنس|موجودی انبار|انبار|بارکد|inventory|product|stock)/i.test(question);
     if (asksInventory) {
       if (!isAdmin) return 'گزارش کالا و موجودی انبار در این نسخه فقط برای حساب مدیر فعال است؛ هیچ رکوردی خوانده نشد.';
-      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !['کالا','اجناس','محصول','جنس','موجودی','انبار','بارکد','چند','چقدر','لیست','همه','آخرین'].includes(w));
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !['کالا','اجناس','محصول','جنس','موجودی','انبار','بارکد','چند','چقدر','لیست','همه','آخرین'].includes(w));
       const where = terms.length ? ' WHERE (' + terms.map(() => '(name LIKE ? COLLATE NOCASE OR barcode LIKE ? COLLATE NOCASE)').join(' OR ') + ')' : '';
       const params = terms.flatMap(w => ['%'+w+'%','%'+w+'%']);
       const rows = await db.getAllAsync<{name:string;barcode:string|null;quantity:number;purchase_price:number;sale_price:number}>(
@@ -662,7 +668,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksCustomerDirectory) {
       if (!isAdmin && !allowedModules.includes('customers') && !allowedModules.includes('parties')) return 'دسترسی این حساب به فهرست مشتریان فعال نیست؛ هیچ رکوردی خوانده نشد.';
       const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','مشتری','مشتریان','کیست','را','از','برای','پیدا','کن','نشان','بده']);
-      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
       const where = isAdmin ? '' : ' AND owner_user_id=?';
       const nameWhere = terms.length ? ' AND ('+terms.map(()=>'(name LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' OR ')+')' : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null;due_date:string|null}>(
@@ -690,7 +696,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksCustomerLedger) {
       if (!isAdmin && !allowedModules.includes('customers') && !allowedModules.includes('parties') && !allowedModules.includes('balance')) return 'دسترسی این حساب به دفترکل مشتریان فعال نیست؛ هیچ رکوردی خوانده نشد.';
       const stop = new Set(['دفترکل','دفتر','کل','مشتری','مشتریان','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین']);
-      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
       if (!terms.length) return 'برای خواندن دفترکل، نام مشتری را هم بنویس؛ مثلاً «دفترکل مشتری احمد».';
       const rows=await db.getAllAsync<{date:string;customer_name:string;currency_code:string;amount:number;description:string;source:string}>(
         `SELECT date,customer_id,customer_name,currency_code,amount,description,source FROM (
@@ -834,7 +840,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const searchTerm = (match?.[1] || '').replace(/[؟?!،,؛;:.]+$/u, '').trim();
     const like = '%' + searchTerm + '%';
     const filters = searchTerm
-      ? `(r.sender_name LIKE ? COLLATE NOCASE OR r.receiver_name LIKE ? COLLATE NOCASE
+      ? `(r.sender_name LIKE ? COLLATE NOCASE OR ${dariSqlName('r.receiver_name')} LIKE ? COLLATE NOCASE
           OR r.tracking_number LIKE ? COLLATE NOCASE
           OR sender_customer.name LIKE ? COLLATE NOCASE
           OR receiver_customer.name LIKE ? COLLATE NOCASE)`
