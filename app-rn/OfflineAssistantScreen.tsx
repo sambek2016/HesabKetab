@@ -628,7 +628,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksInventory = /(کالا|اجناس|محصول|جنس|موجودی انبار|انبار|بارکد|inventory|product|stock)/i.test(question);
     if (asksInventory) {
       if (!isAdmin) return 'گزارش کالا و موجودی انبار در این نسخه فقط برای حساب مدیر فعال است؛ هیچ رکوردی خوانده نشد.';
-      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w => w.length >= 2 && !['کالا','اجناس','محصول','جنس','موجودی','انبار','بارکد','چند','چقدر','لیست','همه','آخرین'].includes(w));
+      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !['کالا','اجناس','محصول','جنس','موجودی','انبار','بارکد','چند','چقدر','لیست','همه','آخرین'].includes(w));
       const where = terms.length ? ' WHERE (' + terms.map(() => '(name LIKE ? COLLATE NOCASE OR barcode LIKE ? COLLATE NOCASE)').join(' OR ') + ')' : '';
       const params = terms.flatMap(w => ['%'+w+'%','%'+w+'%']);
       const rows = await db.getAllAsync<{name:string;barcode:string|null;quantity:number;purchase_price:number;sale_price:number}>(
@@ -653,7 +653,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     if (asksCustomerDirectory) {
       if (!isAdmin && !allowedModules.includes('customers') && !allowedModules.includes('parties')) return 'دسترسی این حساب به فهرست مشتریان فعال نیست؛ هیچ رکوردی خوانده نشد.';
       const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','مشتری','مشتریان','کیست','را','از','برای','پیدا','کن','نشان','بده']);
-      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w => w.length >= 2 && !stop.has(w));
+      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
       const where = isAdmin ? '' : ' AND owner_user_id=?';
       const nameWhere = terms.length ? ' AND ('+terms.map(()=>'(name LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' OR ')+')' : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null;due_date:string|null}>(
