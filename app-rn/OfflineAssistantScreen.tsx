@@ -591,6 +591,90 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return 'بیلانس‌های زیر از دفترکل‌های محلی برنامه محاسبه شده‌اند؛ این گزارش فقط‌خواندنی است و هیچ رکوردی تغییر نکرده است: '+JSON.stringify(result);
     }
 
+
+    // Broader read-only access to the app's remaining business modules.
+    // Never expose authentication, sync queues, device credentials, or internal secrets.
+    const asksDataCatalog = /(چه اطلاعات|کدام اطلاعات|چه بخش|چه چیزها|چه داده|همه اطلاعات|تمام اطلاعات|دسترسی داری|می.?توانی بخوانی)/i.test(question);
+    if (asksDataCatalog) {
+      const catalog = [
+        'حواله‌ها و وضعیت/شماره/فرستنده/گیرنده/کارمزد',
+        'مشتریان و دفترکل مشتریان، طلب و بدهی',
+        'صراف‌ها و دفترکل صراف‌ها',
+        'دریافت‌ها و پرداخت‌ها',
+        'مصارف و هزینه‌ها',
+        'نرخ فعلی ارز و تاریخچه نرخ',
+        'معاملات خریدوفروش ارز و سودوزیان',
+        'موجودی نقد و گزارش بیلانس (با مجوز مدیر)',
+        'کالاها/موجودی و معاملات خریدوفروش کالا، اگر در نسخه و پایگاه محلی موجود باشند',
+      ];
+      return 'دستیار می‌تواند اطلاعات کاری بالا را فقط‌خواندنی بررسی کند. حساب مدیر به اطلاعات کاری مرکز دسترسی دارد؛ حساب کارمند فقط به بخش‌های مجاز و رکوردهای مربوط به خودش/صراف تعیین‌شده دسترسی دارد. اطلاعات ورود، رمزها، کلیدها، توکن‌ها و صف‌های داخلی همگام‌سازی در اختیار مدل قرار نمی‌گیرد. داده‌ها محدود به اطلاعات موجود در گوشی و آخرین همگام‌سازی‌اند: ' + catalog.join('؛ ') + '.';
+    }
+
+    const asksRates = /(نرخ|قیمت).*(ارز|دالر|دلار|افغانی)|(?:ارز|دالر|دلار).*(نرخ|قیمت)|تاریخچه نرخ/i.test(question);
+    if (asksRates) {
+      if (!isAdmin && !allowedModules.includes('exchange')) return 'دسترسی این حساب به نرخ ارز فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      if (/تاریخچه|گذشته|قبلی|سابقه/.test(question)) {
+        const rows = await db.getAllAsync<{currency_code:string;buy_rate:number;sell_rate:number;recorded_at:string}>(
+          'SELECT currency_code,buy_rate,sell_rate,recorded_at FROM rate_history ORDER BY recorded_at DESC,id DESC LIMIT 30'
+        );
+        return rows.length ? 'DIRECT_RESULT:تاریخچه نرخ ارز از داده‌های محلی (۳۰ رکورد اخیر): ' + JSON.stringify(rows) : 'تاریخچه نرخ ارز در داده‌های محلی موجود نیست.';
+      }
+      const rows = await db.getAllAsync<{currency_code:string;currency_name:string;buy_rate:number;sell_rate:number;updated_at:string|null}>(
+        'SELECT currency_code,currency_name,buy_rate,sell_rate,updated_at FROM exchange_rates ORDER BY currency_code'
+      );
+      return rows.length ? 'DIRECT_RESULT:نرخ‌های ثبت‌شده در برنامه: ' + JSON.stringify(rows) : 'هیچ نرخ ارزی در جدول محلی ثبت نشده است.';
+    }
+
+    const asksInventory = /(کالا|اجناس|محصول|جنس|موجودی انبار|انبار|بارکد|inventory|product|stock)/i.test(question);
+    if (asksInventory) {
+      if (!isAdmin) return 'گزارش کالا و موجودی انبار در این نسخه فقط برای حساب مدیر فعال است؛ هیچ رکوردی خوانده نشد.';
+      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w => w.length >= 2 && !['کالا','اجناس','محصول','جنس','موجودی','انبار','بارکد','چند','چقدر','لیست','همه','آخرین'].includes(w));
+      const where = terms.length ? ' WHERE (' + terms.map(() => '(name LIKE ? COLLATE NOCASE OR barcode LIKE ? COLLATE NOCASE)').join(' OR ') + ')' : '';
+      const params = terms.flatMap(w => ['%'+w+'%','%'+w+'%']);
+      const rows = await db.getAllAsync<{name:string;barcode:string|null;quantity:number;purchase_price:number;sale_price:number}>(
+        'SELECT name,barcode,quantity,purchase_price,sale_price FROM products' + where + ' ORDER BY name LIMIT 100',
+        ...params
+      );
+      return rows.length ? 'DIRECT_RESULT:اطلاعات کالا و موجودی از جدول products (حداکثر ۱۰۰ مورد): ' + JSON.stringify(rows) : 'کالای مطابق پرسش در داده‌های محلی پیدا نشد.';
+    }
+
+    const asksSales = /(فروش کالا|خرید کالا|فاکتور|معاملات کالا|معاملات فروش|معاملات خرید|فروشات|خریدات|account_transactions)/i.test(question);
+    if (asksSales) {
+      if (!isAdmin) return 'گزارش فاکتورهای خریدوفروش کالا در این نسخه فقط برای مدیر فعال است؛ هیچ رکوردی خوانده نشد.';
+      const rows = await db.getAllAsync<{id:number;type:string;mode:string;customer_name:string|null;total_amount:number;paid_amount:number;date:string;note:string|null}>(
+        `SELECT t.id,t.type,t.mode,c.name AS customer_name,t.total_amount,t.paid_amount,t.date,t.note
+         FROM account_transactions t LEFT JOIN customers c ON c.id=t.customer_id
+         ORDER BY t.date DESC,t.id DESC LIMIT 30`
+      );
+      return rows.length ? 'DIRECT_RESULT:آخرین فاکتورهای خریدوفروش کالا (حداکثر ۳۰ مورد): ' + JSON.stringify(rows) : 'فاکتور خرید یا فروش در داده‌های محلی موجود نیست.';
+    }
+
+    const asksCustomerDirectory = /(شماره.*مشتری|تماس.*مشتری|آدرس.*مشتری|معلومات.*مشتری|اطلاعات.*مشتری|فهرست.*مشتری|لیست.*مشتری|مشتری.*کیست)/i.test(question);
+    if (asksCustomerDirectory) {
+      if (!isAdmin && !allowedModules.includes('customers') && !allowedModules.includes('parties')) return 'دسترسی این حساب به فهرست مشتریان فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','مشتری','مشتریان','کیست','را','از','برای','پیدا','کن','نشان','بده']);
+      const terms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w => w.length >= 2 && !stop.has(w));
+      const where = isAdmin ? '' : ' AND owner_user_id=?';
+      const nameWhere = terms.length ? ' AND ('+terms.map(()=>'(name LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' OR ')+')' : '';
+      const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null;due_date:string|null}>(
+        'SELECT name,phone,address,due_date FROM customers WHERE 1=1'+where+nameWhere+' ORDER BY name LIMIT 50',
+        ...(isAdmin?[]:[currentUserId||'']), ...terms.flatMap(w=>['%'+w+'%','%'+w+'%'])
+      );
+      return rows.length ? 'DIRECT_RESULT:اطلاعات مشتریان مجاز (حداکثر ۵۰ مورد): ' + JSON.stringify(rows) : 'مشتری مطابق عبارت جستجو در فهرست مجاز پیدا نشد.';
+    }
+
+    const asksBrokerDirectory = /(شماره.*صراف|تماس.*صراف|آدرس.*صراف|معلومات.*صراف|اطلاعات.*صراف|فهرست.*صراف|لیست.*صراف)/i.test(question);
+    if (asksBrokerDirectory) {
+      if (!isAdmin && !allowedModules.includes('brokers') && !allowedModules.includes('parties')) return 'دسترسی این حساب به فهرست صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null}>(
+        isAdmin
+          ? 'SELECT name,phone,address FROM brokers ORDER BY name LIMIT 100'
+          : 'SELECT name,phone,address FROM brokers WHERE id=? ORDER BY name LIMIT 10',
+        ...(isAdmin?[]:[assignedBrokerId||0])
+      );
+      return rows.length ? 'DIRECT_RESULT:اطلاعات صراف‌های مجاز: ' + JSON.stringify(rows) : 'صرافی در محدوده دسترسی این حساب پیدا نشد.';
+    }
+
     if (!/(حواله|remittance|hawala)/i.test(question)) {
       const asksForFinancialData = /(چقدر|چه\s*قدر|چند|مقدار|میزان|بیلانس|بالانس|مانده|بدهی|طلب|نقد|نقدینه|صندوق|موجودی|افغانی|afn|مصرف|مصارف|پرداخت|دریافت|معامله|سود|زیان|حسابداری|balance|cash|profit|expense|payment)/i.test(question);
       if (asksForFinancialData) {
