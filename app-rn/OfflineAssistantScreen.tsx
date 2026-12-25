@@ -670,7 +670,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','مشتری','مشتریان','کیست','را','از','برای','پیدا','کن','نشان','بده']);
       const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
       const where = isAdmin ? '' : ' AND owner_user_id=?';
-      const nameWhere = terms.length ? ' AND ('+terms.map(()=>'('+dariSqlName('name')+' LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' OR ')+')' : '';
+      const nameWhere = terms.length ? ' AND '+terms.map(()=>'('+dariSqlName('name')+' LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null;due_date:string|null}>(
         'SELECT name,phone,address,due_date FROM customers WHERE 1=1'+where+nameWhere+' ORDER BY name LIMIT 50',
         ...(isAdmin?[]:[currentUserId||'']), ...terms.flatMap(w=>['%'+w+'%','%'+w+'%'])
@@ -681,13 +681,14 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksBrokerDirectory = /(شماره.*صراف|تماس.*صراف|آدرس.*صراف|معلومات.*صراف|اطلاعات.*صراف|فهرست.*صراف|لیست.*صراف)/i.test(question);
     if (asksBrokerDirectory) {
       if (!isAdmin && !allowedModules.includes('brokers') && !allowedModules.includes('parties')) return 'دسترسی این حساب به فهرست صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','صراف','صراف‌ها','صرافها','کیست','را','از','برای','پیدا','کن','نشان','بده']);
+      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const nameWhere = terms.length ? ' AND '+terms.map(()=>'('+dariSqlName('name')+' LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null}>(
-        isAdmin
-          ? 'SELECT name,phone,address FROM brokers ORDER BY name LIMIT 100'
-          : 'SELECT name,phone,address FROM brokers WHERE id=? ORDER BY name LIMIT 10',
-        ...(isAdmin?[]:[assignedBrokerId||0])
+        'SELECT name,phone,address FROM brokers WHERE '+(isAdmin?'1=1':'id=?')+nameWhere+' ORDER BY name LIMIT '+(isAdmin?'100':'10'),
+        ...(isAdmin?[]:[assignedBrokerId||0]), ...terms.flatMap(w=>['%'+w+'%','%'+w+'%'])
       );
-      return rows.length ? 'DIRECT_RESULT:اطلاعات صراف‌های مجاز: ' + JSON.stringify(rows) : 'صرافی در محدوده دسترسی این حساب پیدا نشد.';
+      return rows.length ? 'DIRECT_RESULT:اطلاعات صراف‌های مجاز: ' + JSON.stringify(rows) : 'صرافی مطابق نام یا شماره در محدوده دسترسی این حساب پیدا نشد.';
     }
 
 
