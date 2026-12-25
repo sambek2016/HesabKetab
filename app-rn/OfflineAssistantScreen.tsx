@@ -983,7 +983,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             if(!parts.length) continue;
             scope='('+parts.join(' OR ')+')';
           } else if (table==='exchange_transactions' && colSet.has('customer_id')) {
-            scope = '(customer_id IN (SELECT id FROM customers WHERE owner_user_id=? OR local_broker_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id='+JSON.stringify('id')+' AND bl.broker_id=?))';
+            scope = '(customer_id IN (SELECT id FROM customers WHERE owner_user_id=? OR local_broker_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=id AND bl.broker_id=?))';
             params.push(currentUserId||'',assignedBrokerId||0,assignedBrokerId||0);
           } else if (table==='exchange_rates' || table==='rate_history') {
             scope = '1=1';
