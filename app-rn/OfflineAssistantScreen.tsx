@@ -846,7 +846,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         'brokers','broker_ledger','broker_exchange_ledger','broker_payment_ledger',
         'payments','expenses','exchange_rates','rate_history','exchange_transactions',
         'products','account_transactions','transaction_items','audit_logs',
-        'manager_remittance_overrides'
+        'manager_remittance_overrides','broker_directory_cache'
       ];
       const stop = new Set(['جستجو','جستجوی','تمام','همه','اطلاعات','جدول','جدول‌ها','جدولها','رکورد','رکوردها','سراسری','عمومی','پیدا','کن','نشان','بده','لطفا','لطفاً','در','از','را','برای','مربوط','موجود']);
       const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
