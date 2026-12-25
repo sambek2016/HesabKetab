@@ -203,9 +203,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     }
 
     const asksPhysicalCash = /(نقد|نقدینه|صندوق|پول\s*نقد|cash|physical\s*cash)/i.test(question);
-    const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\s*قدر|مقدار|balance|how\s*much)/i.test(question);
+    const asksCashBalance = asksPhysicalCash && !/(مصرف|مصارف|هزینه|خرج|پرداخت|برداشت)/i.test(question) && /(بیلانس|بالانس|مانده|موجودی|چقدر|چه\s*قدر|چند|مقدار|balance|how\s*much)/i.test(question);
     const asksFx = /(ارز|صرافی|خرید\s*و\s*فروش|خرید.?فروش|معاملات?\s*(?:ارز)?|سود.?زیان ارز|exchange|forex)/i.test(question);
-    const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\s*مانده|چقدر\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance)/i.test(question) && !/(حواله)/i.test(question);
+    const asksBalances = /(بیلانس|بالانس|مانده|باقی(?:‌مانده)?|باقی\s*مانده|چقدر\s+.*باقی|موجودی|بدهی|طلب|حساب مشتری|حساب صراف|balance|چند\\s*(?:پول|افغانی|دالر|دلار)|چند\\s+.*(?:باقی|حساب|مانده)|چه\\s*مقدار\\s+(?:پول|افغانی|دالر|دلار))/i.test(question) && !/(حواله)/i.test(question);
     const asksExpenses = /(مصرف|مصارف|هزینه|کرایه|معاش|expenses?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
     const asksPayments = /(دریافت|پرداخت|واریز|برداشت|گردش پول|payments?)/i.test(question) && !asksBalances && !/(حواله|remittance|hawala)/i.test(question);
 
@@ -385,7 +385,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if (!isAdmin && !allowedModules.includes('remittances')) {
         return 'دسترسی این حساب به گزارش حواله‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
       }
-      const stopWords = new Set(['چقدر','چه','قدر','مجموع','جمع','کل','چند','مقدار','حواله','حواله‌ها','گیرنده','رسیده','آمده','وصول','به','برای','از','را','در','است','هست','شده','دریافتی','دریافت','تمام','همه']);
+      const stopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','مجموع','جمع','کل','چند','مقدار','حواله','حواله‌ها','گیرنده','رسیده','آمده','وصول','به','برای','از','را','در','است','هست','شده','دریافتی','دریافت','تمام','همه']);
       const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
         .filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
       if (!nameTerms.length) return 'نام گیرنده را هم بنویس؛ مثلاً «به احمد چقدر حواله آمده؟».';
@@ -526,7 +526,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const includeBrokers = wantsBroker || !wantsCustomer;
       const result: { customers?: unknown[]; brokers?: unknown[] } = {};
       if (includeCustomers) {
-        const stopWords = new Set(['چقدر','چه','قدر','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','مشتری','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
+        const stopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','مشتری','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
         const nameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter((word:string) => word.length >= 2 && !stopWords.has(word.toLowerCase()));
         const nameFilter = nameTerms.length ? ' AND (' + nameTerms.map(() => 'c.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
         const nameParams = nameTerms.map((word:string) => '%' + word + '%');
@@ -567,7 +567,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         }
       }
       if (includeBrokers) {
-        const brokerStopWords = new Set(['چقدر','چه','قدر','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','صراف','صرافی','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
+        const brokerStopWords = new Set(['چقدر','چند','چه','قدر','دارم','دارد','دارید','داریم','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','صراف','صرافی','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
         const brokerNameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter((word:string) => word.length >= 2 && !brokerStopWords.has(word.toLowerCase()));
         const brokerNameFilter = brokerNameTerms.length ? ' AND (' + brokerNameTerms.map(() => 'b.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
         const brokerNameParams = brokerNameTerms.map((word:string) => '%' + word + '%');
