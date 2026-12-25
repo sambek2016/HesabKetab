@@ -752,7 +752,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       && /(حواله|نمبر|شماره|کد|remittance)/i.test(question);
     if (asksRemittanceLifecycle) {
       if (!isAdmin && !allowedModules.includes('remittances')) return 'دسترسی این حساب به جزئیات حواله فعال نیست؛ هیچ رکوردی خوانده نشد.';
-      const trackingMatch=question.match(/(?:نمبر|شماره|کد)\\s*([\\p{L}\\d-]+)/u);
+      const trackingMatch=question.match(/(?:نمبر|شماره|کد)\s*([\p{L}\d-]+)/u);
       if (!trackingMatch) return 'برای بررسی مسئول ثبت، پرداخت یا لغو، نمبر حواله را هم بنویس.';
       const tracking=trackingMatch[1].trim();
       const rows=await db.getAllAsync<{
