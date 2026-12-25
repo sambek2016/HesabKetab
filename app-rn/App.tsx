@@ -3737,7 +3737,37 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditDueDate(selected.due_date||'');setEditOpen(true);};
  const saveCustomerEdit=async()=>{if(!selected||!editName.trim()||saving||(isEmployee&&selected.owner_user_id!==currentUserId))return;setSaving(true);try{if(editName.trim().toLocaleLowerCase()!==selected.name.trim().toLocaleLowerCase()){const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE name=? COLLATE NOCASE AND id<>?',editName.trim(),selected.id);if(duplicate){Alert.alert('نام تکراری','مشتری دیگری با این نام وجود دارد.');return;}}await db.runAsync('UPDATE customers SET name=?,phone=?,address=?,due_date=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,editDueDate.trim()||null,selected.id,currentUserId]:[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,editDueDate.trim()||null,selected.id]));setSelected({...selected,name:editName.trim(),phone:editPhone.trim()||null,address:editAddress.trim()||null,due_date:editDueDate.trim()||null});setEditOpen(false);await load();}finally{setSaving(false);}};
  const deleteCustomer=()=>{if(isEmployee)return;if(!selected)return;Alert.alert('حذف مشتری','آیا این مشتری حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{const used=await db.getFirstAsync<{n:number}>(`SELECT (SELECT COUNT(*) FROM customer_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM customer_manual_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM payments WHERE customer_id=?)+(SELECT COUNT(*) FROM exchange_transactions WHERE customer_id=?)+(SELECT COUNT(*) FROM remittances WHERE sender_customer_id=? OR receiver_customer_id=?) n`,selected.id,selected.id,selected.id,selected.id,selected.id,selected.id);if((used?.n||0)>0){Alert.alert('حذف ممکن نیست','این مشتری سابقه مالی یا حواله دارد. برای حفظ تاریخچه، نام او را ویرایش کنید.');return;}await db.runAsync('DELETE FROM customers WHERE id=?',selected.id);setSelected(null);await load();}}]);};
- const saveEntry=async()=>{const n=Number(amount.replace(/,/g,''));if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId)||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{const d=today();const v=kind==='OWES_US'?-n:n;await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم'),d);setAmount('');setNote('');setEntryOpen(false);await load();await loadEntries(selected.id);}finally{setSaving(false);}};
+ const saveEntry=async()=>{
+  const n=Number(amount.replace(/,/g,''));
+  if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId)||!Number.isFinite(n)||n<=0||saving)return;
+  setSaving(true);
+  try{
+   const d=today();
+   const v=kind==='OWES_US'?-n:n;
+   const description=note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم');
+   let cashBrokerId=0;
+   if(isEmployee)cashBrokerId=Number(assignedBrokerId)||0;
+   else{
+    const linkedUuid=selected.broker_uuid||brokerUuid||null;
+    if(linkedUuid){
+     const linked=await db.getFirstAsync<{local_broker_id:number|null}>('SELECT local_broker_id FROM broker_directory_cache WHERE broker_uuid=?',linkedUuid);
+     const canonical=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',linkedUuid);
+     cashBrokerId=Number(canonical?.local_broker_id||linked?.local_broker_id||0);
+    }
+   }
+   await db.withTransactionAsync(async()=>{
+    await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,description,d);
+    // Mirror the actual cash movement separately. Keep customer_id NULL so
+    // this cash entry does not get counted a second time in the customer's balance.
+    const cashType=kind==='OWES_US'?'PAY':'RECEIVE';
+    const cashNote='گردش نقدی مشتری «'+selected.name+'»: '+description;
+    await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(NULL,NULL,?,?,?,?,?,?)',cashType,n,currency,cashBrokerId,d,cashNote);
+   });
+   setAmount('');setNote('');setEntryOpen(false);await load();await loadEntries(selected.id);
+  }catch(e:any){
+   Alert.alert('خطا در ثبت گردش',e?.message||'ثبت گردش حساب مشتری و تغییر بیلانس نقد ناموفق بود.');
+  }finally{setSaving(false);}
+ };
  const scopedCustomers=isEmployee?customers.filter(c=>customerScope==='mine'?c.owner_user_id===currentUserId:c.owner_user_id===null):ownerFilterUserId?customers:customerScope==='center'?customers.filter(c=>c.owner_user_id===null):customerScope==='employees'?customers.filter(c=>!!c.owner_user_id):customers;
  const filtered=scopedCustomers.filter(c=>(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
  const customerTotals=['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>({code,owed:scopedCustomers.reduce((sum,c)=>sum+Math.max(0,-((balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0)),0),due:scopedCustomers.reduce((sum,c)=>sum+Math.max(0,((balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0)),0)}));
