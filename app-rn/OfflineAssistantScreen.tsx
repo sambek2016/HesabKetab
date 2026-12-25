@@ -746,6 +746,48 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return rows.length?'DIRECT_RESULT:جزئیات اقلام فاکتورهای محلی (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'جزئیات اقلام فاکتور در داده‌های محلی موجود نیست.';
     }
 
+
+    // Remittance lifecycle metadata and manager overrides, strictly read-only.
+    const asksRemittanceLifecycle = /(چه کسی|کی|توسط چه کسی|ثبت.?کننده|ثبت.?کرد|پرداخت.?کننده|پرداخت.?کرد|لغو.?کننده|لغو.?کرد|نام مدیر|مسئول ثبت|مسئول پرداخت|جزئیات کامل حواله)/i.test(question)
+      && /(حواله|نمبر|شماره|کد|remittance)/i.test(question);
+    if (asksRemittanceLifecycle) {
+      if (!isAdmin && !allowedModules.includes('remittances')) return 'دسترسی این حساب به جزئیات حواله فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      const trackingMatch=question.match(/(?:نمبر|شماره|کد)\\s*([\\p{L}\\d-]+)/u);
+      if (!trackingMatch) return 'برای بررسی مسئول ثبت، پرداخت یا لغو، نمبر حواله را هم بنویس.';
+      const tracking=trackingMatch[1].trim();
+      const rows=await db.getAllAsync<{
+        tracking_number:string;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;
+        payment_amount:number;payment_currency_code:string;fee:number;fee_currency_code:string;status:string;date:string;
+        created_by_name:string|null;created_by_user_id:string|null;paid_by_name:string|null;paid_by_email:string|null;
+        cancelled_by_email:string|null;cancelled_by_user_id:string|null;forwarded_broker_name:string|null;
+        payer_broker_name:string|null;note:string|null;
+      }>(
+        `SELECT r.tracking_number,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,
+          r.payment_amount,r.payment_currency_code,r.fee,r.fee_currency_code,r.status,r.date,
+          r.created_by_name,r.created_by_user_id,r.paid_by_name,r.paid_by_email,
+          r.cancelled_by_email,r.cancelled_by_user_id,fb.name AS forwarded_broker_name,
+          mo.payer_broker_name,r.note
+          FROM remittances r
+          LEFT JOIN brokers fb ON fb.id=r.forwarded_broker_id
+          LEFT JOIN manager_remittance_overrides mo ON mo.remittance_id=r.id
+          WHERE r.tracking_number LIKE ? COLLATE NOCASE
+          ${isAdmin?'':'AND (r.broker_id=? OR r.forwarded_broker_id=?)'}
+          ORDER BY r.date DESC,r.id DESC LIMIT 5`,
+        ...[...(isAdmin?[]:[assignedBrokerId||0,assignedBrokerId||0]),'%'+tracking+'%']
+      );
+      if(!rows.length) return 'حواله با نمبر «'+tracking+'» در داده‌های محلی مجاز پیدا نشد.';
+      const safe=rows.map(r=>({
+        tracking_number:r.tracking_number,direction:r.direction==='INCOMING'?'دریافتی':'ارسالی',
+        sender:r.sender_name,receiver:r.receiver_name,amount:r.amount,currency:r.currency_code,
+        payment_amount:r.payment_amount,payment_currency:r.payment_currency_code,fee:r.fee,fee_currency:r.fee_currency_code,
+        status:r.status,date:r.date,created_by:r.created_by_name||'در رکورد ثبت نشده',
+        paid_by:r.paid_by_name||r.paid_by_email||'در رکورد ثبت نشده',
+        cancelled_by:r.cancelled_by_email||r.cancelled_by_user_id||'در رکورد ثبت نشده',
+        forwarded_to:r.forwarded_broker_name||null,payer_broker_override:r.payer_broker_name||null,note:r.note
+      }));
+      return 'DIRECT_RESULT:جزئیات و مسئولیت ثبت‌شدهٔ حواله از SQLite محلی (فقط‌خواندنی): '+JSON.stringify(safe);
+    }
+
     if (!/(حواله|remittance|hawala)/i.test(question)) {
       const asksForFinancialData = /(چقدر|چه\s*قدر|چند|مقدار|میزان|بیلانس|بالانس|مانده|بدهی|طلب|نقد|نقدینه|صندوق|موجودی|افغانی|afn|مصرف|مصارف|پرداخت|دریافت|معامله|سود|زیان|حسابداری|balance|cash|profit|expense|payment)/i.test(question);
       if (asksForFinancialData) {
