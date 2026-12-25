@@ -947,7 +947,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const available = await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'");
       const availableSet = new Set(available.map(x=>x.name));
       const results: Array<{table:string;rows:Record<string,unknown>[]}> = [];
-      let remaining = 60;
+      let remaining = 300;
       for (const table of businessTables) {
         if (!availableSet.has(table) || remaining <= 0) continue;
         const columns = await db.getAllAsync<{name:string;type:string}>('PRAGMA table_info("'+table+'")');
@@ -958,12 +958,18 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         if (!searchable.length) continue;
         const combined = searchable.map(c=>"COALESCE(CAST("+JSON.stringify(c.name)+" AS TEXT),'')").join(" || ' ' || ");
         const where = terms.map(()=>'('+combined+' LIKE ? COLLATE NOCASE)').join(' AND ');
-        const rows = await db.getAllAsync<Record<string,unknown>>(
-          'SELECT * FROM "'+table+'" WHERE '+where+' ORDER BY rowid DESC LIMIT '+Math.min(10,remaining),
-          ...terms.map(w=>'%'+w+'%')
-        );
-        if (rows.length) {
-          const safeRows = rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) =>
+        const tableRows: Record<string,unknown>[] = [];
+        const tableLimit = Math.min(100, remaining);
+        for (let offset = 0; offset < tableLimit; offset += 50) {
+          const page = await db.getAllAsync<Record<string,unknown>>(
+            'SELECT * FROM "'+table+'" WHERE '+where+' ORDER BY rowid DESC LIMIT '+Math.min(50,tableLimit-offset)+' OFFSET '+offset,
+            ...terms.map(w=>'%'+w+'%')
+          );
+          tableRows.push(...page);
+          if (page.length < Math.min(50,tableLimit-offset)) break;
+        }
+        if (tableRows.length) {
+          const safeRows = tableRows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) =>
             !/(password|token|secret|credential|private.?key|image|photo|blob|base64|signature)/i.test(key)
           )));
           results.push({table,rows:safeRows});
@@ -971,7 +977,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         }
       }
       return results.length
-        ? 'DIRECT_RESULT:نتایج جستجوی سراسری فقط‌خواندنی در جدول‌های کاری محلی (حداکثر ۶۰ رکورد): '+JSON.stringify({matched_tables:results.length,results})
+        ? 'DIRECT_RESULT:نتایج جستجوی سراسری فقط‌خواندنی و صفحه‌بندی‌شده در جدول‌های کاری محلی (حداکثر ۳۰۰ رکورد): '+JSON.stringify({matched_tables:results.length,results})
         : 'در جدول‌های کاری محلی، رکوردی مطابق تمام واژه‌های جستجو پیدا نشد.';
     }
 
