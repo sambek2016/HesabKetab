@@ -756,16 +756,23 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if (!trackingMatch) return 'برای بررسی مسئول ثبت، پرداخت یا لغو، نمبر حواله را هم بنویس.';
       const tracking=trackingMatch[1].trim();
       const rows=await db.getAllAsync<{
-        id:number;tracking_number:string;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;
-        payment_amount:number;payment_currency_code:string;fee:number;fee_currency_code:string;status:string;date:string;
+        id:number;tracking_number:string;direction:string;sender_name:string;sender_phone:string|null;receiver_name:string;receiver_phone:string|null;
+        sender_party_type:string|null;sender_party_name:string|null;payer_party_type:string|null;payer_party_name:string|null;
+        destination_country:string|null;destination_city:string|null;source_city:string|null;amount:number;currency_code:string;
+        payment_amount:number;payment_currency_code:string;exchange_rate:number;fee:number;fee_currency_code:string;
+        broker_fee:number;broker_fee_currency_code:string|null;status:string;date:string;due_date:string|null;
+        created_at:string|null;paid_at:string|null;delivered_at:string|null;read_at:string|null;
         created_by_name:string|null;created_by_user_id:string|null;paid_by_name:string|null;paid_by_email:string|null;
-        cancelled_by_email:string|null;cancelled_by_user_id:string|null;forwarded_broker_name:string|null;
+        cancelled_by_name:string|null;cancelled_by_email:string|null;cancelled_by_user_id:string|null;forwarded_broker_name:string|null;
         payer_broker_name:string|null;note:string|null;
       }>(
-        `SELECT r.id,r.tracking_number,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,
-          r.payment_amount,r.payment_currency_code,r.fee,r.fee_currency_code,r.status,r.date,
+        `SELECT r.id,r.tracking_number,r.direction,r.sender_name,r.sender_phone,r.receiver_name,r.receiver_phone,
+          r.sender_party_type,r.sender_party_name,r.payer_party_type,r.payer_party_name,
+          r.destination_country,r.destination_city,r.source_city,r.amount,r.currency_code,
+          r.payment_amount,r.payment_currency_code,r.exchange_rate,r.fee,r.fee_currency_code,
+          r.broker_fee,r.broker_fee_currency_code,r.status,r.date,r.due_date,r.created_at,r.paid_at,r.delivered_at,r.read_at,
           r.created_by_name,r.created_by_user_id,r.paid_by_name,r.paid_by_email,
-          r.cancelled_by_email,r.cancelled_by_user_id,fb.name AS forwarded_broker_name,
+          r.cancelled_by_name,r.cancelled_by_email,r.cancelled_by_user_id,fb.name AS forwarded_broker_name,
           mo.payer_broker_name,r.note
           FROM remittances r
           LEFT JOIN brokers fb ON fb.id=r.forwarded_broker_id
@@ -778,11 +785,14 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       if(!rows.length) return 'حواله با نمبر «'+tracking+'» در داده‌های محلی مجاز پیدا نشد.';
       const safe=rows.map(r=>({
         tracking_number:r.tracking_number,direction:r.direction==='INCOMING'?'دریافتی':'ارسالی',
-        sender:r.sender_name,receiver:r.receiver_name,amount:r.amount,currency:r.currency_code,
-        payment_amount:r.payment_amount,payment_currency:r.payment_currency_code,fee:r.fee,fee_currency:r.fee_currency_code,
-        status:r.status,date:r.date,created_by:r.created_by_name||'در رکورد ثبت نشده',
-        paid_by:r.paid_by_name||r.paid_by_email||'در رکورد ثبت نشده',
-        cancelled_by:r.cancelled_by_email||r.cancelled_by_user_id||'در رکورد ثبت نشده',
+        sender:r.sender_name,sender_phone:r.sender_phone,receiver:r.receiver_name,receiver_phone:r.receiver_phone,
+        sender_party_type:r.sender_party_type,sender_party_name:r.sender_party_name,payer_party_type:r.payer_party_type,payer_party_name:r.payer_party_name,
+        destination_country:r.destination_country,destination_city:r.destination_city,source_city:r.source_city,
+        amount:r.amount,currency:r.currency_code,payment_amount:r.payment_amount,payment_currency:r.payment_currency_code,
+        exchange_rate:r.exchange_rate,fee:r.fee,fee_currency:r.fee_currency_code,broker_fee:r.broker_fee,broker_fee_currency:r.broker_fee_currency_code,
+        status:r.status,date:r.date,due_date:r.due_date,created_at:r.created_at,paid_at:r.paid_at,delivered_at:r.delivered_at,read_at:r.read_at,
+        created_by:r.created_by_name||'در رکورد ثبت نشده',paid_by:r.paid_by_name||r.paid_by_email||'در رکورد ثبت نشده',
+        cancelled_by:r.cancelled_by_name||r.cancelled_by_email||r.cancelled_by_user_id||'در رکورد ثبت نشده',
         forwarded_to:r.forwarded_broker_name||null,payer_broker_override:r.payer_broker_name||null,note:r.note
       }));
       let auditHistory: Array<{operation:string;details:string|null;created_at:string}> = [];
