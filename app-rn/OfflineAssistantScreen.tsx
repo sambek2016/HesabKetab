@@ -567,6 +567,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         }
       }
       if (includeBrokers) {
+        const brokerStopWords = new Set(['چقدر','چه','قدر','باقی','باقیمانده','مانده','هست','است','بود','شد','برای','صراف','صرافی','حساب','بیلانس','بالانس','افغانی','افغانستانی','پول','بدهکار','بستانکار','لطفا','لطفاً','را','از','در','به','من','ما']);
+        const brokerNameTerms = question.normalize('NFKC').replace(/[؟?!،,؛;:.]/g,' ').split(/\\s+/).filter((word:string) => word.length >= 2 && !brokerStopWords.has(word.toLowerCase()));
+        const brokerNameFilter = brokerNameTerms.length ? ' AND (' + brokerNameTerms.map(() => 'b.name LIKE ? COLLATE NOCASE').join(' OR ') + ')' : '';
+        const brokerNameParams = brokerNameTerms.map((word:string) => '%' + word + '%');
         if (!isAdmin && !assignedBrokerId) {
           result.brokers = [];
         } else {
@@ -581,11 +585,16 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                  FROM remittances r WHERE r.status='PAID' AND r.broker_id>0
                    AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
              ) x ON x.broker_id=b.id
-             WHERE ${isAdmin ? '1=1' : 'b.id=?'}
+             WHERE ${isAdmin ? '1=1' : 'b.id=?'}${brokerNameFilter}
              GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001
              ORDER BY b.name,x.currency_code LIMIT 300`,
-            ...(isAdmin?[]:[assignedBrokerId as number]),
+            [...(isAdmin?[]:[assignedBrokerId as number]),...brokerNameParams],
           );
+          if (brokerNameTerms.length && !result.brokers.length) return 'صرافی با این نام در فهرست صراف‌های مجاز یا دارای بیلانس ثبت‌شده پیدا نشد؛ لطفاً نام ثبت‌شده را دقیق‌تر بنویس.';
+          if (brokerNameTerms.length) {
+            const lines = result.brokers.map((row:any) => row.name + ' — ' + row.currency_code + ': ' + new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(row.balance)));
+            return 'DIRECT_RESULT:بیلانس ثبت‌شدهٔ صراف: ' + lines.join('؛ ') + '. این مبلغ از دفترکل محلی برنامه جمع شده است.';
+          }
         }
       }
       return 'بیلانس‌های زیر از دفترکل‌های محلی برنامه محاسبه شده‌اند؛ این گزارش فقط‌خواندنی است و هیچ رکوردی تغییر نکرده است: '+JSON.stringify(result);
