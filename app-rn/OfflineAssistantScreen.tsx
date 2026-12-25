@@ -646,39 +646,51 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksInventory = /(کالا|اجناس|محصول|جنس|موجودی انبار|انبار|بارکد|inventory|product|stock)/i.test(question);
     if (asksInventory) {
       if (!isAdmin) return 'گزارش کالا و موجودی انبار در این نسخه فقط برای حساب مدیر فعال است؛ هیچ رکوردی خوانده نشد.';
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !['کالا','اجناس','محصول','جنس','موجودی','انبار','بارکد','چند','چقدر','لیست','همه','آخرین'].includes(w));
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1,Math.min(10000,Number(pageMatch[1])||1)) : 1;
+      const pageOffset = (pageNumber-1)*50;
+      const stop = new Set(['کالا','اجناس','محصول','جنس','موجودی','انبار','بارکد','چند','چقدر','لیست','همه','آخرین','صفحه','صفحهٔ','صفحه‌ی']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       const where = terms.length ? ' WHERE (' + terms.map(() => '(' + dariSqlName('name') + ' LIKE ? COLLATE NOCASE OR barcode LIKE ? COLLATE NOCASE)').join(' OR ') + ')' : '';
       const params = terms.flatMap(w => ['%'+w+'%','%'+w+'%']);
       const rows = await db.getAllAsync<{name:string;barcode:string|null;quantity:number;purchase_price:number;sale_price:number}>(
-        'SELECT name,barcode,quantity,purchase_price,sale_price FROM products' + where + ' ORDER BY name LIMIT 100',
-        ...params
+        'SELECT name,barcode,quantity,purchase_price,sale_price FROM products' + where + ' ORDER BY name LIMIT 50 OFFSET ?',
+        ...params,pageOffset
       );
-      return rows.length ? 'DIRECT_RESULT:اطلاعات کالا و موجودی از جدول products (حداکثر ۱۰۰ مورد): ' + JSON.stringify(rows) : 'کالای مطابق پرسش در داده‌های محلی پیدا نشد.';
+      return rows.length ? 'DIRECT_RESULT:صفحه '+pageNumber+' کالاها (۵۰ مورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows) : pageNumber>1?'در این صفحه کالای دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':'کالای مطابق پرسش در داده‌های محلی پیدا نشد.';
     }
 
     const asksSales = /(فروش کالا|خرید کالا|فاکتور|معاملات کالا|معاملات فروش|معاملات خرید|فروشات|خریدات|account_transactions)/i.test(question);
     if (asksSales) {
       if (!isAdmin) return 'گزارش فاکتورهای خریدوفروش کالا در این نسخه فقط برای مدیر فعال است؛ هیچ رکوردی خوانده نشد.';
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1,Math.min(10000,Number(pageMatch[1])||1)) : 1;
+      const pageOffset = (pageNumber-1)*50;
       const rows = await db.getAllAsync<{id:number;type:string;mode:string;customer_name:string|null;total_amount:number;paid_amount:number;date:string;note:string|null}>(
-        `SELECT t.id,t.type,t.mode,c.name AS customer_name,t.total_amount,t.paid_amount,t.date,t.note
-         FROM account_transactions t LEFT JOIN customers c ON c.id=t.customer_id
-         ORDER BY t.date DESC,t.id DESC LIMIT 30`
+        'SELECT t.id,t.type,t.mode,c.name AS customer_name,t.total_amount,t.paid_amount,t.date,t.note FROM account_transactions t LEFT JOIN customers c ON c.id=t.customer_id ORDER BY t.date DESC,t.id DESC LIMIT 50 OFFSET ?',
+        pageOffset
       );
-      return rows.length ? 'DIRECT_RESULT:آخرین فاکتورهای خریدوفروش کالا (حداکثر ۳۰ مورد): ' + JSON.stringify(rows) : 'فاکتور خرید یا فروش در داده‌های محلی موجود نیست.';
+      return rows.length ? 'DIRECT_RESULT:صفحه '+pageNumber+' فاکتورهای خریدوفروش (۵۰ مورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows) : pageNumber>1?'در این صفحه فاکتور دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':'فاکتور خرید یا فروش در داده‌های محلی موجود نیست.';
     }
 
     const asksCustomerDirectory = /(شماره.*مشتری|تماس.*مشتری|آدرس.*مشتری|معلومات.*مشتری|اطلاعات.*مشتری|فهرست.*مشتری|لیست.*مشتری|مشتری.*کیست)/i.test(question);
     if (asksCustomerDirectory) {
       if (!isAdmin && !allowedModules.includes('customers') && !allowedModules.includes('parties')) return 'دسترسی این حساب به فهرست مشتریان فعال نیست؛ هیچ رکوردی خوانده نشد.';
-      const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','مشتری','مشتریان','کیست','را','از','برای','پیدا','کن','نشان','بده']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1,Math.min(10000,Number(pageMatch[1])||1)) : 1;
+      const pageOffset = (pageNumber-1)*50;
+      const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','مشتری','مشتریان','کیست','را','از','برای','پیدا','کن','نشان','بده','صفحه','صفحهٔ','صفحه‌ی']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       const where = isAdmin ? '' : ' AND owner_user_id=?';
       const nameWhere = terms.length ? ' AND '+terms.map(()=>'('+dariSqlName('name')+' LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null;due_date:string|null}>(
-        'SELECT name,phone,address,due_date FROM customers WHERE 1=1'+where+nameWhere+' ORDER BY name LIMIT 100',
-        ...(isAdmin?[]:[currentUserId||'']), ...terms.flatMap(w=>['%'+w+'%','%'+w+'%'])
+        'SELECT name,phone,address,due_date FROM customers WHERE 1=1'+where+nameWhere+' ORDER BY name LIMIT 50 OFFSET ?',
+        ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%','%'+w+'%']),pageOffset
       );
-      return rows.length ? 'DIRECT_RESULT:اطلاعات مشتریان مجاز (حداکثر ۵۰ مورد): ' + JSON.stringify(rows) : 'مشتری مطابق عبارت جستجو در فهرست مجاز پیدا نشد.';
+      return rows.length ? 'DIRECT_RESULT:صفحه '+pageNumber+' فهرست مشتریان مجاز (۵۰ مورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows) : pageNumber>1?'در این صفحه مشتری دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':'مشتری مطابق عبارت جستجو در فهرست مجاز پیدا نشد.';
     }
 
     const asksBrokerDirectory = /(شماره.*صراف|تماس.*صراف|آدرس.*صراف|معلومات.*صراف|اطلاعات.*صراف|فهرست.*صراف|لیست.*صراف)/i.test(question);
@@ -757,33 +769,37 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksActivity = /(تاریخچه فعالیت|فعالیت.?های اخیر|چه کسی|کی ثبت|کی ویرایش|کی حذف|گزارش فعالیت|audit|activity log)/i.test(question);
     if (asksActivity) {
       if (!isAdmin) return 'خواندن تاریخچهٔ کامل فعالیت‌ها فقط برای حساب مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
-      const stop = new Set(['تاریخچه','فعالیت','فعالیت‌ها','فعالیتها','اخیر','گزارش','چه','کسی','کی','ثبت','ویرایش','حذف','را','از','برای','نشان','بده','آخرین','audit','activity','log']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1,Math.min(10000,Number(pageMatch[1])||1)) : 1;
+      const pageOffset = (pageNumber-1)*50;
+      const stop = new Set(['تاریخچه','فعالیت','فعالیت‌ها','فعالیتها','اخیر','گزارش','چه','کسی','کی','ثبت','ویرایش','حذف','را','از','برای','نشان','بده','آخرین','audit','activity','log','صفحه','صفحهٔ','صفحه‌ی']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       const searchable = dariSqlName("COALESCE(table_name,'') || ' ' || COALESCE(operation,'') || ' ' || COALESCE(record_id,'') || ' ' || COALESCE(details,'')");
       const termWhere = terms.length ? ' AND '+terms.map(()=> '('+searchable+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{table_name:string;operation:string;record_id:string|null;details:string|null;created_at:string}>(
-        'SELECT table_name,operation,record_id,details,created_at FROM audit_logs WHERE 1=1'+termWhere+' ORDER BY created_at DESC,id DESC LIMIT 100',
-        ...terms.map(w=>'%'+w+'%')
+        'SELECT table_name,operation,record_id,details,created_at FROM audit_logs WHERE 1=1'+termWhere+' ORDER BY created_at DESC,id DESC LIMIT 50 OFFSET ?',
+        ...terms.map(w=>'%'+w+'%'),pageOffset
       );
-      return rows.length?'DIRECT_RESULT:فعالیت‌های مطابق جستجو در تاریخچهٔ محلی (حداکثر ۵۰ مورد): '+JSON.stringify(rows):terms.length?'در تاریخچهٔ فعالیت، موردی مطابق این عبارت پیدا نشد.':'در تاریخچهٔ فعالیت محلی رکوردی موجود نیست.';
+      return rows.length?'DIRECT_RESULT:صفحه '+pageNumber+' تاریخچهٔ فعالیت (۵۰ مورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows):pageNumber>1?'در این صفحه فعالیت دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':terms.length?'در تاریخچهٔ فعالیت، موردی مطابق این عبارت پیدا نشد.':'در تاریخچهٔ فعالیت محلی رکوردی موجود نیست.';
     }
 
     const asksTransactionItems = /(اقلام فاکتور|جزئیات فاکتور|جزییات فاکتور|اجناس فاکتور|کالاهای فاکتور)/i.test(question);
     if (asksTransactionItems) {
       if (!isAdmin) return 'جزئیات فاکتورهای کالا فقط برای مدیر مجاز است؛ هیچ رکوردی خوانده نشد.';
-      const stop = new Set(['اقلام','فاکتور','جزئیات','جزییات','اجناس','کالاهای','کالا','را','از','برای','نشان','بده','پیدا','کن','آخرین']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1,Math.min(10000,Number(pageMatch[1])||1)) : 1;
+      const pageOffset = (pageNumber-1)*50;
+      const stop = new Set(['اقلام','فاکتور','جزئیات','جزییات','اجناس','کالاهای','کالا','را','از','برای','نشان','بده','پیدا','کن','آخرین','صفحه','صفحهٔ','صفحه‌ی']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       const searchable = dariSqlName("COALESCE(p.name,'') || ' ' || COALESCE(c.name,'') || ' ' || COALESCE(t.type,'') || ' ' || COALESCE(t.date,'')");
       const termWhere = terms.length ? ' WHERE '+terms.map(()=> '('+searchable+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{transaction_id:number;transaction_type:string;date:string;customer_name:string|null;product_name:string;quantity:number;price:number;total:number}>(
-        `SELECT t.id AS transaction_id,t.type AS transaction_type,t.date,c.name AS customer_name,p.name AS product_name,
-          i.quantity,i.price,i.total FROM transaction_items i
-          JOIN account_transactions t ON t.id=i.transaction_id
-          JOIN products p ON p.id=i.product_id LEFT JOIN customers c ON c.id=t.customer_id`+termWhere+
-          ' ORDER BY t.date DESC,t.id DESC LIMIT 100',
-        ...terms.map(w=>'%'+w+'%')
+        \`SELECT t.id AS transaction_id,t.type AS transaction_type,t.date,c.name AS customer_name,p.name AS product_name,i.quantity,i.price,i.total FROM transaction_items i JOIN account_transactions t ON t.id=i.transaction_id JOIN products p ON p.id=i.product_id LEFT JOIN customers c ON c.id=t.customer_id\`+termWhere+' ORDER BY t.date DESC,t.id DESC LIMIT 50 OFFSET ?',
+        ...terms.map(w=>'%'+w+'%'),pageOffset
       );
-      return rows.length?'DIRECT_RESULT:جزئیات اقلام فاکتور مطابق جستجو (حداکثر ۶۰ مورد): '+JSON.stringify(rows):terms.length?'در اقلام فاکتورها، کالای یا مشتری مطابق این عبارت پیدا نشد.':'جزئیات اقلام فاکتور در داده‌های محلی موجود نیست.';
+      return rows.length?'DIRECT_RESULT:صفحه '+pageNumber+' جزئیات اقلام فاکتور (۵۰ مورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows):pageNumber>1?'در این صفحه قلم دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':terms.length?'در اقلام فاکتورها، کالای یا مشتری مطابق این عبارت پیدا نشد.':'جزئیات اقلام فاکتور در داده‌های محلی موجود نیست.';
     }
 
 
