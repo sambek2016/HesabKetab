@@ -836,6 +836,90 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       return 'DIRECT_RESULT:جزئیات و مسئولیت ثبت‌شدهٔ حواله از SQLite محلی (فقط‌خواندنی): '+JSON.stringify({remittances:safe,...(isAdmin?{audit_history:auditHistory}:{})});
     }
 
+    // Cloud-backed cash opening/closing reports. Paginate instead of silently showing only the newest few rows.
+    const asksCashHistory = /(افتتاحیه|اختتامیه|بستن حساب|بستن صندوق|صندوق|شمارش نقد|تفاوت صندوق|daily_cash)/i.test(question)
+      && /(گزارش|تاریخچه|سوابق|لیست|فهرست|همه|تمام|چند|مقدار|افتتاحیه|اختتامیه|صندوق)/i.test(question);
+    if (asksCashHistory) {
+      if (!isAdmin && !allowedModules.includes('balance')) return 'دسترسی این حساب به گزارش صندوق فعال نیست؛ هیچ رکوردی خوانده نشد.';
+      if (!supabase) return 'اتصال سرور برقرار نیست؛ گزارش افتتاحیه و اختتامیه فقط در سرور نگهداری می‌شود و در حالت آفلاین در دسترس نیست.';
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) return 'برای خواندن گزارش صندوق، ورود معتبر به سرور لازم است.';
+      const wantsOpening = /افتتاحیه/.test(question);
+      const wantsClosing = /اختتامیه|بستن حساب|بستن صندوق|تاریخچه صندوق|سوابق صندوق/.test(question);
+      const readAllPages = async (table: 'daily_cash_openings' | 'daily_cash_closings', columns: string, orderColumn: string) => {
+        const all: any[] = [];
+        const pageSize = 250;
+        for (let from = 0; from < 2000; from += pageSize) {
+          let query = supabase!.from(table).select(columns).order(orderColumn, { ascending: false }).range(from, from + pageSize - 1);
+          if (!isAdmin) query = query.eq('scope_type', 'broker').eq('broker_uuid', assignedBrokerUuid || '00000000-0000-0000-0000-000000000000');
+          const { data, error } = await query;
+          if (error) throw error;
+          const page = data || [];
+          all.push(...page);
+          if (page.length < pageSize) break;
+        }
+        return all;
+      };
+      try {
+        const result: any = {};
+        if (wantsOpening || !wantsClosing) result.openings = await readAllPages('daily_cash_openings','scope_type,broker_uuid,currency_code,opening_balance,created_at','created_at');
+        if (wantsClosing || !wantsOpening) result.closings = await readAllPages('daily_cash_closings','close_date,scope_type,broker_uuid,currency_code,opening_balance,system_closing,counted_closing,difference,note,created_at','close_date');
+        const total = (result.openings?.length || 0) + (result.closings?.length || 0);
+        return total
+          ? 'DIRECT_RESULT:گزارش افتتاحیه/اختتامیه از سرور، صفحه‌بندی‌شده (حداکثر ۲۰۰۰ ردیف از هر جدول): ' + JSON.stringify(result)
+          : 'در گزارش‌های مجاز افتتاحیه و اختتامیه رکوردی پیدا نشد.';
+      } catch (error) {
+        return 'خواندن گزارش صندوق از سرور موفق نشد؛ ممکن است مجوز دسترسی این حساب در سرور محدود باشد. هیچ تغییری در اطلاعات انجام نشد.';
+      }
+    }
+
+    // Manager-only account and device overview; never return auth credentials or device fingerprints.
+    const asksUserAdminReport = /(گزارش کاربران|وضعیت کاربران|فهرست کاربران|لیست کاربران|کارمندان|کارمندها|دستگاه‌های کاربران|گوشی‌های کاربران|تعداد کاربران)/i.test(question);
+    if (asksUserAdminReport) {
+      if (!isAdmin) return 'گزارش کاربران و دستگاه‌های ثبت‌شده فقط برای مدیر مجاز است؛ هیچ اطلاعاتی نمایش داده نشد.';
+      if (!supabase) return 'اتصال سرور برقرار نیست؛ گزارش کاربران در حالت آفلاین در دسترس نیست.';
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) return 'برای خواندن گزارش کاربران، ورود معتبر به سرور لازم است.';
+      try {
+        const profiles: any[] = [];
+        for (let from = 0; from < 2000; from += 250) {
+          const { data, error } = await supabase.from('user_profiles')
+            .select('display_name,role,active,broker_id,allowed_modules,created_at,updated_at')
+            .order('created_at', { ascending: true }).range(from, from + 249);
+          if (error) throw error;
+          profiles.push(...(data || []));
+          if (!data || data.length < 250) break;
+        }
+        const devices: any[] = [];
+        for (let from = 0; from < 2000; from += 250) {
+          const { data, error } = await supabase.from('user_devices')
+            .select('user_id,device_label,status,requested_at,approved_at,last_seen_at')
+            .order('requested_at', { ascending: false }).range(from, from + 249);
+          if (error) throw error;
+          devices.push(...(data || []));
+          if (!data || data.length < 250) break;
+        }
+        const deviceCounts = new Map<string, number>();
+        const deviceRows = new Map<string, any[]>();
+        for (const device of devices) {
+          const key = String(device.user_id);
+          deviceCounts.set(key, (deviceCounts.get(key) || 0) + 1);
+          const list = deviceRows.get(key) || [];
+          list.push({ device_label: device.device_label, status: device.status, requested_at: device.requested_at, approved_at: device.approved_at, last_seen_at: device.last_seen_at });
+          deviceRows.set(key, list);
+        }
+        const users = profiles.map(profile => {
+          const key = String(profile.user_id || '');
+          return { display_name: profile.display_name, role: profile.role, active: profile.active, broker_id: profile.broker_id, allowed_modules: profile.allowed_modules, created_at: profile.created_at, updated_at: profile.updated_at, device_count: deviceCounts.get(key) || 0, devices: deviceRows.get(key) || [] };
+        });
+        const { data: accessSetting, error: settingError } = await supabase.from('device_access_settings').select('max_devices,updated_at').eq('singleton', true).maybeSingle();
+        if (settingError) throw settingError;
+        return 'DIRECT_RESULT:گزارش کاربران و دستگاه‌ها از سرور (صفحه‌بندی‌شده؛ حداکثر ۲۰۰۰ کاربر و ۲۰۰۰ دستگاه؛ بدون ایمیل، شناسهٔ ورود یا اثرانگشت دستگاه): ' + JSON.stringify({ max_devices: accessSetting?.max_devices ?? null, users });
+      } catch (error) {
+        return 'خواندن گزارش کاربران از سرور موفق نشد؛ ممکن است سیاست دسترسی سرور اجازهٔ این گزارش را ندهد. هیچ اطلاعاتی تغییر نکرد.';
+      }
+    }
+
     // Manager-only broad read-only search across the known business tables.
     // Internal sync state, credentials, auth data, and file/blob columns are intentionally excluded.
     const asksBroadDataSearch = /(?:(?:جستجو|پیدا).*(?:تمام|همه|سراسری|عمومی)|(?:تمام|همه).*(?:جدول|اطلاعات|رکورد).*(?:جستجو|پیدا)|(?:در|از)\s*(?:تمام|همه)\s*(?:جدول|اطلاعات|رکورد)|(?:تمام|همه)\s*(?:اطلاعات|رکوردها|جدول‌ها?).*(?:را\s*)?(?:جستجو|پیدا)|(?:رکورد|اطلاعات).*(?:در|از).*(?:تمام|همه))/i.test(question);
