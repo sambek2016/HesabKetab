@@ -2412,6 +2412,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
+    // Store successful pull time separately from the row cursor; even an empty pull is a successful sync.
+    await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)','last_sync_completed_at_'+session.user.id,new Date().toISOString());
     setSyncMessage('');
    return true;
   }catch(e:any){
