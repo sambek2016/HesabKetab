@@ -912,9 +912,18 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           const key = String(profile.user_id || '');
           return { display_name: profile.display_name, role: profile.role, active: profile.active, broker_id: profile.broker_id, allowed_modules: profile.allowed_modules, created_at: profile.created_at, updated_at: profile.updated_at, device_count: deviceCounts.get(key) || 0, devices: deviceRows.get(key) || [] };
         });
+        const activities: any[] = [];
+        for (let from = 0; from < 2000; from += 250) {
+          const { data, error } = await supabase.from('activity_logs')
+            .select('source_table,operation,actor_name,broker_uuid,details,created_at')
+            .order('created_at', { ascending: false }).range(from, from + 249);
+          if (error) throw error;
+          activities.push(...(data || []));
+          if (!data || data.length < 250) break;
+        }
         const { data: accessSetting, error: settingError } = await supabase.from('device_access_settings').select('max_devices,updated_at').eq('singleton', true).maybeSingle();
         if (settingError) throw settingError;
-        return 'DIRECT_RESULT:گزارش کاربران و دستگاه‌ها از سرور (صفحه‌بندی‌شده؛ حداکثر ۲۰۰۰ کاربر و ۲۰۰۰ دستگاه؛ بدون ایمیل، شناسهٔ ورود یا اثرانگشت دستگاه): ' + JSON.stringify({ max_devices: accessSetting?.max_devices ?? null, users });
+        return 'DIRECT_RESULT:گزارش کاربران، دستگاه‌ها و فعالیت‌ها از سرور (صفحه‌بندی‌شده؛ حداکثر ۲۰۰۰ کاربر، ۲۰۰۰ دستگاه و ۲۰۰۰ فعالیت؛ بدون ایمیل، شناسهٔ ورود، اثرانگشت دستگاه یا payloadهای خام): ' + JSON.stringify({ max_devices: accessSetting?.max_devices ?? null, users, activities });
       } catch (error) {
         return 'خواندن گزارش کاربران از سرور موفق نشد؛ ممکن است سیاست دسترسی سرور اجازهٔ این گزارش را ندهد. هیچ اطلاعاتی تغییر نکرد.';
       }
