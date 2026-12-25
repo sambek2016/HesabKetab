@@ -699,11 +699,15 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
     const asksCustomerLedger = /(دفترکل مشتری|دفتر کل مشتری|گردش حساب مشتری|تاریخچه حساب مشتری|معاملات مشتری|حساب مشتری)/i.test(question);
     if (asksCustomerLedger) {
       if (!isAdmin && !allowedModules.includes('customers') && !allowedModules.includes('parties') && !allowedModules.includes('balance')) return 'دسترسی این حساب به دفترکل مشتریان فعال نیست؛ هیچ رکوردی خوانده نشد.';
-      const stop = new Set(['دفترکل','دفتر','کل','مشتری','مشتریان','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1, Math.min(10000, Number(pageMatch[1]) || 1)) : 1;
+      const pageOffset = (pageNumber - 1) * 50;
+      const stop = new Set(['دفترکل','دفتر','کل','مشتری','مشتریان','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین','صفحه','صفحهٔ','صفحه‌ی']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       if (!terms.length) return 'برای خواندن دفترکل، نام مشتری را هم بنویس؛ مثلاً «دفترکل مشتری احمد».';
       const rows=await db.getAllAsync<{date:string;customer_name:string;currency_code:string;amount:number;description:string;source:string}>(
-        `SELECT date,customer_id,customer_name,currency_code,amount,description,source FROM (
+        \`SELECT date,customer_id,customer_name,currency_code,amount,description,source FROM (
           SELECT l.date,c.id AS customer_id,c.name AS customer_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'customer_ledger' AS source
           FROM customer_ledger l JOIN customers c ON c.id=l.customer_id
           UNION ALL
@@ -715,22 +719,26 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           UNION ALL
           SELECT e.date,c.id,c.name,e.currency_code,CASE WHEN e.direction='BUY' THEN -e.foreign_amount ELSE e.foreign_amount END,COALESCE(e.note,''),'exchange_transactions'
           FROM exchange_transactions e JOIN customers c ON c.id=e.customer_id
-        ) WHERE ${isAdmin?'1=1':'customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)'}
-          AND ${terms.map(()=>'('+dariSqlName('customer_name')+' LIKE ? COLLATE NOCASE)').join(' AND ')}
-        ORDER BY date DESC LIMIT 100`,
-        ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%'])
+        ) WHERE \${isAdmin?'1=1':'customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)'}
+          AND \${terms.map(()=>'('+dariSqlName('customer_name')+' LIKE ? COLLATE NOCASE)').join(' AND ')}
+        ORDER BY date DESC LIMIT 50 OFFSET ?\`,
+        ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%']),pageOffset
       );
-      return rows.length?'DIRECT_RESULT:گردش دفترکل مشتری از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'برای این نام، گردش حسابی در دفترکل محلی مجاز پیدا نشد.';
+      return rows.length?'DIRECT_RESULT:صفحه '+pageNumber+' گردش دفترکل مشتری (۵۰ رکورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows):pageNumber>1?'در این صفحه رکورد دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':'برای این نام، گردش حسابی در دفترکل محلی مجاز پیدا نشد.';
     }
 
     const asksBrokerLedger = /(دفترکل صراف|دفتر کل صراف|گردش حساب صراف|تاریخچه حساب صراف|معاملات صراف)/i.test(question);
     if (asksBrokerLedger) {
       if (!isAdmin && (!allowedModules.includes('brokers') && !allowedModules.includes('parties') && !allowedModules.includes('balance'))) return 'دسترسی این حساب به دفترکل صراف‌ها فعال نیست؛ هیچ رکوردی خوانده نشد.';
-      const stop = new Set(['دفترکل','دفتر','کل','صراف','صراف‌ها','صرافها','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین']);
-      const terms = normalizeDariSearchText(question).replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w));
+      const normalizedQuestion = normalizeDariSearchText(question);
+      const pageMatch = normalizedQuestion.match(/(?:صفحه|صفحهٔ|صفحه‌ی)\s*([0-9]+)/);
+      const pageNumber = pageMatch ? Math.max(1, Math.min(10000, Number(pageMatch[1]) || 1)) : 1;
+      const pageOffset = (pageNumber - 1) * 50;
+      const stop = new Set(['دفترکل','دفتر','کل','صراف','صراف‌ها','صرافها','گردش','حساب','تاریخچه','معاملات','را','از','برای','نشان','بده','لطفا','لطفاً','آخرین','صفحه','صفحهٔ','صفحه‌ی']);
+      const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       const nameFilter = terms.length ? ' AND ' + terms.map(() => '('+dariSqlName('broker_name')+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{date:string;broker_name:string;currency_code:string;amount:number;description:string;source:string}>(
-        `SELECT date,broker_id,broker_name,currency_code,amount,description,source FROM (
+        \`SELECT date,broker_id,broker_name,currency_code,amount,description,source FROM (
           SELECT l.date,b.id AS broker_id,b.name AS broker_name,l.currency_code,l.amount,COALESCE(l.description,'') AS description,'broker_ledger' AS source
           FROM broker_ledger l JOIN brokers b ON b.id=l.broker_id
           UNION ALL
@@ -739,11 +747,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           UNION ALL
           SELECT l.date,b.id,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_payment_ledger'
           FROM broker_payment_ledger l JOIN brokers b ON b.id=l.broker_id
-        ) WHERE ${isAdmin?'1=1':'broker_id=?'}${nameFilter}
-        ORDER BY date DESC LIMIT 100`,
-        ...(isAdmin?[]:[assignedBrokerId||0]),...terms.flatMap(w=>['%'+w+'%'])
+        ) WHERE \${isAdmin?'1=1':'broker_id=?'}\${nameFilter}
+        ORDER BY date DESC LIMIT 50 OFFSET ?\`,
+        ...(isAdmin?[]:[assignedBrokerId||0]),...terms.flatMap(w=>['%'+w+'%']),pageOffset
       );
-      return rows.length?'DIRECT_RESULT:گردش دفترکل صراف از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):terms.length?'برای این نام، گردش حسابی در دفترکل صراف مجاز پیدا نشد.':'در دفترکل صراف مجاز، گردش حسابی پیدا نشد.';
+      return rows.length?'DIRECT_RESULT:صفحه '+pageNumber+' گردش دفترکل صراف (۵۰ رکورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows):pageNumber>1?'در این صفحه رکورد دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':'برای این نام، گردش حسابی در دفترکل صراف مجاز پیدا نشد.';
     }
 
     const asksActivity = /(تاریخچه فعالیت|فعالیت.?های اخیر|چه کسی|کی ثبت|کی ویرایش|کی حذف|گزارش فعالیت|audit|activity log)/i.test(question);
