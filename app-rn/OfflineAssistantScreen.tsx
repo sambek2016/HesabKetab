@@ -315,9 +315,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const rows = await db.getAllAsync<{category:string;currency_code:string;total:number;count:number;latest_date:string}>(
         isAdmin
           ? `SELECT category,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
-             FROM expenses WHERE 1=1${dateClause} GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`
+             FROM expenses WHERE 1=1${dateClause} GROUP BY category,currency_code ORDER BY currency_code,category`
           : `SELECT category,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
-             FROM expenses WHERE owner_user_id=?${dateClause} GROUP BY category,currency_code ORDER BY currency_code,category LIMIT 100`,
+             FROM expenses WHERE owner_user_id=?${dateClause} GROUP BY category,currency_code ORDER BY currency_code,category`,
         ...(isAdmin?dateParams:[currentUserId||'',...dateParams]),
       );
       return rows.length
@@ -507,13 +507,13 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const rows = await db.getAllAsync<{type:string;currency_code:string;total:number;count:number;latest_date:string}>(
         isAdmin
           ? `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
-             FROM payments p WHERE 1=1${dateClause} GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`
+             FROM payments p WHERE 1=1${dateClause} GROUP BY type,currency_code ORDER BY currency_code,type`
           : `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
              FROM payments p
              WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)
                 OR p.broker_id=?
                 OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))${dateClause}
-             GROUP BY type,currency_code ORDER BY currency_code,type LIMIT 100`,
+             GROUP BY type,currency_code ORDER BY currency_code,type`,
         ...(isAdmin?dateParams:[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'',...dateParams]),
       );
       return rows.length
@@ -555,7 +555,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
            ) x ON x.customer_id=c.id
            WHERE ${isAdmin ? '1=1' : 'c.owner_user_id=?'}${nameFilter}
            GROUP BY c.id,c.name,x.currency_code
-           ORDER BY c.name,x.currency_code LIMIT 500`,
+           ORDER BY c.name,x.currency_code`,
           [...(isAdmin?[]:[currentUserId||'']),...nameParams],
         );
         const matchedRows = customerRows.filter(row => Number.isFinite(Number(row.balance)));
@@ -593,7 +593,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
              ) x ON x.broker_id=b.id
              WHERE ${isAdmin ? '1=1' : 'b.id=?'}${brokerNameFilter}
              GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001
-             ORDER BY b.name,x.currency_code LIMIT 300`,
+             ORDER BY b.name,x.currency_code`,
             [...(isAdmin?[]:[assignedBrokerId as number]),...brokerNameParams],
           );
           if (brokerNameTerms.length && !result.brokers.length) return 'صرافی با این نام در فهرست صراف‌های مجاز یا دارای بیلانس ثبت‌شده پیدا نشد؛ لطفاً نام ثبت‌شده را دقیق‌تر بنویس.';
@@ -675,7 +675,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const where = isAdmin ? '' : ' AND owner_user_id=?';
       const nameWhere = terms.length ? ' AND '+terms.map(()=>'('+dariSqlName('name')+' LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null;due_date:string|null}>(
-        'SELECT name,phone,address,due_date FROM customers WHERE 1=1'+where+nameWhere+' ORDER BY name LIMIT 50',
+        'SELECT name,phone,address,due_date FROM customers WHERE 1=1'+where+nameWhere+' ORDER BY name LIMIT 100',
         ...(isAdmin?[]:[currentUserId||'']), ...terms.flatMap(w=>['%'+w+'%','%'+w+'%'])
       );
       return rows.length ? 'DIRECT_RESULT:اطلاعات مشتریان مجاز (حداکثر ۵۰ مورد): ' + JSON.stringify(rows) : 'مشتری مطابق عبارت جستجو در فهرست مجاز پیدا نشد.';
@@ -717,7 +717,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           FROM exchange_transactions e JOIN customers c ON c.id=e.customer_id
         ) WHERE ${isAdmin?'1=1':'customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)'}
           AND ${terms.map(()=>'('+dariSqlName('customer_name')+' LIKE ? COLLATE NOCASE)').join(' AND ')}
-        ORDER BY date DESC LIMIT 60`,
+        ORDER BY date DESC LIMIT 100`,
         ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%'])
       );
       return rows.length?'DIRECT_RESULT:گردش دفترکل مشتری از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):'برای این نام، گردش حسابی در دفترکل محلی مجاز پیدا نشد.';
@@ -740,7 +740,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           SELECT l.date,b.id,b.name,l.currency_code,l.amount,COALESCE(l.description,''),'broker_payment_ledger'
           FROM broker_payment_ledger l JOIN brokers b ON b.id=l.broker_id
         ) WHERE ${isAdmin?'1=1':'broker_id=?'}${nameFilter}
-        ORDER BY date DESC LIMIT 60`,
+        ORDER BY date DESC LIMIT 100`,
         ...(isAdmin?[]:[assignedBrokerId||0]),...terms.flatMap(w=>['%'+w+'%'])
       );
       return rows.length?'DIRECT_RESULT:گردش دفترکل صراف از رکوردهای محلی مجاز (حداکثر ۶۰ مورد): '+JSON.stringify(rows):terms.length?'برای این نام، گردش حسابی در دفترکل صراف مجاز پیدا نشد.':'در دفترکل صراف مجاز، گردش حسابی پیدا نشد.';
@@ -754,7 +754,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const searchable = dariSqlName("COALESCE(table_name,'') || ' ' || COALESCE(operation,'') || ' ' || COALESCE(record_id,'') || ' ' || COALESCE(details,'')");
       const termWhere = terms.length ? ' AND '+terms.map(()=> '('+searchable+' LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows=await db.getAllAsync<{table_name:string;operation:string;record_id:string|null;details:string|null;created_at:string}>(
-        'SELECT table_name,operation,record_id,details,created_at FROM audit_logs WHERE 1=1'+termWhere+' ORDER BY created_at DESC,id DESC LIMIT 50',
+        'SELECT table_name,operation,record_id,details,created_at FROM audit_logs WHERE 1=1'+termWhere+' ORDER BY created_at DESC,id DESC LIMIT 100',
         ...terms.map(w=>'%'+w+'%')
       );
       return rows.length?'DIRECT_RESULT:فعالیت‌های مطابق جستجو در تاریخچهٔ محلی (حداکثر ۵۰ مورد): '+JSON.stringify(rows):terms.length?'در تاریخچهٔ فعالیت، موردی مطابق این عبارت پیدا نشد.':'در تاریخچهٔ فعالیت محلی رکوردی موجود نیست.';
@@ -772,7 +772,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           i.quantity,i.price,i.total FROM transaction_items i
           JOIN account_transactions t ON t.id=i.transaction_id
           JOIN products p ON p.id=i.product_id LEFT JOIN customers c ON c.id=t.customer_id`+termWhere+
-          ' ORDER BY t.date DESC,t.id DESC LIMIT 60',
+          ' ORDER BY t.date DESC,t.id DESC LIMIT 100',
         ...terms.map(w=>'%'+w+'%')
       );
       return rows.length?'DIRECT_RESULT:جزئیات اقلام فاکتور مطابق جستجو (حداکثر ۶۰ مورد): '+JSON.stringify(rows):terms.length?'در اقلام فاکتورها، کالای یا مشتری مطابق این عبارت پیدا نشد.':'جزئیات اقلام فاکتور در داده‌های محلی موجود نیست.';
