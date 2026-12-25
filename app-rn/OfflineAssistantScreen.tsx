@@ -1586,9 +1586,9 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
             const freshness = validDate && Number.isFinite(validDate.getTime())
               ? 'زمان آخرین همگام‌سازی موفق این گوشی: ' + validDate.toLocaleString('fa-IR') + '. این گزارش فقط داده‌های محلی تا آن زمان را پوشش می‌دهد.'
               : 'زمان آخرین همگام‌سازی موفق در این نسخه ثبت نشده است؛ تازه‌بودن داده‌های محلی قابل تأیید نیست.';
-            directText += '\\n\\n' + freshness;
+            directText += '\n\n' + freshness;
           } catch {
-            directText += '\\n\\nزمان آخرین همگام‌سازی محلی قابل خواندن نیست؛ تازه‌بودن داده‌ها تأیید نمی‌شود.';
+            directText += '\n\nزمان آخرین همگام‌سازی محلی قابل خواندن نیست؛ تازه‌بودن داده‌ها تأیید نمی‌شود.';
           }
         }
         setChats(current => current.map(chat => {
