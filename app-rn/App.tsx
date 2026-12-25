@@ -3145,7 +3145,15 @@ function AppShell() {
     openFromNotification();
    });
    void Notifications.getLastNotificationResponseAsync().then(last=>{
-    if(last?.notification?.request?.content?.data?.eventType)openFromNotification();
+    // Ignore a stale notification response when the user launches the app from its icon.
+    // A cold-start notification tap is handled only while its launch response is fresh.
+    const notificationDate=last?.notification?.date;
+    const freshLaunchResponse=typeof notificationDate==='number'&&Date.now()-notificationDate<15000;
+    if(freshLaunchResponse&&last?.notification?.request?.content?.data?.eventType){
+     openFromNotification();
+    }else if(last){
+     void Notifications.clearLastNotificationResponseAsync().catch(()=>{});
+    }
    }).catch(()=>{});
    return()=>{received.remove();response.remove();};
   },[]);
