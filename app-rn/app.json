@@ -3,13 +3,13 @@
     "name": "حساب کتاب",
     "slug": "hesab-ketab-rn",
     "owner": "sambeks-team",
-    "version": "1.0.89",
+    "version": "1.0.90",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
       "package": "com.example.hesabketab.rn",
-      "versionCode": 91,
+      "versionCode": 92,
       "adaptiveIcon": {
         "backgroundColor": "#061a48",
         "foregroundImage": "./assets/icon.png"
@@ -56,6 +56,18 @@
     "extra": {
       "eas": {
         "projectId": "780d70cb-6890-420a-8177-5a1f7d7966a1"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/780d70cb-6890-420a-8177-5a1f7d7966a1",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "requestHeaders": {
+        "expo-channel-name": "production"
       }
     }
   }
