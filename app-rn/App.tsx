@@ -4035,6 +4035,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [forwardSaving,setForwardSaving]=useState(false);
  const [paymentReceiptTarget,setPaymentReceiptTarget]=useState<Remittance|null>(null);
  const [paymentReceiptBusy,setPaymentReceiptBusy]=useState(false);
+ const [deleteRemittanceBusy,setDeleteRemittanceBusy]=useState(false);
  const [dialog,setDialog]=useState(false);
  const [direction,setDirection]=useState<'OUTGOING'|'INCOMING'>('OUTGOING');
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
@@ -4161,6 +4162,83 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   const {error}=await supabase.storage.from('remittance-receipts').upload(path,body,{contentType:mime,upsert:false});
   if(error)throw new Error('آپلود عکس در سرور ناموفق بود: '+error.message);
   return path;
+ };
+ const deletePaidRemittance=async(r:Remittance)=>{
+  if(isEmployee||deleteRemittanceBusy||r.status!=='PAID')return;
+  if(!supabase||!currentUserId){Alert.alert('اتصال لازم است','برای حذف کامل حواله، ورود مدیر و اتصال به سرور ضروری است.');return;}
+  setDeleteRemittanceBusy(true);
+  let storageWarning='';
+  try{
+   const link=await db.getFirstAsync<{remote_id:string}>(
+    "SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",
+    String(r.id)
+   );
+   if(!link?.remote_id)throw new Error('شناسهٔ مرکزی حواله پیدا نشد؛ ابتدا همگام‌سازی را انجام دهید.');
+   const {data:deleted,error:deleteError}=await supabase.rpc('admin_delete_paid_remittance',{p_record_id:link.remote_id});
+   if(deleteError)throw new Error(deleteError.message||'حذف در سرور ناموفق بود.');
+   if(!deleted?.deleted)throw new Error('سرور حذف حواله را تأیید نکرد.');
+
+   // Delete receipt files only through the Supabase Storage API.
+   const paths=new Set<string>(Array.isArray(deleted.storage_paths)?deleted.storage_paths.filter((x:any)=>typeof x==='string'&&x.trim()):[]);
+   for(const folder of ['receipts','receiver-ids']){
+    let offset=0;
+    while(true){
+     const prefix=folder+'/'+link.remote_id;
+     const {data:objects,error:listError}=await supabase.storage.from('remittance-receipts').list(prefix,{limit:1000,offset});
+     if(listError){storageWarning=listError.message;break;}
+     const found=(objects||[]).filter((x:any)=>typeof x.name==='string'&&x.name.length>0).map((x:any)=>prefix+'/'+x.name);
+     found.forEach((x:string)=>paths.add(x));
+     if((objects||[]).length<1000)break;
+     offset+=1000;
+    }
+   }
+   const allPaths=Array.from(paths);
+   for(let i=0;i<allPaths.length;i+=1000){
+    const {error:storageError}=await supabase.storage.from('remittance-receipts').remove(allPaths.slice(i,i+1000));
+    if(storageError)storageWarning=storageError.message;
+   }
+
+   const customerRows=await db.getAllAsync<{id:number}>('SELECT id FROM customer_ledger WHERE remittance_id=?',r.id);
+   const brokerRows=await db.getAllAsync<{id:number}>('SELECT id FROM broker_ledger WHERE remittance_id=?',r.id);
+   const linkedRemoteIds:string[]=[];
+   const linkedRows=[{table:'remittances',id:String(r.id)},...customerRows.map(x=>({table:'customer_ledger',id:String(x.id)})),...brokerRows.map(x=>({table:'broker_ledger',id:String(x.id)}))];
+   for(const item of linkedRows){
+    const links=await db.getAllAsync<{remote_id:string}>('SELECT remote_id FROM cloud_sync_links WHERE source_table=? AND local_id=? AND remote_id IS NOT NULL',item.table,item.id);
+    for(const itemLink of links)linkedRemoteIds.push(itemLink.remote_id);
+   }
+   await db.withTransactionAsync(async()=>{
+    await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
+    await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',r.id);
+    await db.runAsync('DELETE FROM manager_remittance_overrides WHERE remittance_id=?',r.id);
+    await db.runAsync('DELETE FROM remittances WHERE id=?',r.id);
+    await db.runAsync("DELETE FROM cloud_sync_outbox WHERE source_table='remittances' AND local_id=?",String(r.id));
+    for(const child of customerRows){
+     await db.runAsync("DELETE FROM cloud_sync_outbox WHERE source_table='customer_ledger' AND local_id=?",String(child.id));
+     await db.runAsync("DELETE FROM audit_logs WHERE table_name='customer_ledger' AND record_id=?",String(child.id));
+    }
+    for(const child of brokerRows){
+     await db.runAsync("DELETE FROM cloud_sync_outbox WHERE source_table='broker_ledger' AND local_id=?",String(child.id));
+     await db.runAsync("DELETE FROM audit_logs WHERE table_name='broker_ledger' AND record_id=?",String(child.id));
+    }
+    await db.runAsync("DELETE FROM audit_logs WHERE table_name='remittances' AND record_id=?",String(r.id));
+    for(const remoteId of linkedRemoteIds)await db.runAsync('DELETE FROM cloud_sync_inbox WHERE remote_id=?',remoteId);
+   });
+   setRows(prev=>prev.filter(x=>x.id!==r.id));
+   setSelectedRemittance(null);
+   if(onRefreshFromCloud)await onRefreshFromCloud();
+   await load();
+   Alert.alert('حواله حذف شد',storageWarning?'حواله و گردش‌های مالی از سرور حذف شد؛ پاک‌سازی عکس‌ها کامل نشد: '+storageWarning:'حواله و گردش‌های مالی وابسته حذف شد. فقط شناسهٔ فنی حذف برای همگام‌سازی دستگاه‌ها باقی می‌ماند.');
+  }catch(e:any){
+   Alert.alert('حذف حواله ناموفق بود',e?.message||'حذف کامل انجام نشد.');
+   try{await load();}catch{}
+  }finally{setDeleteRemittanceBusy(false);}
+ };
+ const confirmDeletePaidRemittance=(r:Remittance)=>{
+  if(isEmployee||r.status!=='PAID'||deleteRemittanceBusy)return;
+  Alert.alert('حذف کامل حواله پرداخت‌شده','این کار حواله، گردش مشتری و صراف، تاریخچهٔ مرتبط و عکس‌های آن را حذف می‌کند. فقط شناسهٔ فنی همگام‌سازی باقی می‌ماند. ادامه می‌دهید؟',[
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف کامل',style:'destructive',onPress:()=>void deletePaidRemittance(r)}
+  ]);
  };
  const refreshFromServer=async()=>{
   if(refreshingCloud)return;
@@ -4544,7 +4622,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      {selectedRemittance&&viewDirection(selectedRemittance)==='INCOMING'&&selectedRemittance?.status==='PENDING'&&<View style={{flexDirection:'row-reverse',gap:6,flexWrap:'wrap',marginTop:8}}><Button compact icon="camera" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'camera')}>عکس تذکره با کمره</Button><Button compact icon="image-plus" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'gallery')}>انتخاب عکس تذکره</Button></View>}
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&employeeCanPay(selectedRemittance)&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+target.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&!isEmployee&&selectedRemittance.status==='PAID'&&<Button textColor="#FF8A80" disabled={deleteRemittanceBusy} loading={deleteRemittanceBusy} onPress={()=>confirmDeletePaidRemittance(selectedRemittance)} icon="delete">حذف کامل</Button>}{selectedRemittance&&employeeCanPay(selectedRemittance)&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+target.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
    <Dialog visible={paymentReceiptTarget!==null} onDismiss={()=>!paymentReceiptBusy&&setPaymentReceiptTarget(null)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>عکس رسید پرداخت</Dialog.Title>
