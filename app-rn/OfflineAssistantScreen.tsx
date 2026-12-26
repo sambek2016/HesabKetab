@@ -248,10 +248,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         return 'دسترسی این حساب به اطلاعات خریدوفروش ارز فعال نیست؛ هیچ رکوردی خوانده نشد.';
       }
       const scope = isAdmin ? '' : `WHERE (
-        t.customer_id IN (SELECT id FROM customers WHERE owner_user_id = ?)
+        t.customer_id IN (SELECT id FROM customers WHERE owner_user_id = ? OR local_broker_id = ?)
         OR EXISTS (SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id = t.id AND bl.broker_id = ?)
       )`;
-      const params = isAdmin ? [] : [currentUserId || '', assignedBrokerId || 0];
+      const params = isAdmin ? [] : [currentUserId || '', assignedBrokerId || 0, assignedBrokerId || 0];
       const trades = await db.getAllAsync<{
         id: number; direction: string; currency_code: string; counter_currency_code: string;
         foreign_amount: number; exchange_rate: number; date: string;
@@ -498,8 +498,8 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         const recentRows = await db.getAllAsync<{type:string;amount:number;currency_code:string;date:string;note:string|null;customer_name:string|null}>(
           isAdmin
             ? `SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name AS customer_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE 1=1${dateClause}${directionFilter} ORDER BY p.date DESC,p.id DESC LIMIT 10`
-            : `SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name AS customer_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))${dateClause}${directionFilter} ORDER BY p.date DESC,p.id DESC LIMIT 10`,
-          ...(isAdmin?dateParams:[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'',...dateParams]),
+            : `SELECT p.type,p.amount,p.currency_code,p.date,p.note,c.name AS customer_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=? OR local_broker_id=? ) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))${dateClause}${directionFilter} ORDER BY p.date DESC,p.id DESC LIMIT 10`,
+          ...(isAdmin?dateParams:[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'',...dateParams]),
         );
         return recentRows.length
           ? 'DIRECT_RESULT:آخرین رکوردهای دریافت و پرداخت: ' + JSON.stringify(recentRows)
@@ -511,7 +511,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
              FROM payments p WHERE 1=1${dateClause} GROUP BY type,currency_code ORDER BY currency_code,type`
           : `SELECT type,currency_code,SUM(amount) AS total,COUNT(*) AS count,MAX(date) AS latest_date
              FROM payments p
-             WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)
+             WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=? OR local_broker_id=?)
                 OR p.broker_id=?
                 OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))${dateClause}
              GROUP BY type,currency_code ORDER BY currency_code,type`,
@@ -554,10 +554,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id>0 AND r.fee>0
                  AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
            ) x ON x.customer_id=c.id
-           WHERE ${isAdmin ? '1=1' : 'c.owner_user_id=?'}${nameFilter}
+           WHERE ${isAdmin ? '1=1' : '(c.owner_user_id=? OR c.local_broker_id=?)'}${nameFilter}
            GROUP BY c.id,c.name,x.currency_code
            ORDER BY c.name,x.currency_code`,
-          [...(isAdmin?[]:[currentUserId||'']),...nameParams],
+          [...(isAdmin?[]:[currentUserId||'',assignedBrokerId||0]),...nameParams],
         );
         const matchedRows = customerRows.filter(row => Number.isFinite(Number(row.balance)));
         if (nameTerms.length) {
@@ -699,10 +699,10 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
           UNION ALL
           SELECT e.date,c.id,c.name,e.currency_code,CASE WHEN e.direction='BUY' THEN -e.foreign_amount ELSE e.foreign_amount END,COALESCE(e.note,''),'exchange_transactions'
           FROM exchange_transactions e JOIN customers c ON c.id=e.customer_id
-        ) WHERE ${isAdmin?'1=1':'customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)'}
+        ) WHERE ${isAdmin?'1=1':'customer_id IN (SELECT id FROM customers WHERE owner_user_id=? OR local_broker_id=?)'}
           AND ${terms.map(()=>'('+dariSqlName('customer_name')+' LIKE ? COLLATE NOCASE)').join(' AND ')}
         ORDER BY date DESC LIMIT 50 OFFSET ?`,
-        ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%']),pageOffset
+        ...(isAdmin?[]:[currentUserId||'',assignedBrokerId||0]),...terms.flatMap(w=>['%'+w+'%']),pageOffset
       );
       return rows.length?'DIRECT_RESULT:صفحه '+pageNumber+' گردش دفترکل مشتری (۵۰ رکورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows):pageNumber>1?'در این صفحه رکورد دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':'برای این نام، گردش حسابی در دفترکل محلی مجاز پیدا نشد.';
     }
@@ -836,13 +836,13 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/)
         .filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
       const termFilter = terms.length ? ' AND '+terms.map(()=>"("+dariSqlName("COALESCE(title,'') || ' ' || COALESCE(detail,'')") + " LIKE ? COLLATE NOCASE)").join(' AND ') : '';
-      const customerScope = isAdmin ? '' : ' AND owner_user_id=?';
+      const customerScope = isAdmin ? '' : ' AND (owner_user_id=? OR local_broker_id=?)';
       const remittanceScope = isAdmin ? '' : ' AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)';
       const query = "SELECT kind,id,title,due_date,detail FROM ("+
         "SELECT 'customer' AS kind,CAST(id AS TEXT) AS id,name AS title,due_date,COALESCE(phone,'') AS detail FROM customers WHERE due_date IS NOT NULL AND TRIM(due_date)<>''"+customerScope+
         " UNION ALL SELECT 'remittance' AS kind,CAST(id AS TEXT) AS id,('حواله شماره '||tracking_number) AS title,due_date,(COALESCE(receiver_name,'')||' • '||COALESCE(sender_name,'')) AS detail FROM remittances WHERE due_date IS NOT NULL AND TRIM(due_date)<>'' AND status='PENDING'"+remittanceScope+
         ") WHERE 1=1"+dateFilter+termFilter+" ORDER BY substr(due_date,1,10) ASC,kind ASC,title ASC LIMIT 50 OFFSET ?";
-      const scopeParams = isAdmin ? [] : [currentUserId||'', currentUserId||'', assignedBrokerId||0, assignedBrokerId||0];
+      const scopeParams = isAdmin ? [] : [currentUserId||'', assignedBrokerId||0, currentUserId||'', assignedBrokerId||0, assignedBrokerId||0];
       const rows = await db.getAllAsync<{kind:string;id:string;title:string;due_date:string;detail:string}>(query,...scopeParams,...dateParams,...terms.map(w=>'%'+w+'%'),pageOffset);
       const label = asksOverdue ? 'سررسیدهای عقب‌افتاده' : asksToday ? 'سررسیدهای امروز' : asksUpcoming ? 'سررسیدهای آینده' : 'فهرست یادآوری‌ها و سررسیدها';
       return rows.length
