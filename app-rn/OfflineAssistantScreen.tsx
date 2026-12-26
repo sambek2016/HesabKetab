@@ -1035,7 +1035,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
         const tableRows: Record<string,unknown>[] = [];
         while (returned < pageSize + 1) {
           const batch = await db.getAllAsync<Record<string,unknown>>(
-            'SELECT * FROM "'+table+'" WHERE '+whereParts.join(' AND ')+' ORDER BY rowid DESC LIMIT 50 OFFSET '+tableOffset,
+            'SELECT '+safeColumns.map(c=>JSON.stringify(c.name)).join(',')+' FROM "'+table+'" WHERE '+whereParts.join(' AND ')+' ORDER BY rowid DESC LIMIT 50 OFFSET '+tableOffset,
             ...params
           );
           if (!batch.length) break;
