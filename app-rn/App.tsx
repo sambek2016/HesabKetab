@@ -4350,7 +4350,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(status==='PAID'&&r.direction==='INCOMING'){
     const settlementBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
     const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
-    if(settlementBrokerId>0&&!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',settlementBrokerId,r.id,r.payment_currency_code||r.currency_code,-(r.payment_amount>0?r.payment_amount:r.amount),'پرداخت حواله دریافتی به گیرنده',r.date);
+    if(settlementBrokerId>0&&!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',settlementBrokerId,r.id,r.currency_code,-r.amount,'پرداخت حواله دریافتی به گیرنده',r.date);
    }
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
