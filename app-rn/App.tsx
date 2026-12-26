@@ -4178,21 +4178,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    if(deleteError)throw new Error(deleteError.message||'حذف در سرور ناموفق بود.');
    if(!deleted?.deleted)throw new Error('سرور حذف حواله را تأیید نکرد.');
 
-   // Delete receipt files only through the Supabase Storage API.
-   const paths=new Set<string>(Array.isArray(deleted.storage_paths)?deleted.storage_paths.filter((x:any)=>typeof x==='string'&&x.trim()):[]);
-   for(const folder of ['receipts','receiver-ids']){
-    let offset=0;
-    while(true){
-     const prefix=folder+'/'+link.remote_id;
-     const {data:objects,error:listError}=await supabase.storage.from('remittance-receipts').list(prefix,{limit:1000,offset});
-     if(listError){storageWarning=listError.message;break;}
-     const found=(objects||[]).filter((x:any)=>typeof x.name==='string'&&x.name.length>0).map((x:any)=>prefix+'/'+x.name);
-     found.forEach((x:string)=>paths.add(x));
-     if((objects||[]).length<1000)break;
-     offset+=1000;
-    }
-   }
-   const allPaths=Array.from(paths);
+   // The admin RPC returns every object path for this remittance. Remove files via Storage API.
+   const allPaths=Array.from(new Set<string>(Array.isArray(deleted.storage_paths)?deleted.storage_paths.filter((x:any)=>typeof x==='string'&&x.trim()):[]));
    for(let i=0;i<allPaths.length;i+=1000){
     const {error:storageError}=await supabase.storage.from('remittance-receipts').remove(allPaths.slice(i,i+1000));
     if(storageError)storageWarning=storageError.message;
