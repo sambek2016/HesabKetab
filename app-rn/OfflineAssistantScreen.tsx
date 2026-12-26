@@ -515,7 +515,7 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
                 OR p.broker_id=?
                 OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))${dateClause}
              GROUP BY type,currency_code ORDER BY currency_code,type`,
-        ...(isAdmin?dateParams:[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'',...dateParams]),
+        ...(isAdmin?dateParams:[currentUserId||'',assignedBrokerId||0,assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'',...dateParams]),
       );
       return rows.length
         ? 'خلاصه قطعی دریافت‌وپرداخت از جدول payments در SQLite محلی (فقط‌خواندنی)'+(dateClause?' برای بازه '+(dateParams.length===1?dateParams[0]:dateParams.join(' تا ')):' برای تمام دوره')+': '+JSON.stringify(rows)
@@ -652,11 +652,11 @@ export default function OfflineAssistantScreen({ onBack, onToggleFloating, float
       const pageOffset = (pageNumber-1)*50;
       const stop = new Set(['شماره','تماس','آدرس','معلومات','اطلاعات','فهرست','لیست','مشتری','مشتریان','کیست','را','از','برای','پیدا','کن','نشان','بده','صفحه','صفحهٔ','صفحه‌ی']);
       const terms = normalizedQuestion.replace(/[؟?!،,؛;:.]/g,' ').split(/\s+/).filter(w=>w.length>=2&&!stop.has(w)&&!(pageMatch&&/^\d+$/.test(w)));
-      const where = isAdmin ? '' : ' AND owner_user_id=?';
+      const where = isAdmin ? '' : ' AND (owner_user_id=? OR local_broker_id=?)';
       const nameWhere = terms.length ? ' AND '+terms.map(()=>'('+dariSqlName('name')+' LIKE ? COLLATE NOCASE OR phone LIKE ? COLLATE NOCASE)').join(' AND ') : '';
       const rows = await db.getAllAsync<{name:string;phone:string|null;address:string|null;due_date:string|null}>(
         'SELECT name,phone,address,due_date FROM customers WHERE 1=1'+where+nameWhere+' ORDER BY name LIMIT 50 OFFSET ?',
-        ...(isAdmin?[]:[currentUserId||'']),...terms.flatMap(w=>['%'+w+'%','%'+w+'%']),pageOffset
+        ...(isAdmin?[]:[currentUserId||'',assignedBrokerId||0]),...terms.flatMap(w=>['%'+w+'%','%'+w+'%']),pageOffset
       );
       return rows.length ? 'DIRECT_RESULT:صفحه '+pageNumber+' فهرست مشتریان مجاز (۵۰ مورد در هر صفحه). '+(rows.length===50?'برای ادامه، همین پرسش را با «صفحه '+(pageNumber+1)+'» تکرار کن.':'این آخرین صفحهٔ موجود است.')+' '+JSON.stringify(rows) : pageNumber>1?'در این صفحه مشتری دیگری نیست؛ صفحهٔ قبلی را بررسی کن.':'مشتری مطابق عبارت جستجو در فهرست مجاز پیدا نشد.';
     }
