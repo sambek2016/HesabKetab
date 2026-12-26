@@ -3,13 +3,13 @@
     "name": "حساب کتاب",
     "slug": "hesab-ketab-rn",
     "owner": "sambeks-team",
-    "version": "1.0.87",
+    "version": "1.0.89",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
       "package": "com.example.hesabketab.rn",
-      "versionCode": 89,
+      "versionCode": 91,
       "adaptiveIcon": {
         "backgroundColor": "#061a48",
         "foregroundImage": "./assets/icon.png"
@@ -17,8 +17,10 @@
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
-      ]
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       [
@@ -34,7 +36,21 @@
           "faceIDPermission": "اجازه دهید حساب کتاب از احراز هویت برای بازکردن قفل استفاده کند."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "llama.rn",
+        {
+          "forceCxx20": true,
+          "enableOpenCL": true
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "اجازه دهید حساب‌کتاب برای تبدیل گفتار فارسی به متن از میکروفون استفاده کند.",
+          "recordAudioAndroid": true
+        }
+      ]
     ],
     "icon": "./assets/icon.png",
     "extra": {

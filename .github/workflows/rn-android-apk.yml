@@ -1,6 +1,16 @@
 name: Build React Native Android APK
 
 on:
+  push:
+    branches: [feature/offline-ai-assistant]
+    paths:
+      - '.github/workflows/rn-android-apk.yml'
+      - 'app-rn/app.json'
+      - 'app-rn/package.json'
+      - 'app-rn/react-native.config.js'
+      - 'app-rn/OfflineAssistantScreen.tsx'
+      - 'app-rn/App.tsx'
+      - 'app-rn/diagnose-autolinking.js'
   workflow_dispatch:
 
 permissions:
@@ -13,7 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: react-native-port
+          ref: ${{ github.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -30,6 +40,12 @@ jobs:
         working-directory: app-rn
         run: npm install --no-audit --no-fund
 
+      - name: TypeScript and accounting tests
+        working-directory: app-rn
+        run: |
+          npx tsc --noEmit --pretty false
+          npm test
+
       - name: Generate Android icon
         run: |
           sudo apt-get update
@@ -41,6 +57,29 @@ jobs:
         env:
           CI: "1"
         run: npx expo prebuild --platform android --clean
+
+      - name: Diagnose Expo Android autolinking
+        working-directory: app-rn
+        run: |
+          set -o pipefail
+          npx expo-modules-autolinking resolve --platform android --json > /tmp/expo-autolinking.json || {
+            cat /tmp/expo-autolinking.json
+            exit 1
+          }
+          node - <<'NODE'
+          const data = require('/tmp/expo-autolinking.json');
+          for (const [index, module] of (data.modules || []).entries()) {
+            console.log(JSON.stringify({
+              index,
+              packageName: module.packageName,
+              packageVersion: module.packageVersion,
+              projects: (module.projects || []).map(project => ({
+                name: project.name,
+                publication: project.publication
+              }))
+            }, null, 2));
+          }
+          NODE
 
       - name: Build release APK
         working-directory: app-rn/android
@@ -54,4 +93,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# APK rebuild trigger: 2026-12-18 20:24 Afghanistan time
+# APK rebuild trigger: avoid loading the optional ReactNativeFS peer from the STT JS entry
