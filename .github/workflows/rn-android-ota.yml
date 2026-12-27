@@ -12,6 +12,7 @@ on:
       - feature/offline-ai-assistant
     paths:
       - ".github/workflows/rn-android-ota.yml"
+      - "app-rn/App.tsx"
 
 permissions:
   contents: read
