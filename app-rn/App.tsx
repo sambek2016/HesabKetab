@@ -4398,7 +4398,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      // مشتری گیرنده در مقصد با مبلغ پرداختی مقصد حساب می‌شود.
      await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,paymentCurrency,payout,'مبلغ حواله دریافتی (مقصد)',date);
     }
-    if(direction==='OUTGOING'&&brokerId>0&&n>0) await tx.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,-n,'حواله ارسالی به صراف',date);
+    if(direction==='OUTGOING'&&brokerId>0&&payout>0) await tx.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,paymentCurrency,payout,'حواله ارسالی به صراف',date);
     
 
    });
@@ -4506,11 +4506,6 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const alreadyCredited=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description='کارمزد صراف حواله ارسالی' LIMIT 1",r.id);
     if(commissionBrokerId>0&&!alreadyCredited)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',commissionBrokerId,r.id,r.broker_fee_currency_code||r.currency_code,Number(r.broker_fee),'کارمزد صراف حواله ارسالی',r.date);
    }
-   if(status==='PAID'&&r.direction==='OUTGOING'){
-    const settlementBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
-    const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله ارسالی به گیرنده%' LIMIT 1",r.id);
-    if(settlementBrokerId>0&&!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',settlementBrokerId,r.id,r.currency_code,r.amount>0?r.amount:r.payment_amount,'پرداخت حواله ارسالی به گیرنده',r.date);
-   }
    if(status==='PAID'&&r.direction==='INCOMING'){
     const settlementBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
     const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
@@ -4524,7 +4519,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.currency_code,-r.amount,'مبلغ حواله ارسالی',r.date);
      if(r.fee>0)await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date);
     }else if(r.direction==='INCOMING'&&r.receiver_customer_id>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.receiver_customer_id,r.id,r.payment_currency_code||r.currency_code,r.payment_amount>0?r.payment_amount:r.amount,'مبلغ حواله دریافتی (مقصد)',r.date);
-    if(r.direction==='OUTGOING'&&r.broker_id>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.currency_code,-r.amount,'حواله ارسالی به صراف',r.date);
+    if(r.direction==='OUTGOING'&&r.broker_id>0&&(r.payment_amount||r.amount)>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.payment_currency_code||r.currency_code,r.payment_amount||r.amount,'حواله ارسالی به صراف',r.date);
 
    }
   });
@@ -4586,8 +4581,12 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     // Keep shared party snapshots unchanged so the employee app retains its original payer.
     await db.runAsync('UPDATE remittances SET forwarded_broker_id=? WHERE id=?',forwardTarget,r.id);
     await db.runAsync('INSERT OR REPLACE INTO manager_remittance_overrides(remittance_id,payer_broker_id,payer_broker_name,updated_at) VALUES(?,?,?,?)',r.id,forwardTarget,target.name,new Date().toISOString());
-    // Forwarding changes ownership only; it must never change broker balance.
-    // A forwarding commission is stored now but remains excluded while the remittance is pending.
+    // Forwarding posts the payable to the manager's broker account immediately.
+    // The server balance RPC reverses the sign for the broker's own cash view.
+    const destinationAmount=Number(r.payment_amount||r.amount||0);
+    const destinationCurrency=r.payment_currency_code||r.currency_code;
+    if(destinationAmount>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,destinationCurrency,destinationAmount,'حواله ارسالی به صراف',r.date);
+    // Forwarding commission remains separate and is counted only after payment.
     if(commission>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,forwardFeeCurrency,-commission,'کارمزد صراف حواله پاس‌شده به '+target.name,r.date);
 
    });
