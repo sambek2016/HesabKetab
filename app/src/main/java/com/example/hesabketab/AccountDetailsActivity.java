@@ -90,9 +90,55 @@ public class AccountDetailsActivity extends BaseActivity {
     private void loadHistory(){
         history.removeAllViews();
         if("broker".equals(type)){
-            String sql="SELECT date,description,currency_code,amount,'حواله' kind FROM broker_ledger WHERE broker_id=? UNION ALL SELECT date,description,currency_code,amount,'دریافت/پرداخت' FROM broker_payment_ledger WHERE broker_id=? UNION ALL SELECT date,description,currency_code,amount,'معامله ارز' FROM broker_exchange_ledger WHERE broker_id=? ORDER BY date DESC";
-            try(Cursor c=db.getReadableDatabase().rawQuery(sql,new String[]{""+accountId,""+accountId,""+accountId})){
+            String sql="SELECT date,description,currency_code,amount,'حواله' kind FROM broker_ledger WHERE broker_id=? UNION ALL SELECT date,description,currency_code,amount,'معامله ارز' FROM broker_exchange_ledger WHERE broker_id=? ORDER BY date DESC";
+            try(Cursor c=db.getReadableDatabase().rawQuery(sql,new String[]{""+accountId,""+accountId})){
                 while(c.moveToNext())addHistory(c.getString(0)+"\n"+c.getString(4)+" — "+c.getString(1)+"\n"+String.format(Locale.US,"%,.2f",c.getDouble(3))+" "+c.getString(2));
+            }
+            try (Cursor p = db.getBrokerCustomerPayments(accountId)) {
+                while (p.moveToNext()) {
+                    long paymentId = p.getLong(p.getColumnIndexOrThrow("id"));
+                    String paymentType = "RECEIVE".equals(p.getString(p.getColumnIndexOrThrow("type")))
+                            ? "دریافت از مشتری" : "پرداخت به مشتری";
+                    String customerName = p.getString(p.getColumnIndexOrThrow("customer_name"));
+                    String currency = p.getString(p.getColumnIndexOrThrow("currency_code"));
+                    String date = p.getString(p.getColumnIndexOrThrow("date"));
+                    String note = p.getString(p.getColumnIndexOrThrow("note"));
+                    double amount = p.getDouble(p.getColumnIndexOrThrow("amount"));
+                    boolean deleted = p.getInt(p.getColumnIndexOrThrow("is_deleted")) == 1;
+
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    card.setBackgroundColor(CARD_DARK);
+                    String detailsText = date + "\n" + paymentType +
+                            "\nمشتری: " + (customerName == null ? "—" : customerName) +
+                            "\nمبلغ: " + String.format(Locale.US, "%,.2f", amount) + " " + currency +
+                            (note == null || note.trim().isEmpty() ? "" : "\nتوضیحات: " + note) +
+                            (deleted ? "\nوضعیت: حذف‌شده؛ سابقه محفوظ است" : "");
+                    card.addView(text(detailsText, 15));
+
+                    if (!deleted) {
+                        Button delete = new Button(this);
+                        delete.setText("حذف از حساب با حفظ سابقه");
+                        card.addView(delete);
+                        delete.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                                .setTitle("تأیید حذف")
+                                .setMessage("این دریافت/پرداخت از بیلانس خارج می‌شود؛ اما سابقه آن باقی می‌ماند. ادامه می‌دهید؟")
+                                .setNegativeButton("انصراف", null)
+                                .setPositiveButton("تأیید حذف", (dialog, which) -> {
+                                    if (db.softDeleteBrokerPayment(paymentId, accountId)) {
+                                        Toast.makeText(this, "معامله حذف شد و سابقه آن محفوظ ماند", Toast.LENGTH_SHORT).show();
+                                        refreshBalance();
+                                        loadHistory();
+                                    } else {
+                                        Toast.makeText(this, "حذف انجام نشد", Toast.LENGTH_SHORT).show();
+                                    }
+                                }).show());
+                    }
+                    LinearLayout.LayoutParams paymentParams = new LinearLayout.LayoutParams(-1, -2);
+                    paymentParams.setMargins(0, dp(5), 0, dp(5));
+                    history.addView(card, paymentParams);
+                }
             }
         }else{
             try(Cursor c=db.getCustomerLedger(accountId)){
