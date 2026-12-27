@@ -4,7 +4,12 @@ name: Build HesabKetab APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/broker-payment-soft-delete ]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
   workflow_dispatch:
 
 jobs:
