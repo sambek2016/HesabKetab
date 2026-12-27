@@ -50,9 +50,10 @@ jobs:
         working-directory: app-rn
         run: npx expo config --type public
 
-      - name: Publish update to production channel
+      - name: Publish Android update to production channel
         working-directory: app-rn
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           OTA_MESSAGE: ${{ inputs.message }}
-        run: npx eas-cli@latest update --channel production --message "$OTA_MESSAGE" --non-interactive
+          CI: "1"
+        run: npx eas-cli@latest update --channel production --platform android --message "$OTA_MESSAGE"
