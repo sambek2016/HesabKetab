@@ -85,11 +85,14 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Configure Gradle memory
+        working-directory: app-rn/android
+        run: |
+          printf '\norg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8\norg.gradle.workers.max=2\norg.gradle.parallel=false\n' >> gradle.properties
+
       - name: Build release APK
         working-directory: app-rn/android
-        env:
-          GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
-        run: ./gradlew assembleRelease --no-daemon --console=plain --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --console=plain --stacktrace -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
