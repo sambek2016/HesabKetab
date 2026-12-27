@@ -538,7 +538,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
                 "COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) " +
-                "FROM payments WHERE currency_code=?),0) + " +
+                "FROM payments WHERE currency_code=? AND COALESCE(is_deleted,0)=0),0) + " +
                 "COALESCE((SELECT SUM(CASE WHEN ?='AFN' THEN " +
                 "CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END " +
                 "ELSE CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END END) " +
