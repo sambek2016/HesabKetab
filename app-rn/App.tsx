@@ -3787,6 +3787,29 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
   setCustomerPaymentEdit({id:p.id,type:p.type,amount:String(p.amount),currency_code:p.currency_code,date:p.date,note:p.note||''});
   setSelectedEntry(null);
  };
+ const deleteCustomerPayment=(entry:CustomerEntry)=>{
+  if(isEmployee||!selected||entry.source!=='دریافت/پرداخت')return;
+  const paymentId=entry.id-300000000;
+  Alert.alert('حذف دریافت/پرداخت','آیا این دریافت یا پرداخت از حساب همین مشتری حذف شود؟ این عمل قابل برگشت نیست.',[
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف',style:'destructive',onPress:async()=>{
+    setCustomerPaymentSaving(true);
+    try{
+     const payment=await db.getFirstAsync<{id:number}>('SELECT id FROM payments WHERE id=? AND customer_id=?',paymentId,selected.id);
+     if(!payment){Alert.alert('رکورد پیدا نشد','این دریافت یا پرداخت قبلاً حذف شده است.');return;}
+     await db.withTransactionAsync(async()=>{
+      await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',paymentId);
+      await db.runAsync('DELETE FROM payments WHERE id=? AND customer_id=?',paymentId,selected.id);
+     });
+     setSelectedEntry(null);
+     await load();
+     await loadEntries(selected.id);
+     if(syncNow){try{await syncNow();}catch(e:any){Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور انجام نشد؛ با اتصال اینترنت همگام‌سازی کنید. '+(e?.message||''));}}
+    }catch(e:any){Alert.alert('خطا','حذف دریافت/پرداخت ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+    finally{setCustomerPaymentSaving(false);}
+   }}
+  ]);
+ };
  const saveCustomerPaymentEdit=async()=>{
   if(isEmployee||!selected||!customerPaymentEdit||customerPaymentSaving)return;
   const n=Number(customerPaymentEdit.amount.replace(/,/g,''));
@@ -3859,7 +3882,7 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
   {!selected&&(!isEmployee||customerScope==='mine')&&<FAB icon="plus" label="مشتری جدید" style={styles.fab} color="#fff" onPress={()=>setAddOpen(true)}/>} 
   <Portal>
    <Dialog visible={transferOpen&&!isEmployee} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتقال بین دو مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>حساب مبدأ</Text><View style={styles.currencyChoices}>{customers.map(x=><Chip key={'cf'+x.id} selected={transferFrom===x.id} onPress={()=>setTransferFrom(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>حساب مقصد</Text><View style={styles.currencyChoices}>{customers.filter(x=>x.id!==transferFrom).map(x=><Chip key={'ct'+x.id} selected={transferTo===x.id} onPress={()=>setTransferTo(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(x=><Chip key={x} selected={transferCurrency===x} onPress={()=>setTransferCurrency(x)}>{x}</Chip>)}</View><TextInput mode="outlined" label="مبلغ انتقال" value={transferAmount} onChangeText={setTransferAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="یادداشت (اختیاری)" value={transferNote} onChangeText={setTransferNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setTransferOpen(false)} disabled={transferSaving}>انصراف</Button><Button mode="contained" onPress={saveCustomerTransfer} loading={transferSaving} disabled={transferSaving}>ثبت انتقال</Button></Dialog.Actions></Dialog>
-   <Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.source}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>مانده پس از گردش: {selectedEntry?money(selectedEntry.balance_after)+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت: {selectedEntry?(selectedEntry.amount<0?'مشتری بدهکار است':'ما بدهکار هستیم'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions>{!isEmployee&&selectedEntry?.source==='دستی'&&<Button onPress={()=>selectedEntry&&openManualCustomerEntryEdit(selectedEntry)}>ویرایش</Button>}{!isEmployee&&selectedEntry?.source==='دریافت/پرداخت'&&<Button onPress={()=>selectedEntry&&openCustomerPaymentEdit(selectedEntry)}>ویرایش</Button>}<Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog>
+   <Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.source}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>مانده پس از گردش: {selectedEntry?money(selectedEntry.balance_after)+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت: {selectedEntry?(selectedEntry.amount<0?'مشتری بدهکار است':'ما بدهکار هستیم'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions>{!isEmployee&&selectedEntry?.source==='دستی'&&<Button onPress={()=>selectedEntry&&openManualCustomerEntryEdit(selectedEntry)}>ویرایش</Button>}{!isEmployee&&selectedEntry?.source==='دریافت/پرداخت'&&<><Button textColor="#D9534F" onPress={()=>selectedEntry&&deleteCustomerPayment(selectedEntry)} disabled={customerPaymentSaving}>حذف</Button><Button onPress={()=>selectedEntry&&openCustomerPaymentEdit(selectedEntry)}>ویرایش</Button></>}<Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog>
 
    <Dialog visible={customerPaymentEdit!==null} onDismiss={()=>!customerPaymentSaving&&setCustomerPaymentEdit(null)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>ویرایش دریافت/پرداخت مشتری</Dialog.Title>
