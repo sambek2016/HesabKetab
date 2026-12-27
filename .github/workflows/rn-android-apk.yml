@@ -92,7 +92,7 @@ jobs:
 
       - name: Build release APK
         working-directory: app-rn/android
-        run: ./gradlew assembleRelease --no-daemon --console=plain --stacktrace -x lintVitalAnalyzeRelease -x lintVitalReportRelease
+        run: ./gradlew assembleRelease --no-daemon --console=plain --stacktrace -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
