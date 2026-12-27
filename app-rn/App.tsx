@@ -1477,7 +1477,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let eligible=rows;
     if(profile.role==='employee'){
      if(['customers','expenses'].includes(table)){
-      eligible=rows.filter(row=>row.owner_user_id===session.user.id);
+      eligible=rows.filter(row=>row.owner_user_id===session.user.id||(table==='customers'&&!!profile.assigned_broker_uuid&&String(row.broker_uuid||'')===String(profile.assigned_broker_uuid)));
      }else if(['customer_manual_ledger','customer_ledger','payments'].includes(table)){
       eligible=[];
       for(const ledgerRow of rows){
