@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 15;
+    private static final int DATABASE_VERSION = 16;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -361,6 +361,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         if (oldVersion < 15) {
             createAuditLog(db);
+        }
+
+        if (oldVersion < 16) {
+            // Rebuild remittance-linked broker entries to correct old signs and
+            // remove duplicate rows created by repeated PAID status updates.
+            db.delete("broker_ledger", "remittance_id IN (SELECT id FROM remittances)", null);
+            db.execSQL(
+                    "INSERT INTO broker_ledger " +
+                            "(broker_id,remittance_id,currency_code,amount,description,date) " +
+                            "SELECT broker_id,id,currency_code," +
+                            "CASE WHEN direction='OUTGOING' THEN amount ELSE -amount END," +
+                            "CASE WHEN direction='OUTGOING' THEN 'حواله ارسالی به صراف' " +
+                            "ELSE 'پرداخت حواله دریافتی به گیرنده' END,date " +
+                            "FROM remittances WHERE status='PAID' AND broker_id>0");
         }
     }
 
@@ -801,6 +815,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     private void applyRemittanceToBrokerLedger(SQLiteDatabase db, long remittanceId) {
+        // Replace any prior entry so repeated PAID updates never duplicate the balance.
+        db.delete("broker_ledger", "remittance_id=?",
+                new String[]{String.valueOf(remittanceId)});
+
         Cursor c = db.rawQuery(
                 "SELECT broker_id,direction,status,amount,currency_code,date " +
                         "FROM remittances WHERE id=?",
@@ -820,7 +838,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             v.put("broker_id", brokerId);
             v.put("remittance_id", remittanceId);
             v.put("currency_code", currency);
-            v.put("amount", -amount);
+            // Outgoing remittances increase the payer broker's balance;
+            // incoming remittances decrease it.
+            v.put("amount", "OUTGOING".equals(direction) ? amount : -amount);
             v.put("description", "OUTGOING".equals(direction)
                     ? "حواله ارسالی به صراف" : "پرداخت حواله دریافتی به گیرنده");
             v.put("date", date);
@@ -1020,10 +1040,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         new String[]{String.valueOf(id)});
                 db.delete("broker_ledger", "remittance_id=?",
                         new String[]{String.valueOf(id)});
-            } else if ("CANCELLED".equals(oldStatus)) {
-                applyRemittanceToLedger(db, id);
-                applyRemittanceToBrokerLedger(db, id);
-            } else if ("PAID".equals(status)) {
+            } else {
+                if ("CANCELLED".equals(oldStatus)) {
+                    applyRemittanceToLedger(db, id);
+                }
+                // Rebuild this remittance's broker entry for every status change.
+                // The helper inserts only when the current status is PAID.
                 applyRemittanceToBrokerLedger(db, id);
             }
 
