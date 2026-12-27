@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 16;
+    private static final int DATABASE_VERSION = 17;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -70,6 +70,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "amount REAL NOT NULL," +
                 "currency_code TEXT NOT NULL DEFAULT 'AFN'," +
                 "broker_id INTEGER DEFAULT 0," +
+                "is_deleted INTEGER NOT NULL DEFAULT 0," +
+                "deleted_at TEXT," +
+                "deleted_by_broker_id INTEGER DEFAULT 0," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
                 "FOREIGN KEY(customer_id) REFERENCES customers(id)," +
@@ -376,6 +379,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                             "ELSE 'پرداخت حواله دریافتی به گیرنده' END,date " +
                             "FROM remittances WHERE status='PAID' AND broker_id>0");
         }
+
+        if (oldVersion < 17) {
+            if (!hasColumn(db, "payments", "is_deleted")) {
+                db.execSQL("ALTER TABLE payments ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0");
+            }
+            if (!hasColumn(db, "payments", "deleted_at")) {
+                db.execSQL("ALTER TABLE payments ADD COLUMN deleted_at TEXT");
+            }
+            if (!hasColumn(db, "payments", "deleted_by_broker_id")) {
+                db.execSQL("ALTER TABLE payments ADD COLUMN deleted_by_broker_id INTEGER DEFAULT 0");
+            }
+        }
     }
 
     public long addCustomer(String name, String phone, String address) {
@@ -460,7 +475,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public Cursor getFinancialReport(String datePattern) {
         return getReadableDatabase().rawQuery(
                 "SELECT CASE WHEN type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END AS category," +
-                "currency_code,amount,date FROM payments WHERE date LIKE ? " +
+                "currency_code,amount,date FROM payments WHERE date LIKE ? AND COALESCE(is_deleted,0)=0 " +
                 "UNION ALL " +
                 "SELECT CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END," +
                 "currency_code,foreign_amount,date FROM exchange_transactions WHERE date LIKE ? " +
@@ -477,7 +492,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "SUM(income)-SUM(expense) AS net FROM (" +
                 "SELECT currency_code, CASE WHEN type='RECEIVE' THEN amount ELSE 0 END AS income, " +
                 "CASE WHEN type='PAY' THEN amount ELSE 0 END AS expense " +
-                "FROM payments WHERE date LIKE ? AND COALESCE(broker_id,0)=0 " +
+                "FROM payments WHERE date LIKE ? AND COALESCE(broker_id,0)=0 AND COALESCE(is_deleted,0)=0 " +
                 "AND customer_id IS NULL " +
                 "UNION ALL " +
                 "SELECT fee_currency_code AS currency_code, fee AS income, 0 AS expense " +
@@ -1090,7 +1105,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "SELECT " +
                 "COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=?),0) + " +
                 "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(amount) FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?),0)",
+                "COALESCE((SELECT SUM(l.amount) FROM broker_payment_ledger l JOIN payments p ON p.id=l.payment_id " +
+                "WHERE l.broker_id=? AND l.currency_code=? AND COALESCE(p.is_deleted,0)=0),0)",
                 new String[]{String.valueOf(brokerId), currencyCode,
                         String.valueOf(brokerId), currencyCode,
                         String.valueOf(brokerId), currencyCode});
@@ -1146,6 +1162,36 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
+    public boolean softDeleteBrokerPayment(long paymentId, long brokerId) {
+        if (paymentId <= 0 || brokerId <= 0) return false;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues values = new ContentValues();
+            values.put("is_deleted", 1);
+            values.put("deleted_at", new java.text.SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss", Locale.US).format(new java.util.Date()));
+            values.put("deleted_by_broker_id", brokerId);
+            int changed = db.update("payments", values,
+                    "id=? AND broker_id=? AND COALESCE(is_deleted,0)=0",
+                    new String[]{String.valueOf(paymentId), String.valueOf(brokerId)});
+            if (changed <= 0) return false;
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public Cursor getBrokerCustomerPayments(long brokerId) {
+        return getReadableDatabase().rawQuery(
+                "SELECT p.id,p.type,p.amount,p.currency_code,p.date,p.note,p.is_deleted," +
+                        "p.deleted_at,c.name AS customer_name " +
+                        "FROM payments p LEFT JOIN customers c ON c.id=p.customer_id " +
+                        "WHERE p.broker_id=? ORDER BY p.id DESC",
+                new String[]{String.valueOf(brokerId)});
+    }
+
     public Cursor getAllCustomers() {
         return getReadableDatabase().rawQuery(
                 "SELECT * FROM customers ORDER BY id DESC", null);
@@ -1159,7 +1205,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "ELSE foreign_amount END) FROM exchange_transactions " +
                         "WHERE customer_id=? AND currency_code=?),0) + " +
                 "COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN -amount ELSE amount END) " +
-                        "FROM payments WHERE customer_id=? AND currency_code=?),0)",
+                        "FROM payments WHERE customer_id=? AND currency_code=? AND COALESCE(is_deleted,0)=0),0)",
                 new String[]{String.valueOf(customerId), currencyCode,
                         String.valueOf(customerId), currencyCode,
                         String.valueOf(customerId), currencyCode});
@@ -1193,7 +1239,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "SELECT id,customer_id,0 AS remittance_id,currency_code," +
                 "CASE WHEN type='RECEIVE' THEN -amount ELSE amount END AS amount," +
                 "CASE WHEN type='RECEIVE' THEN 'دریافت پول از مشتری' ELSE 'پرداخت پول به مشتری' END AS description," +
-                "date FROM payments WHERE customer_id=? " +
+                "date FROM payments WHERE customer_id=? AND COALESCE(is_deleted,0)=0 " +
                 "ORDER BY date DESC,id DESC",
                 new String[]{String.valueOf(customerId), String.valueOf(customerId),
                         String.valueOf(customerId)});
