@@ -4398,7 +4398,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      // مشتری گیرنده در مقصد با مبلغ پرداختی مقصد حساب می‌شود.
      await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,paymentCurrency,payout,'مبلغ حواله دریافتی (مقصد)',date);
     }
-    if(direction==='OUTGOING'&&brokerId>0&&payout>0) await tx.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,paymentCurrency,payout,'حواله ارسالی به صراف',date);
+    if(direction==='OUTGOING'&&brokerId>0&&n>0){const brokerLedgerAmount=senderPartyType==='CENTER'?(payout>0?payout:n):-n;const brokerLedgerCurrency=senderPartyType==='CENTER'?paymentCurrency:sourceCurrency;await tx.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,brokerLedgerCurrency,brokerLedgerAmount,'حواله ارسالی به صراف',date);}
     
 
    });
@@ -4519,7 +4519,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.currency_code,-r.amount,'مبلغ حواله ارسالی',r.date);
      if(r.fee>0)await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date);
     }else if(r.direction==='INCOMING'&&r.receiver_customer_id>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.receiver_customer_id,r.id,r.payment_currency_code||r.currency_code,r.payment_amount>0?r.payment_amount:r.amount,'مبلغ حواله دریافتی (مقصد)',r.date);
-    if(r.direction==='OUTGOING'&&r.broker_id>0&&(r.payment_amount||r.amount)>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.payment_currency_code||r.currency_code,r.payment_amount||r.amount,'حواله ارسالی به صراف',r.date);
+    if(r.direction==='OUTGOING'&&r.broker_id>0&&(r.payment_amount||r.amount)>0){const brokerLedgerAmount=r.sender_party_type==='CENTER'?(r.payment_amount||r.amount):-(r.amount||r.payment_amount);const brokerLedgerCurrency=r.sender_party_type==='CENTER'?(r.payment_currency_code||r.currency_code):r.currency_code;await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,brokerLedgerCurrency,brokerLedgerAmount,'حواله ارسالی به صراف',r.date);}
 
    }
   });
