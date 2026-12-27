@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 17;
+    private static final int DATABASE_VERSION = 18;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -184,6 +184,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_broker_ledger " +
                 "ON broker_ledger(broker_id, currency_code)");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_broker_ledger_remittance_unique " +
+                "ON broker_ledger(remittance_id)");
     }
 
     private void createBrokerExchangeLedgerTable(SQLiteDatabase db) {
@@ -390,6 +392,23 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             if (!hasColumn(db, "payments", "deleted_by_broker_id")) {
                 db.execSQL("ALTER TABLE payments ADD COLUMN deleted_by_broker_id INTEGER DEFAULT 0");
             }
+        }
+
+        if (oldVersion < 18) {
+            // Rebuild the remittance ledger from the source of truth. This removes
+            // any duplicate broker entries for the same remittance while keeping
+            // exactly one balance impact for each PAID remittance.
+            db.delete("broker_ledger", null, null);
+            db.execSQL(
+                    "INSERT INTO broker_ledger " +
+                            "(broker_id,remittance_id,currency_code,amount,description,date) " +
+                            "SELECT broker_id,id,currency_code," +
+                            "CASE WHEN direction='OUTGOING' THEN amount ELSE -amount END," +
+                            "CASE WHEN direction='OUTGOING' THEN 'حواله ارسالی به صراف' " +
+                            "ELSE 'پرداخت حواله دریافتی به گیرنده' END,date " +
+                            "FROM remittances WHERE status='PAID' AND broker_id>0");
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_broker_ledger_remittance_unique " +
+                    "ON broker_ledger(remittance_id)");
         }
     }
 
