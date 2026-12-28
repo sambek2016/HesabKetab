@@ -1890,10 +1890,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(item.source_table==='customers')missingLinkedCustomerRecord=true;
       else throw new Error('رکورد مرکزی برای همگام‌سازی پیدا نشد.');
      }
-     if(remoteMeta?.created_by)recordCreator=remoteMeta.created_by;
-     if(item.source_table==='remittances'){
-      remoteRecordBrokerUuid=remoteMeta.broker_uuid??null;
-      remoteRecordBrokerId=remoteMeta.broker_id==null?null:Number(remoteMeta.broker_id);
+     if(remoteMeta){
+      if(remoteMeta.created_by)recordCreator=remoteMeta.created_by;
+      if(item.source_table==='remittances'){
+       remoteRecordBrokerUuid=remoteMeta.broker_uuid??null;
+       remoteRecordBrokerId=remoteMeta.broker_id==null?null:Number(remoteMeta.broker_id);
+      }
      }
     }
     if(profile.role==='employee'&&['customers','expenses'].includes(item.source_table))syncPayload.owner_user_id=session.user.id;
