@@ -96,3 +96,11 @@ test('counter-currency conversion follows the displayed rate convention for AFN 
  assert.equal(calculateCounterAmount(100,0.25,'USD','PKR'),400);
  assert.equal(calculateCounterAmount(700,0.25,'AFN','PKR'),2800);
 });
+
+
+test('broker payment ledger keeps receipts positive and payments negative',()=>{
+ const {calculateBrokerLedgerSignedAmount}=require('../.test-build/accounting.js');
+ assert.equal(calculateBrokerLedgerSignedAmount('RECEIVE',125),125);
+ assert.equal(calculateBrokerLedgerSignedAmount('PAY',125),-125);
+ assert.equal(calculateBrokerLedgerSignedAmount('PAY',-125),-125);
+});
