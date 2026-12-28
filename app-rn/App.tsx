@@ -5639,6 +5639,14 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN p.type='PAY' THEN ABS(l.amount) ELSE l.amount END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
     UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
    ) x ON x.broker_id=b.id WHERE (?=0 OR b.id=?) GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`,isEmployee?1:0,assignedBrokerId||0));
+   if(supabase){
+    const [adjustments,links]=await Promise.all([
+     supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today()),
+     db.getAllAsync<{local_broker_id:number;broker_uuid:string}>('SELECT local_broker_id,broker_uuid FROM canonical_broker_links UNION SELECT local_broker_id,broker_uuid FROM broker_directory_cache WHERE local_broker_id IS NOT NULL')
+    ]);
+    if(adjustments.error)throw adjustments.error;
+    setBrokerRows(prev=>{const next=prev.map(row=>({...row}));for(const adjustment of adjustments.data||[]){const link=links.find(x=>String(x.broker_uuid)===String(adjustment.broker_uuid));if(!link)continue;const row=next.find(x=>x.id===Number(link.local_broker_id)&&x.currency_code===adjustment.currency_code);if(row)row.balance+=Number(adjustment.difference)||0;else next.push({id:Number(link.local_broker_id),name:'',currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});}return next;});
+   }
   } finally {setLoading(false);}
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
