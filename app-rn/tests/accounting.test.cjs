@@ -81,10 +81,10 @@ test('successful upload, pull and merge complete normally',async()=>{
 });
 
 
-test('daily close carries previous counted cash forward, not the unreconciled book total',()=>{
+test('daily close uses current book balance and does not carry prior physical difference forward',()=>{
  const {calculateDailySystemClosing}=require('../.test-build/accounting.js');
- assert.equal(calculateDailySystemClosing(1300,1000,900),1200);
- assert.equal(calculateDailySystemClosing(1300,1000,1100),1400);
+ assert.equal(calculateDailySystemClosing(1300,1000,900),1300);
+ assert.equal(calculateDailySystemClosing(1300,1000,1100),1300);
  assert.equal(calculateDailySystemClosing(1300,null,null),1300);
 });
 
