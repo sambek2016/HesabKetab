@@ -5129,7 +5129,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
            <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
             <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>مشتری: {customers.find(x=>x.id===customerId)?.name||'انتخاب نشده'}</Text>
-            <Button compact onPress={()=>setCustomerListOpen(v=>!v)}>{customerListOpen?'بستن فهرست':'انتخاب مشتری'}</Button>
+            <Button compact disabled={brokerId!==null} onPress={()=>{setBrokerListOpen(false);setCustomerListOpen(v=>!v);}}>{customerListOpen?'بستن فهرست':'انتخاب مشتری'}</Button>
            </View>
            {customerListOpen&&<ScrollView style={{maxHeight:145,marginTop:8}} nestedScrollEnabled><View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
             <Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setCustomerListOpen(false);}}>بدون مشتری</Chip>
@@ -5139,7 +5139,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
            <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
             <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>صراف: {brokers.find(x=>x.id===brokerId)?.name||'انتخاب نشده'}</Text>
-            <Button compact onPress={()=>setBrokerListOpen(v=>!v)}>{brokerListOpen?'بستن فهرست':'انتخاب صراف'}</Button>
+            <Button compact disabled={customerId!==null} onPress={()=>{setCustomerListOpen(false);setBrokerListOpen(v=>!v);}}>{brokerListOpen?'بستن فهرست':'انتخاب صراف'}</Button>
            </View>
            {brokerListOpen&&<ScrollView style={{maxHeight:145,marginTop:8}} nestedScrollEnabled><View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
             <Chip selected={brokerId===null} onPress={()=>{setBrokerId(null);setBrokerListOpen(false);}}>بدون صراف</Chip>
