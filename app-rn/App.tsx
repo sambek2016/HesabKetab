@@ -1878,7 +1878,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let recordCreator=row.created_by_user_id||session.user.id;
     let remoteRecordBrokerUuid:string|null|undefined;
     let remoteRecordBrokerId:number|null|undefined;
-    let missingLinkedCustomerRecord=false;
+    // A legacy customer may have a local sync link whose remote_id was never stored.
+    // Treat that stale link as a new central insert, preserving its composite identity.
+    let missingLinkedCustomerRecord=profile.role==='employee'&&item.source_table==='customers'&&!!link&&!link.remote_id;
     if(profile.role==='employee'&&link?.remote_id){
      const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by,broker_id,broker_uuid').eq('id',link.remote_id).maybeSingle();
      if(remoteMetaError)throw remoteMetaError;
