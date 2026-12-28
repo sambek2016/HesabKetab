@@ -5645,7 +5645,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      db.getAllAsync<{local_broker_id:number;broker_uuid:string}>('SELECT local_broker_id,broker_uuid FROM canonical_broker_links UNION SELECT local_broker_id,broker_uuid FROM broker_directory_cache WHERE local_broker_id IS NOT NULL')
     ]);
     if(adjustments.error)throw adjustments.error;
-    setBrokerRows(prev=>{const next=prev.map(row=>({...row}));for(const adjustment of adjustments.data||[]){const link=links.find(x=>String(x.broker_uuid)===String(adjustment.broker_uuid));if(!link)continue;const row=next.find(x=>x.id===Number(link.local_broker_id)&&x.currency_code===adjustment.currency_code);if(row)row.balance+=Number(adjustment.difference)||0;else next.push({id:Number(link.local_broker_id),name:'',currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});}return next;});
+    const brokerNames=await db.getAllAsync<{id:number;name:string}>(`SELECT id,name FROM brokers UNION SELECT local_broker_id id,name FROM broker_directory_cache WHERE local_broker_id IS NOT NULL`);
+    setBrokerRows(prev=>{const next=prev.map(row=>({...row}));for(const adjustment of adjustments.data||[]){const link=links.find(x=>String(x.broker_uuid)===String(adjustment.broker_uuid));if(!link)continue;const brokerId=Number(link.local_broker_id);const row=next.find(x=>x.id===brokerId&&x.currency_code===adjustment.currency_code);if(row)row.balance+=Number(adjustment.difference)||0;else next.push({id:brokerId,name:brokerNames.find(x=>x.id===brokerId)?.name||'صراف',currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});}return next;});
    }
   } finally {setLoading(false);}
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
