@@ -1878,11 +1878,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let recordCreator=row.created_by_user_id||session.user.id;
     let remoteRecordBrokerUuid:string|null|undefined;
     let remoteRecordBrokerId:number|null|undefined;
+    let missingLinkedCustomerRecord=false;
     if(profile.role==='employee'&&link?.remote_id){
      const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by,broker_id,broker_uuid').eq('id',link.remote_id).maybeSingle();
      if(remoteMetaError)throw remoteMetaError;
-     if(!remoteMeta)throw new Error('رکورد مرکزی برای همگام‌سازی پیدا نشد.');
-     if(remoteMeta.created_by)recordCreator=remoteMeta.created_by;
+     if(!remoteMeta){
+      // A legacy customer can retain a local sync link after its central row was removed.
+      // Recreate only that customer using its existing composite sync identity.
+      if(item.source_table==='customers')missingLinkedCustomerRecord=true;
+      else throw new Error('رکورد مرکزی برای همگام‌سازی پیدا نشد.');
+     }
+     if(remoteMeta?.created_by)recordCreator=remoteMeta.created_by;
      if(item.source_table==='remittances'){
       remoteRecordBrokerUuid=remoteMeta.broker_uuid??null;
       remoteRecordBrokerId=remoteMeta.broker_id==null?null:Number(remoteMeta.broker_id);
@@ -1935,7 +1941,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let saveError:any=null;
     let savedRemoteLocalId=record.local_id;
     let savedOriginDeviceId=record.origin_device_id;
-    if(profile.role==='employee'&&link){
+    if(profile.role==='employee'&&link&&!missingLinkedCustomerRecord){
      // ON CONFLICT still fires BEFORE INSERT triggers. Updating an existing row
      // directly is required for employee payment/cancellation identity guards.
      const result=await supabase.from('financial_records').update(record)
