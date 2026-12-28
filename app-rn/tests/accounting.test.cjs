@@ -98,9 +98,9 @@ test('counter-currency conversion follows the displayed rate convention for AFN 
 });
 
 
-test('broker payment ledger keeps receipts positive and payments negative',()=>{
+test('broker account ledger keeps payments positive and receipts negative',()=>{
  const {calculateBrokerLedgerSignedAmount}=require('../.test-build/accounting.js');
- assert.equal(calculateBrokerLedgerSignedAmount('RECEIVE',125),125);
- assert.equal(calculateBrokerLedgerSignedAmount('PAY',125),-125);
- assert.equal(calculateBrokerLedgerSignedAmount('PAY',-125),-125);
+ assert.equal(calculateBrokerLedgerSignedAmount('RECEIVE',125),-125);
+ assert.equal(calculateBrokerLedgerSignedAmount('PAY',125),125);
+ assert.equal(calculateBrokerLedgerSignedAmount('PAY',-125),125);
 });
