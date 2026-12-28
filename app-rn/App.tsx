@@ -5556,7 +5556,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     setPendingRemittances(ownPending);setPendingRemittancesError('');
     for(const code of currencies){
      const row=await db.getFirstAsync<BalanceLine>(`SELECT
-      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND COALESCE(broker_id,0)<=0),0)
+      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND (type='RECEIVE' OR COALESCE(broker_id,0)<=0)),0)
       + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
