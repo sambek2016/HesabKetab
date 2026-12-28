@@ -4014,6 +4014,15 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
      if(localId===undefined)return;
      (grouped[localId]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
     });
+    const adjustments=await supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today());
+    if(adjustments.error)throw adjustments.error;
+    for(const adjustment of adjustments.data||[]){
+     const localId=localIdByUuid[String(adjustment.broker_uuid)];
+     if(localId===undefined)continue;
+     const row=(grouped[localId]||[]).find(x=>x.currency_code===adjustment.currency_code);
+     if(row)row.balance+=Number(adjustment.difference)||0;
+     else (grouped[localId]??=[]).push({currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});
+    }
     setBalances(grouped);
     setBalanceError('');
     return;
@@ -4037,6 +4046,16 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     const link=links.find(item=>String(item.broker_uuid)===String(row.broker_uuid));
     if(!link)continue;
     (serverBalances[Number(link.local_broker_id)]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
+   }
+   const adjustments=await supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today());
+   if(adjustments.error)throw adjustments.error;
+   for(const adjustment of adjustments.data||[]){
+    const link=links.find(item=>String(item.broker_uuid)===String(adjustment.broker_uuid));
+    if(!link)continue;
+    const list=serverBalances[Number(link.local_broker_id)]??(serverBalances[Number(link.local_broker_id)]=[]);
+    const row=list.find(x=>x.currency_code===adjustment.currency_code);
+    if(row)row.balance+=Number(adjustment.difference)||0;
+    else list.push({currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});
    }
    setBalances({...grouped,...serverBalances});
    setBalanceError('');
