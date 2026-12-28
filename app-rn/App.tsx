@@ -4338,8 +4338,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(error)throw new Error('آپلود عکس در سرور ناموفق بود: '+error.message);
   return path;
  };
- const deletePaidRemittance=async(r:Remittance)=>{
-  if(isEmployee||deleteRemittanceBusy||r.status!=='PAID')return;
+ const deleteRemittance=async(r:Remittance)=>{
+  if(isEmployee||deleteRemittanceBusy||!['PAID','CANCELLED'].includes(r.status))return;
   if(!supabase||!currentUserId){Alert.alert('اتصال لازم است','برای حذف کامل حواله، ورود مدیر و اتصال به سرور ضروری است.');return;}
   setDeleteRemittanceBusy(true);
   let storageWarning='';
@@ -4349,7 +4349,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     String(r.id)
    );
    if(!link?.remote_id)throw new Error('شناسهٔ مرکزی حواله پیدا نشد؛ ابتدا همگام‌سازی را انجام دهید.');
-   const {data:deleted,error:deleteError}=await supabase.rpc('admin_delete_paid_remittance',{p_record_id:link.remote_id});
+   const deleteRpc=r.status==='CANCELLED'?'admin_delete_cancelled_remittance':'admin_delete_paid_remittance';
+   const {data:deleted,error:deleteError}=await supabase.rpc(deleteRpc,{p_record_id:link.remote_id});
    if(deleteError)throw new Error(deleteError.message||'حذف در سرور ناموفق بود.');
    if(!deleted?.deleted)throw new Error('سرور حذف حواله را تأیید نکرد.');
 
@@ -4395,11 +4396,12 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    try{await load();}catch{}
   }finally{setDeleteRemittanceBusy(false);}
  };
- const confirmDeletePaidRemittance=(r:Remittance)=>{
-  if(isEmployee||r.status!=='PAID'||deleteRemittanceBusy)return;
-  Alert.alert('حذف کامل حواله پرداخت‌شده','این کار حواله، گردش مشتری و صراف، تاریخچهٔ مرتبط و عکس‌های آن را حذف می‌کند. فقط شناسهٔ فنی همگام‌سازی باقی می‌ماند. ادامه می‌دهید؟',[
+ const confirmDeleteRemittance=(r:Remittance)=>{
+  if(isEmployee||!['PAID','CANCELLED'].includes(r.status)||deleteRemittanceBusy)return;
+  const statusName=r.status==='CANCELLED'?'لغوشده':'پرداخت‌شده';
+  Alert.alert('حذف کامل حواله '+statusName,'این کار حواله، گردش مشتری و صراف، تاریخچهٔ مرتبط و عکس‌های آن را حذف می‌کند. فقط شناسهٔ فنی همگام‌سازی باقی می‌ماند. ادامه می‌دهید؟',[ 
    {text:'انصراف',style:'cancel'},
-   {text:'حذف کامل',style:'destructive',onPress:()=>void deletePaidRemittance(r)}
+   {text:'حذف کامل',style:'destructive',onPress:()=>void deleteRemittance(r)}
   ]);
  };
  const refreshFromServer=async()=>{
@@ -4788,7 +4790,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      {selectedRemittance&&viewDirection(selectedRemittance)==='INCOMING'&&selectedRemittance?.status==='PENDING'&&<View style={{flexDirection:'row-reverse',gap:6,flexWrap:'wrap',marginTop:8}}><Button compact icon="camera" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'camera')}>عکس تذکره با کمره</Button><Button compact icon="image-plus" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'gallery')}>انتخاب عکس تذکره</Button></View>}
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&!isEmployee&&selectedRemittance.status==='PAID'&&<Button textColor="#FF8A80" disabled={deleteRemittanceBusy} loading={deleteRemittanceBusy} onPress={()=>confirmDeletePaidRemittance(selectedRemittance)} icon="delete">حذف کامل</Button>}{selectedRemittance&&employeeCanPay(selectedRemittance)&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+target.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&!isEmployee&&['PAID','CANCELLED'].includes(selectedRemittance.status)&&<Button textColor="#FF8A80" disabled={deleteRemittanceBusy} loading={deleteRemittanceBusy} onPress={()=>confirmDeleteRemittance(selectedRemittance)} icon="delete">حذف کامل</Button>}{selectedRemittance&&employeeCanPay(selectedRemittance)&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+target.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
    <Dialog visible={paymentReceiptTarget!==null} onDismiss={()=>!paymentReceiptBusy&&setPaymentReceiptTarget(null)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>عکس رسید پرداخت</Dialog.Title>
