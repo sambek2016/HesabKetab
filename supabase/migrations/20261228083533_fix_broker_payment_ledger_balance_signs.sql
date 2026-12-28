@@ -77,7 +77,7 @@ begin
       and coalesce(r.payload->>'currency_code','') <> ''
     union all
     select r.broker_uuid, r.payload->>'currency_code',
-           case when coalesce(p.payload->>'type', case when r.payload->>'description' like 'پرداخت پول%' then 'PAY' else 'RECEIVE' end) = 'PAY'
+           case when coalesce(p.payload->>'type', case when r.payload->>'description' like 'پرداخت پول%' then 'PAY' else 'RECEIVE' end) = 'RECEIVE'
                 then abs(coalesce(nullif(r.payload->>'amount','')::numeric, 0))
                 else -abs(coalesce(nullif(r.payload->>'amount','')::numeric, 0)) end
     from records r
@@ -144,7 +144,7 @@ begin
       and coalesce(nullif(r.payload->>'payment_amount','')::numeric,0) > 0
     union all
     select r.broker_uuid, r.payload->>'currency_code',
-           case when r.payload->>'type' = 'PAY'
+           case when r.payload->>'type' = 'RECEIVE'
                 then abs(coalesce(nullif(r.payload->>'amount','')::numeric, 0))
                 else -abs(coalesce(nullif(r.payload->>'amount','')::numeric, 0)) end
     from records r
