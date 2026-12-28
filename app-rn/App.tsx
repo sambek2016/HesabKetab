@@ -4059,6 +4059,13 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     if(!link)continue;
     (serverBalances[Number(link.local_broker_id)]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
    }
+   const exchangeCorrections=await db.getAllAsync<{broker_id:number;currency_code:string;delta:number}>(`SELECT l.broker_id,l.currency_code,SUM(CASE WHEN t.id IS NULL THEN 0 WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount)-l.amount WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount)-l.amount ELSE -l.amount END) delta FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id GROUP BY l.broker_id,l.currency_code`);
+   for(const correction of exchangeCorrections){
+    const list=serverBalances[correction.broker_id]??(serverBalances[correction.broker_id]=[]);
+    const row=list.find(x=>x.currency_code===correction.currency_code);
+    if(row)row.balance+=Number(correction.delta)||0;
+    else if(Math.abs(Number(correction.delta)||0)>0.000001)list.push({currency_code:correction.currency_code,balance:Number(correction.delta)||0});
+   }
    const adjustments=await supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today());
    if(adjustments.error)throw adjustments.error;
    for(const adjustment of adjustments.data||[]){
