@@ -1,6 +1,3 @@
--- Include broker opening balances in server-side broker balance aggregates.
--- No financial transaction rows are modified.
--- Exclude non-final remittance ledger rows and restrict employee callers to their assigned broker.
 CREATE OR REPLACE FUNCTION public.get_broker_cash_balances()
  RETURNS TABLE(broker_uuid uuid, currency_code text, amount numeric)
  LANGUAGE plpgsql
@@ -43,17 +40,17 @@ begin
     select fr.source_table, fr.broker_uuid, fr.origin_device_id, fr.payload
     from public.financial_records fr
     where fr.deleted_at is null
-      and fr.source_table in ('broker_ledger','broker_exchange_ledger','broker_payment_ledger','remittances','payments')
+      and fr.source_table in ('broker_ledger','broker_exchange_ledger','broker_payment_ledger','remittances','payments','expenses')
   ),
   entries as (
     select r.broker_uuid, r.payload->>'currency_code' as currency_code,
            coalesce(nullif(r.payload->>'amount','')::numeric, 0) as amount
     from records r
-    where r.source_table = 'broker_ledger' and r.broker_uuid is not null
+    where r.source_table = 'broker_ledger' and r.broker_uuid is not null and coalesce(r.payload->>'description','') not like 'حواله پاس‌شده به صراف%'
+      and coalesce(r.payload->>'description','') not like 'حواله ارسالی به صراف%'
       and coalesce(r.payload->>'currency_code','') <> ''
-      -- A remittance-linked ledger row is counted only when its parent remittance
-      -- can be matched by both local id and originating device. This prevents
-      -- local-id collisions and orphaned sync rows from changing broker cash.
+      and coalesce(r.payload->>'description','') not like 'پرداخت حواله ارسالی به گیرنده%'
+      and coalesce(r.payload->>'description','') not like 'پرداخت حواله دریافتی به گیرنده%'
       and (
         coalesce(r.payload->>'remittance_id','') = ''
         or exists (
@@ -65,7 +62,13 @@ begin
             and linked_r.payload->>'status' = 'PAID'
         )
       )
-      and not exists (select 1 from records pending_r where pending_r.source_table='remittances' and pending_r.payload->>'status' IN ('PENDING','CANCELLED') and pending_r.payload->>'id'=r.payload->>'remittance_id' and coalesce(r.payload#>>'{_sync_refs,remittance_id,origin_device_id}',r.origin_device_id::text)=pending_r.origin_device_id::text)
+      and not exists (
+        select 1 from records pending_r
+        where pending_r.source_table='remittances'
+          and pending_r.payload->>'status' IN ('PENDING','CANCELLED')
+          and pending_r.payload->>'id'=r.payload->>'remittance_id'
+          and coalesce(r.payload#>>'{_sync_refs,remittance_id,origin_device_id}',r.origin_device_id::text)=pending_r.origin_device_id::text
+      )
     union all
     select r.broker_uuid, r.payload->>'currency_code',
            coalesce(nullif(r.payload->>'amount','')::numeric, 0)
@@ -89,14 +92,15 @@ begin
            case when coalesce(nullif(r.payload->>'amount','')::numeric, 0) > 0
                 then r.payload->>'currency_code' else r.payload->>'payment_currency_code' end,
            case when r.payload->>'direction' = 'OUTGOING'
-                then -case when coalesce(nullif(r.payload->>'amount','')::numeric, 0) > 0
+                then case when coalesce(nullif(r.payload->>'amount','')::numeric, 0) > 0
                            then coalesce(nullif(r.payload->>'amount','')::numeric, 0)
                            else coalesce(nullif(r.payload->>'payment_amount','')::numeric, 0) end
-                else case when coalesce(nullif(r.payload->>'amount','')::numeric, 0) > 0
+                else -case when coalesce(nullif(r.payload->>'amount','')::numeric, 0) > 0
                           then coalesce(nullif(r.payload->>'amount','')::numeric, 0)
                           else coalesce(nullif(r.payload->>'payment_amount','')::numeric, 0) end end
     from records r
     where r.source_table = 'remittances' and coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid) is not null
+      and coalesce(r.payload->>'forwarded_broker_uuid','') = ''
       and coalesce(r.payload->>'status','') = 'PAID'
       and coalesce(nullif(r.payload->>'broker_id','')::numeric, 0) > 0
       and (
@@ -104,17 +108,45 @@ begin
         or
         (r.payload->>'direction' = 'INCOMING' and r.payload->>'sender_party_type' = 'BROKER')
       )
+      and not (r.payload->>'direction' = 'OUTGOING' and r.payload->>'payer_party_type' = 'BROKER')
       and not exists (
         select 1 from records l
         where l.source_table = 'broker_ledger' and l.broker_uuid = coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid)
-          and l.payload->>'remittance_id' = r.payload->>'id'
+          and l.payload->>'remittance_id' = r.payload->>'id' and coalesce(l.payload->>'description','') not like 'حواله پاس‌شده به صراف%' and coalesce(l.payload->>'description','') not like 'کارمزد صراف حواله پاس‌شده%'
           and coalesce(l.payload#>>'{_sync_refs,remittance_id,origin_device_id}', l.origin_device_id::text) = r.origin_device_id::text
       )
     union all
+    select coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid),
+           r.payload->>'payment_currency_code',
+           case when v_role = 'admin'
+                then coalesce(nullif(r.payload->>'payment_amount','')::numeric,0)
+                else -coalesce(nullif(r.payload->>'payment_amount','')::numeric,0) end
+    from records r
+    where r.source_table = 'remittances'
+      and coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid) is not null
+      and coalesce(r.payload->>'forwarded_broker_uuid','') <> ''
+      and coalesce(r.payload->>'status','') in ('PENDING','PAID')
+      and coalesce(r.payload->>'payment_currency_code','') <> ''
+      and coalesce(nullif(r.payload->>'payment_amount','')::numeric,0) > 0
+    union all
+    select coalesce(nullif(r.payload->>'forwarded_broker_uuid','')::uuid,r.broker_uuid),
+           r.payload->>'payment_currency_code',
+           case when v_role = 'admin'
+                then coalesce(nullif(r.payload->>'payment_amount','')::numeric,0)
+                else -coalesce(nullif(r.payload->>'payment_amount','')::numeric,0) end
+    from records r
+    where r.source_table = 'remittances'
+      and coalesce(r.payload->>'forwarded_broker_uuid','') = ''
+      and r.payload->>'direction' = 'OUTGOING'
+      and r.payload->>'payer_party_type' = 'BROKER'
+      and coalesce(r.payload->>'status','') in ('PENDING','PAID')
+      and coalesce(r.payload->>'payment_currency_code','') <> ''
+      and coalesce(nullif(r.payload->>'payment_amount','')::numeric,0) > 0
+    union all
     select r.broker_uuid, r.payload->>'currency_code',
-           case when r.payload->>'type' = 'RECEIVE'
-                then -coalesce(nullif(r.payload->>'amount','')::numeric, 0)
-                else coalesce(nullif(r.payload->>'amount','')::numeric, 0) end
+           case when r.payload->>'type' = 'PAY'
+                then abs(coalesce(nullif(r.payload->>'amount','')::numeric, 0))
+                else -abs(coalesce(nullif(r.payload->>'amount','')::numeric, 0)) end
     from records r
     where r.source_table = 'payments' and r.broker_uuid is not null
       and coalesce(nullif(r.payload->>'broker_id','')::numeric, 0) > 0
@@ -126,6 +158,12 @@ begin
           and coalesce(l.payload#>>'{_sync_refs,payment_id,origin_device_id}', l.origin_device_id::text) = r.origin_device_id::text
       )
     union all
+    select r.broker_uuid, r.payload->>'currency_code',
+           -abs(coalesce(nullif(r.payload->>'amount','')::numeric, 0))
+    from records r
+    where r.source_table = 'expenses' and r.broker_uuid is not null
+      and coalesce(r.payload->>'currency_code','') <> ''
+    union all
     select o.broker_uuid, o.currency_code, o.opening_balance
     from public.daily_cash_openings o
     where o.scope_type = 'broker' and o.broker_uuid is not null
@@ -133,13 +171,8 @@ begin
   select e.broker_uuid, e.currency_code, sum(e.amount)
   from entries e
   where coalesce(e.currency_code,'') <> ''
-    and (v_role = 'admin' or e.broker_uuid = v_assigned_broker)
+    
   group by e.broker_uuid, e.currency_code
   order by e.broker_uuid, e.currency_code;
 end;
 $function$
-;
-
-revoke all on function public.get_broker_cash_balances() from public;
-revoke all on function public.get_broker_cash_balances() from anon;
-grant execute on function public.get_broker_cash_balances() to authenticated;
