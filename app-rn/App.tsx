@@ -4877,6 +4877,7 @@ type ExchangeParty = { id: number; name: string };
 
 function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
+  const syncNow = useContext(CloudSyncContext);
   const [rates, setRates] = useState<ExchangeRate[]>([]);
   const [trades, setTrades] = useState<ExchangeTrade[]>([]);
   const [selectedTrade, setSelectedTrade] = useState<ExchangeTrade|null>(null);
@@ -4964,6 +4965,28 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     const linkedBroker = await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',t.id);
     setEditTradeId(t.id);setEditTradeDate(t.date||null); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setCounterCurrency(t.counter_currency_code||'AFN'); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(linkedBroker ? null : t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
   };
+  const deleteTrade = (trade:ExchangeTrade) => {
+    if(isEmployee||saving)return;
+    Alert.alert('حذف کامل معامله','آیا این '+(trade.direction==='BUY'?'خرید':'فروش')+' ارز به‌طور کامل حذف شود؟ موجودی‌ها و گردش صراف مرتبط نیز اصلاح می‌شوند. این عمل قابل برگشت نیست.',[
+      {text:'انصراف',style:'cancel'},
+      {text:'حذف کامل',style:'destructive',onPress:async()=>{
+        setSaving(true);
+        try{
+          await db.withTransactionAsync(async()=>{
+            await db.runAsync('DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?',trade.id);
+            await db.runAsync('DELETE FROM exchange_transactions WHERE id=?',trade.id);
+          });
+          setSelectedTrade(null);
+          await load();
+          if(syncNow){
+            try{const synced=await syncNow();if(!synced)Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور کامل نشد؛ پس از اتصال اینترنت دوباره همگام‌سازی کنید.');}
+            catch(e:any){Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور انجام نشد؛ پس از اتصال دوباره همگام‌سازی کنید. '+(e?.message||''));}
+          }
+        }catch(e:any){Alert.alert('خطا','حذف کامل معامله انجام نشد: '+(e?.message||'خطای نامشخص'));}
+        finally{setSaving(false);}
+      }}
+    ]);
+  };
   const saveTrade = async () => {
     if(isEmployee && (!assignedBrokerId || (brokerId!==null&&brokerId!==assignedBrokerId) || (brokerId===null&&customerId===null))) { Alert.alert('حساب معامله مشخص نیست','برای ثبت معامله، مشتری خودتان یا صراف تعیین‌شده را انتخاب کنید.'); return; }
     if(customerId!==null&&brokerId!==null){Alert.alert('حساب نامعتبر','یک معامله را فقط به یک مشتری یا یک صراف وصل کنید.');return;}
@@ -5037,7 +5060,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           {!!selectedTrade?.broker_name&&<Text style={styles.customerMeta}>صراف: {selectedTrade.broker_name}</Text>}
           <Text style={styles.customerMeta}>یادداشت: {selectedTrade?.note||'ندارد'}</Text>
         </Dialog.Content>
-        <Dialog.Actions><Button onPress={()=>setSelectedTrade(null)}>بستن</Button>{!isEmployee&&<Button mode="contained" onPress={()=>{const t=selectedTrade;if(t){setSelectedTrade(null);startEditTrade(t);}}}>ویرایش</Button>}</Dialog.Actions>
+        <Dialog.Actions><Button onPress={()=>setSelectedTrade(null)}>بستن</Button>{!isEmployee&&<><Button textColor="#FF9B9B" onPress={()=>selectedTrade&&deleteTrade(selectedTrade)} disabled={saving}>حذف کامل</Button><Button mode="contained" onPress={()=>{const t=selectedTrade;if(t){setSelectedTrade(null);startEditTrade(t);}}}>ویرایش</Button></>}</Dialog.Actions>
       </Dialog>
       <Dialog visible={rateOpen&&!isEmployee} onDismiss={()=>setRateOpen(false)} style={styles.dialog}>
         <Dialog.Title style={styles.dialogTitle}>ثبت یا ویرایش نرخ ارز</Dialog.Title>
