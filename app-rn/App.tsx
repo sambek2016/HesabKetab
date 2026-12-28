@@ -5518,7 +5518,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;
    const item=Array.isArray(data)?data.find((x:any)=>x.currency_code===closingCurrency):null;
    if(!item)throw new Error('موجودی فعلی این ارز از صفحه بیلانس دریافت نشد.');
-   return Number(item.amount)||0;
+   const adjustments=await supabase.from('daily_cash_closings').select('difference').eq('scope_type','center').is('broker_uuid',null).eq('currency_code',closingCurrency).lt('close_date',closingDate);
+   if(adjustments.error)throw adjustments.error;
+   return (Number(item.amount)||0)+(adjustments.data||[]).reduce((sum:any,x:any)=>sum+(Number(x.difference)||0),0);
   }
   const openingQuery=supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type','broker').eq('currency_code',closingCurrency);
   const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);
@@ -5531,8 +5533,10 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    UNION ALL SELECT amount FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
    UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END amount FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
   ) AS balance_rows`,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency);
-  return openingBase+Number(row?.amount||0);
- },[db,closingCurrency]);
+  const adjustments=await supabase.from('daily_cash_closings').select('difference').eq('scope_type','broker').eq('broker_uuid',link.broker_uuid).eq('currency_code',closingCurrency).lt('close_date',closingDate);
+  if(adjustments.error)throw adjustments.error;
+  return openingBase+Number(row?.amount||0)+(adjustments.data||[]).reduce((sum:any,x:any)=>sum+(Number(x.difference)||0),0);
+ },[db,closingCurrency,closingDate]);
 
  const load=useCallback(async()=>{
   setLoading(true);
@@ -5565,6 +5569,11 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      cashRows.push({currency_code:code,amount:row?.amount||0});
     }
    }
+   if(supabase){
+    const adjustmentRows=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','center').is('broker_uuid',null).lte('close_date',today());
+    if(adjustmentRows.error)throw adjustmentRows.error;
+    for(const row of adjustmentRows.data||[]){const target=cashRows.find(x=>x.currency_code===row.currency_code);if(target)target.amount+=Number(row.difference)||0;}
+   }
    setCash(cashRows);
    if(isEmployee){
     setPersonalCashError('');
@@ -5581,6 +5590,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       const remote=brokerRows.find((item:any)=>item.currency_code===code);
       return {currency_code:code,amount:remote?Number(remote.amount)||0:0};
      });
+     const personalAdjustments=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','broker').eq('broker_uuid',linked.broker_uuid).lte('close_date',today());
+     if(personalAdjustments.error)throw personalAdjustments.error;
+     for(const adjustment of personalAdjustments.data||[]){const target=personalRows.find(x=>x.currency_code===adjustment.currency_code);if(target)target.amount+=Number(adjustment.difference)||0;}
      setPersonalCash(personalRows);
      const brokerExpenseTotals=await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses WHERE broker_uuid=? OR (owner_user_id=? AND broker_uuid IS NULL) GROUP BY currency_code ORDER BY currency_code',linked.broker_uuid,currentUserId||'');
      setBrokerExpenseRows(brokerExpenseTotals);
