@@ -5702,6 +5702,22 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   }catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
   finally{setTransferSaving(false);}
  };
+ const shareSelectedBalance=async(format:'text'|'pdf'|'excel')=>{
+  if(!selectedBalance)return;
+  const title='گزارش بیلانس '+selectedBalance.name;
+  const rows=[['تاریخ','شرح','مبلغ','ارز'],...balanceDetails.map(item=>[item.date,item.description||'گردش حساب',String(item.amount),item.currency_code]),['','','مانده: '+selectedBalance.balance,selectedBalance.currency_code]];
+  const fileBase='balance-'+safeExportName(selectedBalance.name)+'-'+selectedBalance.currency_code;
+  try{
+   if(format==='text'){
+    const lines=[title,'مانده: '+money(selectedBalance.balance)+' '+currencyFa(selectedBalance.currency_code),'','گردش حساب:',...balanceDetails.map(item=>dateBoth(item.date)+' | '+(item.description||'گردش حساب')+' | '+money(item.amount)+' '+currencyFa(item.currency_code))];
+    await Share.share({title,message:lines.join('\n')});
+   }else if(format==='pdf'){
+    await exportPdf(title,rows,fileBase);
+   }else{
+    await exportExcel(title,rows,fileBase);
+   }
+  }catch(error:any){Alert.alert('خطا در آماده‌سازی گزارش',error?.message||'گزارش آماده نشد.');}
+ };
  const openBalanceDetail=async(kind:'customer'|'broker'|'center',id:number,currency:string,name:string,balance:number)=>{
   setSelectedBalance({name,currency_code:currency,balance});setBalanceDetails([]);setBalanceDetailsError('');
   try{
@@ -5923,7 +5939,17 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      </View>)}
     </ScrollView>
    </Dialog.Content>
-   <Dialog.Actions><Button onPress={()=>setSelectedBalance(null)}>بستن</Button></Dialog.Actions>
+   <Dialog.Actions>
+    {!isEmployee&&<View style={{width:'100%',gap:8}}>
+     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
+      <Button compact mode="outlined" icon="share-variant" onPress={()=>shareSelectedBalance('text')}>ارسال متنی</Button>
+      <Button compact mode="outlined" icon="file-pdf-box" onPress={()=>shareSelectedBalance('pdf')}>PDF</Button>
+      <Button compact mode="outlined" icon="file-excel" onPress={()=>shareSelectedBalance('excel')}>اکسل</Button>
+     </View>
+     <Button onPress={()=>setSelectedBalance(null)}>بستن</Button>
+    </View>}
+    {isEmployee&&<Button onPress={()=>setSelectedBalance(null)}>بستن</Button>}
+   </Dialog.Actions>
   </Dialog>
   <Dialog visible={transferOpen} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}>
    <Dialog.Title style={styles.dialogTitle}>انتقال بین حساب‌ها</Dialog.Title>
