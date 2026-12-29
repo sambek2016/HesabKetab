@@ -5520,6 +5520,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [brokerRowsExpanded,setBrokerRowsExpanded]=useState(false);
  const [selectedBalance,setSelectedBalance]=useState<{name:string;currency_code:string;balance:number}|null>(null);
  const [balanceDetails,setBalanceDetails]=useState<{date:string;description:string|null;amount:number;currency_code:string}[]>([]);
+ const [balanceDetailsError,setBalanceDetailsError]=useState('');
  const [transferOpen,setTransferOpen]=useState(false);
  const [transferKind,setTransferKind]=useState<'customer'|'broker'>('customer');
  const [transferParties,setTransferParties]=useState<{id:number;name:string}[]>([]);
@@ -5702,7 +5703,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   finally{setTransferSaving(false);}
  };
  const openBalanceDetail=async(kind:'customer'|'broker'|'center',id:number,currency:string,name:string,balance:number)=>{
-  setSelectedBalance({name,currency_code:currency,balance});
+  setSelectedBalance({name,currency_code:currency,balance});setBalanceDetails([]);setBalanceDetailsError('');
+  try{
   if(kind==='customer'){
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM customer_ledger WHERE customer_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM customer_manual_ledger WHERE customer_id=? AND currency_code=?
@@ -5723,6 +5725,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی (قدیمی)' ELSE 'حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
     ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency));
   }
+  }catch(e){setBalanceDetailsError(e instanceof Error?e.message:'دریافت جزئیات گردش ناموفق بود.');}
  };
  const loadClosing=useCallback(async()=>{
   if(!supabase)return;
@@ -5913,7 +5916,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    <Dialog.Content>
     <Text style={styles.customerMeta}>مانده: {selectedBalance?money(selectedBalance.balance)+' '+currencyFa(selectedBalance.currency_code):''}</Text>
     <ScrollView style={{maxHeight:340}}>
-     {balanceDetails.length===0?<Text style={styles.customerMeta}>جزئیاتی برای نمایش وجود ندارد.</Text>:balanceDetails.map((x,i)=><View key={i} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
+     {balanceDetailsError?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{balanceDetailsError}</Text>:balanceDetails.length===0?<Text style={styles.customerMeta}>جزئیاتی برای نمایش وجود ندارد.</Text>:balanceDetails.map((x,i)=><View key={i} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
       <Text style={styles.customerName}>{x.description||'گردش حساب'}</Text>
       <Text style={styles.customerMeta}>{dateBoth(x.date)} • {currencyFa(x.currency_code)}</Text>
       <Text style={{color:x.amount<0?'#FF9B9B':'#70DDB6',textAlign:'right'}}>{money(x.amount)} {currencyFa(x.currency_code)}</Text>
