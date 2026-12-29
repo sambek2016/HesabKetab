@@ -2482,6 +2482,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{syncPassLock.current=false;setSyncBusy(false);}
  };
+ const syncNowRef=useRef(syncNow);
+ syncNowRef.current=syncNow;
+ const stableSyncNow=useCallback(()=>syncNowRef.current(),[]);
  useEffect(()=>{
   if(!profile)return;
   let active=true;
@@ -2515,12 +2518,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   {!!deviceMessage&&<Text style={{color:deviceState==='error'?'#FF9B9B':colors.muted,textAlign:'center',lineHeight:24}}>{deviceMessage}</Text>}
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
- return <CloudSyncContext.Provider value={syncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
+ return <CloudSyncContext.Provider value={stableSyncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   {offlineMode&&<View style={{backgroundColor:'#7A4B13',paddingHorizontal:14,paddingVertical:8,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:'#FFFFFF',fontSize:12,flex:1}}>حالت آفلاین؛ اطلاعات محلی فعال است. {pendingCount>0?'تغییرات در صف ارسال: '+pendingCount:''}</Text><Button compact textColor="#FFFFFF" onPress={()=>{void syncNow();}}>تلاش برای اتصال</Button></View>}
   {!!syncMessage&&!syncBusy&&<View style={{backgroundColor:'#8B2525',paddingHorizontal:14,paddingVertical:8}}><Text style={{color:'#FFFFFF',fontSize:12,textAlign:'right',lineHeight:20}}>{syncMessage}</Text><Button compact textColor="#FFFFFF" onPress={()=>setSyncMessage('')}>بستن</Button></View>}
   <View style={{flex:1,minWidth:0}}>{children}</View>
  </View></AuthActionsContext.Provider></CloudSyncContext.Provider>;
 }
+
+const MemoAppShell=React.memo(AppShell);
 
 function Root() {
   const [fontsLoaded] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold });
@@ -2538,7 +2543,7 @@ function Root() {
      <PaperProvider theme={theme}>
       <SQLiteProvider databaseName="hesab-ketab-rn.db" onInit={initializeDatabase}>
        <StatusBar style={mode==='dark'?'light':'dark'} backgroundColor={colors.background} />
-       <SecurityGate><AuthGate><AppShell /></AuthGate></SecurityGate>
+       <SecurityGate><AuthGate><MemoAppShell /></AuthGate></SecurityGate>
       </SQLiteProvider>
      </PaperProvider>
     </AppearanceContext.Provider>
