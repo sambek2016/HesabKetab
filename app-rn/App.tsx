@@ -5718,6 +5718,36 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    }
   }catch(error:any){Alert.alert('خطا در آماده‌سازی گزارش',error?.message||'گزارش آماده نشد.');}
  };
+ const shareAllBalances=async(format:'text'|'pdf'|'excel')=>{
+  const title='گزارش کامل بیلانس';
+  const rows:string[][]=[['نوع حساب','نام حساب','ارز','وضعیت','مانده']];
+  const lines:string[]=[title,''];
+  for(const code of currencies){
+   const value=total(cash,code);
+   const status=value<0?'کسری نقدینه':value>0?'موجودی نقد':'صفر';
+   rows.push(['نقدینه مدیر','مرکز',code,status,String(value)]);
+   lines.push('نقدینه مدیر • '+currencyFa(code)+': '+money(value)+' ('+status+')');
+  }
+  for(const item of customerRows){
+   const status=item.balance>0?'بدهی ما':item.balance<0?'طلب ما':'تسویه';
+   rows.push(['مشتری',item.name,item.currency_code,status,String(item.balance)]);
+   lines.push('مشتری • '+item.name+' • '+currencyFa(item.currency_code)+': '+money(Math.abs(item.balance))+' ('+status+')');
+  }
+  for(const item of brokerRows){
+   const status=item.balance>0?'بدهی ما':item.balance<0?'طلب ما':'تسویه';
+   rows.push(['صراف',item.name,item.currency_code,status,String(item.balance)]);
+   lines.push('صراف • '+item.name+' • '+currencyFa(item.currency_code)+': '+money(Math.abs(item.balance))+' ('+status+')');
+  }
+  try{
+   if(format==='text'){
+    await Share.share({title,message:lines.join('\\n')});
+   }else if(format==='pdf'){
+    await exportPdf(title,rows,'all-balances');
+   }else{
+    await exportExcel(title,rows,'all-balances');
+   }
+  }catch(error:any){Alert.alert('خطا در آماده‌سازی گزارش',error?.message||'گزارش آماده نشد.');}
+ };
  const openBalanceDetail=async(kind:'customer'|'broker'|'center',id:number,currency:string,name:string,balance:number)=>{
   setSelectedBalance({name,currency_code:currency,balance});setBalanceDetails([]);setBalanceDetailsError('');
   try{
@@ -5832,7 +5862,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/>{!isEmployee&&<Appbar.Action icon="share-variant" accessibilityLabel="اشتراک همه بیلانس‌ها" onPress={()=>Alert.alert("اشتراک همه بیلانس‌ها","فرمت گزارش را انتخاب کنید.",[{text:"متنی",onPress:()=>void shareAllBalances("text")},{text:"PDF",onPress:()=>void shareAllBalances("pdf")},{text:"اکسل",onPress:()=>void shareAllBalances("excel")},{text:"لغو",style:"cancel"}])} iconColor={colors.text}/>}<Appbar.Action icon="information-outline" accessibilityLabel="معلومات بیلانس" onPress={()=>Alert.alert("بیلانس و موجودی","این صفحه نقدینهٔ خالص مدیر و ماندهٔ حساب تمام مشتریان و صراف‌ها را به تفکیک ارز نشان می‌دهد. گزارش اشتراکی شامل هر سه بخش است.")} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    {isEmployee?<View style={{gap:12}}>
     {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
