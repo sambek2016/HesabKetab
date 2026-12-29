@@ -4729,7 +4729,8 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     const destinationCurrency=r.payment_currency_code||r.currency_code;
     if(destinationAmount>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,destinationCurrency,destinationAmount,'حواله ارسالی به صراف',r.date);
     // Forwarding commission remains separate and is counted only after payment.
-    if(commission>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,forwardFeeCurrency,-commission,'کارمزد صراف حواله پاس‌شده به '+target.name,r.date);
+    // Commission on a forwarded remittance belongs to the paying broker, so it increases the amount owed to that broker.
+    if(commission>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,forwardFeeCurrency,commission,'کارمزد صراف حواله پاس‌شده به '+target.name,r.date);
 
    });
    setForwardOpen(false);setForwardNote('');setForwardTarget(0);setForwardFee('0');setForwardFeeCurrency('');setSelectedRemittance(null);await load();
