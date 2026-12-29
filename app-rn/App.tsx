@@ -5995,9 +5995,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       <Button compact mode="outlined" icon="file-pdf-box" onPress={()=>shareSelectedBalance('pdf')}>PDF</Button>
       <Button compact mode="outlined" icon="file-excel" onPress={()=>shareSelectedBalance('excel')}>اکسل</Button>
      </View>
-     <Button onPress={()=>setSelectedBalance(null)}>بستن</Button>
+     <Button onPress={()=>setSelectedBalance(null)}>برگشت</Button>
     </View>}
-    {isEmployee&&<Button onPress={()=>setSelectedBalance(null)}>بستن</Button>}
+    {isEmployee&&<Button onPress={()=>setSelectedBalance(null)}>برگشت</Button>}
    </Dialog.Actions>
   </Dialog>
   <Dialog visible={transferOpen} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}>
