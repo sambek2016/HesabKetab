@@ -5740,7 +5740,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   }
   try{
    if(format==='text'){
-    await Share.share({title,message:lines.join('\\n')});
+    await Share.share({title,message:lines.join('\n')});
    }else if(format==='pdf'){
     await exportPdf(title,rows,'all-balances');
    }else{
