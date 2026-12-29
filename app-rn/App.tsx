@@ -5701,7 +5701,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   }catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
   finally{setTransferSaving(false);}
  };
- const openBalanceDetail=async(kind:'customer'|'broker',id:number,currency:string,name:string,balance:number)=>{
+ const openBalanceDetail=async(kind:'customer'|'broker'|'center',id:number,currency:string,name:string,balance:number)=>{
   setSelectedBalance({name,currency_code:currency,balance});
   if(kind==='customer'){
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM customer_ledger WHERE customer_id=? AND currency_code=?
@@ -5711,6 +5711,11 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (قدیمی)' ELSE 'مبلغ حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END FROM remittances r WHERE r.status<>'CANCELLED' AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
     UNION ALL SELECT r.date,'کارمزد حواله ارسالی (قدیمی)',-r.fee,r.fee_currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee_currency_code=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
     ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
+  }else if(kind==='center'){
+   if(!supabase)throw new Error('برای نمایش گردش نقد مدیر، اتصال سرور لازم است.');
+   const {data,error}=await supabase.rpc('get_center_cash_balance_details',{p_currency_code:currency});
+   if(error)throw error;
+   setBalanceDetails((Array.isArray(data)?data:[]).map((row:any)=>({date:String(row.date||''),description:String(row.description||''),amount:Number(row.amount)||0,currency_code:String(row.currency_code||currency)})));
   }else{
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger bl WHERE broker_id=? AND currency_code=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
     UNION ALL SELECT l.date,l.description,CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END,l.currency_code FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND l.currency_code=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
@@ -5828,7 +5833,8 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><DescriptionInfoButton title="بیلانس مدیر • نقدینهٔ خالص" description="بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند."/></View><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
     {managerBalanceExpanded&&<>
-    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:11,marginTop:4}}>برای دیدن معاملات تشکیل‌دهندهٔ بیلانس، روی ارز موردنظر بزنید.</Text>
+    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Card key={code} onPress={()=>openBalanceDetail('center',0,code,'نقد مدیر',v)} style={styles.balanceTile}><Card.Content><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Card.Content></Card>;})}</View></>}
    </Surface>}
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
