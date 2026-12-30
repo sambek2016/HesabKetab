@@ -4059,7 +4059,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount) WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount) ELSE 0 END FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id
     UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
     UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
-    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id>0 AND COALESCE(p.note,'') NOT LIKE 'گردش نقدی مشتری %' AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
+    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
    ) GROUP BY broker_id,currency_code`);
    const grouped:Record<number,BrokerBalance[]>={};
    rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
@@ -4105,7 +4105,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
    UNION ALL SELECT l.id+100000000,CASE WHEN t.id IS NULL THEN l.currency_code ELSE COALESCE(t.counter_currency_code,'AFN') END currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END amount,l.description,l.date,'' tracking_number,'معامله ارز' kind,CASE WHEN t.id IS NULL THEN '' ELSE (CASE WHEN t.direction='BUY' THEN 'خرید ' ELSE 'فروش ' END)||t.foreign_amount||' '||t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN') END extra FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
    UNION ALL SELECT l.id+200000000,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END,l.description,l.date,'' tracking_number,'دریافت/پرداخت' kind,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END||' • '||p.amount||' '||p.currency_code||' • '||COALESCE(p.note,'') extra FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
    UNION ALL SELECT r.id+300000000,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی' ELSE 'حواله دریافتی' END,r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=?)
-   UNION ALL SELECT p.id+400000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,p.date,'','پرداخت قدیمی',COALESCE(p.note,'') FROM payments p WHERE p.broker_id=? AND COALESCE(p.note,'') NOT LIKE 'گردش نقدی مشتری %' AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=?)
+   UNION ALL SELECT p.id+400000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,p.date,'','پرداخت قدیمی',COALESCE(p.note,'') FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=?)
   ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id);
  },[db,isEmployee]);
  useEffect(()=>{let active=true;const refreshData=async()=>{try{if(syncNow)await syncNow();}catch(e){console.warn('Broker screen cloud refresh failed',e);}if(active)await load();};void refreshData();const refresh=setInterval(()=>{if(AppState.currentState==='active')void load();},10000);return()=>{active=false;clearInterval(refresh);};},[load,syncNow]);
@@ -5212,7 +5212,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
     setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']:[])));
     if(isEmployee){
-      setCustomers(currentUserId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers WHERE owner_user_id=? ORDER BY name',currentUserId):[]);
+      setCustomers(currentUserId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers WHERE owner_user_id=? OR (? IS NOT NULL AND broker_uuid=?) OR (? IS NOT NULL AND local_broker_id=?) ORDER BY name',currentUserId,assignedBrokerUuid||null,assignedBrokerUuid||null,assignedBrokerId??null,assignedBrokerId??null):[]);
       setBrokers(assignedBrokerId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers WHERE id=? ORDER BY name',assignedBrokerId):[]);
     }else{
       setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
@@ -5226,23 +5226,48 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     if(isEmployee&&editingPaymentId!==null)return;
     const n=Number(amount.replace(/,/g,''));
     if (!Number.isFinite(n)||n<=0||saving) return;
-    if(customerId!==null&&brokerId>0){Alert.alert('حساب نامعتبر','یک گردش را فقط به یک مشتری یا یک صراف وصل کنید.');return;}
     if(isEmployee){
       if(!currentUserId||((customerId===null)&&(brokerId<=0))){Alert.alert('انتخاب حساب','برای ثبت گردش، حساب یکی از مشتریان خودتان یا حساب صراف تعیین‌شده را انتخاب کنید.');return;}
-      if(customerId!==null){const owned=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE id=? AND owner_user_id=?',customerId,currentUserId);if(!owned){Alert.alert('دسترسی غیرمجاز','فقط در حساب مشتریان متعلق به خودتان می‌توانید گردش ثبت کنید.');return;}}
-      if(brokerId>0&&(!assignedBrokerId||brokerId!==assignedBrokerId||!(await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE id=?',brokerId)))){Alert.alert('دسترسی غیرمجاز','فقط در حساب صراف تعیین‌شده برای شما می‌توانید گردش ثبت کنید.');return;}
+      if(customerId!==null){const owned=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE id=? AND (owner_user_id=? OR (? IS NOT NULL AND broker_uuid=?) OR (? IS NOT NULL AND local_broker_id=?))',customerId,currentUserId,assignedBrokerUuid||null,assignedBrokerUuid||null,assignedBrokerId??null,assignedBrokerId??null);if(!owned){Alert.alert('دسترسی غیرمجاز','فقط در حساب مشتریان متعلق به خودتان می‌توانید گردش ثبت کنید.');return;}}
     }
     if(!isValidLocalDate(date)){Alert.alert('تاریخ نامعتبر','تاریخ را به شکل درست YYYY-MM-DD وارد کنید.');return;}
     setSaving(true);
     try {
+      let effectiveBrokerId=brokerId;
+      let linkedCustomerName='';
+      if(customerId!==null){
+        const linkedCustomer=await db.getFirstAsync<{name:string;broker_uuid:string|null;local_broker_id:number|null}>('SELECT name,broker_uuid,local_broker_id FROM customers WHERE id=?',customerId);
+        linkedCustomerName=linkedCustomer?.name||'';
+        if(linkedCustomer){
+          let linkedBrokerId=Number(linkedCustomer.local_broker_id||0);
+          if(linkedCustomer.broker_uuid){
+            const canonical=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',linkedCustomer.broker_uuid);
+            const directory=await db.getFirstAsync<{local_broker_id:number|null}>('SELECT local_broker_id FROM broker_directory_cache WHERE broker_uuid=?',linkedCustomer.broker_uuid);
+            linkedBrokerId=Number(canonical?.local_broker_id||directory?.local_broker_id||linkedBrokerId||0);
+          }
+          if(isEmployee&&!linkedBrokerId&&assignedBrokerId)linkedBrokerId=Number(assignedBrokerId);
+          if(linkedCustomer.broker_uuid&&linkedBrokerId<=0)throw new Error('صراف مربوط به این مشتری در گوشی شناسایی نشد؛ برای جلوگیری از ثبت اشتباه در مرکز، ابتدا همگام‌سازی صراف‌ها را اجرا کنید.');
+          if(linkedBrokerId>0){
+            if(brokerId>0&&brokerId!==linkedBrokerId)throw new Error('این مشتری مربوط به صراف دیگری است؛ دریافت یا پرداخت باید به حساب صراف خودش وصل شود.');
+            if(isEmployee&&(!assignedBrokerId||linkedBrokerId!==assignedBrokerId||(assignedBrokerUuid&&linkedCustomer.broker_uuid&&linkedCustomer.broker_uuid!==assignedBrokerUuid)))throw new Error('این مشتری مربوط به صراف تعیین‌شده برای این کارمند نیست.');
+            const brokerExists=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE id=?',linkedBrokerId);
+            if(!brokerExists)throw new Error('حساب محلی صراف مربوط به این مشتری پیدا نشد؛ ابتدا همگام‌سازی را اجرا کنید.');
+            effectiveBrokerId=linkedBrokerId;
+          }
+        }
+      }
+      if(isEmployee&&effectiveBrokerId>0&&(!assignedBrokerId||effectiveBrokerId!==assignedBrokerId||!(await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE id=?',effectiveBrokerId))))throw new Error('فقط در حساب صراف تعیین‌شده برای شما می‌توانید گردش ثبت کنید.');
+      const brokerMovementDescription=customerId!==null&&effectiveBrokerId>0
+        ? (kind==='RECEIVE'?'دریافت از مشتری صراف «':'پرداخت به مشتری صراف «')+linkedCustomerName+'»'
+        : (kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف');
       await db.withTransactionAsync(async () => {
         if(editingPaymentId!==null){
-          await db.runAsync('UPDATE payments SET customer_id=?,type=?,amount=?,currency_code=?,broker_id=?,date=?,note=? WHERE id=?',customerId,kind,n,currency,brokerId,date,note.trim()||null,editingPaymentId);
+          await db.runAsync('UPDATE payments SET customer_id=?,type=?,amount=?,currency_code=?,broker_id=?,date=?,note=? WHERE id=?',customerId,kind,n,currency,effectiveBrokerId,date,note.trim()||null,editingPaymentId);
           await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',editingPaymentId);
-          if(brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,editingPaymentId,currency,n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+          if(effectiveBrokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',effectiveBrokerId,editingPaymentId,currency,n,brokerMovementDescription,date);
         }else{
-          const result=await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(?,NULL,?,?,?,?,?,?)',customerId,kind,n,currency,brokerId,date,note.trim()||null);
-          if (brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,result.lastInsertRowId,currency,n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+          const result=await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(?,NULL,?,?,?,?,?,?)',customerId,kind,n,currency,effectiveBrokerId,date,note.trim()||null);
+          if (effectiveBrokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',effectiveBrokerId,result.lastInsertRowId,currency,n,brokerMovementDescription,date);
         }
       });
       setOpen(false); setEditingPaymentId(null); setAmount(''); setNote(''); setCustomerId(null); setBrokerId(0); setDate(today()); await load();
@@ -5626,7 +5651,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     setPendingRemittances(ownPending);setPendingRemittancesError('');
     for(const code of currencies){
      const row=await db.getFirstAsync<BalanceLine>(`SELECT
-      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=?),0)
+      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND COALESCE(broker_id,0)<=0),0)
       + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.currency_code=exchange_transactions.currency_code AND p.type=CASE WHEN exchange_transactions.direction='BUY' THEN 'RECEIVE' ELSE 'PAY' END AND ABS(COALESCE(p.amount,0)-COALESCE(exchange_transactions.foreign_amount,0))<0.000001 AND date(p.date) BETWEEN date(exchange_transactions.date,'-1 day') AND date(exchange_transactions.date,'+1 day') AND ((exchange_transactions.customer_id IS NOT NULL AND p.customer_id=exchange_transactions.customer_id) OR (exchange_transactions.customer_id IS NULL AND EXISTS (SELECT 1 FROM broker_exchange_ledger bel JOIN broker_payment_ledger bpl ON bpl.broker_id=bel.broker_id JOIN payments bp ON bp.id=bpl.payment_id WHERE bel.exchange_transaction_id=exchange_transactions.id AND bp.id=p.id))))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
@@ -5834,7 +5859,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=? AND date=?),0)+COALESCE((SELECT SUM(CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END) FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND l.currency_code=? AND l.date=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))),0)+COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=? AND l.currency_code=? AND l.date=?),0) amount`,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate);
     movement=Number(row?.amount||0);
    }else{
-    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND date=?),0)+COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END+CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE date=? AND (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?)),0)+COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -CASE WHEN payment_amount>0 THEN payment_amount ELSE amount END END) FROM remittances WHERE date=? AND status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND (direction='OUTGOING' OR status='PAID')),0)+COALESCE((SELECT SUM(fee) FROM remittances WHERE date=? AND fee_currency_code=? AND status='PAID'),0)-COALESCE((SELECT SUM(amount) FROM expenses WHERE date=? AND currency_code=?),0) amount`,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingDate,closingCurrency,closingDate,closingCurrency);
+    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND date=? AND COALESCE(broker_id,0)<=0),0)+COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END+CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE date=? AND (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?)),0)+COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -CASE WHEN payment_amount>0 THEN payment_amount ELSE amount END END) FROM remittances WHERE date=? AND status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND (direction='OUTGOING' OR status='PAID')),0)+COALESCE((SELECT SUM(fee) FROM remittances WHERE date=? AND fee_currency_code=? AND status='PAID'),0)-COALESCE((SELECT SUM(amount) FROM expenses WHERE date=? AND currency_code=?),0) amount`,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingDate,closingCurrency,closingDate,closingCurrency);
     movement=Number(row?.amount||0);
    }
    const balanceBrokerId=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
