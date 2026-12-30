@@ -3529,6 +3529,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
  const money=(n:number)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
  
  const load=useCallback(async()=>{
+  let grouped:Record<number,BrokerBalance[]>={};
   try{
    setLoadError('');
    const own=currentUserId||'';
@@ -4029,7 +4030,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
     UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
    ) WHERE (?=0 OR broker_id=?) GROUP BY broker_id,currency_code`,localBrokerFilter,localBrokerFilter);
-   const grouped:Record<number,BrokerBalance[]>={};
+   grouped={};
    rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
    if(isEmployee){
     if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف‌ها برقرار نیست.');
@@ -4049,22 +4050,22 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     if(assignedBrokerUuid&&assignedBrokerId!==null)localIdByUuid[String(assignedBrokerUuid)]=Number(assignedBrokerId);
     const unresolved=nextBrokers.filter(b=>Number(b.id)===Number(assignedBrokerId)).filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
     if(unresolved.length)throw new Error('شناسه مرکزی بعضی صراف‌ها در این گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
-    const grouped:Record<number,BrokerBalance[]>={};
+    const employeeGrouped:Record<number,BrokerBalance[]>={};
     (data||[]).forEach((row:any)=>{
      const localId=localIdByUuid[String(row.broker_uuid)];
      if(localId===undefined)return;
-     (grouped[localId]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
+     (employeeGrouped[localId]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
     });
     const adjustments=await supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today());
     if(adjustments.error)throw adjustments.error;
     for(const adjustment of adjustments.data||[]){
      const localId=localIdByUuid[String(adjustment.broker_uuid)];
      if(localId===undefined)continue;
-     const row=(grouped[localId]||[]).find(x=>x.currency_code===adjustment.currency_code);
+     const row=(employeeGrouped[localId]||[]).find(x=>x.currency_code===adjustment.currency_code);
      if(row)row.balance+=Number(adjustment.difference)||0;
-     else (grouped[localId]??=[]).push({currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});
+     else (employeeGrouped[localId]??=[]).push({currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});
     }
-    setBalances(grouped);
+    setBalances(employeeGrouped);
     setBalanceError('');
     return;
    }
