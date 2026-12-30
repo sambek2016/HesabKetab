@@ -5615,7 +5615,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
     else {const rows=Array.isArray(pendingData)?pendingData:[];let ownRows=rows;if(isEmployee){const linked=assignedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1',assignedBrokerId,assignedBrokerId):null;const brokerUuid=linked?.broker_uuid||null;ownRows=ownRows.filter((item:any)=>(brokerUuid&&String(item.forwarded_broker_uuid||item.broker_uuid||'')===String(brokerUuid))||Number(item.forwarded_broker_id||item.broker_id||0)===(assignedBrokerId||-1));}setPendingRemittances(ownRows);setPendingRemittancesError('');}
     const centerBalanceRpc=isEmployee?'get_center_cash_balance_for_employee':'get_center_cash_balance';
-    const {data:centerBalanceData,error:centerBalanceError}=await supabase.rpc(centerBalanceRpc);
+    const {data:centerBalanceData,error:centerBalanceError}=await Promise.race([supabase.rpc(centerBalanceRpc),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('پاسخ سرور در دسترس نیست؛ محاسبه محلی اجرا می‌شود.')),5000))]);
     if(centerBalanceError)throw new Error('دریافت بیلانس مرکزی از سرور ناموفق بود: '+centerBalanceError.message);
     if(!Array.isArray(centerBalanceData)||centerBalanceData.length!==currencies.length)throw new Error('پاسخ بیلانس مرکزی سرور کامل نیست؛ لطفاً اتصال را بررسی کنید.');
     cashRows=currencies.map(code=>{
@@ -5672,7 +5672,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف در دسترس نیست.');
      const linked=await db.getFirstAsync<{broker_uuid:string}>(`SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1`,assignedBrokerId,assignedBrokerId);
      if(!linked?.broker_uuid)throw new Error('شناسه مرکزی صراف این کارمند در گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
-     const {data:brokerBalanceData,error:brokerBalanceError}=await supabase.rpc('get_broker_physical_cash_balances');
+     const {data:brokerBalanceData,error:brokerBalanceError}=await Promise.race([supabase.rpc('get_broker_physical_cash_balances'),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('سرور در دسترس نیست؛ بیلانس محلی نمایش داده می‌شود.')),5000))]);
      if(brokerBalanceError)throw new Error('دریافت بیلانس نقد از سرور ناموفق بود: '+brokerBalanceError.message);
      if(!Array.isArray(brokerBalanceData))throw new Error('پاسخ بیلانس نقد از سرور معتبر نیست.');
      const brokerRows=brokerBalanceData.filter((item:any)=>String(item.broker_uuid)===String(linked.broker_uuid));
@@ -5687,8 +5687,19 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      const brokerExpenseTotals=await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses WHERE broker_uuid=? OR (owner_user_id=? AND broker_uuid IS NULL) GROUP BY currency_code ORDER BY currency_code',linked.broker_uuid,currentUserId||'');
      setBrokerExpenseRows(brokerExpenseTotals);
     }catch(e){
-     setPersonalCash([]);
-     setPersonalCashError(e instanceof Error?e.message:'دریافت بیلانس صراف ناموفق بود.');
+     try{
+      const localRows=await db.getAllAsync<BalanceLine>(`SELECT currency_code,SUM(amount) amount FROM (
+       SELECT bl.currency_code,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' THEN COALESCE(NULLIF(r.payment_amount,0),bl.amount) ELSE bl.amount END amount FROM broker_ledger bl LEFT JOIN remittances r ON r.id=bl.remittance_id WHERE bl.broker_id=? AND bl.description NOT LIKE 'حواله پاس‌شده به صراف%' AND bl.description NOT LIKE 'پرداخت حواله دریافتی به گیرنده%' AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
+       UNION ALL SELECT l.currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
+       UNION ALL SELECT l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
+       UNION ALL SELECT p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
+      ) GROUP BY currency_code`,assignedBrokerId,assignedBrokerId,assignedBrokerId,assignedBrokerId);
+      setPersonalCash(localRows.map(row=>({currency_code:row.currency_code,amount:Number(row.amount)||0})));
+      setPersonalCashError('نمایش از اطلاعات ذخیره‌شدهٔ گوشی؛ ممکن است آخرین تغییرات سرور هنوز همگام نشده باشد.');
+     }catch(localError){
+      setPersonalCash([]);
+      setPersonalCashError(localError instanceof Error?localError.message:'بیلانس محلی صراف در دسترس نیست.');
+     }
     }
     setCenterCash(showManagerData?cashRows:[]);
    }else{
@@ -5808,10 +5819,22 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     UNION ALL SELECT r.date,'کارمزد حواله ارسالی (قدیمی)',-r.fee,r.fee_currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee_currency_code=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
     ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
   }else if(kind==='center'){
-   if(!supabase)throw new Error('برای نمایش گردش نقد مدیر، اتصال سرور لازم است.');
-   const {data,error}=await supabase.rpc('get_center_cash_balance_details',{p_currency_code:currency});
-   if(error)throw error;
-   setBalanceDetails((Array.isArray(data)?data:[]).map((row:any)=>({date:String(row.date||''),description:String(row.description||''),amount:Number(row.amount)||0,currency_code:String(row.currency_code||currency)})));
+   let detailRows:{date:string;description:string|null;amount:number;currency_code:string}[]=[];
+   try{
+    if(!supabase)throw new Error('offline');
+    const result=await Promise.race([supabase.rpc('get_center_cash_balance_details',{p_currency_code:currency}),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('offline')),5000))]);
+    if(result.error)throw result.error;
+    detailRows=(Array.isArray(result.data)?result.data:[]).map((row:any)=>({date:String(row.date||''),description:String(row.description||''),amount:Number(row.amount)||0,currency_code:String(row.currency_code||currency)}));
+   }catch{
+    detailRows=await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`
+     SELECT date,CASE WHEN type='RECEIVE' THEN 'دریافت نقد' ELSE 'پرداخت نقد' END description,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END amount,currency_code FROM payments WHERE currency_code=? AND NOT (COALESCE(broker_id,0)>0 AND COALESCE(note,'') LIKE 'گردش نقدی مشتری %')
+     UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END,currency_code FROM exchange_transactions WHERE currency_code=? AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL))
+     UNION ALL SELECT date,CASE WHEN direction='OUTGOING' THEN 'حواله ارسالی' ELSE 'حواله دریافتی' END,CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -payment_amount END,CASE WHEN direction='OUTGOING' AND amount>0 THEN currency_code ELSE payment_currency_code END FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND ((amount>0 AND currency_code=?) OR payment_currency_code=?)
+     UNION ALL SELECT date,'کارمزد حواله',fee,fee_currency_code FROM remittances WHERE status='PAID' AND fee_currency_code=? AND fee>0
+     UNION ALL SELECT date,'مصارف',-amount,currency_code FROM expenses WHERE currency_code=? AND owner_user_id IS NULL AND broker_uuid IS NULL
+     ORDER BY date DESC`,currency,currency,currency,currency,currency,currency);
+   }
+   setBalanceDetails(detailRows);
   }else{
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger bl WHERE broker_id=? AND currency_code=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
     UNION ALL SELECT l.date,l.description,CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END,l.currency_code FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND l.currency_code=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
