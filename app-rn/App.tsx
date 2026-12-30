@@ -5608,7 +5608,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const load=useCallback(async()=>{
   setLoading(true);
   try {
-   let cashRows:BalanceLine[]=[];
+   let cashRows:BalanceLine[]=[];let usedLocalBalance=false;
    if(supabase){
     try{
     const {data:pendingData,error:pendingError}=await supabase.rpc('get_pending_balance_remittances');
@@ -5625,6 +5625,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     });
 
     }catch(onlineBalanceError){
+     usedLocalBalance=true;
      console.warn('Balance server unavailable; using local SQLite balances',onlineBalanceError);
 
     const localPending=await db.getAllAsync<PendingBalanceRemittance>(`SELECT id remittance_id,tracking_number,date,direction,CASE WHEN amount>0 THEN amount ELSE payment_amount END amount,CASE WHEN amount>0 THEN currency_code ELSE payment_currency_code END currency_code,sender_name,receiver_name,payer_party_name,payer_party_type,NULL forwarded_broker_uuid,broker_id,COALESCE(forwarded_broker_id,0) forwarded_broker_id FROM remittances WHERE status='PENDING' ORDER BY date DESC,id DESC`);
@@ -5658,7 +5659,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     }
  
    }
-   if(supabase&&!isEmployee){
+   if(supabase&&!isEmployee&&!usedLocalBalance){
     const adjustmentRows=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','center').is('broker_uuid',null).lte('close_date',today());
     if(adjustmentRows.error)throw adjustmentRows.error;
     for(const row of adjustmentRows.data||[]){const target=cashRows.find(x=>x.currency_code===row.currency_code);if(target)target.amount+=Number(row.difference)||0;}
@@ -5708,7 +5709,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
     UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
    ) x ON x.broker_id=b.id WHERE (?=0 OR b.id=?) GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`,isEmployee?1:0,assignedBrokerId||0));
-   if(supabase){
+   if(supabase&&!usedLocalBalance){
     const [adjustments,links]=await Promise.all([
      supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today()),
      db.getAllAsync<{local_broker_id:number;broker_uuid:string}>('SELECT local_broker_id,broker_uuid FROM canonical_broker_links UNION SELECT local_broker_id,broker_uuid FROM broker_directory_cache WHERE local_broker_id IS NOT NULL')
