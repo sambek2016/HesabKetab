@@ -5212,7 +5212,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     const scopeWhere=!isEmployee?'':employeeScope==='mine'?'WHERE (p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (? IS NOT NULL AND p.broker_id IN (SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?)))':'WHERE ((p.customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) OR (p.customer_id IS NULL AND COALESCE(p.broker_id,0)=0))';
     setRows(await db.getAllAsync<PaymentRow>(`SELECT p.id,p.customer_id,p.broker_id,p.type,p.amount,p.currency_code,p.date,p.note,c.name customer_name,b.name broker_name FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id ${scopeWhere} ORDER BY p.id DESC`,...(isEmployee&&employeeScope==='mine'?[currentUserId||'',assignedBrokerId||0,assignedBrokerUuid||null,assignedBrokerUuid||'']:[])));
     if(isEmployee){
-      setCustomers(currentUserId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers WHERE owner_user_id=? ORDER BY name',currentUserId):[]);
+      setCustomers(currentUserId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers WHERE owner_user_id=? OR (? IS NOT NULL AND broker_uuid=?) OR (? IS NOT NULL AND local_broker_id=?) ORDER BY name',currentUserId,assignedBrokerUuid||null,assignedBrokerUuid||null,assignedBrokerId??null,assignedBrokerId??null):[]);
       setBrokers(assignedBrokerId?await db.getAllAsync<ExchangeParty>('SELECT id,name FROM brokers WHERE id=? ORDER BY name',assignedBrokerId):[]);
     }else{
       setCustomers(await db.getAllAsync<ExchangeParty>('SELECT id,name FROM customers ORDER BY name'));
@@ -5228,7 +5228,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     if (!Number.isFinite(n)||n<=0||saving) return;
     if(isEmployee){
       if(!currentUserId||((customerId===null)&&(brokerId<=0))){Alert.alert('انتخاب حساب','برای ثبت گردش، حساب یکی از مشتریان خودتان یا حساب صراف تعیین‌شده را انتخاب کنید.');return;}
-      if(customerId!==null){const owned=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE id=? AND owner_user_id=?',customerId,currentUserId);if(!owned){Alert.alert('دسترسی غیرمجاز','فقط در حساب مشتریان متعلق به خودتان می‌توانید گردش ثبت کنید.');return;}}
+      if(customerId!==null){const owned=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE id=? AND (owner_user_id=? OR (? IS NOT NULL AND broker_uuid=?) OR (? IS NOT NULL AND local_broker_id=?))',customerId,currentUserId,assignedBrokerUuid||null,assignedBrokerUuid||null,assignedBrokerId??null,assignedBrokerId??null);if(!owned){Alert.alert('دسترسی غیرمجاز','فقط در حساب مشتریان متعلق به خودتان می‌توانید گردش ثبت کنید.');return;}}
     }
     if(!isValidLocalDate(date)){Alert.alert('تاریخ نامعتبر','تاریخ را به شکل درست YYYY-MM-DD وارد کنید.');return;}
     setSaving(true);
