@@ -4021,6 +4021,16 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     nextBrokers=await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[]));
    }
    setBrokers(nextBrokers);
+   const localBrokerFilter=isEmployee&&!showManagerData?(assignedBrokerId||-1):0;
+   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
+    SELECT bl.broker_id,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' THEN COALESCE(r.payment_currency_code,bl.currency_code) ELSE bl.currency_code END currency_code,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' THEN COALESCE(NULLIF(r.payment_amount,0),bl.amount) ELSE bl.amount END amount FROM broker_ledger bl LEFT JOIN remittances r ON r.id=bl.remittance_id WHERE bl.description NOT LIKE 'حواله پاس‌شده به صراف%' AND bl.description NOT LIKE 'پرداخت حواله دریافتی به گیرنده%' AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='CANCELLED') AND (r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND r.status IN ('PENDING','PAID') OR NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='PENDING'))
+    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount) WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount) ELSE 0 END FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id
+    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
+    UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
+    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
+   ) WHERE (?=0 OR broker_id=?) GROUP BY broker_id,currency_code`,localBrokerFilter,localBrokerFilter);
+   const grouped:Record<number,BrokerBalance[]>={};
+   rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
    if(isEmployee){
     if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف‌ها برقرار نیست.');
     const {data,error}=await supabase.rpc('get_broker_cash_balances');
@@ -4058,15 +4068,6 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     setBalanceError('');
     return;
    }
-   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
-    SELECT bl.broker_id,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' THEN COALESCE(r.payment_currency_code,bl.currency_code) ELSE bl.currency_code END currency_code,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' THEN COALESCE(NULLIF(r.payment_amount,0),bl.amount) ELSE bl.amount END amount FROM broker_ledger bl LEFT JOIN remittances r ON r.id=bl.remittance_id WHERE bl.description NOT LIKE 'حواله پاس‌شده به صراف%' AND bl.description NOT LIKE 'پرداخت حواله دریافتی به گیرنده%' AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='CANCELLED') AND (r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND r.status IN ('PENDING','PAID') OR NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='PENDING'))
-    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount) WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount) ELSE 0 END FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id
-    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
-    UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
-    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
-   ) GROUP BY broker_id,currency_code`);
-   const grouped:Record<number,BrokerBalance[]>={};
-   rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
    if(!supabase)throw new Error('اتصال سرور برای یکسان‌سازی بیلانس صراف‌ها برقرار نیست.');
    const {data:serverRows,error:serverError}=await supabase.rpc('get_broker_cash_balances');
    if(serverError)throw new Error('دریافت بیلانس صراف‌ها از سرور ناموفق بود: '+serverError.message);
@@ -4098,8 +4099,9 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
    setBalances({...grouped,...serverBalances});
    setBalanceError('');
   }catch(e:any){
-   setBalances({});
-   setBalanceError(e?.message||'دریافت بیلانس صراف‌ها ناموفق بود.');
+   // Keep the locally calculated ledger balances visible when the server is offline.
+   setBalances(grouped);
+   setBalanceError('');
    console.warn('Broker balance load failed',e);
   }
  },[db,isEmployee,assignedBrokerId,assignedBrokerUuid,showManagerData]);
