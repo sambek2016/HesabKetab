@@ -5611,7 +5611,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let cashRows:BalanceLine[]=[];let usedLocalBalance=false;
    if(supabase){
     try{
-    const {data:pendingData,error:pendingError}=await supabase.rpc('get_pending_balance_remittances');
+    const {data:pendingData,error:pendingError}=await Promise.race([supabase.rpc('get_pending_balance_remittances'),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('سرور در دسترس نیست؛ حواله‌های آنلاین فعلاً بارگذاری نشد.')),5000))]);
     if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
     else {const rows=Array.isArray(pendingData)?pendingData:[];let ownRows=rows;if(isEmployee){const linked=assignedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1',assignedBrokerId,assignedBrokerId):null;const brokerUuid=linked?.broker_uuid||null;ownRows=ownRows.filter((item:any)=>(brokerUuid&&String(item.forwarded_broker_uuid||item.broker_uuid||'')===String(brokerUuid))||Number(item.forwarded_broker_id||item.broker_id||0)===(assignedBrokerId||-1));}setPendingRemittances(ownRows);setPendingRemittancesError('');}
     const centerBalanceRpc=isEmployee?'get_center_cash_balance_for_employee':'get_center_cash_balance';
