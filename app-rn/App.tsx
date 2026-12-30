@@ -1197,6 +1197,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const [deviceState,setDeviceState]=useState<'checking'|'approved'|'pending'|'error'>('checking');
  const [deviceMessage,setDeviceMessage]=useState('');
  const [offlineMode,setOfflineMode]=useState(false);
+ const offlineModeRef=useRef(offlineMode);
+ offlineModeRef.current=offlineMode;
  const [pendingCount,setPendingCount]=useState(0);
  useEffect(()=>{
   let alive=true;
@@ -2350,7 +2352,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     setSyncMessage(activeLanguage==='en'?'Merge complete: '+merged+' new records, '+updated+' updates. '+skipped+' records remain in the inbox because of missing links, local changes, or active dependencies.':'ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
     return true;
-   }catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
+   }catch(e:any){if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}else setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
    finally{setSyncBusy(false);}
   };
   const syncFromCloud=async()=>{
@@ -2428,8 +2430,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     setSyncMessage('');
    return true;
   }catch(e:any){
-   if(isNetworkUnavailable(e))setOfflineMode(true);
-   setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
+   if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}
+   else setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
    return false;
   }finally{setSyncBusy(false);}
  };
@@ -2444,12 +2446,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    if(!active||AppState.currentState!=='active')return;
    if(running||syncPassLock.current){rerunRequested=true;return;}
    running=true;syncPassLock.current=true;setSyncBusy(true);setSyncMessage('');
-   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;syncPassLock.current=false;setSyncBusy(false);if(rerunRequested&&active&&AppState.currentState==='active'){rerunRequested=false;void pullUpdates();}}
+   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}else setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;syncPassLock.current=false;setSyncBusy(false);if(rerunRequested&&active&&AppState.currentState==='active'){rerunRequested=false;void pullUpdates();}}
   };
   pullUpdates();
   // Upload local SQLite outbox changes promptly instead of waiting for the old 30s timer.
   const localOutboxTimer=setInterval(async()=>{
-   if(!active||running||syncPassLock.current||AppState.currentState!=='active')return;
+   if(!active||offlineModeRef.current||running||syncPassLock.current||AppState.currentState!=='active')return;
    try{
     const pending=await db.getFirstAsync<{n:number}>('SELECT COUNT(*) AS n FROM cloud_sync_outbox');
     if(Number(pending?.n||0)>0&&Date.now()-lastLocalOutboxAttempt>=2000){
@@ -2479,7 +2481,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(!supabase||!session?.user?.id||!profile||syncPassLock.current){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
   syncPassLock.current=true;setSyncBusy(true);setSyncMessage('');
   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(!result.pullSucceeded||!result.mergeSucceeded)return false;setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('اطلاعات سرور دریافت و در گوشی به‌روزرسانی شد؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);return true;}setSyncMessage('');return true;}
-  catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
+  catch(e:any){if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}else setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{syncPassLock.current=false;setSyncBusy(false);}
  };
  const syncNowRef=useRef(syncNow);
