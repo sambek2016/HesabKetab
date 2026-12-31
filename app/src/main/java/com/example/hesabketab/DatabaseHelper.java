@@ -536,6 +536,28 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     // مثبت: صراف به ما بدهکار است؛ منفی: ما به صراف بدهکار هستیم
+    public double getTotalBrokerReceivable(String currencyCode) {
+        return sumBrokerBalancesBySide(currencyCode, true);
+    }
+
+    public double getTotalBrokerDebt(String currencyCode) {
+        return sumBrokerBalancesBySide(currencyCode, false);
+    }
+
+    private double sumBrokerBalancesBySide(String currencyCode, boolean receivable) {
+        java.util.ArrayList<Long> brokerIds = new java.util.ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id FROM brokers", null)) {
+            while (c.moveToNext()) brokerIds.add(c.getLong(0));
+        }
+        double total = 0;
+        for (Long brokerId : brokerIds) {
+            double balance = getBrokerBalance(brokerId, currencyCode);
+            if (receivable && balance > 0) total += balance;
+            else if (!receivable && balance < 0) total += -balance;
+        }
+        return total;
+    }
+
     public double getTotalBrokerBalance(String currencyCode) {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
