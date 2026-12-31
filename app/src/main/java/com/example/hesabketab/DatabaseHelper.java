@@ -1192,8 +1192,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
+            Cursor current = db.rawQuery("SELECT direction FROM remittances WHERE id=?",
+                    new String[]{String.valueOf(remittanceId)});
+            String direction;
+            try {
+                if (!current.moveToFirst()) return false;
+                direction = current.getString(0);
+            } finally {
+                current.close();
+            }
             ContentValues v = new ContentValues();
             v.put("broker_id", brokerId);
+            v.put("payer_party_type", "OUTGOING".equals(direction) && brokerId > 0 ? "BROKER" : "CENTER");
             int count = db.update("remittances", v, "id=?",
                     new String[]{String.valueOf(remittanceId)});
             if (count <= 0) return false;
