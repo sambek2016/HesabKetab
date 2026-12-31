@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 16;
+    private static final int DATABASE_VERSION = 17;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -134,6 +134,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "sender_customer_id INTEGER DEFAULT 0," +
                 "receiver_customer_id INTEGER DEFAULT 0," +
                 "broker_id INTEGER DEFAULT 0," +
+                "payer_party_type TEXT NOT NULL DEFAULT 'CENTER'," +
                 "status TEXT NOT NULL DEFAULT 'PENDING'," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
@@ -376,6 +377,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                             "ELSE 'پرداخت حواله دریافتی به گیرنده' END,date " +
                             "FROM remittances WHERE status='PAID' AND broker_id>0");
         }
+
+        if (oldVersion < 17) {
+            if (!hasColumn(db, "remittances", "payer_party_type")) {
+                db.execSQL("ALTER TABLE remittances ADD COLUMN payer_party_type TEXT NOT NULL DEFAULT 'CENTER'");
+            }
+            // A selected broker on an outgoing remittance is also its payer.
+            db.execSQL("UPDATE remittances SET payer_party_type='BROKER' " +
+                    "WHERE direction='OUTGOING' AND broker_id>0");
+        }
     }
 
     public long addCustomer(String name, String phone, String address) {
@@ -579,7 +589,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
                 "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0) + " +
                 "COALESCE((SELECT SUM(payment_amount) FROM remittances WHERE broker_id>0 " +
-                "AND direction='OUTGOING' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
+                "AND direction='OUTGOING' AND payer_party_type='BROKER' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
                 new String[]{currencyCode,currencyCode,currencyCode,currencyCode,currencyCode,currencyCode});
         try { return c.moveToFirst() ? c.getDouble(0) : 0; }
         finally { c.close(); }
@@ -777,6 +787,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     paymentCurrencyCode, paymentAmount);
 
             v.put("broker_id", Math.max(0, brokerId));
+            v.put("payer_party_type", "OUTGOING".equals(direction) && brokerId > 0 ? "BROKER" : "CENTER");
             v.put("status", "PENDING");
 
             long id = db.insert("remittances", null, v);
@@ -969,6 +980,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     paymentCurrencyCode, paymentAmount);
 
             v.put("broker_id", Math.max(0, brokerId));
+            v.put("payer_party_type", "OUTGOING".equals(direction) && brokerId > 0 ? "BROKER" : "CENTER");
 
             int changed = db.update("remittances", v, "id=?",
                     new String[]{String.valueOf(id)});
@@ -1143,7 +1155,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
                 "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0) + " +
                 "COALESCE((SELECT SUM(payment_amount) FROM remittances WHERE broker_id=? " +
-                "AND direction='OUTGOING' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
+                "AND direction='OUTGOING' AND payer_party_type='BROKER' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
                 new String[]{String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
                         String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
                         String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode});
