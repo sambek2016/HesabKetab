@@ -177,9 +177,10 @@ public class ReportsActivity extends BaseActivity {
             double value;
             if (type == 0) {
                 value = db.getCashBalance(currency);
-            } else if (type == 1 || type == 2) {
-                double balance = db.getTotalBrokerBalance(currency);
-                value = type == 1 ? Math.max(0, balance) : Math.max(0, -balance);
+            } else if (type == 1) {
+                value = db.getTotalBrokerReceivable(currency);
+            } else if (type == 2) {
+                value = db.getTotalBrokerDebt(currency);
             } else {
                 double balance = db.getTotalCustomerBalance(currency);
                 value = type == 3 ? Math.max(0, -balance) : Math.max(0, balance);
