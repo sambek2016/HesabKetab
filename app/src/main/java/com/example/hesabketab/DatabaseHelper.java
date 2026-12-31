@@ -541,8 +541,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
                 "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l " +
-                "LEFT JOIN remittances r ON r.id=l.remittance_id " +
-                "WHERE l.currency_code=? AND (r.id IS NULL OR r.status='PAID') " +
+                "WHERE l.currency_code=? " +
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
                 "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%'),0) + " +
                 "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE currency_code=?),0) + " +
@@ -1105,9 +1104,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
                 "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l " +
-                "LEFT JOIN remittances r ON r.id=l.remittance_id " +
                 "WHERE l.broker_id=? AND l.currency_code=? " +
-                "AND (r.id IS NULL OR r.status='PAID') " +
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
                 "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%'),0) + " +
                 "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?),0) + " +
