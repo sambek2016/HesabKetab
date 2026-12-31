@@ -550,7 +550,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "WHERE p.broker_id>0 AND p.currency_code=? AND NOT EXISTS " +
                 "(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
                 "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END " +
-                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r " +
+                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END) FROM remittances r " +
                 "WHERE r.broker_id>0 AND r.status='PAID' " +
                 "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
                 "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
@@ -1112,7 +1112,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "WHERE p.broker_id=? AND p.currency_code=? AND NOT EXISTS " +
                 "(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
                 "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END " +
-                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r " +
+                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END) FROM remittances r " +
                 "WHERE r.broker_id=? AND r.status='PAID' " +
                 "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
                 "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
