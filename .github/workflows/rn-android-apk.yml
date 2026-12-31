@@ -104,4 +104,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# APK rebuild trigger: avoid loading the optional ReactNativeFS peer from the STT JS entry
+# APK rebuild trigger: manually start release build after requested changes
