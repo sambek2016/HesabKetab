@@ -537,29 +537,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     // مثبت: صراف به ما بدهکار است؛ منفی: ما به صراف بدهکار هستیم
     public double getTotalBrokerBalance(String currencyCode) {
-        // Same source coverage and sign rules as getBrokerBalance().
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
-                "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l " +
-                "WHERE l.currency_code=? " +
+                "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l WHERE l.currency_code=? " +
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
-                "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%'),0) + " +
+                "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%' " +
+                "AND EXISTS (SELECT 1 FROM remittances r WHERE r.id=l.remittance_id AND r.status='PAID')),0) + " +
                 "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) " +
+                "COALESCE((SELECT SUM(CASE WHEN COALESCE(p.type, CASE WHEN l.description LIKE 'پرداخت پول%' THEN 'PAY' ELSE 'RECEIVE' END)='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) " +
                 "FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END) " +
-                "FROM payments p WHERE p.broker_id>0 AND p.currency_code=? " +
-                "AND NOT EXISTS (SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
-                "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN ABS(r.amount) ELSE -ABS(r.amount) END) " +
-                "FROM remittances r WHERE r.broker_id>0 AND r.status='PAID' " +
+                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END) FROM payments p " +
+                "WHERE p.broker_id>0 AND p.currency_code=? AND NOT EXISTS " +
+                "(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END " +
+                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r " +
+                "WHERE r.broker_id>0 AND r.status='PAID' " +
                 "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
-                "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)),0)",
+                "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
+                "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
+                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0)",
                 new String[]{currencyCode,currencyCode,currencyCode,currencyCode,currencyCode});
         try { return c.moveToFirst() ? c.getDouble(0) : 0; }
         finally { c.close(); }
     }
 
-    // منفی: مشتری به ما بدهکار است؛ مثبت: ما به مشتری بدهکار هستیم
     public double getTotalCustomerBalance(String currencyCode) {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
@@ -1098,36 +1099,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public double getBrokerBalance(long brokerId, String currencyCode) {
-        // Keep the offline calculation aligned with get_broker_cash_balances():
-        // payment-ledger signs are derived from the linked payment type, and
-        // missing ledger rows are included as fallbacks without duplicating rows.
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
-                "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l " +
-                "WHERE l.broker_id=? AND l.currency_code=? " +
+                "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l WHERE l.broker_id=? AND l.currency_code=? " +
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
-                "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%'),0) + " +
+                "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%' " +
+                "AND EXISTS (SELECT 1 FROM remittances r WHERE r.id=l.remittance_id AND r.status='PAID')),0) + " +
                 "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) " +
-                "FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id " +
-                "WHERE l.broker_id=? AND l.currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END) " +
-                "FROM payments p WHERE p.broker_id=? AND p.currency_code=? " +
-                "AND NOT EXISTS (SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
-                "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN ABS(r.amount) ELSE -ABS(r.amount) END) " +
-                "FROM remittances r WHERE r.broker_id=? AND r.status='PAID' " +
+                "COALESCE((SELECT SUM(CASE WHEN COALESCE(p.type, CASE WHEN l.description LIKE 'پرداخت پول%' THEN 'PAY' ELSE 'RECEIVE' END)='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) " +
+                "FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=? AND l.currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END) FROM payments p " +
+                "WHERE p.broker_id=? AND p.currency_code=? AND NOT EXISTS " +
+                "(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END " +
+                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r " +
+                "WHERE r.broker_id=? AND r.status='PAID' " +
                 "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
-                "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)),0)",
-                new String[]{String.valueOf(brokerId), currencyCode,
-                        String.valueOf(brokerId), currencyCode,
-                        String.valueOf(brokerId), currencyCode,
-                        String.valueOf(brokerId), currencyCode,
-                        String.valueOf(brokerId), currencyCode});
-        try {
-            return c.moveToFirst() ? c.getDouble(0) : 0;
-        } finally {
-            c.close();
-        }
+                "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
+                "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
+                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0)",
+                new String[]{String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
+                        String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
+                        String.valueOf(brokerId),currencyCode});
+        try { return c.moveToFirst() ? c.getDouble(0) : 0; }
+        finally { c.close(); }
     }
 
     public Cursor getBrokerLedger(long brokerId) {
