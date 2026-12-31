@@ -4662,9 +4662,24 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     if(commissionBrokerId>0&&!alreadyCredited)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',commissionBrokerId,r.id,r.broker_fee_currency_code||r.currency_code,Number(r.broker_fee),'کارمزد صراف حواله ارسالی',r.date);
    }
    if(status==='PAID'&&r.direction==='INCOMING'){
+    const senderBrokerId=Number(r.broker_id||0);
     const settlementBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
-    const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
-    const destinationAmount=Number(r.payment_amount||0);const destinationCurrency=r.payment_currency_code||r.currency_code;if(settlementBrokerId>0&&destinationAmount>0&&!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',settlementBrokerId,r.id,destinationCurrency,destinationAmount,'پرداخت حواله دریافتی به گیرنده',r.date);
+    const destinationAmount=Number(r.payment_amount||0);
+    const destinationCurrency=r.payment_currency_code||r.currency_code;
+    const feeAmount=Number(r.fee||0);
+    const feeCurrency=r.fee_currency_code||r.currency_code;
+    const sameSenderAndPayer=senderBrokerId>0&&senderBrokerId===settlementBrokerId;
+    const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND (description LIKE 'پرداخت حواله دریافتی به گیرنده%' OR description LIKE 'حواله دریافتی از صراف%') LIMIT 1",r.id);
+    if(settlementBrokerId>0&&destinationAmount>0&&!alreadySettled){
+     const ledgerBrokerId=sameSenderAndPayer?senderBrokerId:settlementBrokerId;
+     const ledgerDescription=sameSenderAndPayer?'حواله دریافتی از صراف':'پرداخت حواله دریافتی به گیرنده';
+     const ledgerAmount=sameSenderAndPayer&&feeAmount>0&&feeCurrency===destinationCurrency?destinationAmount+feeAmount:destinationAmount;
+     await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',ledgerBrokerId,r.id,destinationCurrency,ledgerAmount,ledgerDescription,r.date);
+    }
+    if(senderBrokerId>0&&feeAmount>0&&!(sameSenderAndPayer&&feeCurrency===destinationCurrency)){
+     const alreadyFee=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'کارمزد حواله دریافتی%' LIMIT 1",r.id);
+     if(!alreadyFee)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderBrokerId,r.id,feeCurrency,feeAmount,'کارمزد حواله دریافتی',r.date);
+    }
    }
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
