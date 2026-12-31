@@ -577,8 +577,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
                 "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
-                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0)",
-                new String[]{currencyCode,currencyCode,currencyCode,currencyCode,currencyCode});
+                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0) + " +
+                "COALESCE((SELECT SUM(payment_amount) FROM remittances WHERE broker_id>0 " +
+                "AND direction='OUTGOING' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
+                new String[]{currencyCode,currencyCode,currencyCode,currencyCode,currencyCode,currencyCode});
         try { return c.moveToFirst() ? c.getDouble(0) : 0; }
         finally { c.close(); }
     }
@@ -1139,10 +1141,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
                 "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
                 "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
-                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0)",
+                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0) + " +
+                "COALESCE((SELECT SUM(payment_amount) FROM remittances WHERE broker_id=? " +
+                "AND direction='OUTGOING' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
                 new String[]{String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
                         String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
-                        String.valueOf(brokerId),currencyCode});
+                        String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode});
         try { return c.moveToFirst() ? c.getDouble(0) : 0; }
         finally { c.close(); }
     }
