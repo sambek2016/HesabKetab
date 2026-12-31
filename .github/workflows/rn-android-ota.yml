@@ -1,4 +1,5 @@
 name: Publish React Native OTA update
+# Trigger OTA for the remittance sender/payer ledger rule.
 
 on:
   workflow_dispatch:
