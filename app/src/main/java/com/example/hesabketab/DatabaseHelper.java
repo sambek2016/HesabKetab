@@ -552,7 +552,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "FROM payments p WHERE p.broker_id>0 AND p.currency_code=? " +
                 "AND NOT EXISTS (SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
                 "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN ABS(r.amount) ELSE -ABS(r.amount) END) " +
-                "FROM remittances r WHERE r.broker_id>0 AND r.status='PAID' AND r.currency_code=? " +
+                "FROM remittances r WHERE r.broker_id>0 AND r.status='PAID' " +
+                "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
                 "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)),0)",
                 new String[]{currencyCode,currencyCode,currencyCode,currencyCode,currencyCode});
         try { return c.moveToFirst() ? c.getDouble(0) : 0; }
@@ -1118,12 +1119,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "AND NOT EXISTS (SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
                 "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN ABS(r.amount) ELSE -ABS(r.amount) END) " +
                 "FROM remittances r WHERE r.broker_id=? AND r.status='PAID' " +
+                "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
                 "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)),0)",
                 new String[]{String.valueOf(brokerId), currencyCode,
                         String.valueOf(brokerId), currencyCode,
                         String.valueOf(brokerId), currencyCode,
                         String.valueOf(brokerId), currencyCode,
-                        String.valueOf(brokerId)});
+                        String.valueOf(brokerId), currencyCode});
         try {
             return c.moveToFirst() ? c.getDouble(0) : 0;
         } finally {
