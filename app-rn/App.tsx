@@ -4025,13 +4025,84 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
    setBrokers(nextBrokers);
    const localBrokerFilter=isEmployee&&!showManagerData?(assignedBrokerId||-1):0;
    const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
-    SELECT bl.broker_id,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND bl.description NOT LIKE 'کارمزد صراف حواله%' THEN COALESCE(r.payment_currency_code,bl.currency_code) ELSE bl.currency_code END currency_code,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND bl.description NOT LIKE 'کارمزد صراف حواله%' THEN COALESCE(NULLIF(r.payment_amount,0),bl.amount) ELSE bl.amount END amount FROM broker_ledger bl LEFT JOIN remittances r ON r.id=bl.remittance_id WHERE bl.description NOT LIKE 'حواله پاس‌شده به صراف%' AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='CANCELLED') AND (r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND r.status IN ('PENDING','PAID') OR NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status='PENDING'))
-    UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND COALESCE(NULLIF(r.forwarded_broker_id,0),0)=0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
-    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount) WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount) ELSE 0 END FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id
-    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
-    UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
-    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
-   ) WHERE (?=0 OR broker_id=?) GROUP BY broker_id,currency_code`,localBrokerFilter,localBrokerFilter);
+    -- Match public.get_broker_cash_balances(): linked ledger rows are counted only
+    -- for PAID remittances; retain their original currency and signed amount.
+    SELECT bl.broker_id,bl.currency_code,bl.amount
+    FROM broker_ledger bl
+    WHERE bl.broker_id>0 AND COALESCE(bl.currency_code,'')<>''
+      AND COALESCE(bl.description,'') NOT LIKE 'حواله پاس‌شده به صراف%'
+      AND COALESCE(bl.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%'
+      AND (COALESCE(bl.remittance_id,0)=0 OR EXISTS(
+        SELECT 1 FROM remittances r WHERE r.id=bl.remittance_id AND r.status='PAID'
+      ))
+      AND NOT EXISTS(
+        SELECT 1 FROM remittances r WHERE r.id=bl.remittance_id AND r.status IN ('PENDING','CANCELLED')
+      )
+    UNION ALL
+    -- Exchange rows use the same normalized sign as the online screen's
+    -- exchangeCorrections adjustment to the server RPC result.
+    SELECT l.broker_id,l.currency_code,
+      CASE WHEN t.id IS NULL THEN l.amount
+           WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount)
+           WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount)
+           ELSE 0 END
+    FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id
+    UNION ALL
+    SELECT l.broker_id,l.currency_code,
+      CASE WHEN COALESCE(p.type,CASE WHEN l.description LIKE 'پرداخت پول%' THEN 'PAY' ELSE 'RECEIVE' END)='RECEIVE'
+           THEN ABS(l.amount) ELSE -ABS(l.amount) END
+    FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
+    UNION ALL
+    -- Source/paying broker fallback when no corresponding broker_ledger row exists.
+    SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),
+      CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,
+      CASE WHEN r.direction='OUTGOING'
+           THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END
+           ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END
+    FROM remittances r
+    WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0
+      AND COALESCE(NULLIF(r.forwarded_broker_id,0),0)=0
+      AND NOT EXISTS(
+        SELECT 1 FROM broker_ledger l
+        WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id
+          AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%'
+          AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%'
+      )
+    UNION ALL
+    -- A forwarded broker is a separate account and receives/pays payment_amount.
+    SELECT r.forwarded_broker_id,r.payment_currency_code,
+      CASE WHEN ?=1 THEN -ABS(r.payment_amount) ELSE ABS(r.payment_amount) END
+    FROM remittances r
+    WHERE r.forwarded_broker_id>0 AND r.status IN ('PENDING','PAID')
+      AND COALESCE(r.payment_currency_code,'')<>'' AND COALESCE(r.payment_amount,0)>0
+    UNION ALL
+    -- Outgoing remittance paid by a broker: include the payer amount only if
+    -- no broker-ledger entry already represents this remittance.
+    SELECT r.broker_id,r.payment_currency_code,
+      CASE WHEN ?=1 THEN -ABS(r.payment_amount) ELSE ABS(r.payment_amount) END
+    FROM remittances r
+    WHERE COALESCE(r.forwarded_broker_id,0)=0 AND r.direction='OUTGOING'
+      AND r.payer_party_type='BROKER' AND r.status IN ('PENDING','PAID')
+      AND COALESCE(r.payment_currency_code,'')<>'' AND COALESCE(r.payment_amount,0)>0
+      AND NOT EXISTS(
+        SELECT 1 FROM broker_ledger l
+        WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id
+          AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%'
+          AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%'
+      )
+    UNION ALL
+    SELECT p.broker_id,p.currency_code,
+      CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END
+    FROM payments p
+    WHERE p.broker_id>0 AND NOT EXISTS(
+      SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id
+    )
+    UNION ALL
+    -- Broker expenses are part of the online calculation as well.
+    SELECT c.local_broker_id,e.currency_code,e.amount
+    FROM expenses e JOIN canonical_broker_links c ON c.broker_uuid=e.broker_uuid
+    WHERE COALESCE(e.currency_code,'')<>''
+   ) WHERE (?=0 OR broker_id=?) GROUP BY broker_id,currency_code`,isEmployee?1:0,isEmployee?1:0,localBrokerFilter,localBrokerFilter);
    grouped={};
    rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
    if(isEmployee){
