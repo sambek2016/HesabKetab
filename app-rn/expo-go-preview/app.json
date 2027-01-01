@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "حساب‌کتاب - پیش‌نمایش دستیار",
+    "slug": "hesabketab-ai-preview",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark"
+  }
+}

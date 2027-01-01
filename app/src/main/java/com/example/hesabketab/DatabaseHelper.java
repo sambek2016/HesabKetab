@@ -12,7 +12,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "HesabKetab.db";
-    private static final int DATABASE_VERSION = 15;
+    private static final int DATABASE_VERSION = 17;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -134,6 +134,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "sender_customer_id INTEGER DEFAULT 0," +
                 "receiver_customer_id INTEGER DEFAULT 0," +
                 "broker_id INTEGER DEFAULT 0," +
+                "payer_party_type TEXT NOT NULL DEFAULT 'CENTER'," +
                 "status TEXT NOT NULL DEFAULT 'PENDING'," +
                 "date TEXT NOT NULL," +
                 "note TEXT," +
@@ -362,6 +363,29 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 15) {
             createAuditLog(db);
         }
+
+        if (oldVersion < 16) {
+            // Rebuild remittance-linked broker entries to correct old signs and
+            // remove duplicate rows created by repeated PAID status updates.
+            db.delete("broker_ledger", "remittance_id IN (SELECT id FROM remittances)", null);
+            db.execSQL(
+                    "INSERT INTO broker_ledger " +
+                            "(broker_id,remittance_id,currency_code,amount,description,date) " +
+                            "SELECT broker_id,id,currency_code," +
+                            "CASE WHEN direction='OUTGOING' THEN amount ELSE -amount END," +
+                            "CASE WHEN direction='OUTGOING' THEN 'حواله ارسالی به صراف' " +
+                            "ELSE 'پرداخت حواله دریافتی به گیرنده' END,date " +
+                            "FROM remittances WHERE status='PAID' AND broker_id>0");
+        }
+
+        if (oldVersion < 17) {
+            if (!hasColumn(db, "remittances", "payer_party_type")) {
+                db.execSQL("ALTER TABLE remittances ADD COLUMN payer_party_type TEXT NOT NULL DEFAULT 'CENTER'");
+            }
+            // A selected broker on an outgoing remittance is also its payer.
+            db.execSQL("UPDATE remittances SET payer_party_type='BROKER' " +
+                    "WHERE direction='OUTGOING' AND broker_id>0");
+        }
     }
 
     public long addCustomer(String name, String phone, String address) {
@@ -522,18 +546,55 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     // مثبت: صراف به ما بدهکار است؛ منفی: ما به صراف بدهکار هستیم
+    public double getTotalBrokerReceivable(String currencyCode) {
+        return sumBrokerBalancesBySide(currencyCode, true);
+    }
+
+    public double getTotalBrokerDebt(String currencyCode) {
+        return sumBrokerBalancesBySide(currencyCode, false);
+    }
+
+    private double sumBrokerBalancesBySide(String currencyCode, boolean receivable) {
+        java.util.ArrayList<Long> brokerIds = new java.util.ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id FROM brokers", null)) {
+            while (c.moveToNext()) brokerIds.add(c.getLong(0));
+        }
+        double total = 0;
+        for (Long brokerId : brokerIds) {
+            double balance = getBrokerBalance(brokerId, currencyCode);
+            if (receivable && balance > 0) total += balance;
+            else if (!receivable && balance < 0) total += -balance;
+        }
+        return total;
+    }
+
     public double getTotalBrokerBalance(String currencyCode) {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
-                "COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l WHERE l.currency_code=? " +
+                "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
+                "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%' " +
+                "AND EXISTS (SELECT 1 FROM remittances r WHERE r.id=l.remittance_id AND r.status='PAID')),0) + " +
                 "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(amount) FROM broker_payment_ledger WHERE currency_code=?),0)",
-                new String[]{currencyCode,currencyCode,currencyCode});
+                "COALESCE((SELECT SUM(CASE WHEN COALESCE(p.type, CASE WHEN l.description LIKE 'پرداخت پول%' THEN 'PAY' ELSE 'RECEIVE' END)='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) " +
+                "FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END) FROM payments p " +
+                "WHERE p.broker_id>0 AND p.currency_code=? AND NOT EXISTS " +
+                "(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END " +
+                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END) FROM remittances r " +
+                "WHERE r.broker_id>0 AND r.status='PAID' " +
+                "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
+                "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
+                "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
+                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0) + " +
+                "COALESCE((SELECT SUM(payment_amount) FROM remittances WHERE broker_id>0 " +
+                "AND direction='OUTGOING' AND payer_party_type='BROKER' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
+                new String[]{currencyCode,currencyCode,currencyCode,currencyCode,currencyCode,currencyCode});
         try { return c.moveToFirst() ? c.getDouble(0) : 0; }
         finally { c.close(); }
     }
 
-    // منفی: مشتری به ما بدهکار است؛ مثبت: ما به مشتری بدهکار هستیم
     public double getTotalCustomerBalance(String currencyCode) {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
@@ -726,6 +787,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     paymentCurrencyCode, paymentAmount);
 
             v.put("broker_id", Math.max(0, brokerId));
+            v.put("payer_party_type", "OUTGOING".equals(direction) && brokerId > 0 ? "BROKER" : "CENTER");
             v.put("status", "PENDING");
 
             long id = db.insert("remittances", null, v);
@@ -801,6 +863,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     private void applyRemittanceToBrokerLedger(SQLiteDatabase db, long remittanceId) {
+        // Replace any prior entry so repeated PAID updates never duplicate the balance.
+        db.delete("broker_ledger", "remittance_id=?",
+                new String[]{String.valueOf(remittanceId)});
+
         Cursor c = db.rawQuery(
                 "SELECT broker_id,direction,status,amount,currency_code,date " +
                         "FROM remittances WHERE id=?",
@@ -820,7 +886,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             v.put("broker_id", brokerId);
             v.put("remittance_id", remittanceId);
             v.put("currency_code", currency);
-            v.put("amount", -amount);
+            // Outgoing remittances increase the payer broker's balance;
+            // incoming remittances decrease it.
+            v.put("amount", "OUTGOING".equals(direction) ? amount : -amount);
             v.put("description", "OUTGOING".equals(direction)
                     ? "حواله ارسالی به صراف" : "پرداخت حواله دریافتی به گیرنده");
             v.put("date", date);
@@ -912,6 +980,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     paymentCurrencyCode, paymentAmount);
 
             v.put("broker_id", Math.max(0, brokerId));
+            v.put("payer_party_type", "OUTGOING".equals(direction) && brokerId > 0 ? "BROKER" : "CENTER");
 
             int changed = db.update("remittances", v, "id=?",
                     new String[]{String.valueOf(id)});
@@ -1020,10 +1089,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         new String[]{String.valueOf(id)});
                 db.delete("broker_ledger", "remittance_id=?",
                         new String[]{String.valueOf(id)});
-            } else if ("CANCELLED".equals(oldStatus)) {
-                applyRemittanceToLedger(db, id);
-                applyRemittanceToBrokerLedger(db, id);
-            } else if ("PAID".equals(status)) {
+            } else {
+                if ("CANCELLED".equals(oldStatus)) {
+                    applyRemittanceToLedger(db, id);
+                }
+                // Rebuild this remittance's broker entry for every status change.
+                // The helper inserts only when the current status is PAID.
                 applyRemittanceToBrokerLedger(db, id);
             }
 
@@ -1066,17 +1137,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public double getBrokerBalance(long brokerId, String currencyCode) {
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT " +
-                "COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(l.amount) FROM broker_ledger l WHERE l.broker_id=? AND l.currency_code=? " +
+                "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
+                "AND COALESCE(l.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%' " +
+                "AND EXISTS (SELECT 1 FROM remittances r WHERE r.id=l.remittance_id AND r.status='PAID')),0) + " +
                 "COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?),0) + " +
-                "COALESCE((SELECT SUM(amount) FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?),0)",
-                new String[]{String.valueOf(brokerId), currencyCode,
-                        String.valueOf(brokerId), currencyCode,
-                        String.valueOf(brokerId), currencyCode});
-        try {
-            return c.moveToFirst() ? c.getDouble(0) : 0;
-        } finally {
-            c.close();
-        }
+                "COALESCE((SELECT SUM(CASE WHEN COALESCE(p.type, CASE WHEN l.description LIKE 'پرداخت پول%' THEN 'PAY' ELSE 'RECEIVE' END)='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) " +
+                "FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=? AND l.currency_code=?),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END) FROM payments p " +
+                "WHERE p.broker_id=? AND p.currency_code=? AND NOT EXISTS " +
+                "(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)),0) + " +
+                "COALESCE((SELECT SUM(CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END " +
+                "ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END) FROM remittances r " +
+                "WHERE r.broker_id=? AND r.status='PAID' " +
+                "AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? " +
+                "AND NOT EXISTS (SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id " +
+                "AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%' " +
+                "AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%')),0) + " +
+                "COALESCE((SELECT SUM(payment_amount) FROM remittances WHERE broker_id=? " +
+                "AND direction='OUTGOING' AND payer_party_type='BROKER' AND status IN ('PENDING','PAID') AND payment_currency_code=?),0)",
+                new String[]{String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
+                        String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode,
+                        String.valueOf(brokerId),currencyCode,String.valueOf(brokerId),currencyCode});
+        try { return c.moveToFirst() ? c.getDouble(0) : 0; }
+        finally { c.close(); }
     }
 
     public Cursor getBrokerLedger(long brokerId) {
@@ -1108,8 +1192,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
+            Cursor current = db.rawQuery("SELECT direction FROM remittances WHERE id=?",
+                    new String[]{String.valueOf(remittanceId)});
+            String direction;
+            try {
+                if (!current.moveToFirst()) return false;
+                direction = current.getString(0);
+            } finally {
+                current.close();
+            }
             ContentValues v = new ContentValues();
             v.put("broker_id", brokerId);
+            v.put("payer_party_type", "OUTGOING".equals(direction) && brokerId > 0 ? "BROKER" : "CENTER");
             int count = db.update("remittances", v, "id=?",
                     new String[]{String.valueOf(remittanceId)});
             if (count <= 0) return false;

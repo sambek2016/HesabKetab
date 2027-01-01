@@ -1,0 +1,68 @@
+name: Publish React Native OTA update
+# Trigger OTA for the remittance sender/payer ledger rule.
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: "Short description of this update"
+        required: true
+        default: "HesabKetab OTA update"
+  push:
+    branches:
+      - feature/offline-ai-assistant
+    paths:
+      - ".github/workflows/rn-android-ota.yml"
+      - "app-rn/App.tsx"
+      - "app-rn/accounting.ts"
+      - "app-rn/tests/accounting.test.cjs"
+
+permissions:
+  contents: read
+
+jobs:
+  publish-ota:
+    if: github.ref == 'refs/heads/feature/offline-ai-assistant'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feature/offline-ai-assistant
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify Expo token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::GitHub secret EXPO_TOKEN is missing. Add an Expo access token before publishing OTA."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        working-directory: app-rn
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript and accounting tests
+        working-directory: app-rn
+        run: |
+          npx tsc --noEmit --pretty false
+          npm test
+
+      - name: Verify Expo app configuration
+        working-directory: app-rn
+        run: npx expo config --type public
+
+      - name: Publish Android update to production channel
+        working-directory: app-rn
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          OTA_MESSAGE: ${{ inputs.message || 'HesabKetab OTA update' }}
+          CI: "1"
+        run: npx eas-cli@latest update --channel production --platform android --message "$OTA_MESSAGE"

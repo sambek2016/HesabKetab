@@ -46,11 +46,13 @@ export function calculateWeightedFxProfit(trades:FxTrade[],period:string,endDate
 }
 
 
-/** Carry a prior physical-count difference into the next day's opening cash. */
-export function calculateDailySystemClosing(currentBookBalance:number,previousSystemClosing?:number|null,previousCountedClosing?:number|null):number {
- const current=Number(currentBookBalance)||0;
- if(previousSystemClosing===null||previousSystemClosing===undefined||previousCountedClosing===null||previousCountedClosing===undefined)return current;
- const previousSystem=Number(previousSystemClosing),previousCounted=Number(previousCountedClosing);
- if(!Number.isFinite(previousSystem)||!Number.isFinite(previousCounted))return current;
- return previousCounted+(current-previousSystem);
+/** Broker account convention: receipts from a broker increase the balance; payments to a broker decrease it. */
+export function calculateBrokerLedgerSignedAmount(type:string,amount:number):number {
+ const value=Math.abs(Number(amount)||0);
+ return type==='RECEIVE'?value:-value;
+}
+
+/** The physical-count difference is posted immediately into cash balances; never carry it forward a second time. */
+export function calculateDailySystemClosing(currentBookBalance:number,_previousSystemClosing?:number|null,_previousCountedClosing?:number|null):number {
+ return Number(currentBookBalance)||0;
 }

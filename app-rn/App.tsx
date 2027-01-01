@@ -1,6 +1,7 @@
+import OfflineAssistantScreen from './OfflineAssistantScreen';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
-import { ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing } from 'react-native';
+import { type LayoutChangeEvent, ScrollView as RNScrollView, RefreshControl as RNRefreshControl, StyleSheet, View as RNView, Image, I18nManager, KeyboardAvoidingView, Platform, Alert as NativeAlert, Share, AppState, BackHandler, StatusBar as RNStatusBar, Animated, Easing, PanResponder, Modal, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -80,7 +81,7 @@ const englishText:Record<string,string>={
 ['همگام‌سازی حواله با سرور کامل نشد.']:'Remittance sync with the server did not complete.',
 ['اتصال همگام‌سازی سرور در دسترس نیست.']:'Server sync is unavailable.',
 
-['پنل مدیریت مالی']:'Financial Management',['حساب کتاب']:'Hesab Ketab',['مدیریت هوشمند صرافی و حواله‌جات']:'Smart Exchange & Remittance Management',['مدیریت حساب‌ها، معاملات و گزارش‌های مالی']:'Manage accounts, transactions and financial reports',['خروج']:'Sign out',['بخش‌های مالی']:'Financial Sections',['برای ورود، یک بخش را انتخاب کنید']:'Select a section to continue',['بستن']:'Close',['ورود']:'Sign in',['خروج از حساب']:'Sign out',['در حال بررسی حساب کاربری…']:'Checking account…',['در حال آماده‌سازی حساب کتاب…']:'Preparing Hesab Ketab…',['در حال بررسی قفل امنیتی…']:'Checking security lock…',['قفل امنیتی حساب کتاب']:'Hesab Ketab Security Lock',['ورود با اثر انگشت']:'Unlock with fingerprint',['بازگشت به صفحه اصلی']:'Back to Home',['حالت نمایش']:'Appearance',['حالت تاریک یا روشن را انتخاب کنید.']:'Choose dark or light appearance.',['حالت تاریک']:'Dark mode',['حالت روشن']:'Light mode',['زبان برنامه']:'App language',['فارسی']:'Persian',['ذخیره تغییرات']:'Save changes',['ذخیره']:'Save',['انصراف']:'Cancel',['جستجو']:'Search',['ویرایش']:'Edit',['حذف']:'Delete',['افزودن']:'Add',['ثبت']:'Submit',['ثبت مشتری جدید']:'Add Customer',['افزودن مشتری']:'Add Customer',['مشتریان']:'Customers',['فهرست مشتریان']:'Customer List',['طلب و بدهی هر صراف به تفکیک ارز؛ برای مشاهدهٔ جزئیات، حساب را لمس کنید.']:'Broker receivables and payables by currency. Tap an account for details.',['ماندهٔ حساب صراف‌ها صفر است.']:'All broker balances are zero.',['جزئیاتی برای نمایش وجود ندارد.']:'No details to display.',['انتقال بین حساب‌ها']:'Account Transfer',['نوع حساب']:'Account Type',['مشتری به مشتری']:'Customer to Customer',['صراف به صراف']:'Broker to Broker',['حساب مبدا']:'Source Account',['ارز انتقال']:'Transfer Currency',['این انتقال فقط حساب دو طرف را تغییر می‌دهد و به نقدینهٔ صندوق اضافه یا از آن کم نمی‌کند.']:'This transfer updates both accounts only; it does not change cash on hand.',['یادآوری بدهی و حواله']:'Debt & Remittance Reminders',['انتخاب تاریخ']:'Choose date',['پاک‌کردن تاریخ']:'Clear date',['سررسید بدهی']:'Customer debt due date',['سررسید پرداخت (اختیاری)']:'Payment due date (optional)',['برای تاریخ سررسید مشتری و حوالهٔ پرداخت‌نشده، اعلان روی همین گوشی تنظیم می‌شود. اعلان‌ها محلی‌اند و برای هر گوشی باید جداگانه فعال شوند.']:'Notifications are scheduled on this phone for customer debts and unpaid remittances. Enable them separately on each device.',['فعال‌سازی / بروزرسانی یادآوری‌ها']:'Enable / Refresh Reminders',['سررسید ثبت‌شده‌ای پیدا نشد. برای مشتری تاریخ سررسید و برای حواله تاریخ سررسید تعیین کنید.']:'No due dates found. Set due dates for customers and remittances.',['فعالیتی برای نمایش وجود ندارد.']:'No activity to display.',['برای این فعالیت قدیمی، نسخهٔ کامل رکورد در سرور ذخیره نشده است.']:'The full record for this older activity was not stored on the server.',['مجموع رکوردهای ذخیره‌شده از سرور']:'Total records received from server',['برای دیدن جزئیات، روی نام هر جدول بزن. اطلاعات هنوز فقط در صندوق بررسی است و با معاملات اصلی یکجا نشده است.']:'Tap a table name to view details. These records are still in the review inbox and have not been merged into live transactions.',['در حال خواندن صندوق…']:'Reading inbox…',['هنوز رکوردی در صندوق نیست. ابتدا از بخش همگام‌سازی، دریافت از سرور را اجرا کن.']:'The inbox is empty. Run server sync first.',['جدولی با این جستجو پیدا نشد.']:'No table matches this search.',['در این جدول رکوردی نیست.']:'This table is empty.',['رکوردی با این جستجو پیدا نشد.']:'No records match this search.',['این رکوردها فقط برای بررسی هستند؛ هنوز به جدول‌های اصلی معاملات انتقال داده نشده‌اند.']:'These records are for review only and have not been moved to the main transaction tables.',['جزئیات کامل رکورد']:'Full Record Details',['پشتیبان کامل اطلاعات و عکس‌ها']:'Full Data & Photo Backup',['تمام جدول‌های دیتابیس، معاملات، حواله‌ها، مشتریان، صراف‌ها، تاریخچه و عکس‌های ذخیره‌شده در گوشی داخل یک فایل پشتیبان قرار می‌گیرند.']:'All database tables, transactions, remittances, customers, brokers, history and locally stored photos are included in one backup file.',['ساخت و ذخیره پشتیبان کامل']:'Create & Save Full Backup',['بازیابی اطلاعات و عکس‌ها']:'Restore Data & Photos',['بازیابی، اطلاعات فعلی جدول‌های موجود را با نسخهٔ پشتیبان جایگزین می‌کند. پیش از بازیابی، از اطلاعات فعلی نیز پشتیبان بگیر.']:'Restore replaces existing table data with the backup. Back up current data first.',['انتخاب فایل و بازیابی']:'Choose File & Restore',['فایل پشتیبان شامل اطلاعات مالی و عکس‌ها است؛ آن را فقط در فضای امن نگه‌داری کن.']:'The backup contains financial data and photos. Store it securely.',['تأیید بازیابی اطلاعات']:'Confirm Data Restore',['با ادامه، داده‌های فعلی جدول‌های موجود پاک و داده‌های فایل انتخابی وارد می‌شوند. آیا مطمئنی؟']:'Continuing will replace current table data with the selected backup. Are you sure?',['ادامه و انتخاب فایل']:'Continue & Choose File',['این بخش در نوبت پیاده‌سازی است. ماژول‌ها به‌ترتیب تکمیل می‌شوند و نسخه اصلی Java بدون تغییر باقی می‌ماند.']:'This section is not implemented yet. Modules are being completed in sequence; the original Java version remains unchanged.',['مشتری پیدا نشد']:'No customer found',['ویرایش مشتری']:'Edit Customer',['حذف مشتری']:'Delete Customer',['ثبت صراف جدید']:'Add Broker',['افزودن صراف جدید']:'Add Broker',['صراف‌ها']:'Brokers',['فهرست صراف‌ها']:'Broker List',['فهرست صرافان']:'Brokers',['صرافی پیدا نشد']:'No broker found',['ویرایش صراف']:'Edit Broker',['حذف صراف']:'Delete Broker',['فهرست حواله‌ها']:'Remittances',['ثبت حواله جدید']:'New Remittance',['حواله ارسالی']:'Outgoing Remittance',['حواله دریافتی']:'Incoming Remittance',['پرداخت شد']:'Paid',['پرداخت‌نشده']:'Unpaid',['پرداخت‌شده']:'Paid',['لغو حواله']:'Cancel Remittance',['ویرایش حواله']:'Edit Remittance',['جزئیات حواله']:'Remittance Details',['پرداخت حواله']:'Pay Remittance',['پاس به صراف']:'Forward to Broker',['اشتراک حواله']:'Share Remittance',['عکس رسید ضمیمه شده است']:'Receipt photo attached',['مصارف']:'Expenses',['ثبت مصرف جدید']:'Add Expense',['فهرست مصارف']:'Expense List',['گزارش‌ها']:'Reports',['گزارش‌ها، یادآوری سررسید و تاریخچه فعالیت‌ها']:'Reports, due reminders and activity history',['گزارش‌های مالی']:'Financial Reports',['بازهٔ گزارش مالی']:'Report Date Range',['تاریخ آغاز و پایان را جداگانه تعیین کنید؛ برای همهٔ تاریخ‌ها هر دو خانه را خالی بگذارید.']:'Choose a start and end date. Leave both blank for all dates.',['از تاریخ (YYYY-MM-DD)']:'From date (YYYY-MM-DD)',['تا تاریخ (YYYY-MM-DD)']:'To date (YYYY-MM-DD)',['امروز']:'Today',['ماه جاری']:'Current Month',['همه تاریخ‌ها']:'All Dates',['نمایش گزارش و به‌روزرسانی سرور']:'Run Report & Sync Server',['تلاش دوباره']:'Retry',['سود و زیان حواله‌ها']:'Remittance Profit & Loss',['سود و زیان خرید و فروش ارز']:'Foreign Exchange Profit & Loss',['مصارف عمومی']:'General Expenses',['کارمزد حواله به تفکیک صراف']:'Remittance Fees by Broker',['درآمد کارمزد']:'Fee Income',['ساخت حساب کارمند از داخل برنامه']:'Create Employee Account',['صراف مربوط به کارمند را انتخاب کن:']:'Choose the employee’s broker:',['بخش‌هایی که معاملات مدیر در آن‌ها نمایش داده شود:']:'Sections where manager transactions are visible:',['همه بخش‌های مالی برای کارمند باز می‌ماند؛ انتخاب هر مورد فقط تعیین می‌کند معاملات مدیر در آن بخش دیده شود یا کارمند فقط اطلاعات و معاملات مربوط به خودش و صراف تعیین‌شده را ببیند.']:'All financial sections remain available to employees. These options only control whether manager transactions appear; employees always see their own data and assigned broker data.',['برای ساخت حساب، ابتدا فهرست صراف‌ها را در همین گوشی بارگذاری کن.']:'Load the broker list on this phone before creating an account.',['حساب با نقش کارمند ساخته می‌شود. رمز را فقط به صاحب حساب بده. کلید محرمانهٔ سرور در گوشی ذخیره نمی‌شود.']:'The account is created with the employee role. Share the password only with its owner. The server secret is never stored on this phone.',['اتصال صراف‌های این گوشی به صراف مرکزی']:'Link this phone’s brokers to central brokers',['اگر همین صراف در گوشی دیگری هم ثبت شده، از فهرست زیر حساب مرکزیِ درست را انتخاب کن. این کار را فقط پس از اطمینان از یکسان‌بودن صراف انجام بده.']:'If this broker exists on another phone, select its matching central account below. Do this only after confirming they are the same broker.',['هنوز صراف مرکزی ثبت نشده است.']:'No central broker has been registered yet.',['در حال دریافت حساب‌ها…']:'Loading accounts…',['حسابی پیدا نشد.']:'No account found.',['حساب مدیر برای جلوگیری از قفل‌شدن دسترسی از اینجا تغییر نمی‌کند.']:'The administrator account cannot be changed here to prevent loss of access.',['بدون صراف']:'No broker',['نمایش معاملات مدیر در بخش‌ها:']:'Show manager transactions in these sections:',['خاموش‌کردن هر گزینه، خودِ بخش را از کارمند پنهان نمی‌کند؛ فقط معاملات مدیر در همان بخش مخفی می‌شود. معاملات و اطلاعات مربوط به خود کارمند و صراف تعیین‌شده باقی می‌ماند.']:'Turning off an option does not hide the section; it only hides manager transactions. Employee and assigned broker records remain visible.',['توجه: شماره صراف‌ها از بانک اطلاعاتی همین گوشی خوانده می‌شود. پیش از فعال‌کردن کارمند روی چند گوشی، باید شناسه ثابت صراف‌ها در همگام‌سازی مرکزی یکسان‌سازی شود.']:'Note: broker numbers come from this phone’s database. Central broker IDs must be aligned before enabling employees across multiple phones.',['سقف گوشی‌های مدیر']:'Administrator device limit',['ذخیره محدودیت']:'Save limit',['این سقف فقط برای حساب مدیر است؛ هر حساب کارمند فقط یک گوشی فعال دارد. گوشی جدید کارمند تا لغو گوشی قبلی و تأیید مدیر در انتظار می‌ماند.']:'This limit applies only to the administrator. Each employee account has one active phone. A new employee phone remains pending until the old one is revoked and the manager approves the new one.',['گزارش دستگاه‌ها']:'Device Report',['فهرست گوشی‌ها و درخواست‌ها']:'Devices & Requests',['هنوز گوشی ثبت نشده است.']:'No devices registered yet.',['حذف گوشی']:'Remove Device',['این بخش فعلاً فقط برای مدیر قابل استفاده است.']:'This section is currently available to administrators only.',['فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.']:'Sections are listed for employees. Viewing and recording financial operations will be enabled after secure server permissions are completed. Only permitted reports and sections are currently available.',['تغییر رمز PIN']:'Change PIN',['خاموش‌کردن PIN']:'Disable PIN',['فعال‌کردن PIN']:'Enable PIN',['قفل‌کردن فوری برنامه']:'Lock App Now',['رمز PIN فقط روی همین گوشی ذخیره می‌شود و با رمز ورود حساب کاربری سرور فرق دارد.']:'The PIN is stored only on this phone and is different from your server account password.',['مشکل یا پرسش خود را بنویسید. پاسخ پشتیبانی در همین بخش نمایش داده می‌شود. رمز عبور و اطلاعات محرمانه مالی را ارسال نکنید.']:'Describe your issue or question. Support replies appear here. Do not send passwords or confidential financial information.',['ثبت پاسخ']:'Send Reply',['نسخه React Native • اطلاعات نسخه Java جداگانه محفوظ است']:'React Native version • Java version data remains separate',['ماندهٔ حساب به تفکیک ارز']:'Account Balance by Currency',['ثبت دریافت یا پرداخت']:'Record Receipt or Payment',['دفتر حساب و تمام گردش‌ها']:'Ledger & Full Transaction History',['گردشی ثبت نشده است.']:'No ledger entries yet.',['بیلانس مجموعی همه مشتریان']:'Total Customer Balance',['بدهکار ما']:'We Owe',['بدهکار مشتری']:'Customer Owes',['انتقال بین دو مشتری']:'Transfer Between Customers',['ویرایش اطلاعات مشتری']:'Edit Customer Details',['ثبت گردش حساب']:'Record Ledger Entry',['مشتری بدهکار شد']:'Customer is Debited',['ما بدهکار شدیم']:'We are Debited',['ثبت گردش']:'Save Entry',['بیلانس شخصی کارمند این صراف']:'Cash Balance',['در حال محاسبه…']:'Calculating…',['تغییر عکس پروفایل']:'Change Profile Photo',['بیلانس صراف با مرکز']:'Broker–Center Balance',['مشتریان صراف']:'Broker Customers',['مصارف صراف']:'Broker Expenses',['دفتر حساب صراف']:'Broker Ledger',['نام و مشخصات این صراف در فهرست مدیر قابل مشاهده است؛ بیلانس و گردش مالی فقط برای صراف تعیین‌شده به کارمند نمایش داده می‌شود.']:'This broker’s name and details are visible in the manager directory. Only the assigned broker’s balance and ledger are visible to the employee.',['بیلانس مجموعی همه صراف‌ها']:'Total Broker Balance',['بدهی ما']:'We Owe',['طلب ما']:'Owed to Us',['ثبت صراف']:'Save Broker',['برای این صراف کارمند متصل و فعال پیدا نشد.']:'No active employee is linked to this broker.',['انتقال بین دو صراف']:'Transfer Between Brokers',['صراف مبدأ']:'Source Broker',['صراف مقصد']:'Destination Broker',['ویرایش اطلاعات صراف']:'Edit Broker Details',['همه']:'All',['حوالهٔ سررسیدگذشته‌ای وجود ندارد.']:'No overdue remittances.',['حواله‌ای ثبت نشده است.']:'No remittances recorded.',['عکس با کمره']:'Take Photo',['انتخاب از گالری']:'Choose from Gallery',['عکس تذکره با کمره']:'Take ID Photo',['انتخاب عکس تذکره']:'Choose ID Photo',['اشتراک']:'Share',['پاس‌کردن حواله به صراف دیگر']:'Forward Remittance to Another Broker',['صراف اجراکننده را انتخاب کنید:']:'Select the processing broker:',['این کار حواله را پرداخت‌شده نمی‌کند؛ فقط صراف اجراکننده را ثبت و مبلغ را در حساب او منظور می‌کند.']:'This does not mark the remittance as paid; it records the processing broker and posts the amount to their account.',['تأیید و پاس‌کردن']:'Confirm & Forward',['یک صراف را انتخاب کنید تا فرم حواله باز شود.']:'Select a broker to open the remittance form.',['بدون حساب مشتری']:'No Customer Account',['مشتریان مرکز']:'Center Customers',['مشتری مرکز ثبت نشده است.']:'No center customers registered.',['در حال دریافت فهرست مشتریان صراف...']:'Loading broker customers…',['مشتری این صراف پیدا نشد. اتصال صراف به حساب مرکزی را در مدیریت صراف‌ها بررسی کنید.']:'No customers found for this broker. Check its central account link in broker management.',['پرداخت‌کننده: مرکز']:'Payer: Center',['حساب مشتری فرستنده']:'Sender Customer Account',['حساب مشتری گیرنده']:'Receiver Customer Account',['ارز مبدأ (اجباری)']:'Source Currency (Required)',['برای ادامه، ارز مبلغ مبدأ را انتخاب کنید.']:'Select the source currency to continue.',['ارز مقصد (اجباری)']:'Destination Currency (Required)',['ارز مبلغ مقصد را انتخاب کنید.']:'Select the destination currency.',['ارز کارمزد (اجباری)']:'Fee Currency (Required)',['ارز کارمزد صراف (اجباری)']:'Broker Fee Currency (Required)',['افزودن صراف']:'Add Broker',['ثبت و اتصال صراف']:'Save & Link Broker',['نرخ‌های ارز در برابر افغانی']:'Exchange Rates vs AFN',['ثبت نرخ جدید']:'Add Exchange Rate',['جزئیات معامله ارز']:'Exchange Transaction Details',['ثبت یا ویرایش نرخ ارز']:'Add or Edit Exchange Rate',['ارز مبدأ معامله']:'Transaction Source Currency',['ارز مقصد معامله']:'Transaction Destination Currency',['بدون مشتری']:'No Customer',['ثبت مصارف دفتر و هزینه‌های جاری']:'Record Office & Operating Expenses',['مانند کرایه، برق، انترنت، معاش، ترانسپورت و سایر هزینه‌ها. این ثبت به حساب مشتری یا صراف اضافه نمی‌شود.']:'Examples: rent, electricity, internet, salary, transport and other costs. These expenses are not added to a customer or broker account.',['در این بازه کارمزد حواله‌ای ثبت نشده است.']:'No remittance fees recorded for this period.',['این مبلغ قبل از کسر مصارف عمومی است.']:'This amount is before general expenses.',['محاسبه با روش میانگین بهای خرید انجام می‌شود: سود فروش = (نرخ فروش − میانگین نرخ خرید) × مقدار فروشِ دارای موجودی.']:'Calculated using weighted-average purchase cost: sale profit = (sale rate − average purchase rate) × quantity sold from available inventory.',['اگر مقدار فروخته‌شده از خریدهای ثبت‌شده بیشتر باشد، بخش بدون سابقهٔ خرید در سود محاسبه نمی‌شود.']:'If sales exceed recorded purchases, the portion without purchase history is excluded from profit.',['سود و زیان هر جفت‌ارز جداگانه محاسبه می‌شود؛ برای نمونه USD در برابر AFN و USD در برابر PKR گزارش مستقل دارند.']:'Non-AFN currency trades update both currency balances; weighted-average profit currently covers trades converted to AFN only.',['در این بازه فروش دارای سابقهٔ خرید ثبت نشده است.']:'No sales with recorded purchase history in this period.',['مقدار فروش محاسبه‌شده']:'Calculated Sales Quantity',['مصرفی در این بازه ثبت نشده است.']:'No expenses recorded for this period.',['کارمزدی برای صراف‌ها در این بازه ثبت نشده است.']:'No broker fees recorded for this period.',['درآمد کارمزد و مصرف به تفکیک کارمند']:'Employee Fees & Expenses',['رکوردی برای تفکیک کارمندان وجود ندارد.']:'No employee records to break down.',['جزئیات گردش گزارش']:'Report Transaction Details',['موجودی فعلی صفحه بیلانس خودکار نمایش داده می‌شود؛ آن را با موجودی واقعی شمارش‌شده مقایسه کنید. افتتاحیه نیز جداگانه ثبت می‌ماند.']:'Record opening balance, system closing balance and actual cash count. Differences are calculated and saved on the server.',['مرکز']:'Center',['حساب صراف تعیین‌شده']:'Assigned Broker Account',['موجودی فعلی صفحه بیلانس']:'System Closing Balance',['موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.']:'Center total after separating transactions attributable to your personal account.',['فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما.']:'Only transactions identifiable as yours: personal expenses, remittances created or paid by you, and transactions linked to your customers.',['بیلانس نقد']:'Cash Balance',['بدهکار یا طلبکار']:'Debtor or Creditor',['این بیلانس، معاملات حساب صراف با مرکز را نشان می‌دهد؛ نقد واقعی در بخش «بیلانس نقد» جداگانه محاسبه می‌شود.']:'This is the broker’s settlement balance with the center. Actual cash is calculated separately in Cash Balance.',['موجودی نقد واقعی بر اساس دریافت و پرداخت، حواله‌های نقدی، خرید و فروش بدون مشتری و مصارف محاسبه می‌شود. گردش‌های حساب با مرکز جداگانه نمایش داده می‌شود.']:'Based on cash receipts/payments, currency trades and recorded expenses. Customer-linked remittances affect customer accounts; general remittances affect cash.',['مصارف کسرشده از نقدینه']:'Expenses Deducted from Cash',['مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.']:'Recorded expenses are deducted from each currency’s cash balance.',['مصرفی ثبت نشده است.']:'No expenses recorded.',['طلب‌ها و بدهی‌های مشتریان']:'Customer Receivables & Payables',['بدهکاری و بستانکاری دستی نیز در همین حساب مشتری جمع می‌شود؛ این گردش‌ها نقدینهٔ صندوق را تغییر نمی‌دهند مگر آن‌که دریافت یا پرداخت واقعی جداگانه ثبت شود.']:'Manual credits and debits are included in each customer account. They do not change cash unless an actual receipt or payment is recorded.',['ماندهٔ حساب مشتریان صفر است.']:'Customer account balances are zero.',['حساب صراف‌ها']:'Broker Accounts',['صندوق پشتیبانی']:'Support Inbox',['سررسید بدهی مشتری']:'Customer Debt Due',['سررسید حواله']:'Remittance Due',['درآمد کارمزد حواله‌ها جداگانه نشان داده می‌شود. مصارف عمومی در بخش بعدی جداست و تا وقتی به هر حواله وصل نشده، از سود یک حوالهٔ مشخص کم نمی‌شود.']:'Remittance fee income is shown separately. General expenses appear below and are not deducted from an individual remittance profit unless linked to that remittance.',['کلید اتصال در فایل .env تنظیم نشده یا Expo هنوز دوباره راه‌اندازی نشده است.']:'The connection key is missing from .env or Expo has not been restarted.',['گردش‌های مالی']:'Financial Transactions',['گردشی برای نمایش وجود ندارد.']:'No transactions to display.',['بیلانس']:'Balance',['بیلانس مرکز']:'Center Balance',['بیلانس شخصی کارمند']:'Employee Personal Balance',['بیلانس افتتاحیه']:'Opening Balance',['بیلانس اختتامیه']:'Closing Balance',['بستن حساب روزانه']:'Daily Closing',['ثبت بستن حساب']:'Save Daily Closing',['موجودی واقعی']:'Actual Cash Count',['یادآوری سررسید']:'Due Date Reminders',['سررسید گذشته است']:'Overdue',['سررسید امروز است']:'Due Today',['در انتظار سررسید']:'Upcoming',['تنظیمات']:'Settings',['ظاهر و زبان']:'Appearance & Language',['پشتیبانی']:'Support',['ارسال درخواست به پشتیبانی']:'Submit Support Request',['موضوع درخواست']:'Request Subject',['نوع درخواست']:'Request Type',['ارسال درخواست']:'Send Request',['پاسخ پشتیبانی']:'Support Reply',['تاریخچه فعالیت‌ها']:'Activity History',['تمام جزئیات فعالیت']:'Full Activity Details',['تاریخ و ساعت']:'Date & Time',['کاربر انجام‌دهنده']:'Performed By',['شناسه رکورد']:'Record ID',['شناسه کاربر']:'User ID',['به‌روزرسانی بیلانس از سرور']:'Refresh Balance from Server',['به‌روزرسانی']:'Refresh',['در حال دریافت…']:'Loading…',['در حال دریافت اطلاعات…']:'Loading information…',['نوع فایل را انتخاب کنید؛ نام فایل همراه تاریخ امروز ساخته می‌شود.']:'Choose a file type. The filename includes today’s date.',['ذخیره و اشتراک PDF']:'Save & Share PDF',['خروجی Excel واقعی (XLSX)']:'Export Excel (XLSX)',['ورود به حساب کتاب']:'Sign in to Hesab Ketab',['برای ورود، ایمیل و رمز عبور حسابی را وارد کنید که مدیر در سرور ساخته است.']:'Enter the email and password created for you by the administrator.',['ایمیل']:'Email',['رمز عبور']:'Password',['رمز PIN']:'PIN',['حساب وارد شده، اما پروفایل قابل تأیید نیست.']:'Signed in, but the profile could not be verified.',['هنوز درخواستی ثبت نشده است.']:'No requests have been submitted yet.',['هنوز نرخی ثبت نشده است.']:'No exchange rates have been added yet.',['هنوز گردش حسابی ثبت نشده است.']:'No account activity has been recorded yet.',['انتخاب ارز']:'Select Currency',['ارز']:'Currency',['مبلغ']:'Amount',['تاریخ']:'Date',['توضیحات']:'Description',['نام']:'Name',['شماره تماس']:'Phone Number',['آدرس']:'Address',['دریافت']:'Receive',['پرداخت']:'Payment',['نوع ارز']:'Currency Type',['معاملات مرکز']:'Center Transactions',['معاملات خودم']:'My Transactions',['آخرین معاملات']:'Recent Transactions',['ثبت معامله']:'Save Transaction',['خرید ارز']:'Buy Currency',['فروش ارز']:'Sell Currency',['ذخیره نرخ']:'Save Rate',['نرخ ارز']:'Exchange Rate',['مدیریت گوشی‌ها']:'Device Management',['مدیریت کارمندان']:'Employee Management',['تأیید گوشی']:'Approve Device',['لغو دسترسی']:'Revoke Access',['غیرفعال‌سازی کارمند']:'Deactivate Employee',['ایجاد حساب کارمند']:'Create Employee Account',['تنظیمات حساب کاربر']:'User Account Settings',['ذخیره ایمیل و رمز حساب']:'Save Account Email & Password',['قفل و رمز PIN']:'PIN & Security',['پشتیبان‌گیری و بازیابی']:'Backup & Restore',['صندوق بررسی اطلاعات دریافتی']:'Incoming Data Review',['برای این صراف مشتری ثبت نشده است.']:'No customers for this broker.',['برای این صراف مصرف ثبت نشده است.']:'No expenses for this broker.',['حساب مبدأ']:'Source Account',['حساب مقصد']:'Destination Account',['ثبت انتقال']:'Save Transfer',['جزئیات گردش مشتری']:'Customer Ledger Details',['جزئیات گردش صراف']:'Broker Ledger Details',['جزئیات دریافت و پرداخت']:'Payment Details',['سوابق دریافت و پرداخت']:'Payment History',
+['پنل مدیریت مالی']:'Financial Management',['حساب کتاب']:'Hesab Ketab',['مدیریت هوشمند صرافی و حواله‌جات']:'Smart Exchange & Remittance Management',['مدیریت حساب‌ها، معاملات و گزارش‌های مالی']:'Manage accounts, transactions and financial reports',['خروج']:'Sign out',['بخش‌های مالی']:'Financial Sections',['برای ورود، یک بخش را انتخاب کنید']:'Select a section to continue',['بستن']:'Close',['ورود']:'Sign in',['خروج از حساب']:'Sign out',['در حال بررسی حساب کاربری…']:'Checking account…',['در حال آماده‌سازی حساب کتاب…']:'Preparing Hesab Ketab…',['در حال بررسی قفل امنیتی…']:'Checking security lock…',['قفل امنیتی حساب کتاب']:'Hesab Ketab Security Lock',['ورود با اثر انگشت']:'Unlock with fingerprint',['بازگشت به صفحه اصلی']:'Back to Home',['حالت نمایش']:'Appearance',['حالت تاریک یا روشن را انتخاب کنید.']:'Choose dark or light appearance.',['حالت تاریک']:'Dark mode',['حالت روشن']:'Light mode',['زبان برنامه']:'App language',['فارسی']:'Persian',['ذخیره تغییرات']:'Save changes',['ذخیره']:'Save',['انصراف']:'Cancel',['جستجو']:'Search',['ویرایش']:'Edit',['حذف']:'Delete',['افزودن']:'Add',['ثبت']:'Submit',['ثبت مشتری جدید']:'Add Customer',['افزودن مشتری']:'Add Customer',['مشتریان']:'Customers',['فهرست مشتریان']:'Customer List',['طلب و بدهی هر صراف به تفکیک ارز؛ برای مشاهدهٔ جزئیات، حساب را لمس کنید.']:'Broker receivables and payables by currency. Tap an account for details.',['ماندهٔ حساب صراف‌ها صفر است.']:'All broker balances are zero.',['جزئیاتی برای نمایش وجود ندارد.']:'No details to display.',['انتقال بین حساب‌ها']:'Account Transfer',['نوع حساب']:'Account Type',['مشتری به مشتری']:'Customer to Customer',['صراف به صراف']:'Broker to Broker',['حساب مبدا']:'Source Account',['ارز انتقال']:'Transfer Currency',['این انتقال فقط حساب دو طرف را تغییر می‌دهد و به نقدینهٔ صندوق اضافه یا از آن کم نمی‌کند.']:'This transfer updates both accounts only; it does not change cash on hand.',['یادآوری بدهی و حواله']:'Debt & Remittance Reminders',['انتخاب تاریخ']:'Choose date',['پاک‌کردن تاریخ']:'Clear date',['سررسید بدهی']:'Customer debt due date',['سررسید پرداخت (اختیاری)']:'Payment due date (optional)',['برای تاریخ سررسید مشتری و حوالهٔ پرداخت‌نشده، اعلان روی همین گوشی تنظیم می‌شود. اعلان‌ها محلی‌اند و برای هر گوشی باید جداگانه فعال شوند.']:'Notifications are scheduled on this phone for customer debts and unpaid remittances. Enable them separately on each device.',['فعال‌سازی / بروزرسانی یادآوری‌ها']:'Enable / Refresh Reminders',['سررسید ثبت‌شده‌ای پیدا نشد. برای مشتری تاریخ سررسید و برای حواله تاریخ سررسید تعیین کنید.']:'No due dates found. Set due dates for customers and remittances.',['فعالیتی برای نمایش وجود ندارد.']:'No activity to display.',['برای این فعالیت قدیمی، نسخهٔ کامل رکورد در سرور ذخیره نشده است.']:'The full record for this older activity was not stored on the server.',['مجموع رکوردهای ذخیره‌شده از سرور']:'Total records received from server',['برای دیدن جزئیات، روی نام هر جدول بزن. اطلاعات هنوز فقط در صندوق بررسی است و با معاملات اصلی یکجا نشده است.']:'Tap a table name to view details. These records are still in the review inbox and have not been merged into live transactions.',['در حال خواندن صندوق…']:'Reading inbox…',['هنوز رکوردی در صندوق نیست. ابتدا از بخش همگام‌سازی، دریافت از سرور را اجرا کن.']:'The inbox is empty. Run server sync first.',['جدولی با این جستجو پیدا نشد.']:'No table matches this search.',['در این جدول رکوردی نیست.']:'This table is empty.',['رکوردی با این جستجو پیدا نشد.']:'No records match this search.',['این رکوردها فقط برای بررسی هستند؛ هنوز به جدول‌های اصلی معاملات انتقال داده نشده‌اند.']:'These records are for review only and have not been moved to the main transaction tables.',['جزئیات کامل رکورد']:'Full Record Details',['پشتیبان کامل اطلاعات و عکس‌ها']:'Full Data & Photo Backup',['تمام جدول‌های دیتابیس، معاملات، حواله‌ها، مشتریان، صراف‌ها، تاریخچه و عکس‌های ذخیره‌شده در گوشی داخل یک فایل پشتیبان قرار می‌گیرند.']:'All database tables, transactions, remittances, customers, brokers, history and locally stored photos are included in one backup file.',['ساخت و ذخیره پشتیبان کامل']:'Create & Save Full Backup',['بازیابی اطلاعات و عکس‌ها']:'Restore Data & Photos',['بازیابی، اطلاعات فعلی جدول‌های موجود را با نسخهٔ پشتیبان جایگزین می‌کند. پیش از بازیابی، از اطلاعات فعلی نیز پشتیبان بگیر.']:'Restore replaces existing table data with the backup. Back up current data first.',['انتخاب فایل و بازیابی']:'Choose File & Restore',['فایل پشتیبان شامل اطلاعات مالی و عکس‌ها است؛ آن را فقط در فضای امن نگه‌داری کن.']:'The backup contains financial data and photos. Store it securely.',['تأیید بازیابی اطلاعات']:'Confirm Data Restore',['با ادامه، داده‌های فعلی جدول‌های موجود پاک و داده‌های فایل انتخابی وارد می‌شوند. آیا مطمئنی؟']:'Continuing will replace current table data with the selected backup. Are you sure?',['ادامه و انتخاب فایل']:'Continue & Choose File',['این بخش در نوبت پیاده‌سازی است. ماژول‌ها به‌ترتیب تکمیل می‌شوند و نسخه اصلی Java بدون تغییر باقی می‌ماند.']:'This section is not implemented yet. Modules are being completed in sequence; the original Java version remains unchanged.',['مشتری پیدا نشد']:'No customer found',['ویرایش مشتری']:'Edit Customer',['حذف مشتری']:'Delete Customer',['ثبت صراف جدید']:'Add Broker',['افزودن صراف جدید']:'Add Broker',['صراف‌ها']:'Brokers',['فهرست صراف‌ها']:'Broker List',['فهرست صرافان']:'Brokers',['صرافی پیدا نشد']:'No broker found',['ویرایش صراف']:'Edit Broker',['حذف صراف']:'Delete Broker',['فهرست حواله‌ها']:'Remittances',['ثبت حواله جدید']:'New Remittance',['حواله ارسالی']:'Outgoing Remittance',['حواله دریافتی']:'Incoming Remittance',['پرداخت شد']:'Paid',['پرداخت‌نشده']:'Unpaid',['پرداخت‌شده']:'Paid',['لغو حواله']:'Cancel Remittance',['ویرایش حواله']:'Edit Remittance',['جزئیات حواله']:'Remittance Details',['پرداخت حواله']:'Pay Remittance',['پاس به صراف']:'Forward to Broker',['اشتراک حواله']:'Share Remittance',['عکس رسید ضمیمه شده است']:'Receipt photo attached',['مصارف']:'Expenses',['ثبت مصرف جدید']:'Add Expense',['فهرست مصارف']:'Expense List',['گزارش‌ها']:'Reports',['گزارش‌ها، یادآوری سررسید و تاریخچه فعالیت‌ها']:'Reports, due reminders and activity history',['گزارش‌های مالی']:'Financial Reports',['بازهٔ گزارش مالی']:'Report Date Range',['تاریخ آغاز و پایان را جداگانه تعیین کنید؛ برای همهٔ تاریخ‌ها هر دو خانه را خالی بگذارید.']:'Choose a start and end date. Leave both blank for all dates.',['از تاریخ (YYYY-MM-DD)']:'From date (YYYY-MM-DD)',['تا تاریخ (YYYY-MM-DD)']:'To date (YYYY-MM-DD)',['امروز']:'Today',['ماه جاری']:'Current Month',['همه تاریخ‌ها']:'All Dates',['نمایش گزارش و به‌روزرسانی سرور']:'Run Report & Sync Server',['تلاش دوباره']:'Retry',['سود و زیان حواله‌ها']:'Remittance Profit & Loss',['سود و زیان خرید و فروش ارز']:'Foreign Exchange Profit & Loss',['مصارف عمومی']:'General Expenses',['کارمزد حواله به تفکیک صراف']:'Remittance Fees by Broker',['درآمد کارمزد']:'Fee Income',['ساخت حساب کارمند از داخل برنامه']:'Create Employee Account',['صراف مربوط به کارمند را انتخاب کن:']:'Choose the employee’s broker:',['بخش‌هایی که معاملات مدیر در آن‌ها نمایش داده شود:']:'Sections where manager transactions are visible:',['همه بخش‌های مالی برای کارمند باز می‌ماند؛ انتخاب هر مورد فقط تعیین می‌کند معاملات مدیر در آن بخش دیده شود یا کارمند فقط اطلاعات و معاملات مربوط به خودش و صراف تعیین‌شده را ببیند.']:'All financial sections remain available to employees. These options only control whether manager transactions appear; employees always see their own data and assigned broker data.',['برای ساخت حساب، ابتدا فهرست صراف‌ها را در همین گوشی بارگذاری کن.']:'Load the broker list on this phone before creating an account.',['حساب با نقش کارمند ساخته می‌شود. رمز را فقط به صاحب حساب بده. کلید محرمانهٔ سرور در گوشی ذخیره نمی‌شود.']:'The account is created with the employee role. Share the password only with its owner. The server secret is never stored on this phone.',['اتصال صراف‌های این گوشی به صراف مرکزی']:'Link this phone’s brokers to central brokers',['اگر همین صراف در گوشی دیگری هم ثبت شده، از فهرست زیر حساب مرکزیِ درست را انتخاب کن. این کار را فقط پس از اطمینان از یکسان‌بودن صراف انجام بده.']:'If this broker exists on another phone, select its matching central account below. Do this only after confirming they are the same broker.',['هنوز صراف مرکزی ثبت نشده است.']:'No central broker has been registered yet.',['در حال دریافت حساب‌ها…']:'Loading accounts…',['حسابی پیدا نشد.']:'No account found.',['حساب مدیر برای جلوگیری از قفل‌شدن دسترسی از اینجا تغییر نمی‌کند.']:'The administrator account cannot be changed here to prevent loss of access.',['بدون صراف']:'No broker',['نمایش معاملات مدیر در بخش‌ها:']:'Show manager transactions in these sections:',['خاموش‌کردن هر گزینه، خودِ بخش را از کارمند پنهان نمی‌کند؛ فقط معاملات مدیر در همان بخش مخفی می‌شود. معاملات و اطلاعات مربوط به خود کارمند و صراف تعیین‌شده باقی می‌ماند.']:'Turning off an option does not hide the section; it only hides manager transactions. Employee and assigned broker records remain visible.',['توجه: شماره صراف‌ها از بانک اطلاعاتی همین گوشی خوانده می‌شود. پیش از فعال‌کردن کارمند روی چند گوشی، باید شناسه ثابت صراف‌ها در همگام‌سازی مرکزی یکسان‌سازی شود.']:'Note: broker numbers come from this phone’s database. Central broker IDs must be aligned before enabling employees across multiple phones.',['سقف گوشی‌های مدیر']:'Administrator device limit',['ذخیره محدودیت']:'Save limit',['این سقف فقط برای حساب مدیر است؛ هر حساب کارمند فقط یک گوشی فعال دارد. گوشی جدید کارمند تا لغو گوشی قبلی و تأیید مدیر در انتظار می‌ماند.']:'This limit applies only to the administrator. Each employee account has one active phone. A new employee phone remains pending until the old one is revoked and the manager approves the new one.',['گزارش دستگاه‌ها']:'Device Report',['فهرست گوشی‌ها و درخواست‌ها']:'Devices & Requests',['هنوز گوشی ثبت نشده است.']:'No devices registered yet.',['حذف گوشی']:'Remove Device',['این بخش فعلاً فقط برای مدیر قابل استفاده است.']:'This section is currently available to administrators only.',['فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.']:'Sections are listed for employees. Viewing and recording financial operations will be enabled after secure server permissions are completed. Only permitted reports and sections are currently available.',['تغییر رمز PIN']:'Change PIN',['خاموش‌کردن PIN']:'Disable PIN',['فعال‌کردن PIN']:'Enable PIN',['قفل‌کردن فوری برنامه']:'Lock App Now',['رمز PIN فقط روی همین گوشی ذخیره می‌شود و با رمز ورود حساب کاربری سرور فرق دارد.']:'The PIN is stored only on this phone and is different from your server account password.',['مشکل یا پرسش خود را بنویسید. پاسخ پشتیبانی در همین بخش نمایش داده می‌شود. رمز عبور و اطلاعات محرمانه مالی را ارسال نکنید.']:'Describe your issue or question. Support replies appear here. Do not send passwords or confidential financial information.',['ثبت پاسخ']:'Send Reply',['نسخه React Native • اطلاعات نسخه Java جداگانه محفوظ است']:'React Native version • Java version data remains separate',['ماندهٔ حساب به تفکیک ارز']:'Account Balance by Currency',['ثبت دریافت یا پرداخت']:'Record Receipt or Payment',['دفتر حساب و تمام گردش‌ها']:'Ledger & Full Transaction History',['گردشی ثبت نشده است.']:'No ledger entries yet.',['بیلانس مجموعی همه مشتریان']:'Total Customer Balance',['بدهکار ما']:'We Owe',['بدهکار مشتری']:'Customer Owes',['انتقال بین دو مشتری']:'Transfer Between Customers',['ویرایش اطلاعات مشتری']:'Edit Customer Details',['ثبت گردش حساب']:'Record Ledger Entry',['مشتری بدهکار شد']:'Customer is Debited',['ما بدهکار شدیم']:'We are Debited',['ثبت گردش']:'Save Entry',['بیلانس شخصی کارمند این صراف']:'Cash Balance',['در حال محاسبه…']:'Calculating…',['تغییر عکس پروفایل']:'Change Profile Photo',['بیلانس صراف با مرکز']:'Broker–Center Balance',['مشتریان صراف']:'Broker Customers',['مصارف صراف']:'Broker Expenses',['دفتر حساب صراف']:'Broker Ledger',['نام و مشخصات این صراف در فهرست مدیر قابل مشاهده است؛ بیلانس و گردش مالی فقط برای صراف تعیین‌شده به کارمند نمایش داده می‌شود.']:'This broker’s name and details are visible in the manager directory. Only the assigned broker’s balance and ledger are visible to the employee.',['بیلانس مجموعی همه صراف‌ها']:'Total Broker Balance',['بدهی ما']:'We Owe',['طلب ما']:'Owed to Us',['ثبت صراف']:'Save Broker',['برای این صراف کارمند متصل و فعال پیدا نشد.']:'No active employee is linked to this broker.',['انتقال بین دو صراف']:'Transfer Between Brokers',['صراف مبدأ']:'Source Broker',['صراف مقصد']:'Destination Broker',['ویرایش اطلاعات صراف']:'Edit Broker Details',['همه']:'All',['حوالهٔ سررسیدگذشته‌ای وجود ندارد.']:'No overdue remittances.',['حواله‌ای ثبت نشده است.']:'No remittances recorded.',['عکس با کمره']:'Take Photo',['انتخاب از گالری']:'Choose from Gallery',['عکس تذکره با کمره']:'Take ID Photo',['انتخاب عکس تذکره']:'Choose ID Photo',['اشتراک']:'Share',['پاس‌کردن حواله به صراف دیگر']:'Forward Remittance to Another Broker',['صراف اجراکننده را انتخاب کنید:']:'Select the processing broker:',['این کار حواله را پرداخت‌شده نمی‌کند؛ فقط صراف اجراکننده را ثبت و مبلغ را در حساب او منظور می‌کند.']:'This does not mark the remittance as paid; it records the processing broker and posts the amount to their account.',['تأیید و پاس‌کردن']:'Confirm & Forward',['یک صراف را انتخاب کنید تا فرم حواله باز شود.']:'Select a broker to open the remittance form.',['بدون حساب مشتری']:'No Customer Account',['مشتریان مرکز']:'Center Customers',['مشتری مرکز ثبت نشده است.']:'No center customers registered.',['در حال دریافت فهرست مشتریان صراف...']:'Loading broker customers…',['مشتری این صراف پیدا نشد. اتصال صراف به حساب مرکزی را در مدیریت صراف‌ها بررسی کنید.']:'No customers found for this broker. Check its central account link in broker management.',['پرداخت‌کننده: مرکز']:'Payer: Center',['حساب مشتری فرستنده']:'Sender Customer Account',['حساب مشتری گیرنده']:'Receiver Customer Account',['ارز مبدأ (اجباری)']:'Source Currency (Required)',['برای ادامه، ارز مبلغ مبدأ را انتخاب کنید.']:'Select the source currency to continue.',['ارز مقصد (اجباری)']:'Destination Currency (Required)',['ارز مبلغ مقصد را انتخاب کنید.']:'Select the destination currency.',['ارز کارمزد (اجباری)']:'Fee Currency (Required)',['ارز کارمزد صراف (اجباری)']:'Broker Fee Currency (Required)',['افزودن صراف']:'Add Broker',['ثبت و اتصال صراف']:'Save & Link Broker',['نرخ‌های ارز در برابر افغانی']:'Exchange Rates vs AFN',['ثبت نرخ جدید']:'Add Exchange Rate',['جزئیات معامله ارز']:'Exchange Transaction Details',['ثبت یا ویرایش نرخ ارز']:'Add or Edit Exchange Rate',['ارز مبدأ معامله']:'Transaction Source Currency',['ارز مقصد معامله']:'Transaction Destination Currency',['بدون مشتری']:'No Customer',['ثبت مصارف دفتر و هزینه‌های جاری']:'Record Office & Operating Expenses',['مانند کرایه، برق، انترنت، معاش، ترانسپورت و سایر هزینه‌ها. این ثبت به حساب مشتری یا صراف اضافه نمی‌شود.']:'Examples: rent, electricity, internet, salary, transport and other costs. These expenses are not added to a customer or broker account.',['در این بازه کارمزد حواله‌ای ثبت نشده است.']:'No remittance fees recorded for this period.',['این مبلغ قبل از کسر مصارف عمومی است.']:'This amount is before general expenses.',['محاسبه با روش میانگین بهای خرید انجام می‌شود: سود فروش = (نرخ فروش − میانگین نرخ خرید) × مقدار فروشِ دارای موجودی.']:'Calculated using weighted-average purchase cost: sale profit = (sale rate − average purchase rate) × quantity sold from available inventory.',['اگر مقدار فروخته‌شده از خریدهای ثبت‌شده بیشتر باشد، بخش بدون سابقهٔ خرید در سود محاسبه نمی‌شود.']:'If sales exceed recorded purchases, the portion without purchase history is excluded from profit.',['سود و زیان هر جفت‌ارز جداگانه محاسبه می‌شود؛ برای نمونه USD در برابر AFN و USD در برابر PKR گزارش مستقل دارند.']:'Non-AFN currency trades update both currency balances; weighted-average profit currently covers trades converted to AFN only.',['در این بازه فروش دارای سابقهٔ خرید ثبت نشده است.']:'No sales with recorded purchase history in this period.',['مقدار فروش محاسبه‌شده']:'Calculated Sales Quantity',['مصرفی در این بازه ثبت نشده است.']:'No expenses recorded for this period.',['کارمزدی برای صراف‌ها در این بازه ثبت نشده است.']:'No broker fees recorded for this period.',['درآمد کارمزد و مصرف به تفکیک کارمند']:'Employee Fees & Expenses',['رکوردی برای تفکیک کارمندان وجود ندارد.']:'No employee records to break down.',['جزئیات گردش گزارش']:'Report Transaction Details',['موجودی فعلی صفحه بیلانس خودکار نمایش داده می‌شود؛ آن را با موجودی واقعی شمارش‌شده مقایسه کنید. افتتاحیه نیز جداگانه ثبت می‌ماند.']:'Record opening balance, system closing balance and actual cash count. Differences are calculated and saved on the server.',['مرکز']:'Center',['حساب صراف تعیین‌شده']:'Assigned Broker Account',['موجودی فعلی صفحه بیلانس']:'System Closing Balance',['همان بیلانس مرکز که در برنامه مدیر نمایش داده می‌شود.']:'The same center balance shown in the manager app.',['فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما.']:'Only transactions identifiable as yours: personal expenses, remittances created or paid by you, and transactions linked to your customers.',['بیلانس نقد']:'Cash Balance',['بدهکار یا طلبکار']:'Debtor or Creditor',['این بیلانس، معاملات حساب صراف با مرکز را نشان می‌دهد؛ نقد واقعی در بخش «بیلانس نقد» جداگانه محاسبه می‌شود.']:'This is the broker’s settlement balance with the center. Actual cash is calculated separately in Cash Balance.',['موجودی نقد واقعی بر اساس دریافت و پرداخت، حواله‌های نقدی، خرید و فروش بدون مشتری و مصارف محاسبه می‌شود. گردش‌های حساب با مرکز جداگانه نمایش داده می‌شود.']:'Based on cash receipts/payments, currency trades and recorded expenses. Customer-linked remittances affect customer accounts; general remittances affect cash.',['مصارف کسرشده از نقدینه']:'Expenses Deducted from Cash',['مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.']:'Recorded expenses are deducted from each currency’s cash balance.',['مصرفی ثبت نشده است.']:'No expenses recorded.',['طلب‌ها و بدهی‌های مشتریان']:'Customer Receivables & Payables',['بدهکاری و بستانکاری دستی نیز در همین حساب مشتری جمع می‌شود؛ این گردش‌ها نقدینهٔ صندوق را تغییر نمی‌دهند مگر آن‌که دریافت یا پرداخت واقعی جداگانه ثبت شود.']:'Manual credits and debits are included in each customer account. They do not change cash unless an actual receipt or payment is recorded.',['ماندهٔ حساب مشتریان صفر است.']:'Customer account balances are zero.',['حساب صراف‌ها']:'Broker Accounts',['صندوق پشتیبانی']:'Support Inbox',['سررسید بدهی مشتری']:'Customer Debt Due',['سررسید حواله']:'Remittance Due',['درآمد کارمزد حواله‌ها جداگانه نشان داده می‌شود. مصارف عمومی در بخش بعدی جداست و تا وقتی به هر حواله وصل نشده، از سود یک حوالهٔ مشخص کم نمی‌شود.']:'Remittance fee income is shown separately. General expenses appear below and are not deducted from an individual remittance profit unless linked to that remittance.',['کلید اتصال در فایل .env تنظیم نشده یا Expo هنوز دوباره راه‌اندازی نشده است.']:'The connection key is missing from .env or Expo has not been restarted.',['گردش‌های مالی']:'Financial Transactions',['گردشی برای نمایش وجود ندارد.']:'No transactions to display.',['بیلانس']:'Balance',['بیلانس مرکز']:'Center Balance',['بیلانس شخصی کارمند']:'Employee Personal Balance',['بیلانس افتتاحیه']:'Opening Balance',['بیلانس اختتامیه']:'Closing Balance',['بستن حساب روزانه']:'Daily Closing',['ثبت بستن حساب']:'Save Daily Closing',['موجودی واقعی']:'Actual Cash Count',['یادآوری سررسید']:'Due Date Reminders',['سررسید گذشته است']:'Overdue',['سررسید امروز است']:'Due Today',['در انتظار سررسید']:'Upcoming',['تنظیمات']:'Settings',['ظاهر و زبان']:'Appearance & Language',['پشتیبانی']:'Support',['ارسال درخواست به پشتیبانی']:'Submit Support Request',['موضوع درخواست']:'Request Subject',['نوع درخواست']:'Request Type',['ارسال درخواست']:'Send Request',['پاسخ پشتیبانی']:'Support Reply',['تاریخچه فعالیت‌ها']:'Activity History',['تمام جزئیات فعالیت']:'Full Activity Details',['تاریخ و ساعت']:'Date & Time',['کاربر انجام‌دهنده']:'Performed By',['شناسه رکورد']:'Record ID',['شناسه کاربر']:'User ID',['به‌روزرسانی بیلانس از سرور']:'Refresh Balance from Server',['به‌روزرسانی']:'Refresh',['در حال دریافت…']:'Loading…',['در حال دریافت اطلاعات…']:'Loading information…',['نوع فایل را انتخاب کنید؛ نام فایل همراه تاریخ امروز ساخته می‌شود.']:'Choose a file type. The filename includes today’s date.',['ذخیره و اشتراک PDF']:'Save & Share PDF',['خروجی Excel واقعی (XLSX)']:'Export Excel (XLSX)',['ورود به حساب کتاب']:'Sign in to Hesab Ketab',['برای ورود، ایمیل و رمز عبور حسابی را وارد کنید که مدیر در سرور ساخته است.']:'Enter the email and password created for you by the administrator.',['ایمیل']:'Email',['رمز عبور']:'Password',['رمز PIN']:'PIN',['حساب وارد شده، اما پروفایل قابل تأیید نیست.']:'Signed in, but the profile could not be verified.',['هنوز درخواستی ثبت نشده است.']:'No requests have been submitted yet.',['هنوز نرخی ثبت نشده است.']:'No exchange rates have been added yet.',['هنوز گردش حسابی ثبت نشده است.']:'No account activity has been recorded yet.',['انتخاب ارز']:'Select Currency',['ارز']:'Currency',['مبلغ']:'Amount',['تاریخ']:'Date',['توضیحات']:'Description',['نام']:'Name',['شماره تماس']:'Phone Number',['آدرس']:'Address',['دریافت']:'Receive',['پرداخت']:'Payment',['نوع ارز']:'Currency Type',['معاملات مرکز']:'Center Transactions',['معاملات خودم']:'My Transactions',['آخرین معاملات']:'Recent Transactions',['ثبت معامله']:'Save Transaction',['خرید ارز']:'Buy Currency',['فروش ارز']:'Sell Currency',['ذخیره نرخ']:'Save Rate',['نرخ ارز']:'Exchange Rate',['مدیریت گوشی‌ها']:'Device Management',['مدیریت کارمندان']:'Employee Management',['تأیید گوشی']:'Approve Device',['لغو دسترسی']:'Revoke Access',['غیرفعال‌سازی کارمند']:'Deactivate Employee',['ایجاد حساب کارمند']:'Create Employee Account',['تنظیمات حساب کاربر']:'User Account Settings',['ذخیره ایمیل و رمز حساب']:'Save Account Email & Password',['قفل و رمز PIN']:'PIN & Security',['پشتیبان‌گیری و بازیابی']:'Backup & Restore',['صندوق بررسی اطلاعات دریافتی']:'Incoming Data Review',['برای این صراف مشتری ثبت نشده است.']:'No customers for this broker.',['برای این صراف مصرف ثبت نشده است.']:'No expenses for this broker.',['حساب مبدأ']:'Source Account',['حساب مقصد']:'Destination Account',['ثبت انتقال']:'Save Transfer',['جزئیات گردش مشتری']:'Customer Ledger Details',['جزئیات گردش صراف']:'Broker Ledger Details',['جزئیات دریافت و پرداخت']:'Payment Details',['سوابق دریافت و پرداخت']:'Payment History',
 ["تنظیمات ظاهر در دسترس نیست"]:"Appearance settings are unavailable.",
 ["همگام‌سازی ناممکن است"]:"Sync unavailable",
 ["اتصال حساب به سرور در دسترس نیست."]:"The account is not connected to the server.",
@@ -406,7 +407,7 @@ Object.assign(englishText, {
 ["بیلانس افتتاحیه، اختتامیهٔ سیستم و موجودی واقعی را ثبت کنید؛ اختلاف خودکار محاسبه و در سرور ذخیره می‌شود."]:"Enter the opening balance, system closing balance, and actual cash count. The difference is calculated automatically and saved to the server.",
 ["حساب صراف تعیین‌شده"]:"Assigned broker account",
 ["بیلانس اختتامیهٔ سیستم"]:"System closing balance",
-["موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما."]:"The center’s total balance after separating transactions attributable to your personal account.",
+["همان بیلانس مرکز که در برنامه مدیر نمایش داده می‌شود."]:"The center’s total balance after separating transactions attributable to your personal account.",
 ["فقط گردش‌های قابل شناسایی متعلق به حساب شما: مصارف شخصی، حواله‌های ثبت‌شده یا پرداخت‌شده توسط شما و معاملات متصل به مشتریان شما."]:"Only transactions attributable to your account: personal expenses, remittances created or paid by you, and transactions linked to your customers.",
 ["بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند."]:"Based on cash receipts and payments, currency exchange, and recorded expenses. Customer-linked remittances affect only customer accounts; general remittances are included in cash.",
 ["مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند."]:"Recorded expenses have been deducted from each currency’s cash balance.",
@@ -720,10 +721,11 @@ async function refreshWithCloud(load:()=>Promise<void>,syncNow:(()=>Promise<bool
  }
 }
 
-type ModuleKey = 'dashboard' | 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about';
-type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; due_date?: string | null };
+type ModuleKey = 'assistant' | 'dashboard' | 'parties' | 'customers' | 'exchange' | 'remittances' | 'brokers' | 'payments' | 'expenses' | 'reports' | 'balance' | 'backup' | 'activity' | 'inbox' | 'settings' | 'reportCenter' | 'support' | 'pinSettings' | 'devices' | 'employees' | 'reminders' | 'appearance' | 'about';
+type Customer = { id: number; name: string; phone: string | null; address: string | null; image_path?: string | null; owner_user_id?: string | null; broker_uuid?: string | null; local_broker_id?: number | null; due_date?: string | null };
 
 
+const currencyFa=(code:string)=>({AFN:'افغانی',USD:'دالر',PKR:'کلدار',IRR:'تومان',SAR:'ریال سعودی',TRY:'لیره ترکی',EUR:'یورو',AED:'درهم',CNY:'یوان',GBP:'پوند',KWD:'دینار کویت',INR:'روپیه هند'}[code]||code);
 const jalaliMonths=['حمل','ثور','جوزا','سرطان','اسد','سنبله','میزان','عقرب','قوس','جدی','دلو','حوت'];
 function gregorianToJalali(gy:number,gm:number,gd:number){
  const gdm=[0,31,59,90,120,151,181,212,243,273,304,334];const gy2=gm>2?gy+1:gy;
@@ -851,6 +853,25 @@ async function initializeDatabase(db: SQLiteDatabase) {
       state_key TEXT PRIMARY KEY,
       state_value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS daily_cash_openings_cache (
+      remote_id TEXT PRIMARY KEY,
+      scope_type TEXT NOT NULL,
+      broker_uuid TEXT,
+      currency_code TEXT NOT NULL,
+      opening_balance REAL NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS daily_cash_closings_cache (
+      remote_id TEXT PRIMARY KEY,
+      scope_type TEXT NOT NULL,
+      broker_uuid TEXT,
+      currency_code TEXT NOT NULL,
+      close_date TEXT NOT NULL,
+      difference REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_daily_cash_openings_cache_scope
+      ON daily_cash_openings_cache(scope_type,broker_uuid,currency_code);
+    CREATE INDEX IF NOT EXISTS idx_daily_cash_closings_cache_scope
+      ON daily_cash_closings_cache(scope_type,broker_uuid,currency_code,close_date);
     CREATE TABLE IF NOT EXISTS cloud_sync_outbox (
       source_table TEXT NOT NULL,
       local_id TEXT NOT NULL,
@@ -1024,6 +1045,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
     if (table === 'customers' && !columns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE customers ADD COLUMN owner_user_id TEXT');
     if (table === 'customers' && !columns.some(c => c.name === 'due_date')) await db.execAsync('ALTER TABLE customers ADD COLUMN due_date TEXT');
     if (table === 'customers' && !columns.some(c => c.name === 'broker_uuid')) await db.execAsync('ALTER TABLE customers ADD COLUMN broker_uuid TEXT');
+    if (table === 'customers' && !columns.some(c => c.name === 'local_broker_id')) await db.execAsync('ALTER TABLE customers ADD COLUMN local_broker_id INTEGER');
   }
   const expenseColumns = await db.getAllAsync<{name:string}>('PRAGMA table_info(expenses)');
   if (!expenseColumns.some(c => c.name === 'owner_user_id')) await db.execAsync('ALTER TABLE expenses ADD COLUMN owner_user_id TEXT');
@@ -1084,7 +1106,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
       for(const item of savedTriggers) await db.execAsync(item.sql);
     });
   }
-  await db.execAsync('CREATE UNIQUE INDEX IF NOT EXISTS idx_remittance_tracking_by_broker ON remittances(COALESCE(broker_id,0),tracking_number)');
+  await db.execAsync('DROP INDEX IF EXISTS idx_remittance_tracking_by_broker; CREATE UNIQUE INDEX idx_remittance_tracking_by_broker ON remittances(COALESCE(broker_id,0),tracking_number) WHERE trim(COALESCE(tracking_number,\'\'))<>\'\'');
   // Manager-only payer display override: deliberately excluded from cloud sync.
   await db.execAsync('CREATE TABLE IF NOT EXISTS manager_remittance_overrides (remittance_id INTEGER PRIMARY KEY, payer_broker_id INTEGER NOT NULL, payer_broker_name TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   const syncTables: Array<[string,string]> = [
@@ -1136,6 +1158,7 @@ async function initializeDatabase(db: SQLiteDatabase) {
 }
 
 const menuItems: { key: ModuleKey; title: string; icon: string; color: string; description: string }[] = [
+  { key: 'assistant', title: 'دستیار هوشمند', icon: 'robot-outline', color: colors.cyan, description: 'پرسش و پاسخ هوشمند روی همین گوشی، بدون اینترنت' },
   { key: 'exchange', title: 'خرید و فروش ارز', icon: 'swap-horizontal', color: colors.cyan, description: 'ثبت معاملات خرید و فروش ارز' },
   { key: 'remittances', title: 'حواله‌ها', icon: 'send', color: colors.violet, description: 'ثبت و پیگیری حواله‌های ورودی و خروجی' },
   { key: 'balance', title: 'بیلانس', icon: 'scale-balance', color: colors.teal, description: 'مشاهده نقدینه، طلب‌ها و بدهی‌ها' },
@@ -1193,6 +1216,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
  const [deviceState,setDeviceState]=useState<'checking'|'approved'|'pending'|'error'>('checking');
  const [deviceMessage,setDeviceMessage]=useState('');
  const [offlineMode,setOfflineMode]=useState(false);
+ const offlineModeRef=useRef(offlineMode);
+ offlineModeRef.current=offlineMode;
  const [pendingCount,setPendingCount]=useState(0);
  useEffect(()=>{
   let alive=true;
@@ -1473,7 +1498,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let eligible=rows;
     if(profile.role==='employee'){
      if(['customers','expenses'].includes(table)){
-      eligible=rows.filter(row=>row.owner_user_id===session.user.id);
+      eligible=rows.filter(row=>row.owner_user_id===session.user.id||(table==='customers'&&!!profile.assigned_broker_uuid&&String(row.broker_uuid||'')===String(profile.assigned_broker_uuid)));
      }else if(['customer_manual_ledger','customer_ledger','payments'].includes(table)){
       eligible=[];
       for(const ledgerRow of rows){
@@ -1547,15 +1572,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if(brokerLocalId>0&&!canonicalBroker?.broker_uuid){waiting++;continue;}
       const ownerBrokerUuid=['customers','expenses'].includes(table)&&row.owner_user_id?ownerBrokerUuids.get(String(row.owner_user_id))||null:null;
       if(profile.role==='admin'&&['customers','expenses'].includes(table)&&row.owner_user_id&&!ownerBrokerUuid){waiting++;continue;}
+      const localCustomerBrokerUuid=table==='customers'&&Number(row.local_broker_id||0)>0?(await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',Number(row.local_broker_id)))?.broker_uuid||null:null;
       let relatedCustomerBrokerUuid:string|null=null;
       if(profile.role==='admin'&&['customer_manual_ledger','customer_ledger','payments','account_transactions'].includes(table)&&Number(row.customer_id||0)>0){
-       const parentCustomer=await db.getFirstAsync<{broker_uuid:string|null;owner_user_id:string|null}>('SELECT broker_uuid,owner_user_id FROM customers WHERE id=?',Number(row.customer_id));
-       relatedCustomerBrokerUuid=parentCustomer?.broker_uuid||(parentCustomer?.owner_user_id?ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null:null);
+       const parentCustomer=await db.getFirstAsync<{broker_uuid:string|null;owner_user_id:string|null;local_broker_id:number|null}>('SELECT broker_uuid,owner_user_id,local_broker_id FROM customers WHERE id=?',Number(row.customer_id));
+       relatedCustomerBrokerUuid=parentCustomer?.broker_uuid||(parentCustomer?.local_broker_id?(await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',parentCustomer.local_broker_id))?.broker_uuid||null:null)||(parentCustomer?.owner_user_id?ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null:null);
       }
-      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_uuid||ownerBrokerUuid||relatedCustomerBrokerUuid||canonicalBroker?.broker_uuid||null);
+      const recordBrokerUuid=profile.role==='employee'?profile.assigned_broker_uuid:(row.broker_uuid||localCustomerBrokerUuid||ownerBrokerUuid||relatedCustomerBrokerUuid||canonicalBroker?.broker_uuid||null);
       const remoteLocalId=existingLink?.remote_local_id||localId;
       const originDeviceId=existingLink?.origin_device_id||deviceId;
-      const uploadPayload:Record<string,any>={...row,...payloadOverrides,...(['customers','expenses'].includes(table)&&recordBrokerUuid?{broker_uuid:recordBrokerUuid}:{}),...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs};
+      const {local_broker_id:_localBrokerId,...syncableRow}=row;
+      const uploadPayload:Record<string,any>={...syncableRow,...payloadOverrides,...(['customers','expenses'].includes(table)&&recordBrokerUuid?{broker_uuid:recordBrokerUuid}:{}),...(profile.role==='employee'&&['customers','expenses'].includes(table)?{owner_user_id:session.user.id}:{}),_sync_refs:syncRefs};
       if(profile.role==='employee'&&table==='remittances'&&!existingLink){delete uploadPayload.cancelled_by_user_id;delete uploadPayload.cancelled_by_name;delete uploadPayload.cancelled_by_role;}
       batch.push({
        source_table:table,local_id:remoteLocalId,origin_device_id:originDeviceId,
@@ -1713,6 +1740,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    const eligible=pending.filter(item=>allowed.includes(item.source_table));
+   const manualRemittanceIds=new Set((await db.getAllAsync<{id:number}>("SELECT id FROM remittances WHERE trim(COALESCE(tracking_number,''))<>''")).map(x=>String(x.id)));
+   eligible.sort((a,b)=>{
+    const priority=(item:any)=>item.source_table!=='remittances'?1:(manualRemittanceIds.has(String(item.local_id))?0:2);
+    return priority(a)-priority(b);
+   });
    const relationMap:Record<string,Record<string,string>>={
     customer_ledger:{customer_id:'customers',remittance_id:'remittances'},
     exchange_transactions:{customer_id:'customers'},account_transactions:{customer_id:'customers'},
@@ -1768,13 +1800,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
      item.source_table,item.local_id
     );
     if(item.operation==='delete'){
-     if(profile.role==='employee'){deferredItems++;if(!firstDeferred)firstDeferred='حذف این نوع رکورد از حساب کارمند در همگام‌سازی مجاز نیست.';continue;}
+     if(profile.role==='employee'&&item.source_table!=='customers'){deferredItems++;if(!firstDeferred)firstDeferred='حذف این نوع رکورد از حساب کارمند مجاز نیست.';continue;}
      if(!link){await db.runAsync('DELETE FROM cloud_sync_outbox WHERE source_table=? AND local_id=?',item.source_table,item.local_id);continue;}
      const deletedBrokerId=item.source_table==='brokers'?Number(item.local_id):Number(item.broker_id)||0;
      const deletedBrokerLink=deletedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',deletedBrokerId):null;
+     const deletedBrokerUuid=profile.role==='employee'&&item.source_table==='customers'?profile.assigned_broker_uuid:deletedBrokerLink?.broker_uuid??null;
      const tombstone={
       source_table:item.source_table,local_id:link.remote_local_id,origin_device_id:link.origin_device_id,
-      payload:{id:item.local_id,broker_id:item.broker_id},broker_id:item.broker_id,broker_uuid:deletedBrokerLink?.broker_uuid??null,
+      payload:{id:item.local_id,broker_id:item.broker_id,...(profile.role==='employee'&&item.source_table==='customers'?{owner_user_id:session.user.id}:{})},broker_id:item.broker_id,broker_uuid:deletedBrokerUuid,
       deleted_at:new Date().toISOString(),created_by:session.user.id,updated_by:session.user.id
      };
      const {data:saved,error}=await supabase.from('financial_records').upsert(tombstone,{onConflict:'source_table,local_id,origin_device_id'}).select('id,updated_at').single();
@@ -1867,14 +1900,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let recordCreator=row.created_by_user_id||session.user.id;
     let remoteRecordBrokerUuid:string|null|undefined;
     let remoteRecordBrokerId:number|null|undefined;
+    // A legacy customer may have a local sync link whose remote_id was never stored.
+    // Treat that stale link as a new central insert, preserving its composite identity.
+    let missingLinkedCustomerRecord=profile.role==='employee'&&item.source_table==='customers'&&!!link&&!link.remote_id;
     if(profile.role==='employee'&&link?.remote_id){
      const {data:remoteMeta,error:remoteMetaError}=await supabase.from('financial_records').select('created_by,broker_id,broker_uuid').eq('id',link.remote_id).maybeSingle();
      if(remoteMetaError)throw remoteMetaError;
-     if(!remoteMeta)throw new Error('رکورد مرکزی برای همگام‌سازی پیدا نشد.');
-     if(remoteMeta.created_by)recordCreator=remoteMeta.created_by;
-     if(item.source_table==='remittances'){
-      remoteRecordBrokerUuid=remoteMeta.broker_uuid??null;
-      remoteRecordBrokerId=remoteMeta.broker_id==null?null:Number(remoteMeta.broker_id);
+     if(!remoteMeta){
+      // A legacy customer can retain a local sync link after its central row was removed.
+      // Recreate only that customer using its existing composite sync identity.
+      if(item.source_table==='customers')missingLinkedCustomerRecord=true;
+      else throw new Error('رکورد مرکزی برای همگام‌سازی پیدا نشد.');
+     }
+     if(remoteMeta){
+      if(remoteMeta.created_by)recordCreator=remoteMeta.created_by;
+      if(item.source_table==='remittances'){
+       remoteRecordBrokerUuid=remoteMeta.broker_uuid??null;
+       remoteRecordBrokerId=remoteMeta.broker_id==null?null:Number(remoteMeta.broker_id);
+      }
      }
     }
     if(profile.role==='employee'&&['customers','expenses'].includes(item.source_table))syncPayload.owner_user_id=session.user.id;
@@ -1895,6 +1938,24 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       else if(parentCustomer?.owner_user_id)recordBrokerUuid=ownerBrokerUuids.get(String(parentCustomer.owner_user_id))||null;
      }
     }
+    if(item.source_table==='remittances'&&!String(row.tracking_number||'').trim()){
+     if(!recordBrokerUuid)throw new Error('هویت مرکزی صراف برای شماره‌گذاری حوالهٔ آفلاین مشخص نیست.');
+     const reservationKey='remittance-sync-reservation-'+String(recordBrokerUuid).replace(/[^a-zA-Z0-9._-]/g,'_')+'-'+String(row.id);
+     let assignedNumber=await SecureStore.getItemAsync(reservationKey);
+     if(!assignedNumber||!assignedNumber.trim()){
+      const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:recordBrokerUuid});
+      if(reserveError)throw new Error('شماره‌گذاری حوالهٔ آفلاین ناموفق بود: '+reserveError.message);
+      if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور برای حوالهٔ آفلاین نمبر برنگرداند.');
+      assignedNumber=String(reserved).trim();
+      await SecureStore.setItemAsync(reservationKey,assignedNumber,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY});
+     }
+     await db.runAsync("UPDATE remittances SET tracking_number=? WHERE id=? AND trim(COALESCE(tracking_number,''))=''",assignedNumber,Number(row.id));
+     const persisted=await db.getFirstAsync<{tracking_number:string}>('SELECT tracking_number FROM remittances WHERE id=?',Number(row.id));
+     if(!persisted?.tracking_number?.trim())throw new Error('نمبر رسمی حواله در گوشی ذخیره نشد؛ همگام‌سازی دوباره تلاش خواهد شد.');
+     row.tracking_number=persisted.tracking_number;
+     syncPayload={...syncPayload,tracking_number:persisted.tracking_number};
+     try{await SecureStore.deleteItemAsync(reservationKey);}catch{}
+    }
     const record={
      source_table:item.source_table,local_id:link?.remote_local_id||item.local_id,
      origin_device_id:link?.origin_device_id||deviceId,payload:syncPayload,deleted_at:null,
@@ -1906,7 +1967,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let saveError:any=null;
     let savedRemoteLocalId=record.local_id;
     let savedOriginDeviceId=record.origin_device_id;
-    if(profile.role==='employee'&&link){
+    if(profile.role==='employee'&&link&&!missingLinkedCustomerRecord){
      // ON CONFLICT still fires BEFORE INSERT triggers. Updating an existing row
      // directly is required for employee payment/cancellation identity guards.
      const result=await supabase.from('financial_records').update(record)
@@ -2310,7 +2371,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
     setSyncMessage(activeLanguage==='en'?'Merge complete: '+merged+' new records, '+updated+' updates. '+skipped+' records remain in the inbox because of missing links, local changes, or active dependencies.':'ادغام انجام شد: '+merged+' رکورد جدید، '+updated+' ویرایش؛ '+skipped+' رکورد به‌دلیل ارتباط ناقص، تغییر محلی یا وابستگی فعال در صندوق باقی ماند.');
     return true;
-   }catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
+   }catch(e:any){if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}else setSyncMessage('ادغام ناموفق: '+(e?.message||'خطای نامشخص'));return false;}
    finally{setSyncBusy(false);}
   };
   const syncFromCloud=async()=>{
@@ -2383,11 +2444,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
    }
    if(latestUpdatedAt)await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)',stateKey,latestUpdatedAt);
+    // Store successful pull time separately from the row cursor; even an empty pull is a successful sync.
+    await db.runAsync('INSERT OR REPLACE INTO cloud_sync_state(state_key,state_value) VALUES(?,?)','last_sync_completed_at_'+session.user.id,new Date().toISOString());
     setSyncMessage('');
    return true;
   }catch(e:any){
-   if(isNetworkUnavailable(e))setOfflineMode(true);
-   setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
+   if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}
+   else setSyncMessage('دریافت از سرور ناموفق: '+(e?.message||'خطای نامشخص'));
    return false;
   }finally{setSyncBusy(false);}
  };
@@ -2402,12 +2465,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    if(!active||AppState.currentState!=='active')return;
    if(running||syncPassLock.current){rerunRequested=true;return;}
    running=true;syncPassLock.current=true;setSyncBusy(true);setSyncMessage('');
-   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;syncPassLock.current=false;setSyncBusy(false);if(rerunRequested&&active&&AppState.currentState==='active'){rerunRequested=false;void pullUpdates();}}
+   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(result.pullSucceeded&&result.mergeSucceeded){setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('دریافت و به‌روزرسانی اطلاعات سرور موفق بود؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);}else{setSyncMessage('');}}}catch(e:any){if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}else setSyncMessage('همگام‌سازی دریافت از سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));}finally{running=false;syncPassLock.current=false;setSyncBusy(false);if(rerunRequested&&active&&AppState.currentState==='active'){rerunRequested=false;void pullUpdates();}}
   };
   pullUpdates();
   // Upload local SQLite outbox changes promptly instead of waiting for the old 30s timer.
   const localOutboxTimer=setInterval(async()=>{
-   if(!active||running||syncPassLock.current||AppState.currentState!=='active')return;
+   if(!active||offlineModeRef.current||running||syncPassLock.current||AppState.currentState!=='active')return;
    try{
     const pending=await db.getFirstAsync<{n:number}>('SELECT COUNT(*) AS n FROM cloud_sync_outbox');
     if(Number(pending?.n||0)>0&&Date.now()-lastLocalOutboxAttempt>=2000){
@@ -2437,9 +2500,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   if(!supabase||!session?.user?.id||!profile||syncPassLock.current){setSyncMessage('همگام‌سازی در دسترس نیست یا همگام‌سازی دیگری جریان دارد.');return false;}
   syncPassLock.current=true;setSyncBusy(true);setSyncMessage('');
   try{const result=await runBidirectionalSync(syncPendingToCloud,syncFromCloud,mergeCloudInbox);if(!result.pullSucceeded||!result.mergeSucceeded)return false;setOfflineMode(false);if(result.uploadError){const reason=result.uploadError instanceof Error?result.uploadError.message:String(result.uploadError);setSyncMessage('اطلاعات سرور دریافت و در گوشی به‌روزرسانی شد؛ اما ارسال بعضی تغییرات محلی هنوز کامل نشده است: '+reason);return true;}setSyncMessage('');return true;}
-  catch(e:any){if(isNetworkUnavailable(e))setOfflineMode(true);setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
+  catch(e:any){if(isNetworkUnavailable(e)){setOfflineMode(true);setSyncMessage('');}else setSyncMessage('همگام‌سازی با سرور ناموفق بود: '+(e?.message||'خطای نامشخص'));return false;}
   finally{syncPassLock.current=false;setSyncBusy(false);}
  };
+ const syncNowRef=useRef(syncNow);
+ syncNowRef.current=syncNow;
+ const stableSyncNow=useCallback(()=>syncNowRef.current(),[]);
  useEffect(()=>{
   if(!profile)return;
   let active=true;
@@ -2473,12 +2539,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   {!!deviceMessage&&<Text style={{color:deviceState==='error'?'#FF9B9B':colors.muted,textAlign:'center',lineHeight:24}}>{deviceMessage}</Text>}
   <Button mode="outlined" onPress={signOut}>خروج از حساب</Button>
  </View>;
- return <CloudSyncContext.Provider value={syncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
+ return <CloudSyncContext.Provider value={stableSyncNow}><AuthActionsContext.Provider value={signOut}><View style={{flex:1,paddingTop:Platform.OS==='android'?(RNStatusBar.currentHeight??24):0}}>
   {offlineMode&&<View style={{backgroundColor:'#7A4B13',paddingHorizontal:14,paddingVertical:8,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:'#FFFFFF',fontSize:12,flex:1}}>حالت آفلاین؛ اطلاعات محلی فعال است. {pendingCount>0?'تغییرات در صف ارسال: '+pendingCount:''}</Text><Button compact textColor="#FFFFFF" onPress={()=>{void syncNow();}}>تلاش برای اتصال</Button></View>}
   {!!syncMessage&&!syncBusy&&<View style={{backgroundColor:'#8B2525',paddingHorizontal:14,paddingVertical:8}}><Text style={{color:'#FFFFFF',fontSize:12,textAlign:'right',lineHeight:20}}>{syncMessage}</Text><Button compact textColor="#FFFFFF" onPress={()=>setSyncMessage('')}>بستن</Button></View>}
   <View style={{flex:1,minWidth:0}}>{children}</View>
  </View></AuthActionsContext.Provider></CloudSyncContext.Provider>;
 }
+
+const MemoAppShell=React.memo(AppShell);
 
 function Root() {
   const [fontsLoaded] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold });
@@ -2496,7 +2564,7 @@ function Root() {
      <PaperProvider theme={theme}>
       <SQLiteProvider databaseName="hesab-ketab-rn.db" onInit={initializeDatabase}>
        <StatusBar style={mode==='dark'?'light':'dark'} backgroundColor={colors.background} />
-       <SecurityGate><AuthGate><AppShell /></AuthGate></SecurityGate>
+       <SecurityGate><AuthGate><MemoAppShell /></AuthGate></SecurityGate>
       </SQLiteProvider>
      </PaperProvider>
     </AppearanceContext.Provider>
@@ -2951,10 +3019,63 @@ function DeviceManagementScreen({onBack}:{onBack:()=>void}) {
 
 function AppShell() {
   const db=useSQLiteContext();
+  const [floatingAssistantEnabled,setFloatingAssistantEnabled]=useState(false);
+  const [floatingAssistantOpen,setFloatingAssistantOpen]=useState(false);
+  const floatingPosition=useRef(new Animated.ValueXY({x:280,y:500})).current;
+  const floatingOpacity=useRef(new Animated.Value(1)).current;
+  const floatingDimTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const floatingLayout=useRef({width:360,height:760});
+  const floatingPositionReady=useRef(false);
+  const floatingDockSide=useRef<"left"|"right"|null>(null);
+  useEffect(()=>{
+   let alive=true;
+   void SecureStore.getItemAsync('offline_ai_floating_enabled_v1').then(value=>{if(alive)setFloatingAssistantEnabled(value==='true');}).catch(()=>{});
+   void SecureStore.getItemAsync('offline_ai_floating_position_v1').then(value=>{
+    if(!alive||!value)return;
+    try{
+     const p=JSON.parse(value);
+     if(Number.isFinite(p.x)&&Number.isFinite(p.y)){
+      const z=floatingLayout.current;
+      const n={x:Math.max(-28,Math.min(p.x,Math.max(-28,z.width-28))),y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};
+      floatingPosition.setValue(n);
+      floatingDockSide.current=p.x<=-20?"left":p.x>=z.width-44?"right":null;
+      floatingPositionReady.current=true;
+     }
+    }catch{}
+   }).catch(()=>{});
+   return()=>{alive=false;};
+  },[floatingPosition]);
+  const toggleFloatingAssistant=async()=>{
+   const next=!floatingAssistantEnabled;
+   setFloatingAssistantEnabled(next);
+   if(next){
+    const z=floatingLayout.current;
+    const position={x:Math.max(0,z.width-76),y:Math.max(0,z.height-190)};
+    floatingPosition.setValue(position);
+    floatingDockSide.current=null;
+    floatingOpacity.setValue(1);
+    if(floatingDimTimer.current)clearTimeout(floatingDimTimer.current);
+    void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(position)).catch(()=>{});
+    setFloatingAssistantOpen(false);
+   }else{
+    setFloatingAssistantOpen(false);
+   }
+   try{await SecureStore.setItemAsync('offline_ai_floating_enabled_v1',next?'true':'false');}catch{}
+  };
+  const floatingPanResponder=useMemo(()=>PanResponder.create({
+   onStartShouldSetPanResponder:()=>false,
+   onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>3||Math.abs(g.dy)>3,
+   onPanResponderGrant:()=>{if(floatingDimTimer.current)clearTimeout(floatingDimTimer.current);floatingOpacity.setValue(1);floatingPosition.setOffset((floatingPosition as any).__getValue());floatingPosition.setValue({x:0,y:0});},
+   onPanResponderMove:Animated.event([null,{dx:floatingPosition.x,dy:floatingPosition.y}],{useNativeDriver:false}),
+   onPanResponderRelease:()=>{floatingPosition.flattenOffset();const p=(floatingPosition as any).__getValue(),z=floatingLayout.current;let x=Math.max(-28,Math.min(p.x,Math.max(-28,z.width-28)));floatingDockSide.current=null;if(x<=28){x=-28;floatingDockSide.current="left";}else if(x>=z.width-92){x=z.width-28;floatingDockSide.current="right";}const n={x,y:Math.max(0,Math.min(p.y,Math.max(0,z.height-64)))};floatingPosition.setValue(n);void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify(n)).catch(()=>{});if(floatingDimTimer.current)clearTimeout(floatingDimTimer.current);floatingDimTimer.current=setTimeout(()=>{Animated.timing(floatingOpacity,{toValue:0.38,duration:450,useNativeDriver:true}).start();},3000);},
+   onPanResponderTerminate:()=>floatingPosition.flattenOffset(),
+  }),[floatingPosition]);
   const syncNow=useContext(CloudSyncContext);
   const [screen,setScreenState]=useState<ModuleKey|null>(null);
   const screenHistory=useRef<ModuleKey[]>([]);
   const setScreen=(next:ModuleKey|null)=>{
+   // The AI assistant is a manager-only feature, regardless of menu visibility.
+   if(next==='assistant'&&!isAdmin)return;
    if(next===null){screenHistory.current=[];setScreenState(null);return;}
    if(next===screen)return;
    if(screen!==null)screenHistory.current.push(screen);
@@ -2983,7 +3104,7 @@ function AppShell() {
 
   // Push v2: a fresh Android channel avoids stale channel settings from older APKs.
   useEffect(()=>{
-   if(!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid))return;
+   if(Constants.executionEnvironment==='storeClient'||!supabase||!currentUserId||(!isAdmin&&!employeeBrokerUuid))return;
    let alive=true;
    let registering=false;
    let retryTimer: ReturnType<typeof setInterval>|undefined;
@@ -3047,14 +3168,32 @@ function AppShell() {
    };
   },[currentUserId,employeeBrokerUuid,isAdmin]);
   useEffect(()=>{
+   if(Constants.executionEnvironment==='storeClient')return;
+   let handledResponse=false;
+   const openFromNotification=()=>{
+    if(handledResponse)return;
+    handledResponse=true;
+    setScreen('remittances');
+    // Consume the launch response so an old notification cannot reopen
+    // the remittances screen on every later app restart.
+    void Notifications.clearLastNotificationResponseAsync().catch(()=>{});
+   };
    const received=Notifications.addNotificationReceivedListener(notification=>{
     console.info('Push v2 received',notification.request.content.data?.eventType??'event');
    });
    const response=Notifications.addNotificationResponseReceivedListener(()=>{
-    setScreen('remittances');
+    openFromNotification();
    });
    void Notifications.getLastNotificationResponseAsync().then(last=>{
-    if(last?.notification?.request?.content?.data?.eventType)setScreen('remittances');
+    // Ignore a stale notification response when the user launches the app from its icon.
+    // A cold-start notification tap is handled only while its launch response is fresh.
+    const notificationDate=last?.notification?.date;
+    const freshLaunchResponse=typeof notificationDate==='number'&&Date.now()-notificationDate<15000;
+    if(freshLaunchResponse&&last?.notification?.request?.content?.data?.eventType){
+     openFromNotification();
+    }else if(last){
+     void Notifications.clearLastNotificationResponseAsync().catch(()=>{});
+    }
    }).catch(()=>{});
    return()=>{received.remove();response.remove();};
   },[]);
@@ -3152,7 +3291,7 @@ function AppShell() {
   const [dashboardScrollY,setDashboardScrollY]=useState(0);
   const screenOpacity=useRef(new Animated.Value(1)).current;
   const screenOffset=useRef(new Animated.Value(0)).current;
-  useEffect(()=>{screenOpacity.setValue(0.78);screenOffset.setValue(I18nManager.isRTL?9:-9);Animated.parallel([Animated.timing(screenOpacity,{toValue:1,duration:190,easing:Easing.out(Easing.cubic),useNativeDriver:true}),Animated.timing(screenOffset,{toValue:0,duration:220,easing:Easing.out(Easing.cubic),useNativeDriver:true})]).start();},[screen,screenOpacity,screenOffset]);
+  useEffect(()=>{screenOpacity.stopAnimation();screenOffset.stopAnimation();screenOpacity.setValue(0.82);screenOffset.setValue(I18nManager.isRTL?7:-7);Animated.parallel([Animated.timing(screenOpacity,{toValue:1,duration:170,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}),Animated.timing(screenOffset,{toValue:0,duration:190,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false})]).start();},[screen,screenOpacity,screenOffset]);
   const selected=useMemo(()=>menuItems.find(x=>x.key===screen),[screen]);
   const reports=[{key:'reports' as ModuleKey,title:'گزارش‌ها',icon:'chart-box-outline',description:'گزارش روزانه، ماهانه و سود و زیان'},{key:'reminders' as ModuleKey,title:'یادآوری سررسید',icon:'bell-alert-outline',description:'یادآوری بدهی مشتری و حواله‌های سررسیدشده'},{key:'activity' as ModuleKey,title:'تاریخچه فعالیت‌ها',icon:'history',description:'مشاهده ثبت، ویرایش و حذف اطلاعات'},...(isAdmin?[{key:'inbox' as ModuleKey,title:'صندوق بررسی اطلاعات دریافتی',icon:'tray-arrow-down',description:'بازبینی رکوردهای دریافت‌شده از سرور'}]:[])];
   const settings=[{key:'backup' as ModuleKey,title:'پشتیبان‌گیری و بازیابی',icon:'cloud-upload-outline',description:'ذخیره و بازیابی نسخه پشتیبان'},{key:'pinSettings' as ModuleKey,title:'قفل و رمز PIN',icon:'shield-lock-outline',description:'تغییر، فعال یا خاموش‌کردن رمز و قفل فوری'},{key:'support' as ModuleKey,title:'پشتیبانی',icon:'lifebuoy',description:'راهنمای استفاده و راه‌های دریافت کمک'},{key:'appearance' as ModuleKey,title:'ظاهر و زبان',icon:'theme-light-dark',description:'انتخاب حالت تاریک یا روشن و زبان برنامه'},{key:'about' as ModuleKey,title:'درباره برنامه',icon:'book-open-variant',description:'معرفی برنامه و سازنده'},...(isAdmin?[{key:'devices' as ModuleKey,title:'مدیریت گوشی‌ها',icon:'cellphone-cog',description:'تأیید، لغو دسترسی و حذف گوشی‌ها'},{key:'employees' as ModuleKey,title:'مدیریت کارمندان',icon:'account-cog-outline',description:'ساخت حساب، تعیین صراف و سطح دسترسی'}]:[])];
@@ -3160,7 +3299,7 @@ function AppShell() {
   const visibleParties=[{key:'customers' as ModuleKey,title:'مشتریان',icon:'account-multiple-outline',description:'ثبت، جستجو و مشاهده حساب مشتریان'},{key:'brokers' as ModuleKey,title:'صراف‌ها',icon:'handshake-outline',description:'ثبت، جستجو و مشاهده دفتر حساب صراف‌ها'}].filter(x=>isAdmin||allowedModules.includes(x.key));
   const canSee=(key:ModuleKey)=>{
    if(isAdmin)return true;
-   if(key==='dashboard')return true;
+   if(key==='dashboard'||key==='assistant')return true;
    if(['inbox','devices','employees'].includes(key))return false;
    if(key==='about')return true;
    if(key==='parties')return allowedModules.some(module=>['parties','customers','brokers'].includes(module));
@@ -3168,9 +3307,19 @@ function AppShell() {
    if(key==='settings')return allowedModules.some(module=>['settings','backup','pinSettings','support','appearance'].includes(module));
    return allowedModules.includes(key);
   };
-  return <View style={styles.root}>
+  return <View style={styles.root} onLayout={(event: LayoutChangeEvent)=>{
+   const {width,height}=event.nativeEvent.layout;
+   floatingLayout.current={width,height};
+   const current=(floatingPosition as any).__getValue();
+   const next=floatingPositionReady.current
+    ? {x:Math.max(-32,Math.min(current.x,Math.max(-32,width-32))),y:Math.max(0,Math.min(current.y,Math.max(0,height-64)))}
+    : {x:Math.max(0,width-76),y:Math.max(0,height-190)};
+   floatingPosition.setValue(next);
+   floatingDockSide.current=next.x<=-20?"left":next.x>=width-44?"right":null;
+   floatingPositionReady.current=true;
+  }}>
    <Animated.View style={{flex:1,opacity:screenOpacity,transform:[{translateX:screenOffset}]}}>
-   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId||''} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} allowedModules={allowedModules}/> :
+   {!isAdmin && screen!==null && !canSee(screen) ? <View style={styles.screen}><Appbar.Header style={styles.appbar}><Appbar.Content title="دسترسی این بخش" titleStyle={styles.appbarTitle}/></Appbar.Header><View style={{padding:24,gap:12}}><Text style={{color:colors.text,textAlign:'right',fontSize:17,fontWeight:'bold'}}>این بخش فعلاً فقط برای مدیر قابل استفاده است.</Text><Text style={{color:colors.muted,textAlign:'right',lineHeight:25}}>فهرست بخش‌ها برای کارمند نمایش داده می‌شود؛ دسترسی مشاهده و ثبت عملیات مالی به‌صورت مرحله‌ای و پس از فعال‌شدن مجوزهای امن سرور باز خواهد شد. فعلاً فقط گزارش‌ها و بخش‌های مجاز قابل مشاهده‌اند.</Text><Button mode="contained" onPress={()=>setScreen(null)}>بازگشت به صفحه اصلی</Button></View></View> : screen==='assistant'?<OfflineAssistantScreen onBack={goBack} onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled} isAdmin={isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} allowedModules={allowedModules}/> : screen==='dashboard'?<DashboardOverview onOpen={setScreen} isAdmin={isAdmin} currentUserId={currentUserId||''} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} allowedModules={allowedModules}/> :
     screen==='parties'?<GroupScreen title="مشتریان" items={visibleParties} onBack={goBack} onOpen={setScreen} />:
     screen==='customers'?<CustomersScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} brokerUuid={isAdmin?null:employeeBrokerUuid} showManagerData={isAdmin||allowedModules.includes('customers')}/>:
     screen==='exchange'?<ExchangeScreen onBack={goBack} isEmployee={!isAdmin} currentUserId={currentUserId} assignedBrokerId={employeeBrokerId} showManagerData={isAdmin||allowedModules.includes('exchange')}/>:
@@ -3195,6 +3344,9 @@ function AppShell() {
     screen&&selected?<PlaceholderScreen item={selected} onBack={goBack}/>:<Dashboard onOpen={setScreen} scrollY={dashboardScrollY} onScrollYChange={setDashboardScrollY} isAdmin={isAdmin} allowedModules={allowedModules} userName={currentUserName} serverOnline={serverOnline}/>}
    </Animated.View>
     {screen!=='settings'&&screen!=='employees'&&screen!=='devices'&&<BottomNavigation current={screen??'home'} isAdmin={isAdmin} allowedModules={allowedModules} onSelect={selectBottomTab}/ >}
+    {isAdmin&&<Animated.View {...floatingPanResponder.panHandlers} pointerEvents="box-none" style={{position:'absolute',left:0,top:0,width:64,height:64,transform:[{translateX:floatingPosition.x},{translateY:floatingPosition.y}],opacity:floatingOpacity,zIndex:99999,elevation:99999}}><Pressable hitSlop={12} onPress={()=>{if(floatingDimTimer.current)clearTimeout(floatingDimTimer.current);floatingOpacity.setValue(1);if(!floatingAssistantEnabled){void toggleFloatingAssistant();return;}if(floatingDockSide.current){const z=floatingLayout.current,p=(floatingPosition as any).__getValue();const x=floatingDockSide.current==="left"?8:Math.max(0,z.width-72);floatingDockSide.current=null;floatingPosition.setValue({x,y:p.y});void SecureStore.setItemAsync('offline_ai_floating_position_v1',JSON.stringify({x,y:p.y})).catch(()=>{});return;}setFloatingAssistantOpen(open=>!open);}} accessibilityRole="button" accessibilityLabel={floatingAssistantEnabled?'دستیار شناور فعال؛ بازکردن چت':'دستیار شناور خاموش؛ برای فعال‌سازی لمس کنید'} style={{width:56,height:56,borderRadius:28,backgroundColor:floatingAssistantEnabled?'#087E8B':'#64748B',alignItems:'center',justifyContent:'center',elevation:24,borderWidth:3,borderColor:floatingAssistantEnabled?'#8EF0D4':'#E2E8F0'}}><Icon source={floatingAssistantEnabled?'robot-happy-outline':'robot-outline'} size={29} color="#FFFFFF"/><View style={{position:'absolute',bottom:-5,right:-7,minWidth:34,height:19,borderRadius:10,backgroundColor:floatingAssistantEnabled?'#087E8B':'#475569',borderWidth:1,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center',paddingHorizontal:4}}><Text style={{fontSize:9,fontWeight:'bold',color:'#FFFFFF'}}>{floatingAssistantEnabled?'روشن':'خاموش'}</Text></View></Pressable></Animated.View>
+    }
+    <Modal visible={isAdmin&&floatingAssistantOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setFloatingAssistantOpen(false)}><View style={{flex:1,backgroundColor:'rgba(5,15,30,0.48)',justifyContent:'center',alignItems:'center',padding:12}}><Pressable onPress={()=>setFloatingAssistantOpen(false)} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/><View style={{width:'94%',height:'78%',maxWidth:460,borderRadius:20,overflow:'hidden',backgroundColor:'#FFFFFF',elevation:20}}><OfflineAssistantScreen onBack={()=>setFloatingAssistantOpen(false)} floatingMode onToggleFloating={toggleFloatingAssistant} floatingEnabled={floatingAssistantEnabled} isAdmin={isAdmin} assignedBrokerId={employeeBrokerId} assignedBrokerUuid={employeeBrokerUuid} currentUserId={currentUserId} allowedModules={allowedModules}/></View></View></Modal>
   </View>;
 }
 
@@ -3396,6 +3548,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
  const money=(n:number)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
  
  const load=useCallback(async()=>{
+  let grouped:Record<number,BrokerBalance[]>={};
   try{
    setLoadError('');
    const own=currentUserId||'';
@@ -3417,10 +3570,10 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     db.getFirstAsync<{count:number}>(`SELECT COUNT(*) count FROM customers c ${isAdmin?'':'WHERE c.owner_user_id=?'}`,...(isAdmin?[]:[own])),
     db.getFirstAsync<{count:number}>(`SELECT COUNT(*) count FROM brokers b ${isAdmin?'':'WHERE b.id=?'}`,...(isAdmin?[]:[broker])),
     db.getAllAsync<ExchangeRate>('SELECT currency_code,currency_name,buy_rate,sell_rate FROM exchange_rates ORDER BY currency_code'),
-    db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;date:string}>(`SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.date FROM exchange_transactions t WHERE t.currency_code=?${tradeScope} ORDER BY t.id DESC LIMIT 5`,overviewCurrency,...tradeParams),
-    db.getAllAsync<{id:number;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;date:string;status:string}>(`SELECT r.id,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,r.date,r.status FROM remittances r WHERE r.status<>'CANCELLED' AND r.currency_code=?${remScope} ORDER BY r.id DESC LIMIT 5`,overviewCurrency,...remParams),
-    db.getAllAsync<{id:number;type:string;amount:number;currency_code:string;date:string}>(`SELECT p.id,p.type,p.amount,p.currency_code,p.date FROM payments p WHERE p.currency_code=?${payScope} ORDER BY p.id DESC LIMIT 5`,overviewCurrency,...payParams),
-    db.getAllAsync<{id:number;category:string;amount:number;currency_code:string;date:string}>('SELECT e.id,e.category,e.amount,e.currency_code,e.date FROM expenses e WHERE e.currency_code=?'+(isAdmin?'':expenseScope)+' ORDER BY e.id DESC LIMIT 5',overviewCurrency,...expenseParams),
+    db.getAllAsync<{id:number;direction:string;currency_code:string;foreign_amount:number;date:string}>(`SELECT t.id,t.direction,t.currency_code,t.foreign_amount,t.date FROM exchange_transactions t WHERE t.currency_code=?${tradeScope} ORDER BY t.date DESC,t.id DESC LIMIT 5`,overviewCurrency,...tradeParams),
+    db.getAllAsync<{id:number;direction:string;sender_name:string;receiver_name:string;amount:number;currency_code:string;date:string;status:string}>(`SELECT r.id,r.direction,r.sender_name,r.receiver_name,r.amount,r.currency_code,r.date,r.status FROM remittances r WHERE r.status<>'CANCELLED' AND r.currency_code=?${remScope} ORDER BY r.date DESC,r.id DESC LIMIT 5`,overviewCurrency,...remParams),
+    db.getAllAsync<{id:number;type:string;amount:number;currency_code:string;date:string}>(`SELECT p.id,p.type,p.amount,p.currency_code,p.date FROM payments p WHERE p.currency_code=?${payScope} ORDER BY p.date DESC,p.id DESC LIMIT 5`,overviewCurrency,...payParams),
+    db.getAllAsync<{id:number;category:string;amount:number;currency_code:string;date:string}>('SELECT e.id,e.category,e.amount,e.currency_code,e.date FROM expenses e WHERE e.currency_code=?'+(isAdmin?'':expenseScope)+' ORDER BY e.date DESC,e.id DESC LIMIT 5',overviewCurrency,...expenseParams),
     db.getAllAsync<{day:string;amount:number}>(`SELECT t.date day,COALESCE(SUM(t.foreign_amount),0) amount FROM exchange_transactions t WHERE t.date>=date(?,'-6 day') AND t.date<=? AND t.currency_code=?${tradeScope} GROUP BY t.date ORDER BY t.date`,todayKey,todayKey,overviewCurrency,...tradeParams),
     db.getAllAsync<{id:number;direction:string;currency_code:string;counter_currency_code:string;foreign_amount:number;exchange_rate:number;date:string}>(`SELECT t.id,t.direction,t.currency_code,t.counter_currency_code,t.foreign_amount,t.exchange_rate,t.date FROM exchange_transactions t WHERE t.date<=? AND (?=1 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?) OR (?=1 AND t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id))) ORDER BY t.date ASC,t.id ASC`,todayKey,isAdmin?1:0,own,broker,allowedModules.includes('exchange')?1:0),
     db.getAllAsync<{currency_code:string;income:number;expense:number;net:number}>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date>=? AND date<=? AND status='PAID' AND fee>0 ${isAdmin?'':"AND (created_by_user_id=? OR broker_id=? OR forwarded_broker_id=?)"} UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date>=? AND date<=? ${isAdmin?'':assignedBrokerUuid?'AND (broker_uuid=? OR owner_user_id=?)':'AND owner_user_id=?'}) GROUP BY currency_code ORDER BY currency_code`,...(isAdmin?[monthStart,todayKey,monthStart,todayKey]:[monthStart,todayKey,own,broker,broker,monthStart,todayKey,...expenseParams])),
@@ -3435,21 +3588,21 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
     ...recentRemittances.map(x=>({id:'r'+x.id,title:x.direction==='INCOMING'?'حواله دریافتی':'حواله ارسالی',detail:x.sender_name+' ← '+x.receiver_name+' • '+money(x.amount)+' '+x.currency_code+' • '+x.status,date:x.date,target:'remittances' as ModuleKey})),
     ...recentPayments.map(x=>({id:'p'+x.id,title:x.type==='RECEIVE'?'دریافت':'پرداخت',detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'payments' as ModuleKey})),
     ...recentExpenses.map(x=>({id:'e'+x.id,title:'مصرف • '+x.category,detail:money(x.amount)+' '+x.currency_code,date:x.date,target:'expenses' as ModuleKey}))
-   ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
+   ].sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id.slice(1))-Number(a.id.slice(1))||a.id.localeCompare(b.id)).slice(0,6);
    const fxProfit=calculateWeightedFxProfit(profitTrades,monthStart,todayKey);
    const topAccounts=topCustomers.map(x=>({id:x.id,name:x.name,volume:Number(x.volume)||0,kind:'مشتری'}));
    let cashBalances:{currency_code:string;amount:number}[]=[];let cashSourceError='';
    try{
     if(!supabase)throw new Error('برای دریافت موجودی نقد زنده، اتصال سرور لازم است.');
-    if(isAdmin){const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;cashBalances=(Array.isArray(data)?data:[]).map((x:any)=>({currency_code:String(x.currency_code),amount:Number(x.amount)||0}));}
-    else if(assignedBrokerUuid){const {data,error}=await supabase.rpc('get_broker_physical_cash_balances');if(error)throw error;cashBalances=(Array.isArray(data)?data:[]).filter((x:any)=>String(x.broker_uuid)===String(assignedBrokerUuid)).map((x:any)=>({currency_code:String(x.currency_code),amount:Number(x.amount)||0}));}
+    if(isAdmin){const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;cashBalances=(Array.isArray(data)?data:[]).map((x:any)=>({currency_code:String(x.currency_code),amount:Number(x.amount)||0}));const adjustments=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','center').is('broker_uuid',null).lte('close_date',todayKey);if(adjustments.error)throw adjustments.error;for(const adjustment of adjustments.data||[]){const target=cashBalances.find(x=>x.currency_code===adjustment.currency_code);if(target)target.amount+=Number(adjustment.difference)||0;}}
+    else if(assignedBrokerUuid){const {data,error}=await supabase.rpc('get_broker_physical_cash_balances');if(error)throw error;cashBalances=(Array.isArray(data)?data:[]).filter((x:any)=>String(x.broker_uuid)===String(assignedBrokerUuid)).map((x:any)=>({currency_code:String(x.currency_code),amount:Number(x.amount)||0}));const adjustments=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','broker').eq('broker_uuid',assignedBrokerUuid).lte('close_date',todayKey);if(adjustments.error)throw adjustments.error;for(const adjustment of adjustments.data||[]){const target=cashBalances.find(x=>x.currency_code===adjustment.currency_code);if(target)target.amount+=Number(adjustment.difference)||0;}}
     else throw new Error('شناسهٔ صراف برای دریافت موجودی مشخص نیست.');
    }catch(e){cashSourceError=e instanceof Error?e.message:'موجودی نقد دریافت نشد.';}
    setSnapshot({trades,remittances,payments,expenses,customers:customerRow?.count||0,brokers:brokerRow?.count||0,rates,recent,weekly,fxProfit,feeNet,topAccounts,cashBalances,cashSourceError});
   }catch(e){setLoadError('بارگذاری داشبورد انجام نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}
   finally{setLoading(false);}
  },[db,todayKey,isAdmin,currentUserId,assignedBrokerId,assignedBrokerUuid,allowedModules,overviewCurrency]);
- useEffect(()=>{load();const timer=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(timer);},[load]);
+ useEffect(()=>{load();const timer=setInterval(()=>{if(AppState.currentState==='active')load();},30000);return()=>clearInterval(timer);},[load]);
  const maxWeekly=Math.max(1,...snapshot.weekly.map(x=>x.amount));
  const statCard=(title:string,value:string,sub:string,icon:string,color:string,target:ModuleKey)=><Card mode="contained" onPress={()=>onOpen(target)} style={{width:'48%',flexGrow:1,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.outline}}><Card.Content style={{minHeight:120,padding:13,gap:8}}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{width:36,height:36,borderRadius:12,backgroundColor:color+'30',alignItems:'center',justifyContent:'center'}}><Icon source={icon} size={22} color={color}/></View><Text style={{color:colors.muted,fontSize:12,textAlign:'right',flex:1,marginRight:8}}>{title}</Text></View><Text style={{color:color,fontSize:22,fontWeight:'800',textAlign:'right'}}>{value}</Text><Text style={{color:colors.muted,fontSize:10,textAlign:'right'}}>{sub}</Text></Card.Content></Card>;
  return <View style={styles.screen}>
@@ -3501,7 +3654,7 @@ function DashboardOverview({onOpen,isAdmin,currentUserId,assignedBrokerId,assign
    </Surface>
    <Surface style={{backgroundColor:'#0B1515',borderRadius:17,padding:15,borderWidth:1,borderColor:colors.outline,gap:9}}>
     <View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'800'}}>بیلانس نقد واقعی</Text><Button compact mode="text" onPress={()=>onOpen('balance')} textColor={colors.secondary}>جزئیات بیلانس</Button></View>
-    {snapshot.cashBalances.length===0?<Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{snapshot.cashSourceError||'موجودی نقد دریافت نشد.'}</Text>:<View style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:5}}><Text style={{color:colors.muted}}>{overviewCurrency}</Text><Text style={{color:colors.text,fontWeight:'700'}}>{money(snapshot.cashBalances.filter(x=>x.currency_code===overviewCurrency).reduce((sum,x)=>sum+x.amount,0))} {overviewCurrency}</Text></View>}
+    {snapshot.cashBalances.length===0?<Text style={{color:colors.muted,textAlign:'right',fontSize:11}}>{snapshot.cashSourceError||'موجودی نقد دریافت نشد.'}</Text>:snapshot.cashBalances.slice().sort((a,b)=>a.currency_code.localeCompare(b.currency_code)).map(item=><View key={item.currency_code} style={{flexDirection:'row-reverse',justifyContent:'space-between',paddingVertical:5}}><Text style={{color:colors.muted}}>{item.currency_code}</Text><Text style={{color:colors.text,fontWeight:'700'}}>{money(item.amount)} {item.currency_code}</Text></View>)}
    </Surface>
    <Text style={{color:colors.muted,textAlign:'center',fontSize:10}}>آخرین تازه‌سازی: {timeOnly(new Date().toISOString())}</Text>
   </ScrollView>
@@ -3543,6 +3696,7 @@ function Dashboard({ onOpen, scrollY, onScrollYChange, isAdmin, allowedModules, 
 
       <View style={styles.grid}>
         {(isAdmin?menuItems.filter(item=>item.key!=='settings'):[...menuItems.filter(item=>{
+          if(item.key==='assistant')return false;
           if(['inbox','devices','employees','settings'].includes(item.key))return false;
           if(item.key==='parties')return allowedModules.some(key=>['parties','customers','brokers'].includes(key));
           if(item.key==='reportCenter')return allowedModules.some(key=>['reportCenter','reports','activity','reminders'].includes(key));
@@ -3586,13 +3740,26 @@ function DateField({label,value,onChange,optional=false}:{label:string;value:str
 
 type CustomerBalance = { currency_code: string; balance: number };
 type CustomerEntry = { id: number; currency_code: string; amount: number; description: string | null; date: string; tracking_number: string; source: string; extra:string|null; balance_after:number };
-function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,brokerUuid=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null; ownerFilterUserId?:string|null; brokerUuid?:string|null; assignedBrokerId?:number|null; showManagerData?:boolean }) {
+type AggregateBalanceRow = { id:number; name:string; amount:number };
+type AggregateTransactionRow = { id:number; accountName:string; date:string; description:string|null; amount:number; currency_code:string; source:string };
+function AggregateBalanceDialog({visible,title,currency,rows,transactions,onDismiss,onSelect}:{visible:boolean;title:string;currency:string;rows:AggregateBalanceRow[];transactions:AggregateTransactionRow[];onDismiss:()=>void;onSelect:(id:number)=>void}) {
+ const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+ return <Portal><Dialog visible={visible} onDismiss={onDismiss} style={{borderRadius:18}}>
+  <Dialog.Title style={{textAlign:'right'}}>{title} • {currencyFa(currency)}</Dialog.Title>
+  <Dialog.Content><Text style={{textAlign:'right',color:'#9CA3AF',marginBottom:8}}>مانده خالص هر حساب در بالا آمده و ریز تمام گردش‌های همان حساب در ادامه نمایش داده می‌شود.</Text>
+   <ScrollView style={{maxHeight:420}}>{rows.length===0?<Text style={{textAlign:'center',padding:18,color:'#9CA3AF'}}>موردی برای نمایش نیست.</Text>:rows.map(row=><Pressable key={row.id} onPress={()=>onSelect(row.id)} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#64748B'}}>
+    <View style={{flex:1,alignItems:'flex-end',marginLeft:12}}><Text style={{color:'#F3F4F6',fontWeight:'700'}}>{row.name}</Text><Text style={{color:'#9CA3AF',fontSize:11}}>مشاهده گردش‌های حساب</Text></View><Text style={{color:'#70DDB6',fontWeight:'800'}}>{money(row.amount)} {currency}</Text>
+   </Pressable>)}</ScrollView><Divider style={{marginVertical:10}}/><Text style={{textAlign:'right',fontWeight:'800',marginBottom:6}}>ریز تمام گردش‌ها ({transactions.length})</Text><ScrollView style={{maxHeight:300}}>{transactions.length===0?<Text style={{textAlign:'center',padding:12,color:'#9CA3AF'}}>گردشی برای نمایش نیست.</Text>:transactions.map((tx,index)=><View key={tx.source+'-'+tx.id+'-'+index} style={{paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#64748B'}}><Text style={{textAlign:'right',fontWeight:'700',color:'#F3F4F6'}}>{tx.accountName} • {tx.description||tx.source||'گردش حساب'}</Text><Text style={{textAlign:'right',fontSize:11,color:'#9CA3AF'}}>{tx.date} • {tx.source} • {tx.currency_code}</Text><Text style={{textAlign:'right',fontWeight:'800',color:tx.amount<0?'#FF9B9B':'#70DDB6'}}>{tx.amount<0?'−':'+'}{money(Math.abs(tx.amount))} {tx.currency_code}</Text></View>)}</ScrollView><Text style={{textAlign:'right',marginTop:10,fontWeight:'700'}}>جمع مانده خالص حساب‌ها: {money(rows.reduce((sum,row)=>sum+row.amount,0))} {currency} • تعداد حساب‌ها: {rows.length}</Text>
+  </Dialog.Content><Dialog.Actions><Button onPress={onDismiss}>بستن</Button></Dialog.Actions>
+ </Dialog></Portal>;
+}
+function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilterUserId=null,ownerFilterResolved=true,brokerUuid=null,localBrokerId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean; currentUserId?:string|null; ownerFilterUserId?:string|null; ownerFilterResolved?:boolean; brokerUuid?:string|null; localBrokerId?:number|null; assignedBrokerId?:number|null; showManagerData?:boolean }) {
  const db=useSQLiteContext();
  const syncNow=useContext(CloudSyncContext);
  const legacyPhotoMigration=useRef(false);
  const [customers,setCustomers]=useState<Customer[]>([]);
  const [balances,setBalances]=useState<Record<number,CustomerBalance[]>>({});
- const [query,setQuery]=useState(''); const [searchOpen,setSearchOpen]=useState(false); const [balancesExpanded,setBalancesVisible]=useState(true); const [selected,setSelected]=useState<Customer|null>(null); const [customerScope,setCustomerScope]=useState<'mine'|'center'|'all'|'employees'>(isEmployee?'mine':'all');
+ const [query,setQuery]=useState(''); const [searchOpen,setSearchOpen]=useState(false); const [balancesExpanded,setBalancesVisible]=useState(true); const [selected,setSelected]=useState<Customer|null>(null); const [shareFormatOpen,setShareFormatOpen]=useState(false); const [aggregateSelection,setAggregateSelection]=useState<{kind:'claim'|'debt';currency:string}|null>(null); const [aggregateTransactions,setAggregateTransactions]=useState<AggregateTransactionRow[]>([]); const [customerScope,setCustomerScope]=useState<'mine'|'center'|'all'|'employees'>(isEmployee?'mine':'all');
  const [addOpen,setAddOpen]=useState(false); const [entryOpen,setEntryOpen]=useState(false);
  const [editOpen,setEditOpen]=useState(false); const [editName,setEditName]=useState(''); const [editPhone,setEditPhone]=useState(''); const [editAddress,setEditAddress]=useState(''); const [editDueDate,setEditDueDate]=useState('');
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState(''); const [dueDate,setDueDate]=useState('');
@@ -3602,15 +3769,25 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
  const [transferFrom,setTransferFrom]=useState(0); const [transferTo,setTransferTo]=useState(0); const [transferAmount,setTransferAmount]=useState(''); const [transferCurrency,setTransferCurrency]=useState('AFN'); const [transferNote,setTransferNote]=useState(''); const [transferSaving,setTransferSaving]=useState(false);
  const saveCustomerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=customers.find(x=>x.id===transferFrom),to=customers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',to.id,transferCurrency,n,'انتقال از '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال مشتری به مشتری ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
  const [selectedEntry,setSelectedEntry]=useState<CustomerEntry|null>(null); const [saving,setSaving]=useState(false);
+ const [customerPaymentEdit,setCustomerPaymentEdit]=useState<{id:number;type:'RECEIVE'|'PAY';amount:string;currency_code:string;date:string;note:string}|null>(null);
+ const [customerPaymentSaving,setCustomerPaymentSaving]=useState(false);
+ const [editingManualEntryId,setEditingManualEntryId]=useState<number|null>(null);
+ const [editingManualCashPaymentId,setEditingManualCashPaymentId]=useState<number|null>(null);
+ const [entryDate,setEntryDate]=useState(today());
+
+
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(selected){setSelected(null);return true;}return false;});return()=>sub.remove();},[selected]);
  const uploadCustomerPhoto=async(customerId:number,uri:string,ext:string)=>{if(!supabase)throw new Error('اتصال سرور برقرار نیست.');const link=await db.getFirstAsync<{remote_id:string}>('SELECT remote_id FROM cloud_sync_links WHERE source_table=\'customers\' AND local_id=?',String(customerId));if(!link?.remote_id)throw new Error('شناسه مرکزی مشتری پیدا نشد؛ یک بار همگام‌سازی را اجرا کنید.');const response=await fetch(uri);if(!response.ok)throw new Error('خواندن فایل عکس ناموفق بود.');const body=await response.arrayBuffer();const cleanExt=ext.toLowerCase()==='jpeg'?'jpg':ext.toLowerCase();const mime=cleanExt==='png'?'image/png':cleanExt==='webp'?'image/webp':'image/jpeg';const path='customers/'+link.remote_id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+cleanExt;const {error}=await supabase.storage.from('customer-photos').upload(path,body,{contentType:mime,upsert:false});if(error)throw error;return path;};
  const setCustomerPhoto=async()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||asset.uri.split('?')[0].split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';if(syncNow)await syncNow();const path=await uploadCustomerPhoto(selected.id,asset.uri,ext);await db.runAsync('UPDATE customers SET image_path=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[path,selected.id,currentUserId]:[path,selected.id]));await syncNow?.();const {data,error}=await supabase!.storage.from('customer-photos').createSignedUrl(path,3600);if(error)throw error;setSelected({...selected,image_path:data.signedUrl});await load();Alert.alert('ثبت شد','عکس پروفایل مشتری در سرور ذخیره شد و با دستگاه‌های مجاز همگام می‌شود.');}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد: '+(e instanceof Error?e.message:'خطای نامشخص'));}};
  const load=useCallback(async()=>{
+  // Keep this duplicate-source exclusion consistent across every customer balance/history projection.
   // اصلاح مانده حواله‌های ورودی قدیمی: مشتری گیرنده باید مبلغ و ارز پرداختی مقصد را بگیرد.
   await db.runAsync(`UPDATE customer_ledger SET currency_code=(SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id), amount=(SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id), description='مبلغ حواله دریافتی (مقصد)' WHERE description LIKE 'مبلغ حواله دریافتی%' AND remittance_id IN (SELECT id FROM remittances WHERE direction='INCOMING' AND payment_amount>0) AND customer_id IN (SELECT receiver_customer_id FROM remittances WHERE id=customer_ledger.remittance_id) AND (?=0 OR customer_id IN (SELECT id FROM customers WHERE owner_user_id=?)) AND (currency_code IS NOT (SELECT payment_currency_code FROM remittances r WHERE r.id=customer_ledger.remittance_id) OR amount IS NOT (SELECT payment_amount FROM remittances r WHERE r.id=customer_ledger.remittance_id) OR description IS NOT 'مبلغ حواله دریافتی (مقصد)')`,isEmployee?1:0,currentUserId||'');
-  let customerSql='SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid,due_date FROM customers';let customerParams:(string|number)[]=[];if(brokerUuid){customerSql+=' WHERE broker_uuid=?'+(ownerFilterUserId?' OR owner_user_id=?':'');customerParams=[brokerUuid,...(ownerFilterUserId?[ownerFilterUserId]:[])];}else if(ownerFilterUserId){customerSql+=' WHERE owner_user_id=?';customerParams=[ownerFilterUserId];}else if(isEmployee){customerSql+=showManagerData?' WHERE owner_user_id=? OR owner_user_id IS NULL':' WHERE owner_user_id=?';customerParams=[currentUserId||''];}let customerRows=await db.getAllAsync<Customer>(customerSql+' ORDER BY id DESC',...customerParams);if(brokerUuid){const directoryBroker=await db.getFirstAsync<{name:string}>('SELECT name FROM broker_directory_cache WHERE broker_uuid=?',brokerUuid);const brokerName=String(directoryBroker?.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();if(brokerName)customerRows=customerRows.map(row=>String(row.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase()===brokerName?{...row,name:'مرکز'}:row);}if(isEmployee&&assignedBrokerId){const assigned=await db.getFirstAsync<{name:string;phone:string|null}>('SELECT name,phone FROM brokers WHERE id=?',assignedBrokerId);const brokerName=String(assigned?.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();const brokerPhone=String(assigned?.phone||'').replace(/\D/g,'');if(brokerName)customerRows=customerRows.map(row=>{const sameName=String(row.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase()===brokerName;const rowPhone=String(row.phone||'').replace(/\D/g,'');return sameName&&(!brokerPhone||!rowPhone||rowPhone===brokerPhone)?{...row,name:'مرکز'}:row;});}
+  let customerSql='SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid,local_broker_id,due_date FROM customers';let customerParams:(string|number)[]=[];if(brokerUuid||localBrokerId){const clauses:string[]=[];if(brokerUuid){clauses.push('broker_uuid=?');customerParams.push(brokerUuid);}if(localBrokerId){clauses.push('local_broker_id=?');customerParams.push(localBrokerId);}customerSql+=' WHERE ('+clauses.join(' OR ')+')';}else if(ownerFilterUserId){customerSql+=' WHERE owner_user_id=?';customerParams=[ownerFilterUserId];}else if(isEmployee){customerSql+=showManagerData?' WHERE owner_user_id=? OR (owner_user_id IS NULL AND broker_uuid IS NULL AND local_broker_id IS NULL)':' WHERE owner_user_id=?';customerParams=[currentUserId||''];}let customerRows=await db.getAllAsync<Customer>(customerSql+' ORDER BY id DESC',...customerParams);if(brokerUuid){const directoryBroker=await db.getFirstAsync<{name:string}>('SELECT name FROM broker_directory_cache WHERE broker_uuid=?',brokerUuid);const brokerName=String(directoryBroker?.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();if(brokerName)customerRows=customerRows.map(row=>String(row.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase()===brokerName?{...row,name:'مرکز'}:row);}if(isEmployee&&assignedBrokerId){const assigned=await db.getFirstAsync<{name:string;phone:string|null}>('SELECT name,phone FROM brokers WHERE id=?',assignedBrokerId);const brokerName=String(assigned?.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();const brokerPhone=String(assigned?.phone||'').replace(/\D/g,'');if(brokerName)customerRows=customerRows.map(row=>{const sameName=String(row.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase()===brokerName;const rowPhone=String(row.phone||'').replace(/\D/g,'');return sameName&&(!brokerPhone||!rowPhone||rowPhone===brokerPhone)?{...row,name:'مرکز'}:row;});}
   if(!isEmployee&&!legacyPhotoMigration.current){
-   legacyPhotoMigration.current=true;await syncNow?.();let migrated=false;
+   legacyPhotoMigration.current=true;await syncNow?.();
+   // Re-read the broker-scoped customer list after sync: the first query may run before cloud customers are pulled into SQLite.
+   customerRows=await db.getAllAsync<Customer>(customerSql+' ORDER BY id DESC',...customerParams);let migrated=false;
    for(const row of customerRows){if(!row.image_path||row.image_path.startsWith('customers/'))continue;try{const info=await FileSystem.getInfoAsync(row.image_path);if(!info.exists)continue;const ext=row.image_path.split('?')[0].split('.').pop()||'jpg';const remotePath=await uploadCustomerPhoto(row.id,row.image_path,ext);await db.runAsync('UPDATE customers SET image_path=? WHERE id=?',remotePath,row.id);migrated=true;}catch(e){console.warn('customer photo migration',row.id,e);}}
    if(migrated)await syncNow?.();
   }
@@ -3619,55 +3796,199 @@ function CustomersScreen({ onBack,isEmployee=false,currentUserId=null,ownerFilte
   const rows=await db.getAllAsync<CustomerBalance & {customer_id:number}>(`SELECT customer_id,currency_code,SUM(amount) balance FROM (
    SELECT customer_id,currency_code,amount FROM customer_manual_ledger
    UNION ALL SELECT customer_id,currency_code,amount FROM customer_ledger
-   UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
    UNION ALL SELECT customer_id,COALESCE(counter_currency_code,'AFN'),CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
-   UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
+   UNION ALL SELECT p.customer_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END FROM payments p WHERE p.customer_id IS NOT NULL AND NOT (p.type='RECEIVE' AND EXISTS (SELECT 1 FROM exchange_transactions t WHERE t.customer_id=p.customer_id AND t.direction='BUY' AND t.currency_code=p.currency_code AND ABS(t.foreign_amount-p.amount)<0.000001 AND date(t.date) BETWEEN date(p.date,'-1 day') AND date(p.date,'+1 day')))
    UNION ALL SELECT CASE WHEN direction='OUTGOING' THEN sender_customer_id ELSE receiver_customer_id END,CASE WHEN direction='OUTGOING' THEN currency_code ELSE payment_currency_code END,CASE WHEN direction='OUTGOING' THEN -amount ELSE payment_amount END FROM remittances r WHERE r.status<>'CANCELLED' AND ((direction='OUTGOING' AND sender_customer_id>0) OR (direction='INCOMING' AND receiver_customer_id>0)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
    UNION ALL SELECT sender_customer_id,fee_currency_code,-fee FROM remittances r WHERE r.status<>'CANCELLED' AND direction='OUTGOING' AND sender_customer_id>0 AND fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
   ) GROUP BY customer_id,currency_code`);
   const g:Record<number,CustomerBalance[]>={}; rows.forEach(x=>{(g[x.customer_id]??=[]).push({currency_code:x.currency_code,balance:x.balance});}); setBalances(g);
- },[db,isEmployee,currentUserId,ownerFilterUserId,brokerUuid,assignedBrokerId,showManagerData]);
- const loadEntries=useCallback(async(id:number)=>setEntries(await db.getAllAsync<CustomerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
+ },[db,isEmployee,currentUserId,ownerFilterUserId,brokerUuid,localBrokerId,assignedBrokerId,showManagerData]);
+ const loadEntries=useCallback(async(id:number)=>db.getAllAsync<CustomerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
   SELECT id,currency_code,amount,description,date,'' tracking_number,'دستی' source,COALESCE(description,'') extra FROM customer_manual_ledger WHERE customer_id=?
   UNION ALL SELECT l.id+100000000,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' source,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • شهر مبدا: '||COALESCE(r.source_city,'')||' • شهر مقصد: '||COALESCE(r.destination_city,'')||' • مبلغ مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'')||' • کارمزد: '||COALESCE(r.fee,0)||' '||COALESCE(r.fee_currency_code,'')||' • وضعیت: '||COALESCE(r.status,'')||' • یادداشت: '||COALESCE(r.note,'') extra FROM customer_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.customer_id=?
-  UNION ALL SELECT t.id+200000000,t.currency_code,CASE WHEN t.direction='BUY' THEN -t.foreign_amount ELSE t.foreign_amount END,CASE WHEN t.direction='BUY' THEN 'ارز فروخته‌شده به صرافی' ELSE 'ارز خریداری‌شده از صرافی' END||' • '||COALESCE(t.note,''),t.date,'','معامله ارز',t.foreign_amount||' '||t.currency_code||' • نرخ '||t.exchange_rate||' • مبلغ مقابل: '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN') FROM exchange_transactions t WHERE t.customer_id=?
   UNION ALL SELECT t.id+250000000,COALESCE(t.counter_currency_code,'AFN'),CASE WHEN t.direction='BUY' THEN t.afn_amount ELSE -t.afn_amount END,CASE WHEN t.direction='BUY' THEN 'مبلغ دریافت‌شده در معامله' ELSE 'مبلغ پرداخت‌شده در معامله' END||' • '||COALESCE(t.note,''),t.date,'','معامله ارز',t.foreign_amount||' '||t.currency_code||' • نرخ '||t.exchange_rate||' • مبلغ مقابل: '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN') FROM exchange_transactions t WHERE t.customer_id=?
-  UNION ALL SELECT p.id+300000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END,CASE WHEN p.type='RECEIVE' THEN 'دریافت از مشتری' ELSE 'پرداخت به مشتری' END||' • '||COALESCE(p.note,''),p.date,'','دریافت/پرداخت',CASE WHEN p.type='RECEIVE' THEN 'دریافت پول از مشتری' ELSE 'پرداخت پول به مشتری' END||' • مبلغ: '||p.amount||' '||p.currency_code||' • شماره معامله: '||COALESCE(p.transaction_id,'')||' • یادداشت: '||COALESCE(p.note,'') FROM payments p WHERE p.customer_id=?
+  UNION ALL SELECT p.id+300000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END,CASE WHEN p.type='RECEIVE' THEN 'دریافت از مشتری' ELSE 'پرداخت به مشتری' END||' • '||COALESCE(p.note,''),p.date,'','دریافت/پرداخت',CASE WHEN p.type='RECEIVE' THEN 'دریافت پول از مشتری' ELSE 'پرداخت پول به مشتری' END||' • مبلغ: '||p.amount||' '||p.currency_code||' • شماره معامله: '||COALESCE(p.transaction_id,'')||' • یادداشت: '||COALESCE(p.note,'') FROM payments p WHERE p.customer_id=? AND NOT (p.type='RECEIVE' AND EXISTS (SELECT 1 FROM exchange_transactions t WHERE t.customer_id=p.customer_id AND t.direction='BUY' AND t.currency_code=p.currency_code AND ABS(t.foreign_amount-p.amount)<0.000001 AND date(t.date) BETWEEN date(p.date,'-1 day') AND date(p.date,'+1 day')))
   UNION ALL SELECT r.id+400000000,CASE WHEN r.direction='OUTGOING' THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -r.amount ELSE r.payment_amount END,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (مبدأ)' ELSE 'مبلغ حواله دریافتی (مقصد)' END||' • '||COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,''),r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • شهر مبدا: '||COALESCE(r.source_city,'')||' • شهر مقصد: '||COALESCE(r.destination_city,'')||' • مبلغ مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'')||' • کارمزد: '||COALESCE(r.fee,0)||' '||COALESCE(r.fee_currency_code,'')||' • وضعیت: '||COALESCE(r.status,'')||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
   UNION ALL SELECT r.id+500000000,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date,r.tracking_number,'کارمزد حواله قدیمی','کارمزد حواله: '||r.fee||' '||r.fee_currency_code||' • شماره حواله: '||r.tracking_number||' • یادداشت: '||COALESCE(r.note,'') FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'کارمزد%')
- ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id,id)),[db]);
+ ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id,id,id),[db]);
  useEffect(()=>{let active=true;const refreshData=async()=>{try{if(syncNow)await syncNow();}catch(e){console.warn('Broker screen cloud refresh failed',e);}if(active)await load();};void refreshData();const refresh=setInterval(()=>{if(AppState.currentState==='active')void load();},10000);return()=>{active=false;clearInterval(refresh);};},[load,syncNow]);
 
- useEffect(()=>{if(selected)loadEntries(selected.id);},[selected,loadEntries]);
+ useEffect(()=>{if(selected)void loadEntries(selected.id).then(setEntries);},[selected,loadEntries]);
+ const openCustomerAggregate=async(kind:'claim'|'debt',code:string)=>{setAggregateSelection({kind,currency:code});setAggregateTransactions([]);const targets=scopedCustomers.filter(c=>{const v=(balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0;return kind==='claim'?v<0:v>0;});const allRows=await Promise.all(targets.map(async c=>(await loadEntries(c.id)).filter(e=>e.currency_code===code).map(e=>({...e,accountName:c.name}))));setAggregateTransactions(allRows.flat().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id));};
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- const saveCustomer=async()=>{if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid))return;setSaving(true);try{await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id,due_date,broker_uuid) VALUES(?,?,?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),dueDate.trim()||null,brokerUuid);setName('');setPhone('');setAddress('');setDueDate('');setAddOpen(false);await load();}finally{setSaving(false);}};
+
+
+ const openManualCustomerEntryEdit=async(entry:CustomerEntry)=>{
+  if(isEmployee||!selected||entry.source!=='دستی')return;
+  const oldCashNote='گردش نقدی مشتری «'+selected.name+'»: '+(entry.description||'');
+  const cash=await db.getFirstAsync<{id:number}>('SELECT id FROM payments WHERE customer_id IS NULL AND note=? AND amount=? AND currency_code=? AND date=? ORDER BY id DESC LIMIT 1',oldCashNote,Math.abs(entry.amount),entry.currency_code,entry.date);
+  setEditingManualEntryId(entry.id);
+  setEditingManualCashPaymentId(cash?.id??null);
+  setCurrency(entry.currency_code);
+  setAmount(String(Math.abs(entry.amount)));
+  setKind(entry.amount<0?'OWES_US':'WE_OWE');
+  setNote(entry.description||'');
+  setEntryDate(entry.date);
+  setSelectedEntry(null);
+  setEntryOpen(true);
+ };
+ const deleteManualCustomerEntry=(entry:CustomerEntry)=>{
+  if(isEmployee||!selected||entry.source!=='دستی')return;
+  Alert.alert('حذف گردش دستی','آیا این گردش دستی از حساب مشتری و گردش نقدی مربوط به آن حذف شود؟ این عمل قابل برگشت نیست.',[
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف',style:'destructive',onPress:async()=>{
+    setCustomerPaymentSaving(true);
+    try{
+     const manual=await db.getFirstAsync<{id:number}>('SELECT id FROM customer_manual_ledger WHERE id=? AND customer_id=?',entry.id,selected.id);
+     if(!manual){Alert.alert('رکورد پیدا نشد','این گردش دستی قبلاً حذف شده است.');return;}
+     const cashNote='گردش نقدی مشتری «'+selected.name+'»: '+(entry.description||'');
+     const cash=await db.getFirstAsync<{id:number}>('SELECT id FROM payments WHERE customer_id IS NULL AND note=? AND amount=? AND currency_code=? AND date=? ORDER BY id DESC LIMIT 1',cashNote,Math.abs(entry.amount),entry.currency_code,entry.date);
+     await db.withTransactionAsync(async()=>{
+      await db.runAsync('DELETE FROM customer_manual_ledger WHERE id=? AND customer_id=?',entry.id,selected.id);
+      if(cash)await db.runAsync('DELETE FROM payments WHERE id=? AND customer_id IS NULL',cash.id);
+     });
+     setSelectedEntry(null);
+     await load();
+     await loadEntries(selected.id);
+     if(syncNow){try{const synced=await syncNow();if(!synced)Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور کامل نشد؛ پس از اتصال اینترنت دوباره همگام‌سازی کنید.');}catch(e:any){Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور انجام نشد؛ با اتصال اینترنت همگام‌سازی کنید. '+(e?.message||''));}}
+    }catch(e:any){Alert.alert('خطا','حذف گردش دستی ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+    finally{setCustomerPaymentSaving(false);}
+   }}
+  ]);
+ };
+ const openCustomerPaymentEdit=async(entry:CustomerEntry)=>{
+  if(isEmployee||!selected||entry.source!=='دریافت/پرداخت')return;
+  const paymentId=entry.id-300000000;
+  const p=await db.getFirstAsync<{id:number;type:'RECEIVE'|'PAY';amount:number;currency_code:string;date:string;note:string|null}>('SELECT id,type,amount,currency_code,date,note FROM payments WHERE id=? AND customer_id=?',paymentId,selected.id);
+  if(!p){Alert.alert('رکورد پیدا نشد','این دریافت یا پرداخت دیگر در حساب مشتری موجود نیست.');return;}
+  setCustomerPaymentEdit({id:p.id,type:p.type,amount:String(p.amount),currency_code:p.currency_code,date:p.date,note:p.note||''});
+  setSelectedEntry(null);
+ };
+ const deleteCustomerPayment=(entry:CustomerEntry)=>{
+  if(isEmployee||!selected||entry.source!=='دریافت/پرداخت')return;
+  const paymentId=entry.id-300000000;
+  Alert.alert('حذف دریافت/پرداخت','آیا این دریافت یا پرداخت از حساب همین مشتری حذف شود؟ این عمل قابل برگشت نیست.',[
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف',style:'destructive',onPress:async()=>{
+    setCustomerPaymentSaving(true);
+    try{
+     const payment=await db.getFirstAsync<{id:number}>('SELECT id FROM payments WHERE id=? AND customer_id=?',paymentId,selected.id);
+     if(!payment){Alert.alert('رکورد پیدا نشد','این دریافت یا پرداخت قبلاً حذف شده است.');return;}
+     await db.withTransactionAsync(async()=>{
+      await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',paymentId);
+      await db.runAsync('DELETE FROM payments WHERE id=? AND customer_id=?',paymentId,selected.id);
+     });
+     setSelectedEntry(null);
+     await load();
+     await loadEntries(selected.id);
+     if(syncNow){try{const synced=await syncNow();if(!synced)Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور کامل نشد؛ پس از اتصال اینترنت دوباره همگام‌سازی کنید.');}catch(e:any){Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور انجام نشد؛ با اتصال اینترنت همگام‌سازی کنید. '+(e?.message||''));}}
+    }catch(e:any){Alert.alert('خطا','حذف دریافت/پرداخت ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+    finally{setCustomerPaymentSaving(false);}
+   }}
+  ]);
+ };
+ const saveCustomerPaymentEdit=async()=>{
+  if(isEmployee||!selected||!customerPaymentEdit||customerPaymentSaving)return;
+  const n=Number(customerPaymentEdit.amount.replace(/,/g,''));
+  if(!Number.isFinite(n)||n<=0||!isValidLocalDate(customerPaymentEdit.date)){Alert.alert('اطلاعات نامعتبر','مبلغ و تاریخ را بررسی کنید.');return;}
+  setCustomerPaymentSaving(true);
+  try{
+   await db.runAsync('UPDATE payments SET type=?,amount=?,currency_code=?,date=?,note=? WHERE id=? AND customer_id=?',customerPaymentEdit.type,n,customerPaymentEdit.currency_code,customerPaymentEdit.date,customerPaymentEdit.note.trim()||null,customerPaymentEdit.id,selected.id);
+   setCustomerPaymentEdit(null);await load();await loadEntries(selected.id);
+  }catch(e:any){Alert.alert('خطا','ویرایش دریافت/پرداخت مشتری ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setCustomerPaymentSaving(false);}
+ };
+ const saveCustomer=async()=>{if((brokerUuid||localBrokerId)&&!isEmployee){if(!ownerFilterResolved){Alert.alert('در حال بررسی صراف','لطفاً چند لحظه صبر کنید تا حساب کارمند متصل به این صراف بررسی شود.');return;}if(!ownerFilterUserId){Alert.alert('کارمند متصل پیدا نشد','برای این صراف حساب کارمند فعال و متصل پیدا نشد؛ مشتری ثبت نشد تا به اشتباه به مرکز اختصاص داده نشود. ابتدا اتصال حساب کارمند این صراف را بررسی کنید.');return;}}if(!name.trim()||saving||(!currentUserId&&!ownerFilterUserId&&!brokerUuid&&!localBrokerId&&!assignedBrokerId))return;setSaving(true);try{const customerBrokerLocalId=localBrokerId??(isEmployee?assignedBrokerId:null);let customerBrokerUuid=brokerUuid;if(!customerBrokerUuid&&customerBrokerLocalId){const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',customerBrokerLocalId);customerBrokerUuid=linked?.broker_uuid||null;}await db.runAsync('INSERT INTO customers(name,phone,address,owner_user_id,due_date,broker_uuid,local_broker_id) VALUES(?,?,?,?,?,?,?)',name.trim(),phone.trim()||null,address.trim()||null,ownerFilterUserId||(isEmployee?currentUserId:null),dueDate.trim()||null,customerBrokerUuid,customerBrokerLocalId);setName('');setPhone('');setAddress('');setDueDate('');setAddOpen(false);await load();if(syncNow){try{await syncNow();await load();}catch(e:any){Alert.alert('مشتری ثبت شد؛ همگام‌سازی انجام نشد','مشتری روی همین گوشی ذخیره شد، اما ارسال آن به سرور کامل نشد. پس از بررسی اتصال دوباره همگام‌سازی کنید. '+(e?.message||''));}}}catch(e:any){Alert.alert('ثبت مشتری ناموفق بود',e?.message||'خطای نامشخص');}finally{setSaving(false);}};
  const openCustomerEdit=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;setEditName(selected.name);setEditPhone(selected.phone||'');setEditAddress(selected.address||'');setEditDueDate(selected.due_date||'');setEditOpen(true);};
  const saveCustomerEdit=async()=>{if(!selected||!editName.trim()||saving||(isEmployee&&selected.owner_user_id!==currentUserId))return;setSaving(true);try{if(editName.trim().toLocaleLowerCase()!==selected.name.trim().toLocaleLowerCase()){const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM customers WHERE name=? COLLATE NOCASE AND id<>?',editName.trim(),selected.id);if(duplicate){Alert.alert('نام تکراری','مشتری دیگری با این نام وجود دارد.');return;}}await db.runAsync('UPDATE customers SET name=?,phone=?,address=?,due_date=? WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,editDueDate.trim()||null,selected.id,currentUserId]:[editName.trim(),editPhone.trim()||null,editAddress.trim()||null,editDueDate.trim()||null,selected.id]));setSelected({...selected,name:editName.trim(),phone:editPhone.trim()||null,address:editAddress.trim()||null,due_date:editDueDate.trim()||null});setEditOpen(false);await load();}finally{setSaving(false);}};
- const deleteCustomer=()=>{if(isEmployee)return;if(!selected)return;Alert.alert('حذف مشتری','آیا این مشتری حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{const used=await db.getFirstAsync<{n:number}>(`SELECT (SELECT COUNT(*) FROM customer_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM customer_manual_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM payments WHERE customer_id=?)+(SELECT COUNT(*) FROM exchange_transactions WHERE customer_id=?)+(SELECT COUNT(*) FROM remittances WHERE sender_customer_id=? OR receiver_customer_id=?) n`,selected.id,selected.id,selected.id,selected.id,selected.id,selected.id);if((used?.n||0)>0){Alert.alert('حذف ممکن نیست','این مشتری سابقه مالی یا حواله دارد. برای حفظ تاریخچه، نام او را ویرایش کنید.');return;}await db.runAsync('DELETE FROM customers WHERE id=?',selected.id);setSelected(null);await load();}}]);};
- const saveEntry=async()=>{const n=Number(amount.replace(/,/g,''));if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId)||!Number.isFinite(n)||n<=0||saving)return;setSaving(true);try{const d=today();const v=kind==='OWES_US'?-n:n;await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم'),d);setAmount('');setNote('');setEntryOpen(false);await load();await loadEntries(selected.id);}finally{setSaving(false);}};
- const scopedCustomers=isEmployee?customers.filter(c=>customerScope==='mine'?c.owner_user_id===currentUserId:c.owner_user_id===null):ownerFilterUserId?customers:customerScope==='center'?customers.filter(c=>c.owner_user_id===null):customerScope==='employees'?customers.filter(c=>!!c.owner_user_id):customers;
+ const deleteCustomer=()=>{if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId))return;Alert.alert('حذف مشتری','آیا مشتری «'+selected.name+'» حذف شود؟ این کار فقط برای مشتری بدون سابقه مالی انجام می‌شود.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{try{const used=await db.getFirstAsync<{n:number}>(`SELECT (SELECT COUNT(*) FROM customer_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM customer_manual_ledger WHERE customer_id=?)+(SELECT COUNT(*) FROM payments WHERE customer_id=?)+(SELECT COUNT(*) FROM exchange_transactions WHERE customer_id=?)+(SELECT COUNT(*) FROM account_transactions WHERE customer_id=?)+(SELECT COUNT(*) FROM remittances WHERE sender_customer_id=? OR receiver_customer_id=?) n`,selected.id,selected.id,selected.id,selected.id,selected.id,selected.id,selected.id);if((used?.n||0)>0){Alert.alert('حذف ممکن نیست','این مشتری سابقه مالی یا حواله دارد. برای حفظ تاریخچه، نام او را ویرایش کنید.');return;}await db.withTransactionAsync(async()=>{if(isEmployee)await db.runAsync(`INSERT OR REPLACE INTO cloud_sync_outbox(source_table,local_id,operation,broker_id,changed_at) VALUES('customers',?,'delete',?,CURRENT_TIMESTAMP)`,String(selected.id),Number(assignedBrokerId||selected.local_broker_id||0)||null);await db.runAsync('DELETE FROM customers WHERE id=?'+(isEmployee?' AND owner_user_id=?':''),...(isEmployee?[selected.id,currentUserId]:[selected.id]));});setSelected(null);await load();if(syncNow){try{const synced=await syncNow();if(!synced)Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور کامل نشد؛ پس از اتصال اینترنت دوباره همگام‌سازی کنید.');}catch(e:any){Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور انجام نشد؛ با اتصال اینترنت همگام‌سازی کنید. '+(e?.message||''));}}}catch(e:any){Alert.alert('خطا','حذف مشتری انجام نشد: '+(e?.message||'خطای نامشخص'));}}}]);};
+ const saveEntry=async()=>{
+  const n=Number(amount.replace(/,/g,''));
+  if(!selected||(isEmployee&&selected.owner_user_id!==currentUserId)||!Number.isFinite(n)||n<=0||saving)return;
+  setSaving(true);
+  try{
+   const d=editingManualEntryId!==null?entryDate:today();
+   if(!isValidLocalDate(d)){Alert.alert('تاریخ نامعتبر','تاریخ را به شکل YYYY-MM-DD وارد کنید.');return;}
+   const v=kind==='OWES_US'?-n:n;
+   const description=note.trim()||(kind==='OWES_US'?'مشتری به ما بدهکار شد':'ما به مشتری بدهکار شدیم');
+   let cashBrokerId=0;
+   if(isEmployee)cashBrokerId=Number(assignedBrokerId)||0;
+   else{
+    const linkedUuid=selected.broker_uuid||brokerUuid||null;
+    if(linkedUuid){
+     const linked=await db.getFirstAsync<{local_broker_id:number|null}>('SELECT local_broker_id FROM broker_directory_cache WHERE broker_uuid=?',linkedUuid);
+     const canonical=await db.getFirstAsync<{local_broker_id:number}>('SELECT local_broker_id FROM canonical_broker_links WHERE broker_uuid=?',linkedUuid);
+     cashBrokerId=Number(canonical?.local_broker_id||linked?.local_broker_id||localBrokerId||0);
+    }else if(localBrokerId){cashBrokerId=localBrokerId;}
+   }
+   await db.withTransactionAsync(async()=>{
+    const cashType:'PAY'|'RECEIVE'=kind==='OWES_US'?'PAY':'RECEIVE';
+    const cashNote='گردش نقدی مشتری «'+selected.name+'»: '+description;
+    if(editingManualEntryId!==null){
+     await db.runAsync('UPDATE customer_manual_ledger SET currency_code=?,amount=?,description=?,date=? WHERE id=? AND customer_id=?',currency,v,description,d,editingManualEntryId,selected.id);
+     if(editingManualCashPaymentId!==null){
+      await db.runAsync('UPDATE payments SET type=?,amount=?,currency_code=?,date=?,note=? WHERE id=?',cashType,n,currency,d,cashNote,editingManualCashPaymentId);
+     }
+    }else{
+     await db.runAsync('INSERT INTO customer_manual_ledger(customer_id,currency_code,amount,description,date) VALUES(?,?,?,?,?)',selected.id,currency,v,description,d);
+     // Mirror the actual cash movement separately. Keep customer_id NULL so
+     // this cash entry does not get counted a second time in the customer's balance.
+     await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(NULL,NULL,?,?,?,?,?,?)',cashType,n,currency,cashBrokerId,d,cashNote);
+    }
+   });
+   setAmount('');setNote('');setEntryOpen(false);setEditingManualEntryId(null);setEditingManualCashPaymentId(null);setEntryDate(today());await load();await loadEntries(selected.id);
+  }catch(e:any){
+   Alert.alert('خطا در ثبت گردش',e?.message||'ثبت گردش حساب مشتری و تغییر بیلانس نقد ناموفق بود.');
+  }finally{setSaving(false);}
+ };
+ const scopedCustomers=isEmployee?customers.filter(c=>customerScope==='mine'?c.owner_user_id===currentUserId:c.owner_user_id===null&&!c.broker_uuid&&!c.local_broker_id):ownerFilterUserId?customers:customerScope==='center'?customers.filter(c=>c.owner_user_id===null&&!c.broker_uuid&&!c.local_broker_id):customerScope==='employees'?customers.filter(c=>!!c.owner_user_id):customers;
  const filtered=scopedCustomers.filter(c=>(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
  const customerTotals=['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>({code,owed:scopedCustomers.reduce((sum,c)=>sum+Math.max(0,-((balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0)),0),due:scopedCustomers.reduce((sum,c)=>sum+Math.max(0,((balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0)),0)}));
+ const shareCustomerBalance=async(format:'text'|'pdf'|'excel')=>{
+  if(!selected)return;
+  const title='بیلانس مشتری '+selected.name;
+  const shareDate=dateBoth(today());
+  const currencyRows=['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const value=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return [code,String(value),value>0?'بدهی ما':value<0?'طلب ما':'تسویه'];});
+  const rows:string[][]=[['تاریخ اشتراک',shareDate],[],['ارز','بیلانس','وضعیت'],...currencyRows.map(x=>[x[0],x[1],x[2]])];
+  const lines=[title,'تاریخ اشتراک: '+shareDate,'',...currencyRows.map(x=>currencyFa(x[0])+': '+money(Math.abs(Number(x[1])))+' ('+x[2]+')')];
+  try{if(format==='text')await Share.share({title,message:lines.join('\n')});else if(format==='pdf')await exportPdf(title,rows,'customer-balance-'+safeExportName(selected.name));else await exportExcel(title,rows,'customer-balance-'+safeExportName(selected.name));}catch(e:any){Alert.alert('خطا در اشتراک بیلانس',e?.message||'گزارش آماده نشد.');}
+ };
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>selected?setSelected(null):onBack()} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:isEmployee?(customerScope==='mine'?'مشتریان من':'مشتریان مرکز'):'مشتریان'} titleStyle={styles.appbarTitle}/>{selected?<><ExportMenu title="دفتر حساب مشتری" fileBase={'دفتر-حساب-مشتری-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس'],...entries.slice().reverse().map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after)])] }/> {(!isEmployee||selected.owner_user_id===currentUserId)&&<Appbar.Action icon="cash-plus" onPress={()=>setEntryOpen(true)} iconColor={colors.text}/>}</>:<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{(!isEmployee||customerScope==='mine')&&<Appbar.Action icon="account-plus-outline" onPress={()=>setAddOpen(true)} iconColor={colors.text}/>}{!isEmployee&&<Appbar.Action icon="account-switch" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferOpen(true);}} iconColor={colors.text}/>}</>}</Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.Content title={selected?selected.name:isEmployee?(customerScope==='mine'?'مشتریان من':'مشتریان مرکز'):'مشتریان'} titleStyle={styles.appbarTitle}/>{selected?<><ExportMenu title="دفتر حساب مشتری" fileBase={'دفتر-حساب-مشتری-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس'],...entries.slice().reverse().map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after)])] }/> {(!isEmployee||selected.owner_user_id===currentUserId)&&<Appbar.Action icon="cash-plus" onPress={()=>setEntryOpen(true)} iconColor={colors.text}/>}</>:<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{(!isEmployee||customerScope==='mine')&&<Appbar.Action icon="account-plus-outline" onPress={()=>setAddOpen(true)} iconColor={colors.text}/>}{!isEmployee&&<Appbar.Action icon="account-switch" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferOpen(true);}} iconColor={colors.text}/>}</>}</Appbar.Header>
   {selected?<ScrollView contentContainerStyle={styles.customerDetail}>
-   <Surface style={styles.detailHero}>{selected.image_path?<Avatar.Image size={88} source={{uri:selected.image_path}}/>:<Avatar.Text size={88} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}{(!isEmployee||selected.owner_user_id===currentUserId)&&<Button compact icon="camera" onPress={setCustomerPhoto}>{selected.image_path?'تغییر عکس پروفایل':'افزودن عکس پروفایل'}</Button>}{(!isEmployee||selected.owner_user_id===currentUserId)&&<View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',justifyContent:'center'}}><Button compact icon="pencil" onPress={openCustomerEdit}>ویرایش مشتری</Button>{!isEmployee&&<Button compact icon="delete" textColor="#FF9B9B" onPress={deleteCustomer}>حذف مشتری</Button>}</View>}<Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.detailSectionTitle}>ماندهٔ حساب به تفکیک ارز</Text><DescriptionInfoButton title="ماندهٔ حساب مشتری" description="مانده هر ارز جداگانه نشان داده می‌شود. عدد مثبت یعنی ما به مشتری بدهکار هستیم و عدد منفی یعنی مشتری به ما بدهکار است؛ تسویه یعنی مانده صفر است."/></View><Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>
-    {balancesExpanded&&<View style={styles.balanceGrid}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'مشتری بدهکار است':v>0?'ما بدهکار هستیم':'تسویه'}</Text></Surface>;})}</View>}
+   <Surface style={styles.detailHero}>{selected.image_path?<Avatar.Image size={88} source={{uri:selected.image_path}}/>:<Avatar.Text size={88} label={selected.name.slice(0,1)} style={styles.customerAvatar}/>}{(!isEmployee||selected.owner_user_id===currentUserId)&&<Button compact icon="camera" onPress={setCustomerPhoto}>{selected.image_path?'تغییر عکس پروفایل':'افزودن عکس پروفایل'}</Button>}{(!isEmployee||selected.owner_user_id===currentUserId)&&<View style={{flexDirection:'row-reverse',gap:8,flexWrap:'wrap',justifyContent:'center'}}><Button compact icon="pencil" onPress={openCustomerEdit}>ویرایش مشتری</Button>{(!isEmployee||selected.owner_user_id===currentUserId)&&<Button compact icon="delete" textColor="#FF9B9B" onPress={deleteCustomer}>حذف مشتری</Button>}</View>}<Text variant="titleLarge" style={styles.detailName}>{selected.name}</Text>{!!selected.phone&&<Text style={styles.customerMeta}>{selected.phone}</Text>}{!!selected.address&&<Text style={styles.customerMeta}>{selected.address}</Text>}<Divider style={styles.detailDivider}/><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.detailSectionTitle}>ماندهٔ حساب به تفکیک ارز</Text><DescriptionInfoButton title="ماندهٔ حساب مشتری" description="مانده هر ارز جداگانه نشان داده می‌شود. عدد مثبت یعنی ما به مشتری بدهکار هستیم و عدد منفی یعنی مشتری به ما بدهکار است؛ تسویه یعنی مانده صفر است."/></View><View style={{flexDirection:'row-reverse',alignItems:'center'}}>{!isEmployee&&<Button compact mode="text" onPress={()=>setShareFormatOpen(true)}><Text style={{color:colors.text,fontSize:22,fontWeight:"700"}}>↗</Text></Button>}<Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View></View>
+    {balancesExpanded&&<View style={styles.balanceGrid}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(Math.abs(v))}</Text><Text style={styles.balanceMeaning}>{v<0?'مشتری بدهکار است':v>0?'ما بدهکار هستیم':'تسویه'}</Text></Surface>;})}</View>}
     {(!isEmployee||selected.owner_user_id===currentUserId)&&<Button mode="contained" icon="plus" style={styles.addEntryButton} onPress={()=>setEntryOpen(true)}>ثبت دریافت یا پرداخت</Button>}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>دفتر حساب و تمام گردش‌ها</Text><Chip compact>{entries.length} مورد</Chip></View>
    {entries.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی ثبت نشده است.</Text></Surface>:entries.map(e=><Card key={e.source+'-'+e.id} style={styles.entryCard} onPress={()=>setSelectedEntry(e)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{e.description||'ثبت حساب'}</Text><Text style={styles.customerMeta}>{dateBoth(e.date)} • {e.currency_code} • مانده: {money(e.balance_after)}{e.tracking_number?' • حواله '+((e.tracking_number.match(/(\d+)$/)||[])[1]||e.tracking_number):''} • {e.source}</Text></View><Text style={[styles.entryAmount,{color:e.amount<0?'#FF9B9B':'#70DDB6'}]}>{e.amount<0?'−':'+'}{money(Math.abs(e.amount))} {e.currency_code}</Text></Card.Content></Card>)}
-  </ScrollView>:<View style={styles.customerBody}>{searchOpen&&<Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>}<Surface style={[styles.detailHero,{marginTop:12,alignItems:'stretch'}]}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.detailSectionTitle}>بیلانس مجموعی همه مشتریان</Text><DescriptionInfoButton title="بیلانس مجموعی مشتریان" description="مجموع بدهی ما به مشتریان و مجموع بدهی مشتریان به ما، به تفکیک ارز محاسبه می‌شود. این ارقام از گردش حساب مشتریان، حواله‌ها، معاملات و دریافت‌وپرداخت‌ها به دست می‌آید."/></View><Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>{balancesExpanded&&<View style={styles.balanceGrid}>{customerTotals.map(x=><Surface key={x.code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{x.code}</Text><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:5}}><Text style={styles.balanceMeaning}>بدهکار ما</Text><Text style={[styles.balanceValue,{color:x.owed>0?'#70DDB6':colors.text}]}>{money(x.owed)}</Text></View><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:3}}><Text style={styles.balanceMeaning}>بدهکار مشتری</Text><Text style={[styles.balanceValue,{color:x.due>0?'#FF9B9B':colors.text}]}>{money(x.due)}</Text></View></Surface>)}</View>}</Surface>{(isEmployee||!ownerFilterUserId)&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:10,marginBottom:8,flexWrap:'wrap'}}>{isEmployee?<><Button mode={customerScope==='mine'?'contained':'outlined'} onPress={()=>setCustomerScope('mine')}>مشتریان من ({customers.filter(c=>c.owner_user_id===currentUserId).length})</Button>{showManagerData&&<Button mode={customerScope==='center'?'contained':'outlined'} onPress={()=>setCustomerScope('center')}>مشتریان مرکز ({customers.filter(c=>c.owner_user_id===null).length})</Button>}</>:<><Button mode={customerScope==='all'?'contained':'outlined'} onPress={()=>setCustomerScope('all')}>همه ({customers.length})</Button><Button mode={customerScope==='center'?'contained':'outlined'} onPress={()=>setCustomerScope('center')}>مرکز ({customers.filter(c=>c.owner_user_id===null).length})</Button><Button mode={customerScope==='employees'?'contained':'outlined'} onPress={()=>setCustomerScope('employees')}>کارمندان ({customers.filter(c=>!!c.owner_user_id).length})</Button></>}</View>}{(()=>{const limit=new Date(Date.now()+7*86400000).toISOString().slice(0,10);const due=customers.filter(x=>x.due_date&&x.due_date<=limit&&(balances[x.id]||[]).some(v=>Math.abs(v.balance)>0.000001));return due.length?<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:12,marginBottom:12,borderWidth:1,borderColor:colors.outline}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری بدهی‌های سررسید گذشته و نزدیک ({due.length})</Text>{due.slice(0,8).map(x=><Text key={x.id} style={{color:x.due_date!<today()?'#FF9B9B':'#FFB45C',textAlign:'right',marginTop:6}}>{x.name} • {dateBoth(x.due_date||'')} • {(balances[x.id]||[]).filter(v=>Math.abs(v.balance)>0.000001).map(v=>money(Math.abs(v.balance))+' '+v.currency_code).join('، ')}</Text>)}</Surface>:null;})()}
+  </ScrollView>:<View style={styles.customerBody}>{searchOpen&&<Searchbar placeholder="جستجوی نام، شماره یا آدرس" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>}<Surface style={[styles.detailHero,{marginTop:12,alignItems:'stretch'}]}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.detailSectionTitle}>بیلانس مجموعی همه مشتریان</Text><DescriptionInfoButton title="بیلانس مجموعی مشتریان" description="مجموع بدهی ما به مشتریان و مجموع بدهی مشتریان به ما، به تفکیک ارز محاسبه می‌شود. این ارقام از گردش حساب مشتریان، حواله‌ها، معاملات و دریافت‌وپرداخت‌ها به دست می‌آید."/></View><Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>{balancesExpanded&&<View style={styles.balanceGrid}>{customerTotals.map(x=><Surface key={x.code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(x.code)}</Text><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:5}}><Pressable onPress={()=>void openCustomerAggregate('claim',x.code)}><Text style={styles.balanceMeaning}>طلب ما</Text><Text style={[styles.balanceValue,{color:x.owed>0?'#70DDB6':colors.text}]}>{money(x.owed)}</Text></Pressable></View><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:3}}><Pressable onPress={()=>void openCustomerAggregate('debt',x.code)}><Text style={styles.balanceMeaning}>طلب مشتری</Text><Text style={[styles.balanceValue,{color:x.due>0?'#FF9B9B':colors.text}]}>{money(x.due)}</Text></Pressable></View></Surface>)}</View>}</Surface>{(isEmployee||!ownerFilterUserId)&&<View style={{flexDirection:'row-reverse',gap:8,marginTop:10,marginBottom:8,flexWrap:'wrap'}}>{isEmployee?<><Button mode={customerScope==='mine'?'contained':'outlined'} onPress={()=>setCustomerScope('mine')}>مشتریان من ({customers.filter(c=>c.owner_user_id===currentUserId).length})</Button>{showManagerData&&<Button mode={customerScope==='center'?'contained':'outlined'} onPress={()=>setCustomerScope('center')}>مشتریان مرکز ({customers.filter(c=>c.owner_user_id===null).length})</Button>}</>:<><Button mode={customerScope==='all'?'contained':'outlined'} onPress={()=>setCustomerScope('all')}>همه ({customers.length})</Button><Button mode={customerScope==='center'?'contained':'outlined'} onPress={()=>setCustomerScope('center')}>مرکز ({customers.filter(c=>c.owner_user_id===null).length})</Button><Button mode={customerScope==='employees'?'contained':'outlined'} onPress={()=>setCustomerScope('employees')}>کارمندان ({customers.filter(c=>!!c.owner_user_id).length})</Button></>}</View>}{(()=>{const limit=new Date(Date.now()+7*86400000).toISOString().slice(0,10);const due=customers.filter(x=>x.due_date&&x.due_date<=limit&&(balances[x.id]||[]).some(v=>Math.abs(v.balance)>0.000001));return due.length?<Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:12,marginBottom:12,borderWidth:1,borderColor:colors.outline}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>یادآوری بدهی‌های سررسید گذشته و نزدیک ({due.length})</Text>{due.slice(0,8).map(x=><Text key={x.id} style={{color:x.due_date!<today()?'#FF9B9B':'#FFB45C',textAlign:'right',marginTop:6}}>{x.name} • {dateBoth(x.due_date||'')} • {(balances[x.id]||[]).filter(v=>Math.abs(v.balance)>0.000001).map(v=>money(Math.abs(v.balance))+' '+v.currency_code).join('، ')}</Text>)}</Surface>:null;})()}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مشتریان</Text><Chip compact>{customers.length} مشتری</Chip></View><ScrollView contentContainerStyle={styles.customerList}>
    {filtered.length===0?<Surface style={styles.empty}><Text style={styles.emptyTitle}>مشتری پیدا نشد</Text>{(!isEmployee||customerScope==='mine')&&<Button onPress={()=>setAddOpen(true)}>افزودن مشتری</Button>}</Surface>:filtered.map(c=><Card key={c.id} style={styles.customerCard} onPress={()=>setSelected(c)}><Card.Content style={styles.customerRow}>{c.image_path?<Avatar.Image size={44} source={{uri:c.image_path}}/>:<Avatar.Text size={44} label={c.name.slice(0,1)} style={styles.customerAvatar}/> }<View style={styles.customerInfo}><Text style={styles.customerName}>{c.name}</Text>{!!c.phone&&<Text style={styles.customerMeta}>{c.phone}</Text>}{!!c.due_date&&<Text style={[styles.customerMeta,{color:c.due_date<today()?'#FF9B9B':'#FFB45C'}]}>سررسید بدهی: {dateBoth(c.due_date)}</Text>}<Text style={styles.customerMeta}>{(['AFN','USD','PKR','IRR','SAR','TRY'] as const).map(code=>{const v=(balances[c.id]||[]).find(x=>x.currency_code===code)?.balance||0;return v!==0?code+': '+money(v):'';}).filter(Boolean).join(' | ')||'حساب تسویه'}</Text></View><Icon source="chevron-left" size={22} color={colors.muted}/></Card.Content></Card>)}
   </ScrollView></View>}
   {!selected&&(!isEmployee||customerScope==='mine')&&<FAB icon="plus" label="مشتری جدید" style={styles.fab} color="#fff" onPress={()=>setAddOpen(true)}/>} 
   <Portal>
    <Dialog visible={transferOpen&&!isEmployee} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتقال بین دو مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>حساب مبدأ</Text><View style={styles.currencyChoices}>{customers.map(x=><Chip key={'cf'+x.id} selected={transferFrom===x.id} onPress={()=>setTransferFrom(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>حساب مقصد</Text><View style={styles.currencyChoices}>{customers.filter(x=>x.id!==transferFrom).map(x=><Chip key={'ct'+x.id} selected={transferTo===x.id} onPress={()=>setTransferTo(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(x=><Chip key={x} selected={transferCurrency===x} onPress={()=>setTransferCurrency(x)}>{x}</Chip>)}</View><TextInput mode="outlined" label="مبلغ انتقال" value={transferAmount} onChangeText={setTransferAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="یادداشت (اختیاری)" value={transferNote} onChangeText={setTransferNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setTransferOpen(false)} disabled={transferSaving}>انصراف</Button><Button mode="contained" onPress={saveCustomerTransfer} loading={transferSaving} disabled={transferSaving}>ثبت انتقال</Button></Dialog.Actions></Dialog>
-   <Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.source}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>مانده پس از گردش: {selectedEntry?money(selectedEntry.balance_after)+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت: {selectedEntry?(selectedEntry.amount<0?'مشتری بدهکار است':'ما بدهکار هستیم'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions><Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog>
+   <Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.source}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>مانده پس از گردش: {selectedEntry?money(selectedEntry.balance_after)+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت: {selectedEntry?(selectedEntry.amount<0?'مشتری بدهکار است':'ما بدهکار هستیم'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions>{!isEmployee&&selectedEntry?.source==='دستی'&&<><Button textColor="#D9534F" onPress={()=>selectedEntry&&deleteManualCustomerEntry(selectedEntry)} disabled={customerPaymentSaving}>حذف</Button><Button onPress={()=>selectedEntry&&openManualCustomerEntryEdit(selectedEntry)}>ویرایش</Button></>}{!isEmployee&&selectedEntry?.source==='دریافت/پرداخت'&&<><Button textColor="#D9534F" onPress={()=>selectedEntry&&deleteCustomerPayment(selectedEntry)} disabled={customerPaymentSaving}>حذف</Button><Button onPress={()=>selectedEntry&&openCustomerPaymentEdit(selectedEntry)}>ویرایش</Button></>}<Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog>
+
+   <Dialog visible={customerPaymentEdit!==null} onDismiss={()=>!customerPaymentSaving&&setCustomerPaymentEdit(null)} style={styles.dialog}>
+    <Dialog.Title style={styles.dialogTitle}>ویرایش دریافت/پرداخت مشتری</Dialog.Title>
+    <Dialog.Content>
+     <View style={{flexDirection:"row-reverse",gap:8,marginBottom:10}}>
+      <Button mode={customerPaymentEdit?.type==='RECEIVE'?'contained':'outlined'} onPress={()=>setCustomerPaymentEdit(v=>v?{...v,type:'RECEIVE'}:v)}>دریافت</Button>
+      <Button mode={customerPaymentEdit?.type==='PAY'?'contained':'outlined'} onPress={()=>setCustomerPaymentEdit(v=>v?{...v,type:'PAY'}:v)}>پرداخت</Button>
+     </View>
+     <TextInput mode="outlined" label="مبلغ" value={customerPaymentEdit?.amount||''} onChangeText={v=>setCustomerPaymentEdit(x=>x?{...x,amount:v}:x)} keyboardType="decimal-pad" style={styles.formInput}/>
+     <Text style={styles.customerMeta}>ارز</Text>
+     <View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(x=><Chip key={x} selected={customerPaymentEdit?.currency_code===x} onPress={()=>setCustomerPaymentEdit(v=>v?{...v,currency_code:x}:v)}>{x}</Chip>)}</View>
+     <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={customerPaymentEdit?.date||''} onChangeText={v=>setCustomerPaymentEdit(x=>x?{...x,date:v}:x)} style={styles.formInput}/>
+     <TextInput mode="outlined" label="یادداشت" value={customerPaymentEdit?.note||''} onChangeText={v=>setCustomerPaymentEdit(x=>x?{...x,note:v}:x)} style={styles.formInput}/>
+    </Dialog.Content>
+    <Dialog.Actions><Button onPress={()=>setCustomerPaymentEdit(null)} disabled={customerPaymentSaving}>انصراف</Button><Button mode="contained" onPress={saveCustomerPaymentEdit} loading={customerPaymentSaving} disabled={customerPaymentSaving}>ذخیره تغییرات</Button></Dialog.Actions>
+   </Dialog>
    <Dialog visible={editOpen} onDismiss={()=>setEditOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ویرایش اطلاعات مشتری</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام مشتری *" value={editName} onChangeText={setEditName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={editPhone} onChangeText={setEditPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={editAddress} onChangeText={setEditAddress} style={styles.formInput}/><DateField label="سررسید بدهی" value={editDueDate} onChange={setEditDueDate} optional/></Dialog.Content><Dialog.Actions><Button onPress={()=>setEditOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveCustomerEdit} loading={saving} disabled={!editName.trim()||saving}>ذخیره تغییرات</Button></Dialog.Actions></Dialog>
    <Dialog visible={addOpen} onDismiss={()=>setAddOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت مشتری جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام مشتری *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/><DateField label="سررسید بدهی" value={dueDate} onChange={setDueDate} optional/></Dialog.Content><Dialog.Actions><Button onPress={()=>setAddOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveCustomer} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog>
-   <Dialog visible={entryOpen&&(!isEmployee||selected?.owner_user_id===currentUserId)} onDismiss={()=>setEntryOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت گردش حساب</Dialog.Title><Dialog.Content><View style={styles.entryKinds}><Button compact mode={kind==='OWES_US'?'contained':'outlined'} onPress={()=>setKind('OWES_US')}>مشتری بدهکار شد</Button><Button compact mode={kind==='WE_OWE'?'contained':'outlined'} onPress={()=>setKind('WE_OWE')}>ما بدهکار شدیم</Button></View><Text style={styles.customerMeta}>انتخاب ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View><TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="شرح / یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setEntryOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveEntry} loading={saving} disabled={!amount.trim()||saving}>ثبت گردش</Button></Dialog.Actions></Dialog>
-  </Portal></View>;}
+   <Dialog visible={entryOpen&&(!isEmployee||selected?.owner_user_id===currentUserId)} onDismiss={()=>setEntryOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editingManualEntryId!==null?'ویرایش گردش حساب':'ثبت گردش حساب'}</Dialog.Title><Dialog.Content><View style={styles.entryKinds}><Button compact mode={kind==='OWES_US'?'contained':'outlined'} onPress={()=>setKind('OWES_US')}>مشتری بدهکار شد</Button><Button compact mode={kind==='WE_OWE'?'contained':'outlined'} onPress={()=>setKind('WE_OWE')}>ما بدهکار شدیم</Button></View><Text style={{color:colors.muted,textAlign:'right',fontSize:12,marginBottom:8}}>{kind==='OWES_US'?'اگر مشتری از پول نقد ما قرض یا پیش‌پرداخت می‌گیرد و باید پس بدهد، این گزینه را انتخاب کن؛ طلب ما از مشتری زیاد و بیلانس نقد کم می‌شود.':'اگر ما به مشتری بدهکار هستیم، این گزینه را انتخاب کن؛ بدهی ما به مشتری زیاد می‌شود.'}</Text><TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={entryDate} onChangeText={setEntryDate} style={styles.formInput}/><Text style={styles.customerMeta}>انتخاب ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={currency===c} onPress={()=>setCurrency(c)}>{c}</Chip>)}</View><TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="شرح / یادداشت" value={note} onChangeText={setNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>{setEntryOpen(false);setEditingManualEntryId(null);setEditingManualCashPaymentId(null);setEntryDate(today());}} disabled={saving}>انصراف</Button><Button mode="contained" onPress={saveEntry} loading={saving} disabled={!amount.trim()||saving}>{editingManualEntryId!==null?'ذخیره تغییرات':'ثبت گردش'}</Button></Dialog.Actions></Dialog>
+  <Dialog visible={shareFormatOpen} onDismiss={()=>setShareFormatOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>اشتراک بیلانس مشتری</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>فرمت گزارش را انتخاب کنید.</Text></Dialog.Content><Dialog.Actions><View style={{width:'100%',flexDirection:'row-reverse',flexWrap:'wrap',justifyContent:'space-between',gap:6}}><Button compact mode="outlined" onPress={()=>{setShareFormatOpen(false);void shareCustomerBalance('excel');}}>اکسل</Button><Button compact mode="outlined" onPress={()=>{setShareFormatOpen(false);void shareCustomerBalance('text');}}>متنی</Button><Button compact mode="outlined" onPress={()=>{setShareFormatOpen(false);void shareCustomerBalance('pdf');}}>PDF</Button><Button compact mode="contained" onPress={()=>setShareFormatOpen(false)}>برگشت</Button></View></Dialog.Actions></Dialog></Portal><AggregateBalanceDialog visible={!!aggregateSelection} title={aggregateSelection?.kind==='claim'?'تمام طلب‌های ما از مشتریان':'تمام بدهی‌های ما به مشتریان'}  currency={aggregateSelection?.currency||'USD'} rows={aggregateSelection?scopedCustomers.map(c=>({id:c.id,name:c.name,amount:Math.abs((balances[c.id]||[]).find(x=>x.currency_code===aggregateSelection.currency)?.balance||0)})).filter(row=>{const v=(balances[row.id]||[]).find(x=>x.currency_code===aggregateSelection.currency)?.balance||0;return aggregateSelection.kind==='claim'?v<0:v>0;}).sort((a,b)=>b.amount-a.amount):[]} transactions={aggregateTransactions} onDismiss={()=>{setAggregateSelection(null);setAggregateTransactions([]);}} onSelect={id=>{const customer=scopedCustomers.find(c=>c.id===id);setAggregateSelection(null);if(customer)setSelected(customer);}}/></View>;}
 type Broker = { id:number; name:string; phone:string|null; address:string|null; image_path?:string|null };
 type BrokerBalance = { currency_code:string; balance:number };
 type BrokerEntry = { id:number; currency_code:string; amount:number; description:string|null; date:string; tracking_number:string; kind:string; extra:string|null; balance_after:number };
@@ -3679,16 +4000,17 @@ function BrokerCashBalanceCard({brokerUuid}:{brokerUuid:string}) {
  const [expanded,setExpanded]=useState(false);
  const currencies=['AFN','USD','PKR','IRR','SAR','TRY'];
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- useEffect(()=>{let active=true;const run=async()=>{setLoading(true);setError('');try{if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');const {data,error:rpcError}=await supabase.rpc('get_broker_physical_cash_balances');if(rpcError)throw rpcError;const rows=Array.isArray(data)?data.filter((x:any)=>String(x.broker_uuid)===String(brokerUuid)):[];const result=currencies.map(code=>({currency_code:code,amount:Number(rows.find((x:any)=>x.currency_code===code)?.amount)||0}));if(active)setLines(result);}catch(e:any){if(active)setError(e?.message||'دریافت بیلانس نقد ناموفق بود.');}finally{if(active)setLoading(false);}};run();return()=>{active=false;};},[brokerUuid]);
- return <Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:12,marginTop:12,borderWidth:1,borderColor:colors.outline}}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center',flex:1}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>بیلانس نقد</Text><DescriptionInfoButton title="بیلانس نقد صراف" description="موجودی نقد واقعی صراف را به تفکیک ارز نشان می‌دهد؛ این مقدار با بیلانس حساب صراف نزد مرکز متفاوت است."/></View><IconButton icon={expanded?'chevron-up':'chevron-down'} size={20} iconColor={colors.text} onPress={()=>setExpanded(v=>!v)} accessibilityLabel={expanded?'جمع‌کردن بیلانس نقد':'نمایش بیلانس نقد'}/></View>{expanded&&(loading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال محاسبه…</Text>:error?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{error}</Text>:<View style={styles.balanceGrid}>{lines.map(x=><View key={x.currency_code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{x.currency_code}</Text><Text style={[styles.balanceValue,{color:x.amount<0?'#FF9B9B':x.amount>0?'#70DDB6':colors.text}]}>{money(x.amount)}</Text><Text style={styles.balanceMeaning}>نقد واقعی</Text></View>)}</View>)}</Surface>;
+ useEffect(()=>{let active=true;const run=async()=>{setLoading(true);setError('');try{if(!supabase)throw new Error('اتصال سرور در دسترس نیست.');const {data,error:rpcError}=await supabase.rpc('get_broker_physical_cash_balances');if(rpcError)throw rpcError;const rows=Array.isArray(data)?data.filter((x:any)=>String(x.broker_uuid)===String(brokerUuid)):[];const result=currencies.map(code=>({currency_code:code,amount:Number(rows.find((x:any)=>x.currency_code===code)?.amount)||0}));const adjustments=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','broker').eq('broker_uuid',brokerUuid).lte('close_date',today());if(adjustments.error)throw adjustments.error;for(const adjustment of adjustments.data||[]){const target=result.find(x=>x.currency_code===adjustment.currency_code);if(target)target.amount+=Number(adjustment.difference)||0;}if(active)setLines(result);}catch(e:any){if(active)setError(e?.message||'دریافت بیلانس نقد ناموفق بود.');}finally{if(active)setLoading(false);}};run();return()=>{active=false;};},[brokerUuid]);
+ return <Surface style={{backgroundColor:colors.surface2,borderRadius:14,padding:12,marginTop:12,borderWidth:1,borderColor:colors.outline}}><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center',flex:1}}><Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>بیلانس نقد</Text><DescriptionInfoButton title="بیلانس نقد صراف" description="موجودی نقد واقعی صراف را به تفکیک ارز نشان می‌دهد؛ این مقدار با بیلانس حساب صراف نزد مرکز متفاوت است."/></View><IconButton icon={expanded?'chevron-up':'chevron-down'} size={20} iconColor={colors.text} onPress={()=>setExpanded(v=>!v)} accessibilityLabel={expanded?'جمع‌کردن بیلانس نقد':'نمایش بیلانس نقد'}/></View>{expanded&&(loading?<Text style={{color:colors.muted,textAlign:'right'}}>در حال محاسبه…</Text>:error?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{error}</Text>:<View style={styles.balanceGrid}>{lines.map(x=><View key={x.currency_code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(x.currency_code)}</Text><Text style={[styles.balanceValue,{color:x.amount<0?'#FF9B9B':x.amount>0?'#70DDB6':colors.text}]}>{money(x.amount)}</Text><Text style={styles.balanceMeaning}>نقد واقعی</Text></View>)}</View>)}</Surface>;
 }
 function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBrokerUuid=null,showManagerData=true,onlineBrokerUuids=[]}:{onBack:()=>void;isEmployee?:boolean;assignedBrokerId?:number|null;assignedBrokerUuid?:string|null;showManagerData?:boolean;onlineBrokerUuids?:string[]}) {
  const db=useSQLiteContext(); const syncNow=useContext(CloudSyncContext); const [brokers,setBrokers]=useState<Broker[]>([]);
  const [balances,setBalances]=useState<Record<number,BrokerBalance[]>>({});
  const [balanceError,setBalanceError]=useState('');
- const [selected,setSelected]=useState<Broker|null>(null);
+ const [selected,setSelected]=useState<Broker|null>(null); const [shareFormatOpen,setShareFormatOpen]=useState(false); const [aggregateSelection,setAggregateSelection]=useState<{kind:'claim'|'debt';currency:string}|null>(null); const [aggregateTransactions,setAggregateTransactions]=useState<AggregateTransactionRow[]>([]);
  const [brokerPage,setBrokerPage]=useState<'customers'|'expenses'|null>(null);
  const [brokerOwnerUserId,setBrokerOwnerUserId]=useState<string|null>(null);
+ const [brokerOwnerResolved,setBrokerOwnerResolved]=useState(false);
  const [selectedBrokerUuid,setSelectedBrokerUuid]=useState<string|null>(null);
  const [brokerCustomers,setBrokerCustomers]=useState<Customer[]>([]);
  const [brokerExpenses,setBrokerExpenses]=useState<ExpenseRow[]>([]);
@@ -3700,13 +4022,17 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
  const saveBrokerTransfer=async()=>{if(isEmployee)return;const n=Number(transferAmount.replace(/,/g,''));const from=brokers.find(x=>x.id===transferFrom),to=brokers.find(x=>x.id===transferTo);if(!from||!to||from.id===to.id||!Number.isFinite(n)||n<=0){Alert.alert('اطلاعات ناقص','مبدأ، مقصد متفاوت و مبلغ معتبر را انتخاب کنید.');return;}setTransferSaving(true);try{const d=today();await db.withTransactionAsync(async()=>{await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',from.id,transferCurrency,-n,'انتقال به صراف '+to.name+(transferNote.trim()?' • '+transferNote.trim():''),d);await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,0,?,?,?,?)',to.id,transferCurrency,n,'انتقال از صراف '+from.name+(transferNote.trim()?' • '+transferNote.trim():''),d);});setTransferOpen(false);setTransferAmount('');setTransferNote('');await load();Alert.alert('انجام شد','انتقال صراف به صراف ثبت شد.');}catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}finally{setTransferSaving(false);}};
 
  const [selectedEntry,setSelectedEntry]=useState<BrokerEntry|null>(null);
+ const [brokerPaymentEdit,setBrokerPaymentEdit]=useState<{id:number;type:'RECEIVE'|'PAY';amount:string;currency_code:string;date:string;note:string}|null>(null);
+ const [brokerPaymentSaving,setBrokerPaymentSaving]=useState(false);
+
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(brokerPage){setBrokerPage(null);return true;}if(selected){setSelected(null);return true;}return false;});return()=>sub.remove();},[brokerPage,selected]);
  const [query,setQuery]=useState(''); const [searchOpen,setSearchOpen]=useState(false); const [balancesExpanded,setBalancesVisible]=useState(true);
  const [dialog,setDialog]=useState(false);
  const [editOpen,setEditOpen]=useState(false); const [editName,setEditName]=useState(''); const [editPhone,setEditPhone]=useState(''); const [editAddress,setEditAddress]=useState('');
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [address,setAddress]=useState(''); const [saving,setSaving]=useState(false); const setBrokerPhoto=async()=>{if(isEmployee)return;if(!selected)return;try{const p=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.85});if(p.canceled||!p.assets?.[0])return;const asset=p.assets[0];const ext=(asset.fileName?.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'')||'jpg';const uri=(FileSystem.documentDirectory||'')+'broker-profile-'+selected.id+'-'+Date.now()+'.'+ext;await FileSystem.copyAsync({from:asset.uri,to:uri});await db.runAsync('UPDATE brokers SET image_path=? WHERE id=?',uri,selected.id);setSelected({...selected,image_path:uri});await load();}catch(e){Alert.alert('خطا','عکس پروفایل ذخیره نشد.');}}; const currencies=['USD','AFN','PKR','IRR','SAR','TRY']; const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
- useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setSelectedBrokerUuid(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;let brokerUuid:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);brokerUuid=alias?.broker_uuid||null;if(!brokerUuid){const cached=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?',selected.id);brokerUuid=cached?.broker_uuid||null;}if(brokerUuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',brokerUuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);setSelectedBrokerUuid(brokerUuid);const [cs,es]=await Promise.all([brokerUuid?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY name',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid FROM customers WHERE owner_user_id=? ORDER BY name',ownerId):Promise.resolve([]),brokerUuid?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY date DESC,id DESC',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId):Promise.resolve([])]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}catch(e){console.warn(e);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
+ useEffect(()=>{let alive=true;const run=async()=>{setBrokerOwnerUserId(null);setBrokerOwnerResolved(!selected||isEmployee);setSelectedBrokerUuid(null);setBrokerCustomers([]);setBrokerExpenses([]);if(!selected||isEmployee)return;try{let ownerId:string|null=null;let brokerUuid:string|null=null;const alias=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',selected.id);brokerUuid=alias?.broker_uuid||null;if(!brokerUuid){const cached=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?',selected.id);brokerUuid=cached?.broker_uuid||null;}if(brokerUuid&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('assigned_broker_uuid',brokerUuid).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!ownerId&&supabase){const r=await supabase.from('user_profiles').select('user_id').eq('broker_id',selected.id).eq('role','employee').eq('active',true).maybeSingle();ownerId=r.data?.user_id||null;}if(!alive)return;setBrokerOwnerUserId(ownerId);setBrokerOwnerResolved(true);setSelectedBrokerUuid(brokerUuid);const [cs,es]=await Promise.all([brokerUuid?db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid,local_broker_id FROM customers WHERE broker_uuid=? OR local_broker_id=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY name',...(ownerId?[brokerUuid,selected.id,ownerId]:[brokerUuid,selected.id])):db.getAllAsync<Customer>('SELECT id,name,phone,address,image_path,owner_user_id,broker_uuid,local_broker_id FROM customers WHERE local_broker_id=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY name',...(ownerId?[selected.id,ownerId]:[selected.id])),brokerUuid?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE broker_uuid=?'+(ownerId?' OR owner_user_id=?':'')+' ORDER BY date DESC,id DESC',...(ownerId?[brokerUuid,ownerId]:[brokerUuid])):ownerId?db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE owner_user_id=? ORDER BY date DESC,id DESC',ownerId):Promise.resolve([])]);if(alive){setBrokerCustomers(cs);setBrokerExpenses(es);}}catch(e){console.warn(e);if(alive)setBrokerOwnerResolved(true);}};run();return()=>{alive=false;};},[db,selected,isEmployee]);
  const load=useCallback(async()=>{
+  let grouped:Record<number,BrokerBalance[]>={};
   try{
    let nextBrokers:Broker[];
    if(isEmployee&&showManagerData){
@@ -3716,6 +4042,88 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     nextBrokers=await db.getAllAsync<Broker>('SELECT id,name,phone,address,image_path FROM brokers '+(isEmployee?'WHERE id=? ':'')+'ORDER BY name COLLATE NOCASE',...(isEmployee?[assignedBrokerId||0]:[]));
    }
    setBrokers(nextBrokers);
+   const localBrokerFilter=isEmployee&&!showManagerData?(assignedBrokerId||-1):0;
+   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
+    -- Match public.get_broker_cash_balances(): linked ledger rows are counted only
+    -- for PAID remittances; retain their original currency and signed amount.
+    SELECT bl.broker_id,bl.currency_code,bl.amount
+    FROM broker_ledger bl
+    WHERE bl.broker_id>0 AND COALESCE(bl.currency_code,'')<>''
+      AND COALESCE(bl.description,'') NOT LIKE 'حواله پاس‌شده به صراف%'
+      AND COALESCE(bl.description,'') NOT LIKE 'پرداخت حواله ارسالی به گیرنده%'
+      AND (COALESCE(bl.remittance_id,0)=0 OR EXISTS(
+        SELECT 1 FROM remittances r WHERE r.id=bl.remittance_id AND r.status='PAID'
+      ))
+      AND NOT EXISTS(
+        SELECT 1 FROM remittances r WHERE r.id=bl.remittance_id AND r.status IN ('PENDING','CANCELLED')
+      )
+    UNION ALL
+    -- Exchange rows use the same normalized sign as the online screen's
+    -- exchangeCorrections adjustment to the server RPC result.
+    SELECT l.broker_id,l.currency_code,
+      CASE WHEN t.id IS NULL THEN l.amount
+           WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount)
+           WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount)
+           ELSE 0 END
+    FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id
+    UNION ALL
+    SELECT l.broker_id,l.currency_code,
+      CASE WHEN COALESCE(p.type,CASE WHEN l.description LIKE 'پرداخت پول%' THEN 'PAY' ELSE 'RECEIVE' END)='RECEIVE'
+           THEN ABS(l.amount) ELSE -ABS(l.amount) END
+    FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
+    UNION ALL
+    -- Source/paying broker fallback when no corresponding broker_ledger row exists.
+    SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),
+      CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,
+      CASE WHEN r.direction='OUTGOING'
+           THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END
+           ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END
+    FROM remittances r
+    WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0
+      AND COALESCE(NULLIF(r.forwarded_broker_id,0),0)=0
+      AND NOT EXISTS(
+        SELECT 1 FROM broker_ledger l
+        WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id
+          AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%'
+          AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%'
+      )
+    UNION ALL
+    -- A forwarded broker is a separate account and receives/pays payment_amount.
+    SELECT r.forwarded_broker_id,r.payment_currency_code,
+      CASE WHEN ?=1 THEN -ABS(r.payment_amount) ELSE ABS(r.payment_amount) END
+    FROM remittances r
+    WHERE r.forwarded_broker_id>0 AND r.status IN ('PENDING','PAID')
+      AND COALESCE(r.payment_currency_code,'')<>'' AND COALESCE(r.payment_amount,0)>0
+    UNION ALL
+    -- Outgoing remittance paid by a broker: include the payer amount only if
+    -- no broker-ledger entry already represents this remittance.
+    SELECT r.broker_id,r.payment_currency_code,
+      CASE WHEN ?=1 THEN -ABS(r.payment_amount) ELSE ABS(r.payment_amount) END
+    FROM remittances r
+    WHERE COALESCE(r.forwarded_broker_id,0)=0 AND r.direction='OUTGOING'
+      AND r.payer_party_type='BROKER' AND r.status IN ('PENDING','PAID')
+      AND COALESCE(r.payment_currency_code,'')<>'' AND COALESCE(r.payment_amount,0)>0
+      AND NOT EXISTS(
+        SELECT 1 FROM broker_ledger l
+        WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id
+          AND COALESCE(l.description,'') NOT LIKE 'حواله پاس‌شده به صراف%'
+          AND COALESCE(l.description,'') NOT LIKE 'کارمزد صراف حواله پاس‌شده%'
+      )
+    UNION ALL
+    SELECT p.broker_id,p.currency_code,
+      CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END
+    FROM payments p
+    WHERE p.broker_id>0 AND NOT EXISTS(
+      SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id
+    )
+    UNION ALL
+    -- Broker expenses are part of the online calculation as well.
+    SELECT c.local_broker_id,e.currency_code,e.amount
+    FROM expenses e JOIN canonical_broker_links c ON c.broker_uuid=e.broker_uuid
+    WHERE COALESCE(e.currency_code,'')<>''
+   ) WHERE (?=0 OR broker_id=?) GROUP BY broker_id,currency_code`,isEmployee?1:0,isEmployee?1:0,localBrokerFilter,localBrokerFilter);
+   grouped={};
+   rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
    if(isEmployee){
     if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف‌ها برقرار نیست.');
     const {data,error}=await supabase.rpc('get_broker_cash_balances');
@@ -3734,25 +4142,25 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     if(assignedBrokerUuid&&assignedBrokerId!==null)localIdByUuid[String(assignedBrokerUuid)]=Number(assignedBrokerId);
     const unresolved=nextBrokers.filter(b=>Number(b.id)===Number(assignedBrokerId)).filter(b=>!Object.values(localIdByUuid).includes(Number(b.id)));
     if(unresolved.length)throw new Error('شناسه مرکزی بعضی صراف‌ها در این گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
-    const grouped:Record<number,BrokerBalance[]>={};
+    const employeeGrouped:Record<number,BrokerBalance[]>={};
     (data||[]).forEach((row:any)=>{
      const localId=localIdByUuid[String(row.broker_uuid)];
      if(localId===undefined)return;
-     (grouped[localId]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
+     (employeeGrouped[localId]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
     });
-    setBalances(grouped);
+    const adjustments=await supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today());
+    if(adjustments.error)throw adjustments.error;
+    for(const adjustment of adjustments.data||[]){
+     const localId=localIdByUuid[String(adjustment.broker_uuid)];
+     if(localId===undefined)continue;
+     const row=(employeeGrouped[localId]||[]).find(x=>x.currency_code===adjustment.currency_code);
+     if(row)row.balance+=Number(adjustment.difference)||0;
+     else (employeeGrouped[localId]??=[]).push({currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});
+    }
+    setBalances(employeeGrouped);
     setBalanceError('');
     return;
    }
-   const rows=await db.getAllAsync<BrokerBalance & {broker_id:number}>(`SELECT broker_id,currency_code,SUM(amount) balance FROM (
-    SELECT bl.broker_id,bl.currency_code,bl.amount FROM broker_ledger bl WHERE NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
-    UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
-    UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
-    UNION ALL SELECT p.broker_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END FROM payments p WHERE p.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
-   ) GROUP BY broker_id,currency_code`);
-   const grouped:Record<number,BrokerBalance[]>={};
-   rows.forEach(r=>{(grouped[r.broker_id]??=[]).push({currency_code:r.currency_code,balance:Number(r.balance)||0});});
    if(!supabase)throw new Error('اتصال سرور برای یکسان‌سازی بیلانس صراف‌ها برقرار نیست.');
    const {data:serverRows,error:serverError}=await supabase.rpc('get_broker_cash_balances');
    if(serverError)throw new Error('دریافت بیلانس صراف‌ها از سرور ناموفق بود: '+serverError.message);
@@ -3764,27 +4172,93 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     if(!link)continue;
     (serverBalances[Number(link.local_broker_id)]??=[]).push({currency_code:String(row.currency_code),balance:Number(row.amount)||0});
    }
+   const exchangeCorrections=await db.getAllAsync<{broker_id:number;currency_code:string;delta:number}>(`SELECT l.broker_id,l.currency_code,SUM(CASE WHEN t.id IS NULL THEN 0 WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount)-l.amount WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount)-l.amount ELSE -l.amount END) delta FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id GROUP BY l.broker_id,l.currency_code`);
+   for(const correction of exchangeCorrections){
+    const list=serverBalances[correction.broker_id]??(serverBalances[correction.broker_id]=[]);
+    const row=list.find(x=>x.currency_code===correction.currency_code);
+    if(row)row.balance+=Number(correction.delta)||0;
+    else if(Math.abs(Number(correction.delta)||0)>0.000001)list.push({currency_code:correction.currency_code,balance:Number(correction.delta)||0});
+   }
+   const adjustments=await supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today());
+   if(adjustments.error)throw adjustments.error;
+   for(const adjustment of adjustments.data||[]){
+    const link=links.find(item=>String(item.broker_uuid)===String(adjustment.broker_uuid));
+    if(!link)continue;
+    const list=serverBalances[Number(link.local_broker_id)]??(serverBalances[Number(link.local_broker_id)]=[]);
+    const row=list.find(x=>x.currency_code===adjustment.currency_code);
+    if(row)row.balance+=Number(adjustment.difference)||0;
+    else list.push({currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});
+   }
    setBalances({...grouped,...serverBalances});
    setBalanceError('');
   }catch(e:any){
-   setBalances({});
-   setBalanceError(e?.message||'دریافت بیلانس صراف‌ها ناموفق بود.');
+   // Keep the locally calculated ledger balances visible when the server is offline.
+   setBalances(grouped);
+   setBalanceError('');
    console.warn('Broker balance load failed',e);
   }
  },[db,isEmployee,assignedBrokerId,assignedBrokerUuid,showManagerData]);
  const loadEntries=useCallback(async(id:number)=>{
-  setEntries(await db.getAllAsync<BrokerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
-   SELECT l.id,l.currency_code,l.amount,l.description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' kind,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') extra FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.broker_id=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=l.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
-   UNION ALL SELECT l.id+100000000,l.currency_code,l.amount,l.description,l.date,'' tracking_number,'معامله ارز' kind,CASE WHEN t.id IS NULL THEN '' ELSE (CASE WHEN t.direction='BUY' THEN 'خرید ' ELSE 'فروش ' END)||t.foreign_amount||' '||t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN') END extra FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=?
-   UNION ALL SELECT l.id+200000000,l.currency_code,l.amount,l.description,l.date,'' tracking_number,'دریافت/پرداخت' kind,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END||' • '||p.amount||' '||p.currency_code||' • '||COALESCE(p.note,'') extra FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
-   UNION ALL SELECT r.id+300000000,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی' ELSE 'حواله دریافتی' END,r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=?)
-   UNION ALL SELECT p.id+400000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN -p.amount ELSE p.amount END,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,p.date,'','پرداخت قدیمی',COALESCE(p.note,'') FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=?)
-  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id));
+  return db.getAllAsync<BrokerEntry>(`SELECT *,SUM(amount) OVER(PARTITION BY currency_code ORDER BY date,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) balance_after FROM (
+   SELECT l.id,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND l.description NOT LIKE 'کارمزد صراف حواله%' THEN COALESCE(r.payment_currency_code,l.currency_code) ELSE l.currency_code END currency_code,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND l.description NOT LIKE 'کارمزد صراف حواله%' THEN COALESCE(NULLIF(r.payment_amount,0),l.amount) ELSE l.amount END amount,CASE WHEN l.description LIKE 'پرداخت حواله دریافتی به گیرنده%' THEN 'حواله دریافتی' ELSE l.description END description,l.date,COALESCE(r.tracking_number,'') tracking_number,'حواله' kind,COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') extra FROM broker_ledger l LEFT JOIN remittances r ON r.id=l.remittance_id WHERE l.broker_id=? AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'پرداخت حواله ارسالی به گیرنده%' AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=l.remittance_id AND pr.status='CANCELLED') AND (l.description='حواله ارسالی به صراف' OR NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=l.remittance_id AND pr.status='PENDING'))
+   UNION ALL SELECT l.id+100000000,CASE WHEN t.id IS NULL THEN l.currency_code ELSE COALESCE(t.counter_currency_code,'AFN') END currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END amount,l.description,l.date,'' tracking_number,'معامله ارز' kind,CASE WHEN t.id IS NULL THEN '' ELSE (CASE WHEN t.direction='BUY' THEN 'خرید ' ELSE 'فروش ' END)||t.foreign_amount||' '||t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN') END extra FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
+   UNION ALL SELECT l.id+200000000,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END,l.description,l.date,'' tracking_number,'دریافت/پرداخت' kind,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END||' • '||p.amount||' '||p.currency_code||' • '||COALESCE(p.note,'') extra FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
+   UNION ALL SELECT r.id+300000000,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی' ELSE 'حواله دریافتی' END,r.date,r.tracking_number,'حواله قدیمی',COALESCE(r.sender_name,'')||' ← '||COALESCE(r.receiver_name,'')||' • مقصد: '||COALESCE(r.payment_amount,0)||' '||COALESCE(r.payment_currency_code,'') FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=?)
+   UNION ALL SELECT p.id+400000000,p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,p.date,'','پرداخت قدیمی',COALESCE(p.note,'') FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=?)
+  ) ORDER BY date DESC,id DESC`,id,id,id,id,id,id,id);
  },[db,isEmployee]);
  useEffect(()=>{let active=true;const refreshData=async()=>{try{if(syncNow)await syncNow();}catch(e){console.warn('Broker screen cloud refresh failed',e);}if(active)await load();};void refreshData();const refresh=setInterval(()=>{if(AppState.currentState==='active')void load();},10000);return()=>{active=false;clearInterval(refresh);};},[load,syncNow]);
- useEffect(()=>{if(selected&&(!isEmployee||showManagerData||selected.id===assignedBrokerId))loadEntries(selected.id);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId,showManagerData]);
- if(selected&&brokerPage==='customers'&&(selectedBrokerUuid||brokerOwnerUserId))return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
+ useEffect(()=>{if(selected&&(!isEmployee||showManagerData||selected.id===assignedBrokerId))void loadEntries(selected.id).then(setEntries);else setEntries([]);},[selected,loadEntries,isEmployee,assignedBrokerId,showManagerData]);
+ const openBrokerAggregate=async(kind:'claim'|'debt',code:string)=>{setAggregateSelection({kind,currency:code});setAggregateTransactions([]);const targets=brokers.filter(b=>{const v=(balances[b.id]||[]).find(x=>x.currency_code===code)?.balance||0;return kind==='claim'?v<0:v>0;});const allRows=await Promise.all(targets.map(async b=>(await loadEntries(b.id)).filter(e=>e.currency_code===code).map(e=>({...e,accountName:b.name,source:e.kind}))));setAggregateTransactions(allRows.flat().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id));};
+ if(selected&&brokerPage==='customers')return <CustomersScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} ownerFilterResolved={brokerOwnerResolved} brokerUuid={selectedBrokerUuid} localBrokerId={selected.id}/>;
  if(selected&&brokerPage==='expenses'&&(selectedBrokerUuid||brokerOwnerUserId))return <ExpensesScreen onBack={()=>setBrokerPage(null)} ownerFilterUserId={brokerOwnerUserId} brokerUuid={selectedBrokerUuid}/>;
+
+ const openBrokerPaymentEdit=async(entry:BrokerEntry)=>{
+  if(isEmployee||!selected||!['دریافت/پرداخت','پرداخت قدیمی'].includes(entry.kind))return;
+  const paymentId=entry.id-(entry.kind==='دریافت/پرداخت'?200000000:400000000);
+  const p=await db.getFirstAsync<{id:number;type:'RECEIVE'|'PAY';amount:number;currency_code:string;date:string;note:string|null}>('SELECT id,type,amount,currency_code,date,note FROM payments WHERE id=? AND broker_id=?',paymentId,selected.id);
+  if(!p){Alert.alert('رکورد پیدا نشد','این دریافت یا پرداخت دیگر در حساب صراف موجود نیست.');return;}
+  setBrokerPaymentEdit({id:p.id,type:p.type,amount:String(p.amount),currency_code:p.currency_code,date:p.date,note:p.note||''});
+  setSelectedEntry(null);
+ };
+ const saveBrokerPaymentEdit=async()=>{
+  if(isEmployee||!selected||!brokerPaymentEdit||brokerPaymentSaving)return;
+  const n=Number(brokerPaymentEdit.amount.replace(/,/g,''));
+  if(!Number.isFinite(n)||n<=0||!isValidLocalDate(brokerPaymentEdit.date)){Alert.alert('اطلاعات نامعتبر','مبلغ و تاریخ را بررسی کنید.');return;}
+  setBrokerPaymentSaving(true);
+  try{
+   await db.withTransactionAsync(async()=>{
+    await db.runAsync('UPDATE payments SET type=?,amount=?,currency_code=?,date=?,note=? WHERE id=? AND broker_id=?',brokerPaymentEdit.type,n,brokerPaymentEdit.currency_code,brokerPaymentEdit.date,brokerPaymentEdit.note.trim()||null,brokerPaymentEdit.id,selected.id);
+    await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',brokerPaymentEdit.id);
+    await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',selected.id,brokerPaymentEdit.id,brokerPaymentEdit.currency_code,n,brokerPaymentEdit.type==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',brokerPaymentEdit.date);
+   });
+   setBrokerPaymentEdit(null);await load();await loadEntries(selected.id);
+  }catch(e:any){Alert.alert('خطا','ویرایش دریافت/پرداخت صراف ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+  finally{setBrokerPaymentSaving(false);}
+ };
+ const deleteBrokerPayment=(entry:BrokerEntry)=>{
+  if(isEmployee||!selected||!['دریافت/پرداخت','پرداخت قدیمی'].includes(entry.kind))return;
+  const paymentId=entry.id-(entry.kind==='دریافت/پرداخت'?200000000:400000000);
+  Alert.alert('حذف دریافت/پرداخت صراف','آیا این گردش از حساب صراف حذف شود؟ این عمل قابل برگشت نیست.',[
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف',style:'destructive',onPress:async()=>{
+    setBrokerPaymentSaving(true);
+    try{
+     const payment=await db.getFirstAsync<{id:number}>('SELECT id FROM payments WHERE id=? AND broker_id=?',paymentId,selected.id);
+     if(!payment){Alert.alert('رکورد پیدا نشد','این دریافت یا پرداخت دیگر در حساب صراف موجود نیست.');return;}
+     await db.withTransactionAsync(async()=>{
+      await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=? AND broker_id=?',paymentId,selected.id);
+      await db.runAsync('DELETE FROM payments WHERE id=? AND broker_id=?',paymentId,selected.id);
+     });
+     setSelectedEntry(null);
+     await load();
+     await loadEntries(selected.id);
+     if(syncNow){const synced=await syncNow();if(!synced)Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور کامل نشد؛ پس از اتصال اینترنت دوباره همگام‌سازی کنید.');}
+    }catch(e:any){Alert.alert('خطا','حذف دریافت/پرداخت صراف ناموفق بود: '+(e?.message||'خطای نامشخص'));}
+    finally{setBrokerPaymentSaving(false);}
+   }}
+  ]);
+ };
  const save=async()=>{
   if(isEmployee)return;
   if(!name.trim()||saving)return;
@@ -3800,9 +4274,18 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
  const saveBrokerEdit=async()=>{if(isEmployee)return;if(!selected||!editName.trim()||saving)return;setSaving(true);try{const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM brokers WHERE name=? COLLATE NOCASE AND id<>?',editName.trim(),selected.id);if(duplicate){Alert.alert('نام تکراری','صراف دیگری با این نام وجود دارد.');return;}await db.runAsync('UPDATE brokers SET name=?,phone=?,address=? WHERE id=?',editName.trim(),editPhone.trim()||null,editAddress.trim()||null,selected.id);setSelected({...selected,name:editName.trim(),phone:editPhone.trim()||null,address:editAddress.trim()||null});setEditOpen(false);await load();if(selected)await loadEntries(selected.id);}finally{setSaving(false);}};
  const deleteBroker=()=>{if(isEmployee)return;if(!selected)return;Alert.alert('حذف صراف','آیا این صراف حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{const used=await db.getFirstAsync<{n:number}>(`SELECT (SELECT COUNT(*) FROM broker_ledger WHERE broker_id=?)+(SELECT COUNT(*) FROM broker_exchange_ledger WHERE broker_id=?)+(SELECT COUNT(*) FROM broker_payment_ledger WHERE broker_id=?)+(SELECT COUNT(*) FROM payments WHERE broker_id=?)+(SELECT COUNT(*) FROM remittances WHERE broker_id=?) n`,selected.id,selected.id,selected.id,selected.id,selected.id);if((used?.n||0)>0){Alert.alert('حذف ممکن نیست','این صراف سابقه مالی یا حواله دارد. برای حفظ تاریخچه، نام او را ویرایش کنید.');return;}await db.runAsync('DELETE FROM brokers WHERE id=?',selected.id);setSelected(null);await load();}}]);};
  const filtered=brokers.filter(b=>(b.name+' '+(b.phone||'')+' '+(b.address||'')).toLowerCase().includes(query.toLowerCase().trim()));
- const all=currencies.map(c=>({code:c,owed:brokers.reduce((sum,b)=>sum+Math.max(0,-((balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0)),0),due:brokers.reduce((sum,b)=>sum+Math.max(0,(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0),0)}));
+ const all=currencies.map(c=>({code:c,owed:brokers.reduce((sum,b)=>sum+Math.max(0,(balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0),0),due:brokers.reduce((sum,b)=>sum+Math.max(0,-((balances[b.id]||[]).find(x=>x.currency_code===c)?.balance||0)),0)}));
+ const shareBrokerBalance=async(format:'text'|'pdf'|'excel')=>{
+  if(!selected)return;
+  const title='بیلانس صراف '+selected.name;
+  const shareDate=dateBoth(today());
+  const currencyRows=currencies.map(code=>{const value=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;return [code,String(value),value>0?'بدهی ما':value<0?'طلب ما':'تسویه'];});
+  const rows:string[][]=[['تاریخ اشتراک',shareDate],[],['ارز','بیلانس','وضعیت'],...currencyRows.map(x=>[x[0],x[1],x[2]])];
+  const lines=[title,'تاریخ اشتراک: '+shareDate,'',...currencyRows.map(x=>currencyFa(x[0])+': '+money(Math.abs(Number(x[1])))+' ('+x[2]+')')];
+  try{if(format==='text')await Share.share({title,message:lines.join('\n')});else if(format==='pdf')await exportPdf(title,rows,'broker-balance-'+safeExportName(selected.name));else await exportExcel(title,rows,'broker-balance-'+safeExportName(selected.name));}catch(e:any){Alert.alert('خطا در اشتراک بیلانس',e?.message||'گزارش آماده نشد.');}
+ };
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={()=>{if(brokerPage){setBrokerPage(null);}else if(selected){setSelected(null);}else onBack();}} iconColor={colors.text}/><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?((!isEmployee||showManagerData||selected.id===assignedBrokerId)?<ExportMenu title="دفتر حساب صراف" fileBase={'دفتر-حساب-صراف-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس','توضیحات'],...entries.slice().reverse().map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||''])] }/>:null):<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{!isEmployee&&<><Appbar.Action icon="handshake-outline" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);}} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/></>}</>}</Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.Content title={selected?selected.name:'صراف‌ها'} titleStyle={styles.appbarTitle}/>{selected?((!isEmployee||showManagerData||selected.id===assignedBrokerId)?<ExportMenu title="دفتر حساب صراف" fileBase={'دفتر-حساب-صراف-'+selected.name} rows={ [['تاریخ','شرح','ارز','مبلغ','بیلانس','توضیحات'],...entries.slice().reverse().map(e=>[dateBoth(e.date),e.description||'',e.currency_code,String(e.amount),String(e.balance_after),e.extra||''])] }/>:null):<><Appbar.Action icon={searchOpen?'close':'magnify'} onPress={()=>setSearchOpen(v=>!v)} iconColor={colors.text}/>{!isEmployee&&<><Appbar.Action icon="handshake-outline" onPress={()=>{setTransferFrom(0);setTransferTo(0);setTransferAmount('');setTransferNote('');setTransferCurrency('AFN');setTransferOpen(true);}} iconColor={colors.text}/><Appbar.Action icon="account-plus-outline" onPress={()=>setDialog(true)} iconColor={colors.text}/></>}</>}</Appbar.Header>
   {selected ? (
    <ScrollView contentContainerStyle={styles.customerDetail}>
     <Surface style={[styles.detailHero,{padding:12,borderRadius:18}]}>
@@ -3824,9 +4307,9 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
       <Divider style={styles.detailDivider}/>
       <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
        <View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text style={styles.detailSectionTitle}>بیلانس</Text><DescriptionInfoButton title="بیلانس حساب صراف" description="این بیلانس گردش‌ها و معاملات حساب صراف با مرکز را نشان می‌دهد. پول نقد موجود در دست صراف در بخش بیلانس نقد جداگانه محاسبه می‌شود."/></View>
-       <Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/>
+       <View style={{flexDirection:'row-reverse',alignItems:'center'}}>{!isEmployee&&<Button compact mode="text" onPress={()=>setShareFormatOpen(true)}><Text style={{color:colors.text,fontSize:22,fontWeight:"700"}}>↗</Text></Button>}<Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>
       </View>
-      {balancesExpanded&&(balanceError?<Text style={styles.customerMeta}>{balanceError}</Text>:<View style={styles.balanceGrid}>{['USD','AFN','PKR','IRR','TRY','SAR'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;const ourDebt=Math.max(0,v);const ourClaim=Math.max(0,-v);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:6}}><Text style={styles.balanceMeaning}>بدهی ما</Text><Text style={[styles.balanceValue,{color:ourDebt>0?'#FF9B9B':colors.text}]}>{money(ourDebt)}</Text></View><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:4}}><Text style={styles.balanceMeaning}>طلب ما</Text><Text style={[styles.balanceValue,{color:ourClaim>0?'#70DDB6':colors.text}]}>{money(ourClaim)}</Text></View></Surface>;})}</View>)}
+      {balancesExpanded&&(balanceError?<Text style={styles.customerMeta}>{balanceError}</Text>:<View style={styles.balanceGrid}>{['USD','AFN','PKR','IRR','TRY','SAR'].map(code=>{const v=(balances[selected.id]||[]).find(x=>x.currency_code===code)?.balance||0;const ourDebt=Math.max(0,v);const ourClaim=Math.max(0,-v);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:6}}><Text style={styles.balanceMeaning}>بدهی ما</Text><Text style={[styles.balanceValue,{color:ourDebt>0?'#FF9B9B':colors.text}]}>{money(ourDebt)}</Text></View><View style={{flexDirection:'row-reverse',justifyContent:'space-between',alignItems:'center',marginTop:4}}><Text style={styles.balanceMeaning}>طلب ما</Text><Text style={[styles.balanceValue,{color:ourClaim>0?'#70DDB6':colors.text}]}>{money(ourClaim)}</Text></View></Surface>;})}</View>)}
       
      </>}
     </Surface>
@@ -3845,7 +4328,7 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     {searchOpen&&<Searchbar placeholder="جستجوی نام، شماره یا آدرس صراف" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>}
     {!isEmployee&&<Surface style={[styles.detailHero,{marginTop:14,alignItems:'stretch'}]}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text style={styles.detailSectionTitle}>بیلانس مجموعی همه صراف‌ها</Text><Appbar.Action icon={balancesExpanded?'chevron-up':'chevron-down'} onPress={()=>setBalancesVisible(v=>!v)} iconColor={colors.text}/></View>
-     {balancesExpanded&&<View style={styles.balanceGrid}>{all.map(x=><Surface key={x.code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{x.code}</Text><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:5}}><Text style={styles.balanceMeaning}>بدهی ما</Text><Text style={[styles.balanceValue,{color:x.owed>0?'#FF9B9B':colors.text}]}>{money(x.owed)}</Text></View><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:3}}><Text style={styles.balanceMeaning}>طلب ما</Text><Text style={[styles.balanceValue,{color:x.due>0?'#70DDB6':colors.text}]}>{money(x.due)}</Text></View></Surface>)}</View>}
+     {balancesExpanded&&<View style={styles.balanceGrid}>{all.map(x=><Surface key={x.code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(x.code)}</Text><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:5}}><Pressable onPress={()=>void openBrokerAggregate('debt',x.code)}><Text style={styles.balanceMeaning}>بدهی ما</Text><Text style={[styles.balanceValue,{color:x.owed>0?'#FF9B9B':colors.text}]}>{money(x.owed)}</Text></Pressable></View><View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',width:'100%',marginTop:3}}><Pressable onPress={()=>void openBrokerAggregate('claim',x.code)}><Text style={styles.balanceMeaning}>طلب ما</Text><Text style={[styles.balanceValue,{color:x.due>0?'#70DDB6':colors.text}]}>{money(x.due)}</Text></Pressable></View></Surface>)}</View>}
     </Surface>}
     <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست صراف‌ها</Text><Chip compact>{brokers.length} صراف</Chip></View>
     <ScrollView contentContainerStyle={styles.customerList}>
@@ -3863,7 +4346,8 @@ function BrokersScreen({onBack,isEmployee=false,assignedBrokerId=null,assignedBr
     </ScrollView>
    </View>
   )}
-  <Portal><Dialog visible={brokerDataDialog} onDismiss={()=>setBrokerDataDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{brokerDataTab==='customers'?'مشتریان صراف':'مصارف صراف'} • {selected?.name||''}</Dialog.Title><Dialog.Content><View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={brokerDataTab==='customers'?'contained':'outlined'} onPress={()=>setBrokerDataTab('customers')}>مشتریان</Button><Button mode={brokerDataTab==='expenses'?'contained':'outlined'} onPress={()=>setBrokerDataTab('expenses')}>مصارف</Button></View>{!brokerOwnerUserId?<Text style={styles.customerMeta}>برای این صراف کارمند متصل و فعال پیدا نشد.</Text>:brokerDataTab==='customers'?(brokerCustomers.length?brokerCustomers.map(c=><Text key={c.id} style={[styles.customerMeta,{paddingVertical:5}]}>{c.name}{c.phone?' • '+c.phone:''}</Text>):<Text style={styles.customerMeta}>برای این صراف مشتری ثبت نشده است.</Text>):(brokerExpenses.length?brokerExpenses.map(e=><Text key={e.id} style={[styles.customerMeta,{paddingVertical:5}]}>{e.date} • {e.category} • {money(e.amount)} {e.currency_code}</Text>):<Text style={styles.customerMeta}>برای این صراف مصرف ثبت نشده است.</Text>)}</Dialog.Content><Dialog.Actions><Button onPress={()=>setBrokerDataDialog(false)}>بستن</Button></Dialog.Actions></Dialog><Dialog visible={transferOpen&&!isEmployee} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتقال بین دو صراف</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>صراف مبدأ</Text><View style={styles.currencyChoices}>{brokers.map(x=><Chip key={'bf'+x.id} selected={transferFrom===x.id} onPress={()=>setTransferFrom(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>صراف مقصد</Text><View style={styles.currencyChoices}>{brokers.filter(x=>x.id!==transferFrom).map(x=><Chip key={'bt'+x.id} selected={transferTo===x.id} onPress={()=>setTransferTo(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={transferCurrency===x} onPress={()=>setTransferCurrency(x)}>{x}</Chip>)}</View><TextInput mode="outlined" label="مبلغ انتقال" value={transferAmount} onChangeText={setTransferAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="یادداشت (اختیاری)" value={transferNote} onChangeText={setTransferNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setTransferOpen(false)} disabled={transferSaving}>انصراف</Button><Button mode="contained" onPress={saveBrokerTransfer} loading={transferSaving} disabled={transferSaving}>ثبت انتقال</Button></Dialog.Actions></Dialog><Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش صراف</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.kind}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت حساب: {selectedEntry?(selectedEntry.amount<0?'صراف طلبکار است':'صراف بدهکار است'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions><Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog><Dialog visible={editOpen&&!isEmployee} onDismiss={()=>setEditOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ویرایش اطلاعات صراف</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={editName} onChangeText={setEditName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={editPhone} onChangeText={setEditPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={editAddress} onChangeText={setEditAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setEditOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveBrokerEdit} loading={saving} disabled={!editName.trim()||saving}>ذخیره تغییرات</Button></Dialog.Actions></Dialog><Dialog visible={dialog&&!isEmployee} onDismiss={()=>setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت صراف جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setDialog(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog></Portal>
+  <Portal><Dialog visible={shareFormatOpen} onDismiss={()=>setShareFormatOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>اشتراک بیلانس صراف</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>فرمت گزارش را انتخاب کنید.</Text></Dialog.Content><Dialog.Actions><View style={{width:'100%',flexDirection:'row-reverse',flexWrap:'wrap',justifyContent:'space-between',gap:6}}><Button compact mode="outlined" onPress={()=>{setShareFormatOpen(false);void shareBrokerBalance('excel');}}>اکسل</Button><Button compact mode="outlined" onPress={()=>{setShareFormatOpen(false);void shareBrokerBalance('text');}}>متنی</Button><Button compact mode="outlined" onPress={()=>{setShareFormatOpen(false);void shareBrokerBalance('pdf');}}>PDF</Button><Button compact mode="contained" onPress={()=>setShareFormatOpen(false)}>برگشت</Button></View></Dialog.Actions></Dialog><Dialog visible={brokerDataDialog} onDismiss={()=>setBrokerDataDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{brokerDataTab==='customers'?'مشتریان صراف':'مصارف صراف'} • {selected?.name||''}</Dialog.Title><Dialog.Content><View style={{flexDirection:'row-reverse',gap:8,marginBottom:10}}><Button mode={brokerDataTab==='customers'?'contained':'outlined'} onPress={()=>setBrokerDataTab('customers')}>مشتریان</Button><Button mode={brokerDataTab==='expenses'?'contained':'outlined'} onPress={()=>setBrokerDataTab('expenses')}>مصارف</Button></View>{!brokerOwnerUserId?<Text style={styles.customerMeta}>برای این صراف کارمند متصل و فعال پیدا نشد.</Text>:brokerDataTab==='customers'?(brokerCustomers.length?brokerCustomers.map(c=><Text key={c.id} style={[styles.customerMeta,{paddingVertical:5}]}>{c.name}{c.phone?' • '+c.phone:''}</Text>):<Text style={styles.customerMeta}>برای این صراف مشتری ثبت نشده است.</Text>):(brokerExpenses.length?brokerExpenses.map(e=><Text key={e.id} style={[styles.customerMeta,{paddingVertical:5}]}>{e.date} • {e.category} • {money(e.amount)} {e.currency_code}</Text>):<Text style={styles.customerMeta}>برای این صراف مصرف ثبت نشده است.</Text>)}</Dialog.Content><Dialog.Actions><Button onPress={()=>setBrokerDataDialog(false)}>بستن</Button></Dialog.Actions></Dialog><Dialog visible={transferOpen&&!isEmployee} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>انتقال بین دو صراف</Dialog.Title><Dialog.Content><Text style={styles.customerMeta}>صراف مبدأ</Text><View style={styles.currencyChoices}>{brokers.map(x=><Chip key={'bf'+x.id} selected={transferFrom===x.id} onPress={()=>setTransferFrom(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>صراف مقصد</Text><View style={styles.currencyChoices}>{brokers.filter(x=>x.id!==transferFrom).map(x=><Chip key={'bt'+x.id} selected={transferTo===x.id} onPress={()=>setTransferTo(x.id)}>{x.name}</Chip>)}</View><Text style={styles.customerMeta}>ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={transferCurrency===x} onPress={()=>setTransferCurrency(x)}>{x}</Chip>)}</View><TextInput mode="outlined" label="مبلغ انتقال" value={transferAmount} onChangeText={setTransferAmount} keyboardType="decimal-pad" style={styles.formInput}/><TextInput mode="outlined" label="یادداشت (اختیاری)" value={transferNote} onChangeText={setTransferNote} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setTransferOpen(false)} disabled={transferSaving}>انصراف</Button><Button mode="contained" onPress={saveBrokerTransfer} loading={transferSaving} disabled={transferSaving}>ثبت انتقال</Button></Dialog.Actions></Dialog><Dialog visible={selectedEntry!==null} onDismiss={()=>setSelectedEntry(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>جزئیات گردش صراف</Dialog.Title><Dialog.Content><Text style={styles.customerName}>{selectedEntry?.kind}</Text><Text style={styles.customerMeta}>تاریخ: {selectedEntry?dateBoth(selectedEntry.date):''}</Text><Text style={styles.customerMeta}>شرح: {selectedEntry?.description||'—'}</Text><Text style={styles.customerMeta}>مبلغ: {selectedEntry?money(Math.abs(selectedEntry.amount))+' '+selectedEntry.currency_code:'—'}</Text><Text style={styles.customerMeta}>وضعیت حساب: {selectedEntry?(selectedEntry.amount<0?'طلب ما':selectedEntry.amount>0?'بدهی ما':'تسویه'):''}</Text>{!!selectedEntry?.tracking_number&&<Text style={styles.customerMeta}>شماره حواله: {selectedEntry.tracking_number}</Text>}{!!selectedEntry?.extra&&<Text style={styles.customerMeta}>جزئیات: {selectedEntry.extra}</Text>}</Dialog.Content><Dialog.Actions>{!isEmployee&&selectedEntry&&['دریافت/پرداخت','پرداخت قدیمی'].includes(selectedEntry.kind)&&<><Button textColor="#D9534F" onPress={()=>selectedEntry&&deleteBrokerPayment(selectedEntry)} disabled={brokerPaymentSaving}>حذف</Button><Button onPress={()=>selectedEntry&&openBrokerPaymentEdit(selectedEntry)}>ویرایش</Button></>}<Button onPress={()=>setSelectedEntry(null)}>بستن</Button></Dialog.Actions></Dialog><Dialog visible={brokerPaymentEdit!==null} onDismiss={()=>!brokerPaymentSaving&&setBrokerPaymentEdit(null)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ویرایش دریافت/پرداخت صراف</Dialog.Title><Dialog.Content><View style={{flexDirection:"row-reverse",gap:8,marginBottom:10}}><Button mode={brokerPaymentEdit?.type==='RECEIVE'?'contained':'outlined'} onPress={()=>setBrokerPaymentEdit(v=>v?{...v,type:'RECEIVE'}:v)}>دریافت</Button><Button mode={brokerPaymentEdit?.type==='PAY'?'contained':'outlined'} onPress={()=>setBrokerPaymentEdit(v=>v?{...v,type:'PAY'}:v)}>پرداخت</Button></View><TextInput mode="outlined" label="مبلغ" value={brokerPaymentEdit?.amount||''} onChangeText={v=>setBrokerPaymentEdit(x=>x?{...x,amount:v}:x)} keyboardType="decimal-pad" style={styles.formInput}/><Text style={styles.customerMeta}>ارز</Text><View style={styles.currencyChoices}>{['AFN','USD','PKR','IRR','SAR','TRY'].map(x=><Chip key={x} selected={brokerPaymentEdit?.currency_code===x} onPress={()=>setBrokerPaymentEdit(v=>v?{...v,currency_code:x}:v)}>{x}</Chip>)}</View><TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={brokerPaymentEdit?.date||''} onChangeText={v=>setBrokerPaymentEdit(x=>x?{...x,date:v}:x)} style={styles.formInput}/><TextInput mode="outlined" label="یادداشت" value={brokerPaymentEdit?.note||''} onChangeText={v=>setBrokerPaymentEdit(x=>x?{...x,note:v}:x)} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setBrokerPaymentEdit(null)} disabled={brokerPaymentSaving}>انصراف</Button><Button mode="contained" onPress={saveBrokerPaymentEdit} loading={brokerPaymentSaving} disabled={brokerPaymentSaving}>ذخیره تغییرات</Button></Dialog.Actions></Dialog><Dialog visible={editOpen&&!isEmployee} onDismiss={()=>setEditOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ویرایش اطلاعات صراف</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={editName} onChangeText={setEditName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={editPhone} onChangeText={setEditPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={editAddress} onChangeText={setEditAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setEditOpen(false)}>انصراف</Button><Button mode="contained" onPress={saveBrokerEdit} loading={saving} disabled={!editName.trim()||saving}>ذخیره تغییرات</Button></Dialog.Actions></Dialog><Dialog visible={dialog&&!isEmployee} onDismiss={()=>setDialog(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>ثبت صراف جدید</Dialog.Title><Dialog.Content><TextInput mode="outlined" label="نام صراف *" value={name} onChangeText={setName} style={styles.formInput}/><TextInput mode="outlined" label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.formInput}/><TextInput mode="outlined" label="آدرس" value={address} onChangeText={setAddress} style={styles.formInput}/></Dialog.Content><Dialog.Actions><Button onPress={()=>setDialog(false)}>انصراف</Button><Button mode="contained" onPress={save} loading={saving} disabled={!name.trim()||saving}>ذخیره</Button></Dialog.Actions></Dialog></Portal>
+ <AggregateBalanceDialog visible={!!aggregateSelection} title={aggregateSelection?.kind==='claim'?'تمام طلب‌های ما از صراف‌ها':'تمام بدهی‌های ما به صراف‌ها'} currency={aggregateSelection?.currency||'USD'} rows={aggregateSelection?brokers.map(b=>({id:b.id,name:b.name,amount:Math.abs((balances[b.id]||[]).find(x=>x.currency_code===aggregateSelection.currency)?.balance||0)})).filter(row=>{const v=(balances[row.id]||[]).find(x=>x.currency_code===aggregateSelection.currency)?.balance||0;return aggregateSelection.kind==='claim'?v<0:v>0;}).sort((a,b)=>b.amount-a.amount):[]} transactions={aggregateTransactions} onDismiss={()=>{setAggregateSelection(null);setAggregateTransactions([]);}} onSelect={id=>{const broker=brokers.find(b=>b.id===id);setAggregateSelection(null);if(broker)setSelected(broker);}}/>
  </View>;
 }
 
@@ -3889,6 +4373,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [forwardSaving,setForwardSaving]=useState(false);
  const [paymentReceiptTarget,setPaymentReceiptTarget]=useState<Remittance|null>(null);
  const [paymentReceiptBusy,setPaymentReceiptBusy]=useState(false);
+ const [deleteRemittanceBusy,setDeleteRemittanceBusy]=useState(false);
  const [dialog,setDialog]=useState(false);
  const [direction,setDirection]=useState<'OUTGOING'|'INCOMING'>('OUTGOING');
  const [tracking,setTracking]=useState(''); const [sender,setSender]=useState(''); const [receiver,setReceiver]=useState('');
@@ -3903,6 +4388,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
  const [customerPickerSide,setCustomerPickerSide]=useState<'sender'|'receiver'>('sender');
  const [customerPickerScope,setCustomerPickerScope]=useState<'center'|'broker'>('center');
  const [saving,setSaving]=useState(false);
+ const saveLock=useRef(false);
  const [refreshingCloud,setRefreshingCloud]=useState(false);
  const [initialCloudLoadDone,setInitialCloudLoadDone]=useState(false);
  const [editId,setEditId]=useState<number|null>(null);
@@ -4015,6 +4501,72 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(error)throw new Error('آپلود عکس در سرور ناموفق بود: '+error.message);
   return path;
  };
+ const deleteRemittance=async(r:Remittance)=>{
+  if(isEmployee||deleteRemittanceBusy||!['PAID','CANCELLED'].includes(r.status))return;
+  if(!supabase||!currentUserId){Alert.alert('اتصال لازم است','برای حذف کامل حواله، ورود مدیر و اتصال به سرور ضروری است.');return;}
+  setDeleteRemittanceBusy(true);
+  let storageWarning='';
+  try{
+   const link=await db.getFirstAsync<{remote_id:string}>(
+    "SELECT remote_id FROM cloud_sync_links WHERE source_table='remittances' AND local_id=? AND remote_id IS NOT NULL ORDER BY remote_updated_at DESC LIMIT 1",
+    String(r.id)
+   );
+   if(!link?.remote_id)throw new Error('شناسهٔ مرکزی حواله پیدا نشد؛ ابتدا همگام‌سازی را انجام دهید.');
+   const deleteRpc=r.status==='CANCELLED'?'admin_delete_cancelled_remittance':'admin_delete_paid_remittance';
+   const {data:deleted,error:deleteError}=await supabase.rpc(deleteRpc,{p_record_id:link.remote_id});
+   if(deleteError)throw new Error(deleteError.message||'حذف در سرور ناموفق بود.');
+   if(!deleted?.deleted)throw new Error('سرور حذف حواله را تأیید نکرد.');
+
+   // The admin RPC returns every object path for this remittance. Remove files via Storage API.
+   const allPaths=Array.from(new Set<string>(Array.isArray(deleted.storage_paths)?deleted.storage_paths.filter((x:any)=>typeof x==='string'&&x.trim()):[]));
+   for(let i=0;i<allPaths.length;i+=1000){
+    const {error:storageError}=await supabase.storage.from('remittance-receipts').remove(allPaths.slice(i,i+1000));
+    if(storageError)storageWarning=storageError.message;
+   }
+
+   const customerRows=await db.getAllAsync<{id:number}>('SELECT id FROM customer_ledger WHERE remittance_id=?',r.id);
+   const brokerRows=await db.getAllAsync<{id:number}>('SELECT id FROM broker_ledger WHERE remittance_id=?',r.id);
+   const linkedRemoteIds:string[]=[];
+   const linkedRows=[{table:'remittances',id:String(r.id)},...customerRows.map(x=>({table:'customer_ledger',id:String(x.id)})),...brokerRows.map(x=>({table:'broker_ledger',id:String(x.id)}))];
+   for(const item of linkedRows){
+    const links=await db.getAllAsync<{remote_id:string}>('SELECT remote_id FROM cloud_sync_links WHERE source_table=? AND local_id=? AND remote_id IS NOT NULL',item.table,item.id);
+    for(const itemLink of links)linkedRemoteIds.push(itemLink.remote_id);
+   }
+   await db.withTransactionAsync(async()=>{
+    await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
+    await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',r.id);
+    await db.runAsync('DELETE FROM manager_remittance_overrides WHERE remittance_id=?',r.id);
+    await db.runAsync('DELETE FROM remittances WHERE id=?',r.id);
+    await db.runAsync("DELETE FROM cloud_sync_outbox WHERE source_table='remittances' AND local_id=?",String(r.id));
+    for(const child of customerRows){
+     await db.runAsync("DELETE FROM cloud_sync_outbox WHERE source_table='customer_ledger' AND local_id=?",String(child.id));
+     await db.runAsync("DELETE FROM audit_logs WHERE table_name='customer_ledger' AND record_id=?",String(child.id));
+    }
+    for(const child of brokerRows){
+     await db.runAsync("DELETE FROM cloud_sync_outbox WHERE source_table='broker_ledger' AND local_id=?",String(child.id));
+     await db.runAsync("DELETE FROM audit_logs WHERE table_name='broker_ledger' AND record_id=?",String(child.id));
+    }
+    await db.runAsync("DELETE FROM audit_logs WHERE table_name='remittances' AND record_id=?",String(r.id));
+    for(const remoteId of linkedRemoteIds)await db.runAsync('DELETE FROM cloud_sync_inbox WHERE remote_id=?',remoteId);
+   });
+   setRows(prev=>prev.filter(x=>x.id!==r.id));
+   setSelectedRemittance(null);
+   if(onRefreshFromCloud)await onRefreshFromCloud();
+   await load();
+   Alert.alert('حواله حذف شد',storageWarning?'حواله و گردش‌های مالی از سرور حذف شد؛ پاک‌سازی عکس‌ها کامل نشد: '+storageWarning:'حواله و گردش‌های مالی وابسته حذف شد. فقط شناسهٔ فنی حذف برای همگام‌سازی دستگاه‌ها باقی می‌ماند.');
+  }catch(e:any){
+   Alert.alert('حذف حواله ناموفق بود',e?.message||'حذف کامل انجام نشد.');
+   try{await load();}catch{}
+  }finally{setDeleteRemittanceBusy(false);}
+ };
+ const confirmDeleteRemittance=(r:Remittance)=>{
+  if(isEmployee||!['PAID','CANCELLED'].includes(r.status)||deleteRemittanceBusy)return;
+  const statusName=r.status==='CANCELLED'?'لغوشده':'پرداخت‌شده';
+  Alert.alert('حذف کامل حواله '+statusName,'این کار حواله، گردش مشتری و صراف، تاریخچهٔ مرتبط و عکس‌های آن را حذف می‌کند. فقط شناسهٔ فنی همگام‌سازی باقی می‌ماند. ادامه می‌دهید؟',[ 
+   {text:'انصراف',style:'cancel'},
+   {text:'حذف کامل',style:'destructive',onPress:()=>void deleteRemittance(r)}
+  ]);
+ };
  const refreshFromServer=async()=>{
   if(refreshingCloud)return;
   setRefreshingCloud(true);
@@ -4042,32 +4594,27 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   if(isEmployee&&(!employeeAssignedBrokerId||Number(brokerId)!==Number(employeeAssignedBrokerId))){Alert.alert('صراف تعیین نشده','صراف اختصاص‌یافته به حساب شما در این دستگاه پیدا نشد. از مدیر بخواهید صراف حساب شما را بررسی و همگام‌سازی کند.');return;}
   if(!Number.isInteger(Number(brokerId))||(isEmployee?Number(brokerId)===0:Number(brokerId)<=0)||!brokers.some(b=>Number(b.id)===Number(brokerId))){Alert.alert('انتخاب صراف ضروری است','برای ثبت حواله، ابتدا یک صراف معتبر انتخاب کنید. حوالهٔ عمومی قابل ثبت نیست.');return;}
   if(editId!==null){const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING'){Alert.alert('امکان ویرایش نیست','حوالهٔ پرداخت‌شده یا لغوشده قابل ویرایش نیست.');setDialog(false);reset();return;}if(isEmployee&&current.created_by_user_id!==currentUserId){Alert.alert('امکان ویرایش نیست','حوالهٔ دریافتی از مرکز قابل ویرایش توسط صراف نیست.');setDialog(false);reset();return;}if(isEmployee&&Number(current.broker_id)!==Number(employeeAssignedBrokerId)){Alert.alert('دسترسی محدود','فقط حوالهٔ مربوط به صراف تعیین‌شدهٔ شما قابل ویرایش است.');setDialog(false);reset();return;}}
+  if(saveLock.current)return;
+  saveLock.current=true;
   const enteredSource=amount.trim()?Number(amount.replace(/,/g,'')):0, payout=Number(paymentAmount.replace(/,/g,'')), f=Number(fee.replace(/,/g,''));
   const n=enteredSource>0?enteredSource:payout;
   const sourceCurrency=enteredSource>0?currency:paymentCurrency;
   const brokerFeeValue=Number(brokerFee.replace(/,/g,''));
-  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
+  if(!sender.trim()||!receiver.trim()||!Number.isFinite(n)||n<=0||!Number.isFinite(payout)||payout<=0||!paymentCurrency||!Number.isFinite(f)||f<0||(f>0&&!feeCurrency)||!Number.isFinite(brokerFeeValue)||brokerFeeValue<0||(brokerFeeValue>0&&!brokerFeeCurrency)||!date.trim()||saving||(enteredSource>0&&!currency)){saveLock.current=false;if(enteredSource>0&&!currency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ مبدأ، لطفاً ارز را انتخاب کنید.');else if(!paymentCurrency)Alert.alert('انتخاب ارز ضروری است','برای مبلغ پرداختی مقصد، ارز را انتخاب کنید.');else if(f>0&&!feeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد، ارز را انتخاب کنید.');else if(brokerFeeValue>0&&!brokerFeeCurrency)Alert.alert('انتخاب ارز ضروری است','برای کارمزد صراف، ارز را انتخاب کنید.');return;}
   setSaving(true);
   try{
-   let code=tracking.trim();
-   if(editId===null){
-    if(!code){
-     if(!supabase)throw new Error('برای شماره‌گذاری مستقل و مطمئن هر صراف، اتصال به سرور ضروری است.');
-     const linked=await db.getFirstAsync<{broker_uuid:string}>('SELECT COALESCE((SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?),(SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=?)) AS broker_uuid',Number(brokerId)||0,Number(brokerId)||0);
-     if(!linked?.broker_uuid)throw new Error('هویت مرکزی این صراف هنوز مشخص نیست؛ ابتدا همگام‌سازی صراف‌ها را انجام دهید.');
-     const {data:reserved,error:reserveError}=await supabase.rpc('reserve_remittance_number',{p_broker_uuid:linked.broker_uuid});
-     if(reserveError)throw new Error('گرفتن شمارهٔ اختصاصی حواله از سرور ناموفق بود: '+reserveError.message);
-     if(reserved===null||reserved===undefined||!String(reserved).trim())throw new Error('سرور شمارهٔ حواله را برنگرداند.');
-     code=String(reserved).trim();
-    }
+   // An empty tracking number is intentional while offline. The authoritative
+   // server number is assigned during the next successful sync, not before local save.
+   const code=tracking.trim();
+   if(editId===null&&code){
     const duplicate=await db.getFirstAsync<{id:number}>('SELECT id FROM remittances WHERE COALESCE(broker_id,0)=? AND lower(trim(tracking_number))=lower(trim(?)) LIMIT 1',Number(brokerId)||0,code);
-    if(duplicate)throw new Error('این شماره قبلاً برای همین صراف استفاده شده است؛ شمارهٔ دیگری وارد کنید.');
+    if(duplicate)throw new Error('این شماره قبلاً برای همین صراف ثبت شده است؛ حوالهٔ موجود را بررسی کنید.');
    }
-   await db.withTransactionAsync(async()=>{
+   await db.withExclusiveTransactionAsync(async(tx)=>{
     let id:number;
     if(editId!==null){
      const current=await db.getFirstAsync<{status:string;direction:string;broker_id:number;created_by_user_id:string|null}>('SELECT status,direction,broker_id,created_by_user_id FROM remittances WHERE id=?',editId);if(!current||current.status!=='PENDING')throw new Error('این حواله دیگر قابل ویرایش نیست.');if(isEmployee&&Number(current.broker_id)!==Number(employeeAssignedBrokerId))throw new Error('کارمند فقط می‌تواند حوالهٔ مربوط به صراف تعیین‌شده را ویرایش کند.');
-     const currentParties=await db.getFirstAsync<{direction:string;created_by_user_id:string|null;sender_party_type:string|null;payer_party_type:string|null;forwarded_broker_id:number}>('SELECT direction,created_by_user_id,sender_party_type,payer_party_type,forwarded_broker_id FROM remittances WHERE id=?',editId);
+     const currentParties=await tx.getFirstAsync<{direction:string;created_by_user_id:string|null;sender_party_type:string|null;payer_party_type:string|null;forwarded_broker_id:number}>('SELECT direction,created_by_user_id,sender_party_type,payer_party_type,forwarded_broker_id FROM remittances WHERE id=?',editId);
       const legacyBrokerSender=direction==='INCOMING'||isEmployee||(currentParties?.created_by_user_id&&currentParties.created_by_user_id!==currentUserId);
       const senderPartyType=(currentParties?.direction===direction&&currentParties.sender_party_type)?currentParties.sender_party_type:(legacyBrokerSender?'BROKER':'CENTER');
       const payerPartyType=(currentParties?.direction===direction&&currentParties.payer_party_type)?currentParties.payer_party_type:(senderPartyType==='BROKER'?'CENTER':'BROKER');
@@ -4076,33 +4623,33 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
       const payerBrokerId=Number(currentParties?.forwarded_broker_id||0)||Number(brokerId);
       const payerBrokerName=brokers.find(b=>Number(b.id)===payerBrokerId)?.name||selectedBrokerName;
       const payerPartyName=payerPartyType==='BROKER'?payerBrokerName:'مرکز';
-      await db.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_party_type=?,sender_party_name=?,payer_party_type=?,payer_party_name=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,broker_fee=?,broker_fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=?,due_date=? WHERE id=?',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,date,note.trim(),dueDate.trim()||null,editId);
+      await tx.runAsync('UPDATE remittances SET tracking_number=?,direction=?,sender_party_type=?,sender_party_name=?,payer_party_type=?,payer_party_name=?,sender_name=?,receiver_name=?,destination_city=?,source_city=?,amount=?,currency_code=?,payment_currency_code=?,payment_amount=?,exchange_rate=1,fee=?,fee_currency_code=?,broker_fee=?,broker_fee_currency_code=?,sender_customer_id=?,receiver_customer_id=?,broker_id=?,date=?,note=?,due_date=? WHERE id=?',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,date,note.trim(),dueDate.trim()||null,editId);
      id=editId;
-     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
-     await db.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
+     await tx.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',id);
+     await tx.runAsync('DELETE FROM broker_ledger WHERE remittance_id=?',id);
     }else{
      const senderPartyType=(direction==='INCOMING'||isEmployee)?'BROKER':'CENTER';
       const payerPartyType=senderPartyType==='BROKER'?'CENTER':'BROKER';
       const selectedBrokerName=brokers.find(b=>Number(b.id)===Number(brokerId))?.name||'صراف ثبت‌شده';
       const senderPartyName=senderPartyType==='BROKER'?selectedBrokerName:'مرکز';
       const payerPartyName=payerPartyType==='BROKER'?selectedBrokerName:'مرکز';
-      const result=await db.runAsync('INSERT INTO remittances(tracking_number,direction,sender_party_type,sender_party_name,payer_party_type,payer_party_name,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,broker_fee,broker_fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note,due_date,created_by_user_id,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,1,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,'PENDING',date,note.trim(),dueDate.trim()||null,currentUserId,currentUserName);
+      const result=await tx.runAsync('INSERT INTO remittances(tracking_number,direction,sender_party_type,sender_party_name,payer_party_type,payer_party_name,sender_name,receiver_name,destination_country,destination_city,source_city,amount,currency_code,payment_currency_code,payment_amount,exchange_rate,fee,fee_currency_code,broker_fee,broker_fee_currency_code,sender_customer_id,receiver_customer_id,broker_id,status,date,note,due_date,created_by_user_id,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',code,direction,senderPartyType,senderPartyName,payerPartyType,payerPartyName,sender.trim(),receiver.trim(),'',destinationCity.trim(),sourceCity.trim(),n,sourceCurrency,paymentCurrency,payout,1,f,feeCurrency,direction==='OUTGOING'?brokerFeeValue:0,direction==='OUTGOING'?brokerFeeCurrency:null,senderId,receiverId,brokerId,'PENDING',date,note.trim(),dueDate.trim()||null,currentUserId,currentUserName);
      id=result.lastInsertRowId;
     }
     if(direction==='OUTGOING'&&senderId>0&&n>0){
      // مشتری فرستنده در مبدأ با مبلغ و ارز مبدأ حساب می‌شود.
-     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,sourceCurrency,-n,'مبلغ حواله ارسالی (مبدأ)',date);
-     if(f>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,feeCurrency,-f,'کارمزد حواله ارسالی',date);
+     await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,sourceCurrency,-n,'مبلغ حواله ارسالی (مبدأ)',date);
+     if(f>0) await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderId,id,feeCurrency,-f,'کارمزد حواله ارسالی',date);
     } else if(direction==='INCOMING'&&receiverId>0&&payout>0) {
      // مشتری گیرنده در مقصد با مبلغ پرداختی مقصد حساب می‌شود.
-     await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,paymentCurrency,payout,'مبلغ حواله دریافتی (مقصد)',date);
+     await tx.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',receiverId,id,paymentCurrency,payout,'مبلغ حواله دریافتی (مقصد)',date);
     }
-    if(direction==='OUTGOING'&&brokerId>0&&n>0) await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,sourceCurrency,-n,'حواله ارسالی به صراف',date);
+    if(direction==='OUTGOING'&&brokerId>0&&n>0){const ledgerParty=await tx.getFirstAsync<{sender_party_type:string|null}>('SELECT sender_party_type FROM remittances WHERE id=?',id);const brokerIsPayer=ledgerParty?.sender_party_type!=='BROKER';const brokerLedgerAmount=brokerIsPayer?(payout>0?payout:n):-n;const brokerLedgerCurrency=brokerIsPayer?paymentCurrency:sourceCurrency;await tx.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,id,brokerLedgerCurrency,brokerLedgerAmount,'حواله ارسالی به صراف',date);}
     
 
    });
    setDialog(false);setSelectedRemittance(null);reset();await load();
-  }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{setSaving(false);}
+  }catch(e){Alert.alert('ثبت حواله ناموفق بود',e instanceof Error?e.message:'خطای ناشناخته');}finally{saveLock.current=false;setSaving(false);}
  };
  const changeStatus=async(r:Remittance,status:'PENDING'|'PAID'|'CANCELLED')=>{
   try {
@@ -4206,9 +4753,40 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     if(commissionBrokerId>0&&!alreadyCredited)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',commissionBrokerId,r.id,r.broker_fee_currency_code||r.currency_code,Number(r.broker_fee),'کارمزد صراف حواله ارسالی',r.date);
    }
    if(status==='PAID'&&r.direction==='INCOMING'){
-    const settlementBrokerId=Number(r.forwarded_broker_id||r.broker_id||0);
-    const alreadySettled=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND description LIKE 'پرداخت حواله دریافتی به گیرنده%' LIMIT 1",r.id);
-    if(settlementBrokerId>0&&!alreadySettled)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',settlementBrokerId,r.id,r.payment_currency_code||r.currency_code,-(r.payment_amount>0?r.payment_amount:r.amount),'پرداخت حواله دریافتی به گیرنده',r.date);
+    // Incoming remittance rule: the sender broker owes the manager the source
+    // principal and sender fee; a forwarded paying broker is owed the payout.
+    const senderBrokerId=Number(r.broker_id||0);
+    const payerBrokerId=Number(r.forwarded_broker_id||0);
+    const sourceAmount=Math.abs(Number(r.amount||0));
+    const sourceCurrency=r.currency_code;
+    const senderFee=Math.abs(Number(r.fee||0));
+    const senderFeeCurrency=r.fee_currency_code||r.currency_code;
+    const payoutAmount=Math.abs(Number(r.payment_amount||0));
+    const payoutCurrency=r.payment_currency_code||r.currency_code;
+    if(senderBrokerId>0&&sourceAmount>0){
+     const principal=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND broker_id=? AND description='بدهی اصل حواله ارسالی' LIMIT 1",r.id,senderBrokerId);
+     if(!principal){
+      const legacyPrincipal=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND broker_id=? AND description='حواله دریافتی از صراف' LIMIT 1",r.id,senderBrokerId);
+      if(legacyPrincipal)await db.runAsync("UPDATE broker_ledger SET amount=?,currency_code=?,description='بدهی اصل حواله ارسالی' WHERE id=?",-sourceAmount,sourceCurrency,legacyPrincipal.id);
+      else await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderBrokerId,r.id,sourceCurrency,-sourceAmount,'بدهی اصل حواله ارسالی',r.date);
+     }
+    }
+    if(senderBrokerId>0&&senderFee>0){
+     const feeEntry=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND broker_id=? AND description='بدهی کارمزد حواله ارسالی' LIMIT 1",r.id,senderBrokerId);
+     if(!feeEntry){
+      const legacyFee=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND broker_id=? AND description='کارمزد حواله دریافتی' LIMIT 1",r.id,senderBrokerId);
+      if(legacyFee)await db.runAsync("UPDATE broker_ledger SET amount=?,currency_code=?,description='بدهی کارمزد حواله ارسالی' WHERE id=?",-senderFee,senderFeeCurrency,legacyFee.id);
+      else await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',senderBrokerId,r.id,senderFeeCurrency,-senderFee,'بدهی کارمزد حواله ارسالی',r.date);
+     }
+    }
+    if(payerBrokerId>0&&payoutAmount>0){
+     const payerEntry=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND broker_id=? AND description='پرداخت حواله توسط صراف' LIMIT 1",r.id,payerBrokerId);
+     if(!payerEntry){
+      const legacyForwardEntry=await db.getFirstAsync<{id:number}>("SELECT id FROM broker_ledger WHERE remittance_id=? AND broker_id=? AND description='حواله ارسالی به صراف' LIMIT 1",r.id,payerBrokerId);
+      if(legacyForwardEntry)await db.runAsync("UPDATE broker_ledger SET amount=?,currency_code=?,description='پرداخت حواله توسط صراف' WHERE id=?",payoutAmount,payoutCurrency,legacyForwardEntry.id);
+      else await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',payerBrokerId,r.id,payoutCurrency,payoutAmount,'پرداخت حواله توسط صراف',r.date);
+     }
+    }
    }
    if(status==='CANCELLED'){
     await db.runAsync('DELETE FROM customer_ledger WHERE remittance_id=?',r.id);
@@ -4218,7 +4796,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.currency_code,-r.amount,'مبلغ حواله ارسالی',r.date);
      if(r.fee>0)await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.sender_customer_id,r.id,r.fee_currency_code,-r.fee,'کارمزد حواله ارسالی',r.date);
     }else if(r.direction==='INCOMING'&&r.receiver_customer_id>0) await db.runAsync('INSERT INTO customer_ledger(customer_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.receiver_customer_id,r.id,r.payment_currency_code||r.currency_code,r.payment_amount>0?r.payment_amount:r.amount,'مبلغ حواله دریافتی (مقصد)',r.date);
-    if(r.direction==='OUTGOING'&&r.broker_id>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,r.currency_code,-r.amount,'حواله ارسالی به صراف',r.date);
+    if(r.direction==='OUTGOING'&&r.broker_id>0&&(r.payment_amount||r.amount)>0){const brokerLedgerAmount=r.sender_party_type==='CENTER'?(r.payment_amount||r.amount):-(r.amount||r.payment_amount);const brokerLedgerCurrency=r.sender_party_type==='CENTER'?(r.payment_currency_code||r.currency_code):r.currency_code;await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',r.broker_id,r.id,brokerLedgerCurrency,brokerLedgerAmount,'حواله ارسالی به صراف',r.date);}
 
    }
   });
@@ -4280,10 +4858,15 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
     // Keep shared party snapshots unchanged so the employee app retains its original payer.
     await db.runAsync('UPDATE remittances SET forwarded_broker_id=? WHERE id=?',forwardTarget,r.id);
     await db.runAsync('INSERT OR REPLACE INTO manager_remittance_overrides(remittance_id,payer_broker_id,payer_broker_name,updated_at) VALUES(?,?,?,?)',r.id,forwardTarget,target.name,new Date().toISOString());
-    const passAmount=r.amount>0?r.amount:r.payment_amount;
-    const passCurrency=r.amount>0?r.currency_code:r.payment_currency_code;
-    await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,passCurrency,-passAmount,'حواله پاس‌شده به صراف '+target.name+(forwardNote.trim()?' • '+forwardNote.trim():''),r.date);
-    if(commission>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,forwardFeeCurrency,-commission,'کارمزد صراف حواله پاس‌شده به '+target.name,r.date);
+    // Forwarding posts the payable to the manager's broker account immediately.
+    // The server balance RPC reverses the sign for the broker's own cash view.
+    const destinationAmount=Number(r.payment_amount||r.amount||0);
+    const destinationCurrency=r.payment_currency_code||r.currency_code;
+    if(destinationAmount>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,destinationCurrency,destinationAmount,'پرداخت حواله توسط صراف',r.date);
+    // Forwarding commission remains separate and is counted only after payment.
+    // Commission on a forwarded remittance belongs to the paying broker, so it increases the amount owed to that broker.
+    if(commission>0)await db.runAsync('INSERT INTO broker_ledger(broker_id,remittance_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',forwardTarget,r.id,forwardFeeCurrency,commission,'کارمزد صراف حواله پاس‌شده به '+target.name,r.date);
+
    });
    setForwardOpen(false);setForwardNote('');setForwardTarget(0);setForwardFee('0');setForwardFeeCurrency('');setSelectedRemittance(null);await load();
    Alert.alert('موفق','حواله به '+target.name+' پاس شد.');
@@ -4324,7 +4907,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   const payerIsCenter=payerType==='CENTER'&&!( !isEmployee&&r.manager_payer_broker_id );
   const contactLine=payerIsCenter?(activeLanguage==='en'?'\n📞 Center contact: 0731066648':'\n📞 تماس مرکز: 0731066648'):'';
   const text=`📅 ${activeLanguage==='en'?'Date':'تاریخ'}: ${dateBoth(r.date)}
-🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${(r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number}
+🔐 ${activeLanguage==='en'?'Remittance No.':'نمبر حواله'}: ${r.tracking_number.trim()?((r.tracking_number.match(/^[A-Z]\d+-(\d+)$/i)||[])[1]||r.tracking_number):(activeLanguage==='en'?'Pending server number':'در انتظار دریافت نمبر')}
 🧑‍💼 ${activeLanguage==='en'?'Sender':'فرستنده'}: ${r.sender_name}
 👨‍💼 ${activeLanguage==='en'?'Receiver':'گیرنده'}: ${r.receiver_name}
 🧭 ${activeLanguage==='en'?'Destination':'هدف'}: ${r.destination_city||'—'}${contactLine}
@@ -4358,7 +4941,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
   <View style={styles.customerBody}><Searchbar placeholder="جستجوی نمبر، نام، مبلغ یا تاریخ" value={query} onChangeText={setQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست حواله‌ها</Text><Chip compact>{filtered.length} حواله</Chip></View><View style={styles.currencyChoices}><Chip selected={statusFilter==='ALL'} onPress={()=>setStatusFilter('ALL')}>همه</Chip><Chip selected={statusFilter==='PENDING'} onPress={()=>setStatusFilter('PENDING')}>پرداخت‌نشده</Chip><Chip selected={statusFilter==='PAID'} onPress={()=>setStatusFilter('PAID')}>پرداخت‌شده</Chip></View>
    <ScrollView contentContainerStyle={styles.customerList}>{filtered.length===0?(!initialCloudLoadDone?<Surface style={styles.empty}><Text style={styles.emptyText}>در حال دریافت حواله‌ها از سرور...</Text></Surface>:<Surface style={styles.empty}><Text style={styles.emptyText}>حواله‌ای ثبت نشده است.</Text><Button onPress={()=>setDialog(true)}>ثبت حواله جدید</Button></Surface>):filtered.map(r=><Card key={r.id} style={styles.customerCard} onPress={()=>openRemittanceDetails(r)}><Card.Content style={{gap:8}}>
-    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>حواله {(r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number}{r.created_by_user_id===currentUserId&&syncedRemittanceIds[String(r.id)]?<Text style={{color:r.read_at?'#34B7F1':'#8B929A',fontWeight:'800'}}> {r.read_at?'✓✓':r.delivered_at?'✓✓':'✓'}</Text>:null}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
+    <View style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{r.tracking_number.trim()?'حواله '+((r.tracking_number.match(/(\d+)$/)||[])[1]||r.tracking_number):'حواله • در انتظار دریافت نمبر'}{r.created_by_user_id===currentUserId&&syncedRemittanceIds[String(r.id)]?<Text style={{color:r.read_at?'#34B7F1':'#8B929A',fontWeight:'800'}}> {r.read_at?'✓✓':r.delivered_at?'✓✓':'✓'}</Text>:null}</Text><Text style={styles.customerMeta}>{dateBoth(r.date)} • {timeOnly(r.created_at)} • {viewDirection(r)==='OUTGOING'?'ارسالی':'دریافتی'}</Text></View><Chip compact icon={r.status==='PAID'?'check-circle':r.status==='CANCELLED'?'close-circle':Number(r.forwarded_broker_id||0)>0?'send':undefined} style={{backgroundColor:r.status==='PAID'?'#087A55':r.status==='CANCELLED'?'#63343A':Number(r.forwarded_broker_id||0)>0?'#24527A':'#654B20'}} textStyle={{color:'#fff',fontWeight:'700'}}>{r.status==='PAID'?'✓ پرداخت شد':r.status==='CANCELLED'?'لغو شده توسط '+(r.cancelled_by_role==='admin'?'مرکز':r.cancelled_by_name||'صراف'):Number(r.forwarded_broker_id||0)>0?'پاس شد':'در انتظار پرداخت'}</Chip></View>
     <Text style={styles.customerMeta}>فرستنده: {r.sender_name}  ←  گیرنده: {r.receiver_name}</Text>
     <Text style={styles.entryAmount}>مبدأ: {money(r.amount)} {r.currency_code}  •  مقصد: {money(r.payment_amount||r.amount)} {r.payment_currency_code||r.currency_code}</Text>
      <Text style={styles.customerMeta}>کارمزد حواله: {money(r.fee||0)} {r.fee_currency_code}</Text>
@@ -4380,7 +4963,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
    <Dialog visible={selectedRemittance!==null} onDismiss={()=>setSelectedRemittance(null)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>جزئیات حواله</Dialog.Title>
     <Dialog.Content>
-     <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number}</Text>
+     <Text style={styles.customerName}>نمبر: {selectedRemittance?.tracking_number?.trim()||'در انتظار دریافت نمبر پس از همگام‌سازی'}</Text>
      <Text style={styles.customerMeta}>نوع حواله: {selectedRemittance?(viewDirection(selectedRemittance)==='INCOMING'?'دریافتی':'ارسالی'):''}</Text>
       <Text style={styles.customerMeta}>وضعیت: {selectedRemittance?(selectedRemittance.status==='CANCELLED'?'لغو شده توسط '+(selectedRemittance.cancelled_by_role==='admin'?'مرکز':selectedRemittance.cancelled_by_name||'صراف'):selectedRemittance.status==='PENDING'&&Number(selectedRemittance.forwarded_broker_id||0)>0?'پاس شد':statusLabel(selectedRemittance.status)):''}</Text>
      {!!selectedRemittance&&<Text style={styles.customerMeta}>ثبت‌کننده حواله: {selectedRemittance.created_by_name||'نامشخص'} • {isEmployee||selectedRemittance.created_by_user_id!==currentUserId?'صراف: '+detailBrokerName(selectedRemittance.broker_id):'مرکز'} • ساعت ثبت: {timeOnly(selectedRemittance.created_at)}</Text>}
@@ -4402,7 +4985,7 @@ function RemittancesScreen({onBack,isEmployee=false,assignedBrokerId=null,assign
      {selectedRemittance&&viewDirection(selectedRemittance)==='INCOMING'&&selectedRemittance?.status==='PENDING'&&<View style={{flexDirection:'row-reverse',gap:6,flexWrap:'wrap',marginTop:8}}><Button compact icon="camera" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'camera')}>عکس تذکره با کمره</Button><Button compact icon="image-plus" onPress={()=>selectedRemittance&&attachReceiverIdPhoto(selectedRemittance,'gallery')}>انتخاب عکس تذکره</Button></View>}
       {!!selectedRemittance?.image_path&&<Image source={{uri:selectedRemittance.image_path}} style={{width:'100%',height:240,marginTop:12,borderRadius:12,backgroundColor:'#fff'}} resizeMode="contain"/>}
     </Dialog.Content>
-    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&employeeCanPay(selectedRemittance)&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+target.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
+    <Dialog.Actions><Button onPress={()=>setSelectedRemittance(null)}>بستن</Button>{selectedRemittance&&!isEmployee&&['PAID','CANCELLED'].includes(selectedRemittance.status)&&<Button textColor="#FF8A80" disabled={deleteRemittanceBusy} loading={deleteRemittanceBusy} onPress={()=>confirmDeleteRemittance(selectedRemittance)} icon="delete">حذف کامل</Button>}{selectedRemittance&&employeeCanPay(selectedRemittance)&&<Button mode="contained" onPress={()=>{const target=selectedRemittance;if(!target)return;Alert.alert('تأیید پرداخت حواله','آیا حواله شماره '+target.tracking_number+' را پرداخت می‌کنید؟',[{text:'انصراف',style:'cancel'},{text:'تأیید پرداخت',onPress:()=>requestPayment(target)}]);}}>پرداخت حواله</Button>}{selectedRemittance&&canManagerForward(selectedRemittance)&&<Button icon="send" onPress={()=>{setForwardTarget(selectedRemittance.forwarded_broker_id||0);setForwardNote('');setForwardFee('0');setForwardFeeCurrency(selectedRemittance.currency_code||selectedRemittance.payment_currency_code||'AFN');setForwardOpen(true);}}>پاس به صراف</Button>}{selectedRemittance?.status==='PENDING'&&(!isEmployee||(!employeeReceivedRemittance(selectedRemittance)&&Number(selectedRemittance.broker_id)===Number(employeeAssignedBrokerId)))&&<Button onPress={()=>startEdit(selectedRemittance)} icon="pencil">ویرایش حواله</Button>}{selectedRemittance&&<Button mode="contained" onPress={()=>shareRemittance(selectedRemittance)}>اشتراک</Button>}</Dialog.Actions>
    </Dialog>
    <Dialog visible={paymentReceiptTarget!==null} onDismiss={()=>!paymentReceiptBusy&&setPaymentReceiptTarget(null)} style={styles.dialog}>
     <Dialog.Title style={styles.dialogTitle}>عکس رسید پرداخت</Dialog.Title>
@@ -4491,6 +5074,7 @@ type ExchangeParty = { id: number; name: string };
 
 function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true }: { onBack: () => void; isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean }) {
   const db = useSQLiteContext();
+  const syncNow = useContext(CloudSyncContext);
   const [rates, setRates] = useState<ExchangeRate[]>([]);
   const [trades, setTrades] = useState<ExchangeTrade[]>([]);
   const [selectedTrade, setSelectedTrade] = useState<ExchangeTrade|null>(null);
@@ -4578,6 +5162,28 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
     const linkedBroker = await db.getFirstAsync<{broker_id:number}>('SELECT broker_id FROM broker_exchange_ledger WHERE exchange_transaction_id=? ORDER BY id DESC LIMIT 1',t.id);
     setEditTradeId(t.id);setEditTradeDate(t.date||null); setDirection(t.direction as 'BUY'|'SELL'); setCurrency(t.currency_code); setCounterCurrency(t.counter_currency_code||'AFN'); setForeignAmount(String(t.foreign_amount)); setExchangeRate(String(t.exchange_rate)); setCustomerId(linkedBroker ? null : t.customer_id); setBrokerId(linkedBroker?.broker_id ?? null); setNote(t.note||''); setTradeOpen(true);
   };
+  const deleteTrade = (trade:ExchangeTrade) => {
+    if(isEmployee||saving)return;
+    Alert.alert('حذف کامل معامله','آیا این '+(trade.direction==='BUY'?'خرید':'فروش')+' ارز به‌طور کامل حذف شود؟ موجودی‌ها و گردش صراف مرتبط نیز اصلاح می‌شوند. این عمل قابل برگشت نیست.',[
+      {text:'انصراف',style:'cancel'},
+      {text:'حذف کامل',style:'destructive',onPress:async()=>{
+        setSaving(true);
+        try{
+          await db.withTransactionAsync(async()=>{
+            await db.runAsync('DELETE FROM broker_exchange_ledger WHERE exchange_transaction_id=?',trade.id);
+            await db.runAsync('DELETE FROM exchange_transactions WHERE id=?',trade.id);
+          });
+          setSelectedTrade(null);
+          await load();
+          if(syncNow){
+            try{const synced=await syncNow();if(!synced)Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور کامل نشد؛ پس از اتصال اینترنت دوباره همگام‌سازی کنید.');}
+            catch(e:any){Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور انجام نشد؛ پس از اتصال دوباره همگام‌سازی کنید. '+(e?.message||''));}
+          }
+        }catch(e:any){Alert.alert('خطا','حذف کامل معامله انجام نشد: '+(e?.message||'خطای نامشخص'));}
+        finally{setSaving(false);}
+      }}
+    ]);
+  };
   const saveTrade = async () => {
     if(isEmployee && (!assignedBrokerId || (brokerId!==null&&brokerId!==assignedBrokerId) || (brokerId===null&&customerId===null))) { Alert.alert('حساب معامله مشخص نیست','برای ثبت معامله، مشتری خودتان یا صراف تعیین‌شده را انتخاب کنید.'); return; }
     if(customerId!==null&&brokerId!==null){Alert.alert('حساب نامعتبر','یک معامله را فقط به یک مشتری یا یک صراف وصل کنید.');return;}
@@ -4598,8 +5204,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           tradeId = result.lastInsertRowId;
         }
         if (brokerId !== null && tradeId !== null) {
-          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, currency, direction === 'BUY' ? amount : -amount, direction === 'BUY' ? 'ارز دریافتی از صراف' : 'ارز پرداختی به صراف', tradeDate);
-          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, counterCurrency, direction === 'BUY' ? -counterAmount : counterAmount, direction === 'BUY' ? 'مبلغ پرداختی به صراف' : 'مبلغ دریافتی از صراف', tradeDate);
+          await db.runAsync('INSERT INTO broker_exchange_ledger(broker_id,exchange_transaction_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)', brokerId, tradeId, counterCurrency, direction === 'BUY' ? counterAmount : -counterAmount, direction === 'BUY' ? 'مبلغ مقصد معامله به حساب صراف' : 'کسر مبلغ مقصد معامله از حساب صراف', tradeDate);
         }
       });
       setTradeOpen(false); setEditTradeId(null);setEditTradeDate(null); setForeignAmount(''); setExchangeRate(''); setNote('');
@@ -4619,7 +5224,8 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
    
       <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
         <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>نرخ‌های ارز در برابر افغانی</Text>
-        <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>{isEmployee?'مشاهده نرخ‌های ثبت‌شده خرید و فروش.':'نرخ خرید و فروش را ثبت و به‌روزرسانی کنید.'}</Text>        {rates.length === 0 ? <Text style={{color:colors.muted,textAlign:'center',marginVertical:18}}>هنوز نرخی ثبت نشده است.</Text> : rates.map(r=><View key={r.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:11,borderBottomWidth:1,borderBottomColor:colors.outline}}>
+        <Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>{isEmployee?'مشاهده نرخ‌های ثبت‌شده خرید و فروش.':'نرخ خرید و فروش را ثبت و به‌روزرسانی کنید.'}</Text>
+        {rates.length === 0 ? <Text style={{color:colors.muted,textAlign:'center',marginVertical:18}}>هنوز نرخی ثبت نشده است.</Text> : rates.map(r=><View key={r.currency_code} style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',paddingVertical:11,borderBottomWidth:1,borderBottomColor:colors.outline}}>
           <View style={{alignItems:'flex-end',flex:1}}><Text style={{color:colors.text,fontWeight:'700'}}>{r.currency_code} • {r.currency_name}</Text><Text style={{color:colors.muted,fontSize:12,marginTop:3}}>خرید: {money(r.buy_rate)} افغانی  |  فروش: {money(r.sell_rate)} افغانی</Text></View>
           <View style={{flexDirection:'row-reverse',gap:4}}>{!isEmployee&&<><Button compact onPress={()=>{setRateCode(r.currency_code);setRateName(r.currency_name);setBuyRate(String(r.buy_rate));setSellRate(String(r.sell_rate));setRateOpen(true);}}>ویرایش</Button><Button compact textColor="#FF9B9B" onPress={()=>Alert.alert('حذف ارز', 'آیا ارز '+r.currency_code+' از فهرست نرخ‌ها حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM exchange_rates WHERE currency_code=?',r.currency_code);await db.runAsync('DELETE FROM rate_history WHERE currency_code=?',r.currency_code);await load();}}])}>حذف</Button></>}</View>
         </View>)}
@@ -4650,7 +5256,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           {!!selectedTrade?.broker_name&&<Text style={styles.customerMeta}>صراف: {selectedTrade.broker_name}</Text>}
           <Text style={styles.customerMeta}>یادداشت: {selectedTrade?.note||'ندارد'}</Text>
         </Dialog.Content>
-        <Dialog.Actions><Button onPress={()=>setSelectedTrade(null)}>بستن</Button>{!isEmployee&&<Button mode="contained" onPress={()=>{const t=selectedTrade;if(t){setSelectedTrade(null);startEditTrade(t);}}}>ویرایش</Button>}</Dialog.Actions>
+        <Dialog.Actions><Button onPress={()=>setSelectedTrade(null)}>بستن</Button>{!isEmployee&&<><Button textColor="#FF9B9B" onPress={()=>selectedTrade&&deleteTrade(selectedTrade)} disabled={saving}>حذف کامل</Button><Button mode="contained" onPress={()=>{const t=selectedTrade;if(t){setSelectedTrade(null);startEditTrade(t);}}}>ویرایش</Button></>}</Dialog.Actions>
       </Dialog>
       <Dialog visible={rateOpen&&!isEmployee} onDismiss={()=>setRateOpen(false)} style={styles.dialog}>
         <Dialog.Title style={styles.dialogTitle}>ثبت یا ویرایش نرخ ارز</Dialog.Title>
@@ -4682,7 +5288,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
            <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
             <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>مشتری: {customers.find(x=>x.id===customerId)?.name||'انتخاب نشده'}</Text>
-            <Button compact onPress={()=>setCustomerListOpen(v=>!v)}>{customerListOpen?'بستن فهرست':'انتخاب مشتری'}</Button>
+            <Button compact disabled={brokerId!==null} onPress={()=>{setBrokerListOpen(false);setCustomerListOpen(v=>!v);}}>{customerListOpen?'بستن فهرست':'انتخاب مشتری'}</Button>
            </View>
            {customerListOpen&&<ScrollView style={{maxHeight:145,marginTop:8}} nestedScrollEnabled><View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
             <Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setCustomerListOpen(false);}}>بدون مشتری</Chip>
@@ -4692,7 +5298,7 @@ function ExchangeScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
           <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
            <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
             <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>صراف: {brokers.find(x=>x.id===brokerId)?.name||'انتخاب نشده'}</Text>
-            <Button compact onPress={()=>setBrokerListOpen(v=>!v)}>{brokerListOpen?'بستن فهرست':'انتخاب صراف'}</Button>
+            <Button compact disabled={customerId!==null} onPress={()=>{setCustomerListOpen(false);setBrokerListOpen(v=>!v);}}>{brokerListOpen?'بستن فهرست':'انتخاب صراف'}</Button>
            </View>
            {brokerListOpen&&<ScrollView style={{maxHeight:145,marginTop:8}} nestedScrollEnabled><View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}>
             <Chip selected={brokerId===null} onPress={()=>{setBrokerId(null);setBrokerListOpen(false);}}>بدون صراف</Chip>
@@ -4726,6 +5332,8 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   const [currency, setCurrency] = useState('AFN');
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [brokerId, setBrokerId] = useState(0);
+  const [partySearch,setPartySearch]=useState('');
+  const [partyListExpanded,setPartyListExpanded]=useState(false);
   const [date, setDate] = useState(today());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -4761,10 +5369,10 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         if(editingPaymentId!==null){
           await db.runAsync('UPDATE payments SET customer_id=?,type=?,amount=?,currency_code=?,broker_id=?,date=?,note=? WHERE id=?',customerId,kind,n,currency,brokerId,date,note.trim()||null,editingPaymentId);
           await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',editingPaymentId);
-          if(brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,editingPaymentId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+          if(brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,editingPaymentId,currency,n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
         }else{
           const result=await db.runAsync('INSERT INTO payments(customer_id,transaction_id,type,amount,currency_code,broker_id,date,note) VALUES(?,NULL,?,?,?,?,?,?)',customerId,kind,n,currency,brokerId,date,note.trim()||null);
-          if (brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,result.lastInsertRowId,currency,kind==='RECEIVE'?-n:n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
+          if (brokerId>0) await db.runAsync('INSERT INTO broker_payment_ledger(broker_id,payment_id,currency_code,amount,description,date) VALUES(?,?,?,?,?,?)',brokerId,result.lastInsertRowId,currency,n,kind==='RECEIVE'?'دریافت پول از صراف':'پرداخت پول به صراف',date);
         }
       });
       setOpen(false); setEditingPaymentId(null); setAmount(''); setNote(''); setCustomerId(null); setBrokerId(0); setDate(today()); await load();
@@ -4774,7 +5382,7 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
   };
   const start = () => { setEditingPaymentId(null);setKind('RECEIVE'); setAmount(''); setCurrency('AFN'); setCustomerId(null); setBrokerId(0); setDate(today()); setNote(''); setOpen(true); };
   const editPayment=(p:PaymentRow)=>{setEditingPaymentId(p.id);setKind(p.type as 'RECEIVE'|'PAY');setAmount(String(p.amount));setCurrency(p.currency_code);setCustomerId(p.customer_id);setBrokerId(p.broker_id||0);setDate(p.date);setNote(p.note||'');setSelectedPayment(null);setOpen(true);};
-  const deletePayment=(p:PaymentRow)=>Alert.alert('حذف گردش','آیا از حذف این دریافت/پرداخت مطمئن هستید؟ این عمل قابل برگشت نیست.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.withTransactionAsync(async()=>{await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',p.id);await db.runAsync('DELETE FROM payments WHERE id=?',p.id);});setSelectedPayment(null);await load();}}]);
+  const deletePayment=(p:PaymentRow)=>Alert.alert('حذف گردش','آیا از حذف این دریافت/پرداخت مطمئن هستید؟ این عمل قابل برگشت نیست.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{try{await db.withTransactionAsync(async()=>{await db.runAsync('DELETE FROM broker_payment_ledger WHERE payment_id=?',p.id);await db.runAsync('DELETE FROM payments WHERE id=?',p.id);});setSelectedPayment(null);await load();if(syncNow){const synced=await syncNow();if(!synced)Alert.alert('حذف در گوشی انجام شد','ارسال حذف به سرور کامل نشد؛ پس از اتصال اینترنت دوباره همگام‌سازی کنید.');}}catch(e:any){Alert.alert('خطا','حذف دریافت/پرداخت ناموفق بود: '+(e?.message||'خطای نامشخص'));}}}]);
   const filteredPayments=rows.filter(p=>(paymentTypeFilter==='ALL'||p.type===paymentTypeFilter)&&[p.customer_name||'',p.broker_name||'',p.note||'',p.currency_code,p.date,p.type==='RECEIVE'?'دریافت':'پرداخت',String(p.amount)].join(' ').toLowerCase().includes(paymentQuery.trim().toLowerCase()));
   return <View style={styles.screen}>
     <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="دریافت و پرداخت" titleStyle={styles.appbarTitle}/>{isEmployee&&<Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/>}</Appbar.Header>
@@ -4811,12 +5419,20 @@ function PaymentsScreen({ onBack,isEmployee=false,currentUserId=null,assignedBro
         <TextInput mode="outlined" label="مبلغ" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.formInput}/>
         <Text style={{color:colors.muted,textAlign:'right'}}>نوع ارز</Text><View style={styles.currencyChoices}>{currencies.map(x=><Chip key={x} selected={currency===x} onPress={()=>setCurrency(x)}>{x}</Chip>)}</View>
         <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
-         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست مشتریان</Text>
-         <View style={styles.currencyChoices}>{!isEmployee&&<Chip selected={customerId===null} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون مشتری</Chip>}{customers.map(x=><Chip key={x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);}}>{x.name}</Chip>)}</View>
-        </Surface>
-        <Surface style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginTop:8}}>
-         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>فهرست صرافان</Text>
-         <View style={styles.currencyChoices}>{!isEmployee&&<Chip selected={brokerId===0} onPress={()=>{setBrokerId(0);setCustomerId(null);}}>بدون صراف</Chip>}{brokers.map(x=><Chip key={x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);}}>{x.name}</Chip>)}</View>
+         <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginBottom:7}}>انتخاب مشتری یا صراف</Text>
+         <Button mode="outlined" compact icon={partyListExpanded?'chevron-up':'chevron-down'} contentStyle={{flexDirection:'row-reverse'}} onPress={()=>setPartyListExpanded(v=>!v)} style={{marginBottom:partyListExpanded?9:0}}>
+          {partyListExpanded?'مخفی‌کردن فهرست مشتریان و صراف‌ها':'نمایش فهرست مشتریان و صراف‌ها'}
+         </Button>
+         {partyListExpanded&&<>
+          <TextInput mode="outlined" dense label="نام مشتری یا صراف را بنویسید..." value={partySearch} onChangeText={setPartySearch} style={{marginBottom:9,backgroundColor:colors.surface}} right={<TextInput.Icon icon="magnify"/>}/>
+          <View style={styles.currencyChoices}>
+           {!isEmployee&&<><Chip selected={customerId===null&&brokerId===0} onPress={()=>{setCustomerId(null);setBrokerId(0);}}>بدون حساب</Chip></>}
+           {customers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).map(x=><Chip key={'customer-'+x.id} selected={customerId===x.id} onPress={()=>{setCustomerId(x.id);setBrokerId(0);setPartyListExpanded(false);}}>{'مشتری • '+x.name}</Chip>)}
+           {brokers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).map(x=><Chip key={'broker-'+x.id} selected={brokerId===x.id} onPress={()=>{setBrokerId(x.id);setCustomerId(null);setPartyListExpanded(false);}}>{'صراف • '+x.name}</Chip>)}
+           {customers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).length===0&&brokers.filter(x=>x.name.toLowerCase().includes(partySearch.trim().toLowerCase())).length===0&&<Text style={{color:colors.muted,textAlign:'right'}}>موردی پیدا نشد.</Text>}
+          </View>
+         </>}
+         {(customerId!==null||brokerId>0)&&<Text style={{color:colors.secondary,textAlign:'right',marginTop:8}}>انتخاب‌شده: {customerId!==null?'مشتری • '+(customers.find(x=>x.id===customerId)?.name||''):'صراف • '+(brokers.find(x=>x.id===brokerId)?.name||'')}</Text>}
         </Surface>
         <TextInput mode="outlined" label="تاریخ (YYYY-MM-DD)" value={date} onChangeText={setDate} style={styles.formInput}/>
         <TextInput mode="outlined" label="یادداشت" value={note} onChangeText={setNote} multiline style={styles.formInput}/>
@@ -4910,7 +5526,7 @@ function ExpensesScreen({onBack,isEmployee=false,currentUserId=null,ownerFilterU
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>فهرست مصارف</Text><Chip compact>{filteredExpenses.length} از {rows.length} مورد</Chip></View>
    <Searchbar placeholder="جستجو: نوع مصرف، مبلغ، ارز یا تاریخ" value={expenseQuery} onChangeText={setExpenseQuery} style={styles.search} inputStyle={styles.searchInput}/>
    <View style={[styles.currencyChoices,{marginTop:10,marginBottom:8}]}>{['ALL','AFN','USD','PKR','IRR','SAR','TRY'].map(c=><Chip key={c} selected={expenseCurrency===c} onPress={()=>setExpenseCurrency(c)}>{c==='ALL'?'همه ارزها':c}</Chip>)}</View>
-   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><View style={{alignItems:'flex-end'}}><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {x.currency_code}</Text><View style={{flexDirection:'row-reverse',gap:4,marginTop:6}}>{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact onPress={()=>startEdit(x)}>ویرایش</Button>}{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact textColor="#D9534F" onPress={()=>deleteExpense(x)}>حذف</Button>}</View></View></Card.Content></Card>)}
+   {filteredExpenses.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>{rows.length===0?'هنوز مصرفی ثبت نشده است.':'مصرفی با این فیلتر پیدا نشد.'}</Text></Surface>:filteredExpenses.map(x=><Card key={x.id} style={styles.entryCard} onPress={()=>startEdit(x)}><Card.Content style={styles.entryRow}><View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.note||'بدون یادداشت'}{isEmployee?' • '+(x.owner_user_id===currentUserId?'مصرف شما':'مصرف مرکز'):''}</Text></View><View style={{alignItems:'flex-end'}}><Text style={{fontWeight:'700',color:'#FF9B9B'}}>{money(x.amount)} {currencyFa(x.currency_code)}</Text><View style={{flexDirection:'row-reverse',gap:4,marginTop:6}}>{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact onPress={()=>startEdit(x)}>ویرایش</Button>}{(!isEmployee||x.owner_user_id===currentUserId)&&<Button compact textColor="#D9534F" onPress={()=>deleteExpense(x)}>حذف</Button>}</View></View></Card.Content></Card>)}
   </ScrollView>
   {(!isEmployee||expenseScope==='mine')&&<FAB icon="plus" label="ثبت مصرف" style={styles.fab} color="#fff" onPress={()=>{resetForm();setOpen(true);}}/>}
   <Portal><Dialog visible={open} onDismiss={()=>!saving&&setOpen(false)} style={styles.dialog}><Dialog.Title style={styles.dialogTitle}>{editingId!==null?'ویرایش مصرف':'ثبت مصرف جدید'}</Dialog.Title><Dialog.Content>
@@ -4929,8 +5545,8 @@ type ExchangeProfitRow = { currency_code:string; counter_currency_code:string; p
 function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBrokerId=null,showManagerData=true}:{onBack:()=>void;isEmployee?:boolean;currentUserId?:string|null;assignedBrokerId?:number|null;showManagerData?:boolean}) {
  const syncNow=useContext(CloudSyncContext);
  const db=useSQLiteContext();
- const [startDate,setStartDate]=useState(today().slice(0,7)+'-01');
- const [endDate,setEndDate]=useState(today());
+ const [startDate,setStartDate]=useState('');
+ const [endDate,setEndDate]=useState('');
  const [items,setItems]=useState<ReportItem[]>([]);
  const [profits,setProfits]=useState<ProfitRow[]>([]);
  const [brokerFeeRows,setBrokerFeeRows]=useState<{broker_id:number;broker_name:string;currency_code:string;income:number}[]>([]);
@@ -4947,11 +5563,11 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    // Reports must remain read-only; ledger backfills belong in sync/migration flows, not screen rendering.
    const validReportDate=(value:string)=>!value||isValidLocalDate(value);const start=startDate.trim(),end=endDate.trim();if(!validReportDate(start)||!validReportDate(end)||(start&&end&&start>end))throw new Error('بازهٔ گزارش نامعتبر است؛ تاریخ‌ها را به شکل YYYY-MM-DD و با ترتیب درست وارد کنید.');const from=start||'0000-01-01';const to=end||'9999-12-31';
    setItems(await db.getAllAsync<ReportItem>(`SELECT category,currency_code,amount,date,details FROM (
-    SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date>=? AND p.date<=? AND (?=0 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (?=1 AND p.customer_id IS NULL AND p.broker_id IS NULL))
-    UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN')||' • '||COALESCE(t.note,'') FROM exchange_transactions t WHERE t.date>=? AND t.date<=? AND (?=0 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?) OR (?=1 AND t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id)))
-    UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||CASE WHEN r.status='PAID' THEN 'پرداخت‌شده' WHEN r.status='PENDING' THEN 'در انتظار پرداخت' WHEN r.status='CANCELLED' THEN 'لغوشده' ELSE r.status END||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,'') FROM remittances r WHERE r.date>=? AND r.date<=? AND r.status!='CANCELLED' AND (?=0 OR r.created_by_user_id=? OR r.broker_id=? OR r.forwarded_broker_id=? OR (?=1 AND r.broker_id IS NULL AND COALESCE(r.forwarded_broker_id,0)=0 AND r.sender_party_type='CENTER'))
-    UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,'') FROM expenses WHERE date>=? AND date<=? AND (?=0 OR owner_user_id=? OR (?=1 AND owner_user_id IS NULL))
-   ) ORDER BY date DESC`,from,to,isEmployee?1:0,currentUserId||'',assignedBrokerId||0,showManagerData?1:0,from,to,isEmployee?1:0,currentUserId||'',assignedBrokerId||0,showManagerData?1:0,from,to,isEmployee?1:0,currentUserId||'',assignedBrokerId||0,assignedBrokerId||0,showManagerData?1:0,from,to,isEmployee?1:0,currentUserId||'',showManagerData?1:0));
+    SELECT CASE WHEN p.type='RECEIVE' THEN 'دریافت' ELSE 'پرداخت' END category,p.currency_code,p.amount,p.date,COALESCE(c.name,b.name,'حساب عمومی')||' • '||COALESCE(p.note,'') details,p.rowid sort_id FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN brokers b ON b.id=p.broker_id WHERE p.date>=? AND p.date<=? AND (?=0 OR p.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR p.broker_id=? OR (?=1 AND p.customer_id IS NULL AND p.broker_id IS NULL))
+    UNION ALL SELECT CASE WHEN t.direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,t.currency_code,t.foreign_amount,t.date,t.currency_code||' • نرخ '||t.exchange_rate||' • مجموع '||t.afn_amount||' '||COALESCE(t.counter_currency_code,'AFN')||' • '||COALESCE(t.note,''),t.rowid FROM exchange_transactions t WHERE t.date>=? AND t.date<=? AND (?=0 OR t.customer_id IN (SELECT id FROM customers WHERE owner_user_id=?) OR EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id AND bl.broker_id=?) OR (?=1 AND t.customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=t.id)))
+    UNION ALL SELECT CASE WHEN r.direction='INCOMING' THEN 'حواله دریافتی' ELSE 'حواله ارسالی' END,r.currency_code,r.amount,r.date,r.tracking_number||' • '||r.sender_name||' ← '||r.receiver_name||' • وضعیت '||CASE WHEN r.status='PAID' THEN 'پرداخت‌شده' WHEN r.status='PENDING' THEN 'در انتظار پرداخت' WHEN r.status='CANCELLED' THEN 'لغوشده' ELSE r.status END||' • کارمزد '||r.fee||' '||r.fee_currency_code||' • '||COALESCE(r.note,''),r.rowid FROM remittances r WHERE r.date>=? AND r.date<=? AND r.status!='CANCELLED' AND (?=0 OR r.created_by_user_id=? OR r.broker_id=? OR r.forwarded_broker_id=? OR (?=1 AND r.broker_id IS NULL AND COALESCE(r.forwarded_broker_id,0)=0 AND r.sender_party_type='CENTER'))
+    UNION ALL SELECT 'مصرف: '||category,currency_code,amount,date,COALESCE(note,''),rowid FROM expenses WHERE date>=? AND date<=? AND (?=0 OR owner_user_id=? OR (?=1 AND owner_user_id IS NULL))
+   ) ORDER BY date DESC,sort_id DESC`,from,to,isEmployee?1:0,currentUserId||'',assignedBrokerId||0,showManagerData?1:0,from,to,isEmployee?1:0,currentUserId||'',assignedBrokerId||0,showManagerData?1:0,from,to,isEmployee?1:0,currentUserId||'',assignedBrokerId||0,assignedBrokerId||0,showManagerData?1:0,from,to,isEmployee?1:0,currentUserId||'',showManagerData?1:0));
    setProfits(await db.getAllAsync<ProfitRow>(`SELECT currency_code,SUM(income) income,SUM(expense) expense,SUM(income)-SUM(expense) net FROM (
     SELECT fee_currency_code currency_code,fee income,0 expense FROM remittances WHERE date>=? AND date<=? AND status='PAID' AND fee>0 AND (?=0 OR created_by_user_id=? OR broker_id=? OR forwarded_broker_id=? OR (?=1 AND broker_id IS NULL AND COALESCE(forwarded_broker_id,0)=0 AND sender_party_type='CENTER'))
     UNION ALL SELECT currency_code,0 income,amount expense FROM expenses WHERE date>=? AND date<=? AND (?=0 OR owner_user_id=? OR (?=1 AND owner_user_id IS NULL))
@@ -4974,7 +5590,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  return <View style={styles.screen}>
   <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="گزارش‌های مالی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
-   <View style={{alignItems:'flex-start',marginBottom:8}}><ExportMenu title="گزارش مالی" fileBase="گزارش-مالی" rows={ [['تاریخ','بخش','ارز','مبلغ'],...items.slice().reverse().map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)])] }/></View>
+   <View style={{alignItems:'flex-start',marginBottom:8}}><ExportMenu title="گزارش مالی" fileBase="گزارش-مالی" rows={ [['تاریخ','بخش','ارز','مبلغ'],...items.map(x=>[dateBoth(x.date),x.category,x.currency_code,String(x.amount)])] }/></View>
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بازهٔ گزارش مالی</Text>
     <TextInput mode="outlined" label="از تاریخ (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} keyboardType="numbers-and-punctuation" style={[styles.formInput,{marginTop:12}]}/>
@@ -5017,7 +5633,7 @@ function ReportsScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>۶. جزئیات تمام گردش‌های مالی</Text><Chip compact>{items.length} مورد</Chip></View>
    {items.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>گردشی برای نمایش وجود ندارد.</Text></Surface>:items.map((x,i)=><Card key={i} style={styles.entryCard} onPress={()=>setSelectedReport(x)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.category}</Text><Text style={styles.customerMeta}>{dateBoth(x.date)}</Text></View>
-    <Text style={{fontWeight:'700',color:colors.secondary}}>{money(x.amount)} {x.currency_code}</Text>
+    <Text style={{fontWeight:'700',color:colors.secondary}}>{money(x.amount)} {currencyFa(x.currency_code)}</Text>
    </Card.Content></Card>)}
   </ScrollView>
   <Portal><Dialog visible={selectedReport!==null} onDismiss={()=>setSelectedReport(null)} style={styles.dialog}>
@@ -5058,6 +5674,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  const [brokerRowsExpanded,setBrokerRowsExpanded]=useState(false);
  const [selectedBalance,setSelectedBalance]=useState<{name:string;currency_code:string;balance:number}|null>(null);
  const [balanceDetails,setBalanceDetails]=useState<{date:string;description:string|null;amount:number;currency_code:string}[]>([]);
+ const [balanceDetailsError,setBalanceDetailsError]=useState('');
  const [transferOpen,setTransferOpen]=useState(false);
  const [transferKind,setTransferKind]=useState<'customer'|'broker'>('customer');
  const [transferParties,setTransferParties]=useState<{id:number;name:string}[]>([]);
@@ -5096,7 +5713,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    const {data,error}=await supabase.rpc('get_center_cash_balance');if(error)throw error;
    const item=Array.isArray(data)?data.find((x:any)=>x.currency_code===closingCurrency):null;
    if(!item)throw new Error('موجودی فعلی این ارز از صفحه بیلانس دریافت نشد.');
-   return Number(item.amount)||0;
+   const adjustments=await supabase.from('daily_cash_closings').select('difference').eq('scope_type','center').is('broker_uuid',null).eq('currency_code',closingCurrency).lt('close_date',closingDate);
+   if(adjustments.error)throw adjustments.error;
+   return (Number(item.amount)||0)+(adjustments.data||[]).reduce((sum:any,x:any)=>sum+(Number(x.difference)||0),0);
   }
   const openingQuery=supabase.from('daily_cash_openings').select('opening_balance').eq('scope_type','broker').eq('currency_code',closingCurrency);
   const link=await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=?',brokerId);
@@ -5105,22 +5724,44 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   openingBase=Number(openingResult.data?.opening_balance||0);
   const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE(SUM(amount),0) amount FROM (
    SELECT bl.amount FROM broker_ledger bl WHERE bl.broker_id=? AND bl.currency_code=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
-   UNION ALL SELECT amount FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
-   UNION ALL SELECT amount FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
+   UNION ALL SELECT CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END amount FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND l.currency_code=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
+   UNION ALL SELECT CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END amount FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=? AND l.currency_code=?
    UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END amount FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
   ) AS balance_rows`,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency,brokerId,closingCurrency);
-  return openingBase+Number(row?.amount||0);
- },[db,closingCurrency]);
+  const adjustments=await supabase.from('daily_cash_closings').select('difference').eq('scope_type','broker').eq('broker_uuid',link.broker_uuid).eq('currency_code',closingCurrency).lt('close_date',closingDate);
+  if(adjustments.error)throw adjustments.error;
+  return openingBase+Number(row?.amount||0)+(adjustments.data||[]).reduce((sum:any,x:any)=>sum+(Number(x.difference)||0),0);
+ },[db,closingCurrency,closingDate]);
 
  const load=useCallback(async()=>{
   setLoading(true);
   try {
-   let cashRows:BalanceLine[]=[];
+   let cashRows:BalanceLine[]=[];let usedLocalBalance=false;
    if(supabase){
-    const {data:pendingData,error:pendingError}=await supabase.rpc('get_pending_balance_remittances');
+    try{
+    const {data:pendingData,error:pendingError}=await Promise.race([supabase.rpc('get_pending_balance_remittances'),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('سرور در دسترس نیست؛ حواله‌های آنلاین فعلاً بارگذاری نشد.')),5000))]);
     if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
     else {const rows=Array.isArray(pendingData)?pendingData:[];let ownRows=rows;if(isEmployee){const linked=assignedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1',assignedBrokerId,assignedBrokerId):null;const brokerUuid=linked?.broker_uuid||null;ownRows=ownRows.filter((item:any)=>(brokerUuid&&String(item.forwarded_broker_uuid||item.broker_uuid||'')===String(brokerUuid))||Number(item.forwarded_broker_id||item.broker_id||0)===(assignedBrokerId||-1));}setPendingRemittances(ownRows);setPendingRemittancesError('');}
-    const {data:centerBalanceData,error:centerBalanceError}=await supabase.rpc('get_center_cash_balance');
+    // Keep a read-only local snapshot of center opening balances and daily closing adjustments
+    // so the manager cash calculation remains consistent when the RPC is unavailable.
+    if(!isEmployee){
+     try{
+      const [openingSnapshot,closingSnapshot]=await Promise.all([
+       supabase.from('daily_cash_openings').select('id,scope_type,broker_uuid,currency_code,opening_balance').eq('scope_type','center').is('broker_uuid',null),
+       supabase.from('daily_cash_closings').select('id,scope_type,broker_uuid,currency_code,close_date,difference').eq('scope_type','center').is('broker_uuid',null)
+      ]);
+      if(openingSnapshot.error)throw openingSnapshot.error;
+      if(closingSnapshot.error)throw closingSnapshot.error;
+      await db.withTransactionAsync(async()=>{
+       await db.runAsync("DELETE FROM daily_cash_openings_cache WHERE scope_type='center' AND broker_uuid IS NULL");
+       await db.runAsync("DELETE FROM daily_cash_closings_cache WHERE scope_type='center' AND broker_uuid IS NULL");
+       for(const item of openingSnapshot.data||[])await db.runAsync('INSERT OR REPLACE INTO daily_cash_openings_cache(remote_id,scope_type,broker_uuid,currency_code,opening_balance) VALUES(?,?,?,?,?)',String(item.id),'center',null,String(item.currency_code),Number(item.opening_balance)||0);
+       for(const item of closingSnapshot.data||[])await db.runAsync('INSERT OR REPLACE INTO daily_cash_closings_cache(remote_id,scope_type,broker_uuid,currency_code,close_date,difference) VALUES(?,?,?,?,?,?)',String(item.id),'center',null,String(item.currency_code),String(item.close_date),Number(item.difference)||0);
+      });
+     }catch(cacheError){console.warn('Could not refresh local center cash adjustment cache',cacheError);}
+    }
+    const centerBalanceRpc=isEmployee?'get_center_cash_balance_for_employee':'get_center_cash_balance';
+    const {data:centerBalanceData,error:centerBalanceError}=await Promise.race([supabase.rpc(centerBalanceRpc),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('پاسخ سرور در دسترس نیست؛ محاسبه محلی اجرا می‌شود.')),5000))]);
     if(centerBalanceError)throw new Error('دریافت بیلانس مرکزی از سرور ناموفق بود: '+centerBalanceError.message);
     if(!Array.isArray(centerBalanceData)||centerBalanceData.length!==currencies.length)throw new Error('پاسخ بیلانس مرکزی سرور کامل نیست؛ لطفاً اتصال را بررسی کنید.');
     cashRows=currencies.map(code=>{
@@ -5128,20 +5769,48 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      if(!remote)throw new Error('بیلانس '+code+' از سرور دریافت نشد.');
      return {currency_code:code,amount:Number(remote.amount)||0};
     });
+
+    }catch(onlineBalanceError){
+     usedLocalBalance=true;
+     console.warn('Balance server unavailable; using local SQLite balances',onlineBalanceError);
+
+    const localPending=await db.getAllAsync<PendingBalanceRemittance>(`SELECT id remittance_id,tracking_number,date,direction,CASE WHEN amount>0 THEN amount ELSE payment_amount END amount,CASE WHEN amount>0 THEN currency_code ELSE payment_currency_code END currency_code,sender_name,receiver_name,payer_party_name,payer_party_type,NULL forwarded_broker_uuid,broker_id,COALESCE(forwarded_broker_id,0) forwarded_broker_id FROM remittances WHERE status='PENDING' ORDER BY date DESC,id DESC`);
+    const ownPending=localPending.filter((item:any)=>isEmployee?(String(item.payer_party_type||'').toUpperCase()==='BROKER'&&(Number(item.broker_id||0)===(assignedBrokerId||-1)||Number(item.forwarded_broker_id||0)===(assignedBrokerId||-1))):String(item.payer_party_type||'').toUpperCase()==='CENTER');
+    setPendingRemittances(ownPending);setPendingRemittancesError('');
+    for(const code of currencies){
+     const row=await db.getFirstAsync<BalanceLine>(`SELECT
+      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND NOT (COALESCE(broker_id,0)>0 AND COALESCE(note,'') LIKE 'گردش نقدی مشتری %')),0)
+      + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.currency_code=exchange_transactions.currency_code AND p.type=CASE WHEN exchange_transactions.direction='BUY' THEN 'RECEIVE' ELSE 'PAY' END AND ABS(COALESCE(p.amount,0)-COALESCE(exchange_transactions.foreign_amount,0))<0.000001 AND date(p.date) BETWEEN date(exchange_transactions.date,'-1 day') AND date(exchange_transactions.date,'+1 day') AND ((exchange_transactions.customer_id IS NOT NULL AND p.customer_id=exchange_transactions.customer_id) OR (exchange_transactions.customer_id IS NULL AND EXISTS (SELECT 1 FROM broker_exchange_ledger bel JOIN broker_payment_ledger bpl ON bpl.broker_id=bel.broker_id JOIN payments bp ON bp.id=bpl.payment_id WHERE bel.exchange_transaction_id=exchange_transactions.id AND bp.id=p.id))))),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=? AND COALESCE(broker_id,0)<=0) OR (amount<=0 AND payment_currency_code=?))),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances r WHERE status='PAID' AND payment_currency_code=? AND NOT EXISTS (SELECT 1 FROM broker_ledger bl WHERE bl.remittance_id=r.id AND COALESCE(bl.description,'') LIKE 'حواله ارسالی به صراف%')),0)
+      + COALESCE((SELECT SUM(opening_balance) FROM daily_cash_openings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=?),0)
+      + COALESCE((SELECT SUM(difference) FROM daily_cash_closings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=? AND close_date<=date('now','localtime')),0)
+      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND COALESCE(owner_user_id,'')='' AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code,code,code);
+     cashRows.push({currency_code:code,amount:row?.amount||0});
+    }
+ 
+    }
    }else{
     const localPending=await db.getAllAsync<PendingBalanceRemittance>(`SELECT id remittance_id,tracking_number,date,direction,CASE WHEN amount>0 THEN amount ELSE payment_amount END amount,CASE WHEN amount>0 THEN currency_code ELSE payment_currency_code END currency_code,sender_name,receiver_name,payer_party_name,payer_party_type,NULL forwarded_broker_uuid,broker_id,COALESCE(forwarded_broker_id,0) forwarded_broker_id FROM remittances WHERE status='PENDING' ORDER BY date DESC,id DESC`);
     const ownPending=localPending.filter((item:any)=>isEmployee?(String(item.payer_party_type||'').toUpperCase()==='BROKER'&&(Number(item.broker_id||0)===(assignedBrokerId||-1)||Number(item.forwarded_broker_id||0)===(assignedBrokerId||-1))):String(item.payer_party_type||'').toUpperCase()==='CENTER');
     setPendingRemittances(ownPending);setPendingRemittancesError('');
     for(const code of currencies){
      const row=await db.getFirstAsync<BalanceLine>(`SELECT
-      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND COALESCE(broker_id,0)<=0),0)
-      + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL))),0)
-      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=?) OR (amount<=0 AND payment_currency_code=?))),0)
-      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances WHERE status!='CANCELLED' AND payment_currency_code=?),0)
-      + COALESCE((SELECT SUM(fee) FROM remittances WHERE fee_currency_code=? AND status='PAID'),0)
-      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND owner_user_id IS NULL AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code,code);
+      COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND NOT (COALESCE(broker_id,0)>0 AND COALESCE(note,'') LIKE 'گردش نقدی مشتری %')),0)
+      + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.currency_code=exchange_transactions.currency_code AND p.type=CASE WHEN exchange_transactions.direction='BUY' THEN 'RECEIVE' ELSE 'PAY' END AND ABS(COALESCE(p.amount,0)-COALESCE(exchange_transactions.foreign_amount,0))<0.000001 AND date(p.date) BETWEEN date(exchange_transactions.date,'-1 day') AND date(exchange_transactions.date,'+1 day') AND ((exchange_transactions.customer_id IS NOT NULL AND p.customer_id=exchange_transactions.customer_id) OR (exchange_transactions.customer_id IS NULL AND EXISTS (SELECT 1 FROM broker_exchange_ledger bel JOIN broker_payment_ledger bpl ON bpl.broker_id=bel.broker_id JOIN payments bp ON bp.id=bpl.payment_id WHERE bel.exchange_transaction_id=exchange_transactions.id AND bp.id=p.id))))),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=? AND COALESCE(broker_id,0)<=0) OR (amount<=0 AND payment_currency_code=?))),0)
+      + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances r WHERE status='PAID' AND payment_currency_code=? AND NOT EXISTS (SELECT 1 FROM broker_ledger bl WHERE bl.remittance_id=r.id AND COALESCE(bl.description,'') LIKE 'حواله ارسالی به صراف%')),0)
+      + COALESCE((SELECT SUM(opening_balance) FROM daily_cash_openings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=?),0)
+      + COALESCE((SELECT SUM(difference) FROM daily_cash_closings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=? AND close_date<=date('now','localtime')),0)
+      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND COALESCE(owner_user_id,'')='' AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code,code,code);
      cashRows.push({currency_code:code,amount:row?.amount||0});
     }
+ 
+   }
+   if(supabase&&!isEmployee&&!usedLocalBalance){
+    const adjustmentRows=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','center').is('broker_uuid',null).lte('close_date',today());
+    if(adjustmentRows.error)throw adjustmentRows.error;
+    for(const row of adjustmentRows.data||[]){const target=cashRows.find(x=>x.currency_code===row.currency_code);if(target)target.amount+=Number(row.difference)||0;}
    }
    setCash(cashRows);
    if(isEmployee){
@@ -5151,7 +5820,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      if(!supabase)throw new Error('اتصال سرور برای دریافت بیلانس صراف در دسترس نیست.');
      const linked=await db.getFirstAsync<{broker_uuid:string}>(`SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1`,assignedBrokerId,assignedBrokerId);
      if(!linked?.broker_uuid)throw new Error('شناسه مرکزی صراف این کارمند در گوشی وصل نیست؛ ابتدا همگام‌سازی سرور را اجرا کنید.');
-     const {data:brokerBalanceData,error:brokerBalanceError}=await supabase.rpc('get_broker_physical_cash_balances');
+     const {data:brokerBalanceData,error:brokerBalanceError}=await Promise.race([supabase.rpc('get_broker_physical_cash_balances'),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('سرور در دسترس نیست؛ بیلانس محلی نمایش داده می‌شود.')),5000))]);
      if(brokerBalanceError)throw new Error('دریافت بیلانس نقد از سرور ناموفق بود: '+brokerBalanceError.message);
      if(!Array.isArray(brokerBalanceData))throw new Error('پاسخ بیلانس نقد از سرور معتبر نیست.');
      const brokerRows=brokerBalanceData.filter((item:any)=>String(item.broker_uuid)===String(linked.broker_uuid));
@@ -5159,12 +5828,26 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       const remote=brokerRows.find((item:any)=>item.currency_code===code);
       return {currency_code:code,amount:remote?Number(remote.amount)||0:0};
      });
+     const personalAdjustments=await supabase.from('daily_cash_closings').select('currency_code,difference').eq('scope_type','broker').eq('broker_uuid',linked.broker_uuid).lte('close_date',today());
+     if(personalAdjustments.error)throw personalAdjustments.error;
+     for(const adjustment of personalAdjustments.data||[]){const target=personalRows.find(x=>x.currency_code===adjustment.currency_code);if(target)target.amount+=Number(adjustment.difference)||0;}
      setPersonalCash(personalRows);
      const brokerExpenseTotals=await db.getAllAsync<BalanceLine>('SELECT currency_code,SUM(amount) amount FROM expenses WHERE broker_uuid=? OR (owner_user_id=? AND broker_uuid IS NULL) GROUP BY currency_code ORDER BY currency_code',linked.broker_uuid,currentUserId||'');
      setBrokerExpenseRows(brokerExpenseTotals);
     }catch(e){
-     setPersonalCash([]);
-     setPersonalCashError(e instanceof Error?e.message:'دریافت بیلانس صراف ناموفق بود.');
+     try{
+      const localRows=await db.getAllAsync<BalanceLine>(`SELECT currency_code,SUM(amount) amount FROM (
+       SELECT bl.currency_code,CASE WHEN r.direction='OUTGOING' AND r.payer_party_type='BROKER' AND bl.description NOT LIKE 'کارمزد صراف حواله%' THEN COALESCE(NULLIF(r.payment_amount,0),bl.amount) ELSE bl.amount END amount FROM broker_ledger bl LEFT JOIN remittances r ON r.id=bl.remittance_id WHERE bl.broker_id=? AND bl.description NOT LIKE 'حواله پاس‌شده به صراف%' AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
+       UNION ALL SELECT l.currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
+       UNION ALL SELECT l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=?
+       UNION ALL SELECT p.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(p.amount) ELSE -ABS(p.amount) END FROM payments p WHERE p.broker_id=? AND NOT EXISTS(SELECT 1 FROM broker_payment_ledger l WHERE l.payment_id=p.id AND l.broker_id=p.broker_id)
+      ) GROUP BY currency_code`,assignedBrokerId,assignedBrokerId,assignedBrokerId,assignedBrokerId);
+      setPersonalCash(localRows.map(row=>({currency_code:row.currency_code,amount:Number(row.amount)||0})));
+      setPersonalCashError('نمایش از اطلاعات ذخیره‌شدهٔ گوشی؛ ممکن است آخرین تغییرات سرور هنوز همگام نشده باشد.');
+     }catch(localError){
+      setPersonalCash([]);
+      setPersonalCashError(localError instanceof Error?localError.message:'بیلانس محلی صراف در دسترس نیست.');
+     }
     }
     setCenterCash(showManagerData?cashRows:[]);
    }else{
@@ -5174,18 +5857,26 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    setCustomerRows(await db.getAllAsync<PartyBalance>(`SELECT c.id,c.name,x.currency_code,SUM(x.amount) balance FROM customers c JOIN (
     SELECT customer_id,currency_code,amount FROM customer_ledger
     UNION ALL SELECT customer_id,currency_code,amount FROM customer_manual_ledger
-    UNION ALL SELECT customer_id,currency_code,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
     UNION ALL SELECT customer_id,COALESCE(counter_currency_code,'AFN') currency_code,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END FROM exchange_transactions WHERE customer_id IS NOT NULL
-    UNION ALL SELECT customer_id,currency_code,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END FROM payments WHERE customer_id IS NOT NULL
+    UNION ALL SELECT p.customer_id,p.currency_code,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END FROM payments p WHERE p.customer_id IS NOT NULL AND NOT (p.type='RECEIVE' AND EXISTS (SELECT 1 FROM exchange_transactions t WHERE t.customer_id=p.customer_id AND t.direction='BUY' AND t.currency_code=p.currency_code AND ABS(t.foreign_amount-p.amount)<0.000001 AND date(t.date) BETWEEN date(p.date,'-1 day') AND date(p.date,'+1 day')))
     UNION ALL SELECT CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status<>'CANCELLED' AND ((r.direction='OUTGOING' AND r.sender_customer_id>0) OR (r.direction='INCOMING' AND r.receiver_customer_id>0)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=CASE WHEN r.direction='OUTGOING' THEN r.sender_customer_id ELSE r.receiver_customer_id END AND l.description LIKE 'مبلغ حواله%')
     UNION ALL SELECT r.sender_customer_id,r.fee_currency_code,-r.fee FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id>0 AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
    ) x ON x.customer_id=c.id WHERE (?=0 OR (?=1 AND c.owner_user_id IS NULL) OR c.owner_user_id=?) GROUP BY c.id,c.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY c.name,x.currency_code`,isEmployee?1:0,isEmployee&&showManagerData?1:0,currentUserId||''));
-   setBrokerRows(await db.getAllAsync<PartyBalance>(`SELECT b.id,b.name,x.currency_code,SUM(x.amount) balance FROM brokers b JOIN (
+   setBrokerRows(await db.getAllAsync<PartyBalance>(`WITH broker_name_sources AS (SELECT id,name FROM brokers UNION ALL SELECT COALESCE(d.local_broker_id,c.local_broker_id) id,d.name FROM broker_directory_cache d LEFT JOIN canonical_broker_links c ON c.broker_uuid=d.broker_uuid WHERE COALESCE(d.local_broker_id,c.local_broker_id) IS NOT NULL UNION ALL SELECT broker_id id,NULL name FROM broker_ledger WHERE broker_id>0 UNION ALL SELECT broker_id id,NULL name FROM broker_exchange_ledger WHERE broker_id>0 UNION ALL SELECT broker_id id,NULL name FROM broker_payment_ledger WHERE broker_id>0 UNION ALL SELECT COALESCE(NULLIF(forwarded_broker_id,0),broker_id) id,NULL name FROM remittances WHERE status='PAID' AND COALESCE(NULLIF(forwarded_broker_id,0),broker_id)>0), broker_names AS (SELECT id,COALESCE(MAX(NULLIF(name,'')),'صراف '||id) name FROM broker_name_sources WHERE id IS NOT NULL GROUP BY id) SELECT b.id,b.name,x.currency_code,SUM(x.amount) balance FROM broker_names b JOIN (
     SELECT broker_id,currency_code,amount FROM broker_ledger bl WHERE NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
-    UNION ALL SELECT broker_id,currency_code,amount FROM broker_exchange_ledger
-    UNION ALL SELECT broker_id,currency_code,amount FROM broker_payment_ledger
-    UNION ALL SELECT r.broker_id,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND r.broker_id>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
+    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN t.id IS NULL THEN l.amount WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') AND t.direction='BUY' THEN ABS(t.afn_amount) WHEN l.currency_code=COALESCE(t.counter_currency_code,'AFN') THEN -ABS(t.afn_amount) ELSE 0 END FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id
+    UNION ALL SELECT l.broker_id,l.currency_code,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id
+    UNION ALL SELECT COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id),CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END,CASE WHEN r.direction='OUTGOING' THEN CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END FROM remittances r WHERE r.status='PAID' AND COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id)>0 AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=COALESCE(NULLIF(r.forwarded_broker_id,0),r.broker_id) AND l.description NOT LIKE 'حواله پاس‌شده به صراف%' AND l.description NOT LIKE 'کارمزد صراف حواله پاس‌شده%')
    ) x ON x.broker_id=b.id WHERE (?=0 OR b.id=?) GROUP BY b.id,b.name,x.currency_code HAVING ABS(SUM(x.amount))>0.000001 ORDER BY b.name,x.currency_code`,isEmployee?1:0,assignedBrokerId||0));
+   if(supabase&&!usedLocalBalance){
+    const [adjustments,links]=await Promise.all([
+     supabase.from('daily_cash_closings').select('broker_uuid,currency_code,difference').eq('scope_type','broker').lte('close_date',today()),
+     db.getAllAsync<{local_broker_id:number;broker_uuid:string}>('SELECT local_broker_id,broker_uuid FROM canonical_broker_links UNION SELECT local_broker_id,broker_uuid FROM broker_directory_cache WHERE local_broker_id IS NOT NULL')
+    ]);
+    if(adjustments.error)throw adjustments.error;
+    const brokerNames=await db.getAllAsync<{id:number;name:string}>(`SELECT id,name FROM brokers UNION SELECT local_broker_id id,name FROM broker_directory_cache WHERE local_broker_id IS NOT NULL`);
+    setBrokerRows(prev=>{const next=prev.map(row=>({...row}));for(const adjustment of adjustments.data||[]){const link=links.find(x=>String(x.broker_uuid)===String(adjustment.broker_uuid));if(!link)continue;const brokerId=Number(link.local_broker_id);const row=next.find(x=>x.id===brokerId&&x.currency_code===adjustment.currency_code);if(row)row.balance+=Number(adjustment.difference)||0;else next.push({id:brokerId,name:brokerNames.find(x=>x.id===brokerId)?.name||'صراف',currency_code:String(adjustment.currency_code),balance:Number(adjustment.difference)||0});}return next;});
+   }
   } finally {setLoading(false);}
  },[db,isEmployee,currentUserId,assignedBrokerId,showManagerData]);
  useEffect(()=>{load();const refresh=setInterval(()=>{if(AppState.currentState==='active')load();},10000);return()=>clearInterval(refresh);},[load]);
@@ -5218,24 +5909,88 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
   }catch(e){Alert.alert('خطا','انتقال ثبت نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));}
   finally{setTransferSaving(false);}
  };
- const openBalanceDetail=async(kind:'customer'|'broker',id:number,currency:string,name:string,balance:number)=>{
-  setSelectedBalance({name,currency_code:currency,balance});
+ const shareSelectedBalance=async(format:'text'|'pdf'|'excel')=>{
+  if(!selectedBalance)return;
+  const title='گزارش بیلانس '+selectedBalance.name;
+  const rows=[['تاریخ','شرح','مبلغ','ارز'],...balanceDetails.map(item=>[item.date,item.description||'گردش حساب',String(item.amount),item.currency_code]),['','','مانده: '+selectedBalance.balance,selectedBalance.currency_code]];
+  const fileBase='balance-'+safeExportName(selectedBalance.name)+'-'+selectedBalance.currency_code;
+  try{
+   if(format==='text'){
+    const lines=[title,'مانده: '+money(selectedBalance.balance)+' '+currencyFa(selectedBalance.currency_code),'','گردش حساب:',...balanceDetails.map(item=>dateBoth(item.date)+' | '+(item.description||'گردش حساب')+' | '+money(item.amount)+' '+currencyFa(item.currency_code))];
+    await Share.share({title,message:lines.join('\n')});
+   }else if(format==='pdf'){
+    await exportPdf(title,rows,fileBase);
+   }else{
+    await exportExcel(title,rows,fileBase);
+   }
+  }catch(error:any){Alert.alert('خطا در آماده‌سازی گزارش',error?.message||'گزارش آماده نشد.');}
+ };
+ const shareAllBalances=async(format:'text'|'pdf'|'excel')=>{
+  const title='گزارش کامل بیلانس';
+  const rows:string[][]=[['نوع حساب','نام حساب','ارز','وضعیت','مانده']];
+  const lines:string[]=[title,''];
+  for(const code of currencies){
+   const value=total(cash,code);
+   const status=value<0?'کسری نقدینه':value>0?'موجودی نقد':'صفر';
+   rows.push(['نقدینه مدیر','مرکز',code,status,String(value)]);
+   lines.push('نقدینه مدیر • '+currencyFa(code)+': '+money(value)+' ('+status+')');
+  }
+  for(const item of customerRows){
+   const status=item.balance>0?'بدهی ما':item.balance<0?'طلب ما':'تسویه';
+   rows.push(['مشتری',item.name,item.currency_code,status,String(item.balance)]);
+   lines.push('مشتری • '+item.name+' • '+currencyFa(item.currency_code)+': '+money(Math.abs(item.balance))+' ('+status+')');
+  }
+  for(const item of brokerRows){
+   const status=item.balance>0?'بدهی ما':item.balance<0?'طلب ما':'تسویه';
+   rows.push(['صراف',item.name,item.currency_code,status,String(item.balance)]);
+   lines.push('صراف • '+item.name+' • '+currencyFa(item.currency_code)+': '+money(Math.abs(item.balance))+' ('+status+')');
+  }
+  try{
+   if(format==='text'){
+    await Share.share({title,message:lines.join('\n')});
+   }else if(format==='pdf'){
+    await exportPdf(title,rows,'all-balances');
+   }else{
+    await exportExcel(title,rows,'all-balances');
+   }
+  }catch(error:any){Alert.alert('خطا در آماده‌سازی گزارش',error?.message||'گزارش آماده نشد.');}
+ };
+ const openBalanceDetail=async(kind:'customer'|'broker'|'center',id:number,currency:string,name:string,balance:number)=>{
+  setSelectedBalance({name,currency_code:currency,balance});setBalanceDetails([]);setBalanceDetailsError('');
+  try{
   if(kind==='customer'){
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM customer_ledger WHERE customer_id=? AND currency_code=?
     UNION ALL SELECT date,description,amount,currency_code FROM customer_manual_ledger WHERE customer_id=? AND currency_code=?
-    UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'ارز فروخته‌شده' ELSE 'ارز خریداری‌شده' END,CASE WHEN direction='BUY' THEN -foreign_amount ELSE foreign_amount END,currency_code FROM exchange_transactions WHERE customer_id=? AND currency_code=?
-    UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'دریافت ارز مقابل' ELSE 'پرداخت ارز مقابل' END,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END,COALESCE(counter_currency_code,'AFN') FROM exchange_transactions WHERE customer_id=? AND COALESCE(counter_currency_code,'AFN')=?
-    UNION ALL SELECT date,CASE WHEN type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END,currency_code FROM payments WHERE customer_id=? AND currency_code=?
+    UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'دریافت مبلغ مقصد معامله' ELSE 'پرداخت مبلغ مقصد معامله' END,CASE WHEN direction='BUY' THEN afn_amount ELSE -afn_amount END,COALESCE(counter_currency_code,'AFN') FROM exchange_transactions WHERE customer_id=? AND COALESCE(counter_currency_code,'AFN')=?
+    UNION ALL SELECT p.date,CASE WHEN p.type='RECEIVE' THEN 'دریافت پول' ELSE 'پرداخت پول' END,CASE WHEN p.type='RECEIVE' THEN p.amount ELSE -p.amount END,p.currency_code FROM payments p WHERE p.customer_id=? AND p.currency_code=? AND NOT (p.type='RECEIVE' AND EXISTS (SELECT 1 FROM exchange_transactions t WHERE t.customer_id=p.customer_id AND t.direction='BUY' AND t.currency_code=p.currency_code AND ABS(t.foreign_amount-p.amount)<0.000001 AND date(t.date) BETWEEN date(p.date,'-1 day') AND date(p.date,'+1 day')))
     UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'مبلغ حواله ارسالی (قدیمی)' ELSE 'مبلغ حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END FROM remittances r WHERE r.status<>'CANCELLED' AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND ((r.direction='OUTGOING' AND r.sender_customer_id=?) OR (r.direction='INCOMING' AND r.receiver_customer_id=?)) AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=? AND l.description LIKE 'مبلغ حواله%')
     UNION ALL SELECT r.date,'کارمزد حواله ارسالی (قدیمی)',-r.fee,r.fee_currency_code FROM remittances r WHERE r.status<>'CANCELLED' AND r.direction='OUTGOING' AND r.sender_customer_id=? AND r.fee_currency_code=? AND r.fee>0 AND NOT EXISTS(SELECT 1 FROM customer_ledger l WHERE l.remittance_id=r.id AND l.customer_id=r.sender_customer_id AND l.description LIKE 'کارمزد%')
-    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
+    ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency,currency,id,id,id,id,currency));
+  }else if(kind==='center'){
+   let detailRows:{date:string;description:string|null;amount:number;currency_code:string}[]=[];
+   try{
+    if(!supabase)throw new Error('offline');
+    const result=await Promise.race([supabase.rpc('get_center_cash_balance_details',{p_currency_code:currency}),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('offline')),5000))]);
+    if(result.error)throw result.error;
+    detailRows=(Array.isArray(result.data)?result.data:[]).map((row:any)=>({date:String(row.date||''),description:String(row.description||''),amount:Number(row.amount)||0,currency_code:String(row.currency_code||currency)}));
+   }catch{
+    detailRows=await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`
+     SELECT date,CASE WHEN type='RECEIVE' THEN 'دریافت نقد' ELSE 'پرداخت نقد' END description,CASE WHEN type='RECEIVE' THEN amount ELSE -amount END amount,currency_code FROM payments WHERE currency_code=? AND NOT (COALESCE(broker_id,0)>0 AND COALESCE(note,'') LIKE 'گردش نقدی مشتری %')
+     UNION ALL SELECT date,CASE WHEN direction='BUY' THEN 'خرید ارز' ELSE 'فروش ارز' END,CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END,currency_code FROM exchange_transactions WHERE currency_code=? AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL))
+     UNION ALL SELECT date,CASE WHEN direction='OUTGOING' THEN 'حواله ارسالی' ELSE 'حواله دریافتی' END,CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -payment_amount END,CASE WHEN direction='OUTGOING' AND amount>0 THEN currency_code ELSE payment_currency_code END FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND ((amount>0 AND currency_code=?) OR payment_currency_code=?)
+     UNION ALL SELECT date,'کارمزد حواله',fee,fee_currency_code FROM remittances WHERE status='PAID' AND fee_currency_code=? AND fee>0
+     UNION ALL SELECT date,'مصارف',-amount,currency_code FROM expenses WHERE currency_code=? AND owner_user_id IS NULL AND broker_uuid IS NULL
+     ORDER BY date DESC`,currency,currency,currency,currency,currency,currency);
+   }
+   setBalanceDetails(detailRows);
   }else{
    setBalanceDetails(await db.getAllAsync<{date:string;description:string|null;amount:number;currency_code:string}>(`SELECT date,description,amount,currency_code FROM broker_ledger bl WHERE broker_id=? AND currency_code=? AND NOT EXISTS(SELECT 1 FROM remittances pr WHERE pr.id=bl.remittance_id AND pr.status IN ('PENDING','CANCELLED'))
-    UNION ALL SELECT date,description,amount,currency_code FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=?
-    UNION ALL SELECT date,description,amount,currency_code FROM broker_payment_ledger WHERE broker_id=? AND currency_code=?
+    UNION ALL SELECT l.date,l.description,CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END,l.currency_code FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND l.currency_code=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))
+    UNION ALL SELECT l.date,l.description,CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END,l.currency_code FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=? AND l.currency_code=?
     UNION ALL SELECT r.date,CASE WHEN r.direction='OUTGOING' THEN 'حواله ارسالی (قدیمی)' ELSE 'حواله دریافتی (قدیمی)' END,CASE WHEN r.direction='OUTGOING' THEN -CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END ELSE CASE WHEN r.amount>0 THEN r.amount ELSE r.payment_amount END END,CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END FROM remittances r WHERE r.status='PAID' AND r.broker_id=? AND (CASE WHEN r.amount>0 THEN r.currency_code ELSE r.payment_currency_code END)=? AND NOT EXISTS(SELECT 1 FROM broker_ledger l WHERE l.remittance_id=r.id AND l.broker_id=r.broker_id)
     ORDER BY date DESC`,id,currency,id,currency,id,currency,id,currency));
   }
+  }catch(e){setBalanceDetailsError(e instanceof Error?e.message:'دریافت جزئیات گردش ناموفق بود.');}
  };
  const loadClosing=useCallback(async()=>{
   if(!supabase)return;
@@ -5271,10 +6026,10 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
    let movement=0;
    if(scopeType==='broker'){
     const bid=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
-    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=? AND date=?),0)+COALESCE((SELECT SUM(amount) FROM broker_exchange_ledger WHERE broker_id=? AND currency_code=? AND date=?),0)+COALESCE((SELECT SUM(amount) FROM broker_payment_ledger WHERE broker_id=? AND currency_code=? AND date=?),0) amount`,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate);
+    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(amount) FROM broker_ledger WHERE broker_id=? AND currency_code=? AND date=?),0)+COALESCE((SELECT SUM(CASE WHEN t.id IS NULL THEN l.amount WHEN t.direction='BUY' THEN ABS(t.afn_amount) ELSE -ABS(t.afn_amount) END) FROM broker_exchange_ledger l LEFT JOIN exchange_transactions t ON t.id=l.exchange_transaction_id WHERE l.broker_id=? AND l.currency_code=? AND l.date=? AND (t.id IS NULL OR l.currency_code=COALESCE(t.counter_currency_code,'AFN'))),0)+COALESCE((SELECT SUM(CASE WHEN p.type='RECEIVE' THEN ABS(l.amount) ELSE -ABS(l.amount) END) FROM broker_payment_ledger l LEFT JOIN payments p ON p.id=l.payment_id WHERE l.broker_id=? AND l.currency_code=? AND l.date=?),0) amount`,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate,bid,closingCurrency,closingDate);
     movement=Number(row?.amount||0);
    }else{
-    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND date=?),0)+COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END+CASE WHEN COALESCE(counter_currency_code,'AFN')=? THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE date=? AND (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?)),0)+COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -CASE WHEN payment_amount>0 THEN payment_amount ELSE amount END END) FROM remittances WHERE date=? AND status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND (direction='OUTGOING' OR status='PAID')),0)+COALESCE((SELECT SUM(fee) FROM remittances WHERE date=? AND fee_currency_code=? AND status='PAID'),0)-COALESCE((SELECT SUM(amount) FROM expenses WHERE date=? AND currency_code=?),0) amount`,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingDate,closingCurrency,closingDate,closingCurrency);
+    const row=await db.getFirstAsync<{amount:number}>(`SELECT COALESCE((SELECT SUM(CASE WHEN type='RECEIVE' THEN amount ELSE -amount END) FROM payments WHERE currency_code=? AND date=? AND NOT (COALESCE(broker_id,0)>0 AND COALESCE(note,'') LIKE 'گردش نقدی مشتری %')),0)+COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END+CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE date=? AND (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?)),0)+COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE -CASE WHEN payment_amount>0 THEN payment_amount ELSE amount END END) FROM remittances WHERE date=? AND status!='CANCELLED' AND COALESCE(sender_customer_id,0)<=0 AND (direction='OUTGOING' OR status='PAID')),0)+COALESCE((SELECT SUM(fee) FROM remittances WHERE date=? AND fee_currency_code=? AND status='PAID'),0)-COALESCE((SELECT SUM(amount) FROM expenses WHERE date=? AND currency_code=?),0) amount`,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingCurrency,closingCurrency,closingDate,closingDate,closingCurrency,closingDate,closingCurrency);
     movement=Number(row?.amount||0);
    }
    const balanceBrokerId=isEmployee?(assignedBrokerId||closingBrokerId):closingBrokerId;
@@ -5326,27 +6081,28 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
  };
  const total=(list:BalanceLine[],code:string)=>list.find(x=>x.currency_code===code)?.amount||0;
  return <View style={styles.screen}>
-  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
+  <Appbar.Header style={styles.appbar}><Appbar.BackAction onPress={onBack} iconColor={colors.text}/><Appbar.Content title="بیلانس و موجودی" titleStyle={styles.appbarTitle}/><Appbar.Action icon="information-outline" accessibilityLabel="معلومات بیلانس" onPress={()=>Alert.alert("بیلانس و موجودی","این صفحه نقدینهٔ خالص مدیر و ماندهٔ حساب تمام مشتریان و صراف‌ها را به تفکیک ارز نشان می‌دهد. گزارش اشتراکی شامل هر سه بخش است.")} iconColor={colors.text}/><Appbar.Action icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} iconColor={colors.text}/></Appbar.Header>
   <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
    {isEmployee?<View style={{gap:12}}>
     {showManagerData&&<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مرکز</Text><Appbar.Action icon={centerExpanded?'chevron-up':'chevron-down'} onPress={()=>setCenterExpanded(v=>!v)} iconColor={colors.text}/></View>
-     {centerExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>موجودی کلی مرکز پس از جداکردن گردش‌های قابل انتساب به حساب شخصی شما.</Text>
-     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
+     {centerExpanded&&<><Text style={{color:colors.muted,textAlign:'right',marginTop:4}}>همان بیلانس مرکز که در برنامه مدیر نمایش داده می‌شود.</Text>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(centerCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
     </Surface>}
     <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس نقد</Text><DescriptionInfoButton title="بیلانس نقد" description="موجودی نقد ثبت‌شده را به تفکیک ارز نشان می‌دهد. حواله‌های پرداخت‌نشده در این محاسبه شامل نمی‌شوند."/></View><Appbar.Action icon={personalExpanded?'chevron-up':'chevron-down'} onPress={()=>setPersonalExpanded(v=>!v)} iconColor={colors.text}/></View>
      {personalExpanded&&<>
      {!!personalCashError&&<Text style={{color:'#FF9B9B',textAlign:'right'}}>{personalCashError}</Text>}
-     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'کسری نقدینه':v>0?'موجودی نقد':'صفر'}</Text></Surface>;})}</View>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(personalCash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':v>0?'#70DDB6':colors.text}]}>{money(v)}</Text><Text style={styles.balanceMeaning}>{v<0?'کسری نقدینه':v>0?'موجودی نقد':'صفر'}</Text></Surface>;})}</View>
      <Text style={{color:colors.text,textAlign:'right',fontWeight:'700',marginTop:14}}>مصارف همین صراف (کسرشده از نقدینه)</Text>
-     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(brokerExpenseRows,code);return <Surface key={'broker-expense-'+code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={styles.balanceValue}>{money(v)}</Text><Text style={styles.balanceMeaning}>مجموع مصارف</Text></Surface>;})}</View>
+     <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(brokerExpenseRows,code);return <Surface key={'broker-expense-'+code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><Text style={styles.balanceValue}>{money(v)}</Text><Text style={styles.balanceMeaning}>مجموع مصارف</Text></Surface>;})}</View>
      {!brokerExpenseRows.some(x=>Number(x.amount)!==0)&&<Text style={{color:colors.muted,textAlign:'right'}}>برای این صراف مصرفی ثبت نشده است.</Text>}</>}
     </Surface>
    </View>:<Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}><View style={{flexDirection:'row-reverse',alignItems:'center'}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>بیلانس مدیر • نقدینهٔ خالص</Text><DescriptionInfoButton title="بیلانس مدیر • نقدینهٔ خالص" description="بر اساس دریافت و پرداخت نقدی، خرید و فروش ارز و مصارف ثبت‌شده. حواله‌های متصل به مشتری فقط در حساب مشتری و حواله‌های عمومی در نقدینه محاسبه می‌شوند."/></View><Appbar.Action icon={managerBalanceExpanded?'chevron-up':'chevron-down'} onPress={()=>setManagerBalanceExpanded(v=>!v)} iconColor={colors.text}/></View>
     {managerBalanceExpanded&&<>
-    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Surface key={code} style={styles.balanceTile}><Text style={styles.balanceCurrency}>{code}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text></Surface>;})}</View></>}
+    <Text style={{color:colors.muted,textAlign:'right',fontSize:11,marginTop:4}}>برای دیدن معاملات تشکیل‌دهندهٔ بیلانس، روی ارز موردنظر بزنید.</Text>
+    <View style={styles.balanceGrid}>{currencies.map(code=>{const v=total(cash,code);return <Pressable key={code} accessibilityRole="button" accessibilityLabel={'نمایش معاملات نقدینه خالص '+currencyFa(code)} onPress={()=>openBalanceDetail('center',0,code,'نقدینه خالص مدیر',v)} style={({pressed})=>[styles.balanceTile,{opacity:pressed?0.72:1}]}><Text style={styles.balanceCurrency}>{currencyFa(code)}</Text><Text style={[styles.balanceValue,{color:v<0?'#FF9B9B':'#70DDB6'}]}>{money(v)}</Text><Text style={{color:colors.secondary,textAlign:'center',fontSize:10,marginTop:4}}>نمایش معاملات</Text></Pressable>;})}</View></>}
    </Surface>}
    <Surface style={{backgroundColor:colors.surface,borderRadius:18,padding:16,borderWidth:1,borderColor:colors.outline,marginBottom:14,gap:10}}>
     <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between'}}>
@@ -5371,7 +6127,7 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     {!isEmployee&&<View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:6}}><Chip selected={closingBrokerId===0} onPress={()=>setClosingBrokerId(0)}>مرکز</Chip>{closingBrokerOptions.map(x=><Chip key={'opening-'+x.id} selected={closingBrokerId===x.id} onPress={()=>setClosingBrokerId(x.id)}>{x.name}</Chip>)}</View>}
     {isEmployee&&<Text style={styles.customerMeta}>حساب صراف تعیین‌شده</Text>}
     <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={'opening-'+code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
-    <Text style={styles.customerMeta}>حساب انتخاب‌شده: {isEmployee?'صراف تعیین‌شده':closingBrokerId===0?'مرکز':closingBrokerOptions.find(x=>x.id===closingBrokerId)?.name||'صراف'} • {closingCurrency}</Text>
+    <Text style={styles.customerMeta}>حساب انتخاب‌شده: {isEmployee?'صراف تعیین‌شده':closingBrokerId===0?'مرکز':closingBrokerOptions.find(x=>x.id===closingBrokerId)?.name||'صراف'} • {currencyFa(closingCurrency)}</Text>
     <TextInput mode="outlined" label="مبلغ بیلانس افتتاحیه" value={openingAmount} onChangeText={setOpeningAmount} keyboardType="decimal-pad" editable={!openingRegistered} style={styles.formInput}/>
     {openingRegistered&&<Text style={{color:colors.secondary,textAlign:'right'}}>افتتاحیه این حساب و ارز قبلاً ثبت شده و قابل ثبت مجدد نیست.</Text>}
     <Button mode="contained" icon="content-save" loading={openingBusy} disabled={openingBusy||openingRegistered||!openingAmount.trim()} onPress={saveOpeningBalance}>ثبت افتتاحیه</Button>
@@ -5388,51 +6144,61 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
      {isEmployee&&<Text style={[styles.customerMeta,{marginTop:8}]}>حساب صراف تعیین‌شده</Text>}
      <TextInput mode="outlined" label="تاریخ بستن (YYYY-MM-DD)" value={closingDate} onChangeText={setClosingDate} style={styles.formInput}/>
      <View style={styles.currencyChoices}>{currencies.map(code=><Chip key={code} selected={closingCurrency===code} onPress={()=>setClosingCurrency(code)}>{code}</Chip>)}</View>
-     <Text style={styles.customerMeta}>بیلانس افتتاحیهٔ روز (از ثبت مستقل): {money(Number(closingOpening)||0)} {closingCurrency}</Text>
-     {closingOpeningAdjustment&&<Text style={[styles.customerMeta,{marginBottom:8}]}>تعدیل افتتاحیه از تاریخ {closingOpeningAdjustment.close_date}: {closingOpeningAdjustment.difference<0?'کسر':'افزایش'} {Math.abs(closingOpeningAdjustment.difference).toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}؛ افتتاحیه امروز بر اساس موجودی واقعی روز قبل تنظیم شده است.</Text>}
-     <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}</Text><Text style={styles.customerMeta}>اختلاف با موجودی فعلی: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {closingCurrency}</Text></View>
+     <Text style={styles.customerMeta}>بیلانس افتتاحیهٔ روز (از ثبت مستقل): {money(Number(closingOpening)||0)} {currencyFa(closingCurrency)}</Text>
+     {closingOpeningAdjustment&&<Text style={[styles.customerMeta,{marginBottom:8}]}>تعدیل موجودی از تاریخ {closingOpeningAdjustment.close_date}: {closingOpeningAdjustment.difference<0?'کسر':'افزایش'} {Math.abs(closingOpeningAdjustment.difference).toLocaleString('en-US',{maximumFractionDigits:2})} {closingCurrency}؛ این تعدیل فوراً در بیلانس‌ها اعمال شده و دوباره به افتتاحیه اضافه نمی‌شود.</Text>}
+     <View style={{backgroundColor:colors.surface2,borderRadius:12,padding:10,marginVertical:8}}><Text style={styles.customerMeta}>بیلانس اختتامیهٔ سیستم</Text><Text style={{color:colors.secondary,textAlign:'right',fontWeight:'700',fontSize:18}}>{closingSystem.toLocaleString('en-US',{maximumFractionDigits:2})} {currencyFa(closingCurrency)}</Text><Text style={styles.customerMeta}>اختلاف با موجودی فعلی: {closingCounted.trim()&&Number.isFinite(Number(closingCounted.replace(/,/g,'')))?(Number(closingCounted.replace(/,/g,''))-closingSystem).toLocaleString('en-US',{maximumFractionDigits:2}):'—'} {currencyFa(closingCurrency)}</Text></View>
      <TextInput mode="outlined" label="موجودی واقعی شمارش‌شده" value={closingCounted} onChangeText={setClosingCounted} keyboardType="decimal-pad" style={styles.formInput}/>
      <TextInput mode="outlined" label="یادداشت (اختیاری)" value={closingNote} onChangeText={setClosingNote} style={styles.formInput}/>
      <View style={{flexDirection:'row-reverse',alignItems:'center',justifyContent:'space-between',marginTop:6}}><Text style={styles.customerMeta}>{closingSaved?'برای این تاریخ و ارز قبلاً ثبت شده':'ثبت جدید'}</Text><Button mode="contained" onPress={saveDailyClosing} loading={closingBusy} disabled={closingBusy||!closingCounted.trim()}>ثبت بستن حساب</Button></View>
      <Divider style={{marginVertical:12,backgroundColor:colors.outline}}/>
      <Text variant="titleSmall" style={{color:colors.text,textAlign:'right',marginBottom:8}}>نتیجه بستن حساب‌های روزانه</Text>
      {closingHistory.length===0?<Text style={styles.customerMeta}>هنوز بستن حسابی برای این حساب و ارز ثبت نشده است.</Text>:closingHistory.map(item=><View key={item.id} style={{backgroundColor:colors.surface2,borderRadius:10,padding:10,marginBottom:8}}>
-      <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.close_date} • {item.currency_code}</Text>
+      <Text style={{color:colors.text,textAlign:'right',fontWeight:'700'}}>{item.close_date} • {currencyFa(item.currency_code)}</Text>
       <Text style={styles.customerMeta}>افتتاحیه: {Number(item.opening_balance||0).toLocaleString('en-US')}  |  اختتامیه سیستم: {Number(item.system_closing||0).toLocaleString('en-US')}</Text>
-      <Text style={styles.customerMeta}>موجودی واقعی: {Number(item.counted_closing||0).toLocaleString('en-US')}  |  تفاوت: {Number(item.difference||0).toLocaleString('en-US')} {item.currency_code}</Text>
-      {Number(item.difference||0)!==0?<Text style={styles.customerMeta}>تعدیل افتتاحیه روز بعد: {Number(item.difference)<0?'کسر':'افزایش'} {Math.abs(Number(item.difference)).toLocaleString('en-US',{maximumFractionDigits:2})} {item.currency_code}</Text>:null}
+      <Text style={styles.customerMeta}>موجودی واقعی: {Number(item.counted_closing||0).toLocaleString('en-US')}  |  تفاوت: {Number(item.difference||0).toLocaleString('en-US')} {currencyFa(item.currency_code)}</Text>
+      {Number(item.difference||0)!==0?<Text style={styles.customerMeta}>تعدیل افتتاحیه روز بعد: {Number(item.difference)<0?'کسر':'افزایش'} {Math.abs(Number(item.difference)).toLocaleString('en-US',{maximumFractionDigits:2})} {currencyFa(item.currency_code)}</Text>:null}
       {item.note?<Text style={styles.customerMeta}>یادداشت: {item.note}</Text>:null}
      </View>)}
     </>}
    </Surface>
-   <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginTop:16,borderWidth:1,borderColor:colors.outline}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>مصارف کسرشده از نقدینه</Text><Text style={[styles.customerMeta,{marginTop:4}]}>مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.</Text>{(isEmployee?brokerExpenseRows:expenseRows).length===0?<Text style={[styles.customerMeta,{marginTop:8}]}>مصرفی ثبت نشده است.</Text>:(isEmployee?brokerExpenseRows:expenseRows).map(x=><View key={x.currency_code} style={[styles.entryRow,{paddingVertical:7}]}><Text style={{color:'#FF9B9B',fontWeight:'700'}}>- {money(x.amount)} {x.currency_code}</Text><Text style={styles.customerMeta}>{x.currency_code}</Text></View>)}</Surface>
+   <Surface style={{backgroundColor:colors.surface2,borderRadius:16,padding:13,marginTop:16,borderWidth:1,borderColor:colors.outline}}><Text variant="titleMedium" style={{color:colors.text,textAlign:'right'}}>مصارف کسرشده از نقدینه</Text><Text style={[styles.customerMeta,{marginTop:4}]}>مصارف ثبت‌شده در محاسبهٔ نقدینه از موجودی هر ارز کم شده‌اند.</Text>{(isEmployee?brokerExpenseRows:expenseRows).length===0?<Text style={[styles.customerMeta,{marginTop:8}]}>مصرفی ثبت نشده است.</Text>:(isEmployee?brokerExpenseRows:expenseRows).map(x=><View key={x.currency_code} style={[styles.entryRow,{paddingVertical:7}]}><Text style={{color:'#FF9B9B',fontWeight:'700'}}>- {money(x.amount)} {currencyFa(x.currency_code)}</Text><Text style={styles.customerMeta}>{x.currency_code}</Text></View>)}</Surface>
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>طلب‌ها و بدهی‌های مشتریان</Text><View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><Chip compact>{customerRows.length} مورد</Chip><Appbar.Action icon={customerRowsExpanded?'chevron-up':'chevron-down'} onPress={()=>setCustomerRowsExpanded(v=>!v)} iconColor={colors.text}/></View></View>
    <Text style={[styles.customerMeta,{marginBottom:8}]}>بدهکاری و بستانکاری دستی نیز در همین حساب مشتری جمع می‌شود؛ این گردش‌ها نقدینهٔ صندوق را تغییر نمی‌دهند مگر آن‌که دریافت یا پرداخت واقعی جداگانه ثبت شود.</Text>
    {customerRowsExpanded&&(customerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب مشتریان صفر است.</Text></Surface>:customerRows.map((x,i)=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard} onPress={()=>openBalanceDetail('customer',x.id,x.currency_code,x.name,x.balance)}><Card.Content style={styles.entryRow}>
     <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance<0?'مشتری به ما بدهکار است':'ما به مشتری بدهکار هستیم'}</Text></View>
-    <Text style={{fontWeight:'700',color:x.balance<0?'#FF9B9B':'#70DDB6'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
+    <Text style={{fontWeight:'700',color:x.balance<0?'#FF9B9B':'#70DDB6'}}>{money(Math.abs(x.balance))} {currencyFa(x.currency_code)}</Text>
    </Card.Content></Card>))}
    <View style={styles.customerSummary}><Text variant="titleMedium" style={styles.summaryTitle}>حساب صراف‌ها</Text><View style={{flexDirection:'row-reverse',alignItems:'center',gap:6}}><Chip compact>{brokerRows.length} مورد</Chip><Appbar.Action icon={brokerRowsExpanded?'chevron-up':'chevron-down'} onPress={()=>setBrokerRowsExpanded(v=>!v)} iconColor={colors.text}/></View></View>
    <Text style={[styles.customerMeta,{marginBottom:8}]}>طلب و بدهی هر صراف به تفکیک ارز؛ برای مشاهدهٔ جزئیات، حساب را لمس کنید.</Text>
    {brokerRowsExpanded&&(brokerRows.length===0?<Surface style={styles.empty}><Text style={styles.emptyText}>ماندهٔ حساب صراف‌ها صفر است.</Text></Surface>:brokerRows.map(x=><Card key={x.id+'-'+x.currency_code} style={styles.entryCard} onPress={()=>openBalanceDetail('broker',x.id,x.currency_code,x.name,x.balance)}><Card.Content style={styles.entryRow}>
-    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance>0?'صراف به ما بدهکار است':'ما به صراف بدهکار هستیم'}</Text></View>
-    <Text style={{fontWeight:'700',color:x.balance>=0?'#70DDB6':'#FF9B9B'}}>{money(Math.abs(x.balance))} {x.currency_code}</Text>
+    <View style={{flex:1,alignItems:'flex-end'}}><Text style={styles.customerName}>{x.name}</Text><Text style={styles.customerMeta}>{x.balance>0?'بدهی ما':x.balance<0?'طلب ما':'تسویه'}</Text></View>
+    <Text style={{fontWeight:'700',color:x.balance>0?'#FF9B9B':'#70DDB6'}}>{money(Math.abs(x.balance))} {currencyFa(x.currency_code)}</Text>
    </Card.Content></Card>))}
    <Button mode="outlined" icon="refresh" onPress={()=>refreshWithCloud(load,syncNow)} loading={loading} style={{marginTop:18}}>به‌روزرسانی بیلانس از سرور</Button>
   </ScrollView>
   <Portal><Dialog visible={selectedBalance!==null} onDismiss={()=>setSelectedBalance(null)} style={styles.dialog}>
    <Dialog.Title style={styles.dialogTitle}>گردش حساب {selectedBalance?.name}</Dialog.Title>
    <Dialog.Content>
-    <Text style={styles.customerMeta}>مانده: {selectedBalance?money(selectedBalance.balance)+' '+selectedBalance.currency_code:''}</Text>
+    <Text style={styles.customerMeta}>مانده: {selectedBalance?money(selectedBalance.balance)+' '+currencyFa(selectedBalance.currency_code):''}</Text>
     <ScrollView style={{maxHeight:340}}>
-     {balanceDetails.length===0?<Text style={styles.customerMeta}>جزئیاتی برای نمایش وجود ندارد.</Text>:balanceDetails.map((x,i)=><View key={i} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
+     {balanceDetailsError?<Text style={{color:'#FF9B9B',textAlign:'right'}}>{balanceDetailsError}</Text>:balanceDetails.length===0?<Text style={styles.customerMeta}>جزئیاتی برای نمایش وجود ندارد.</Text>:balanceDetails.map((x,i)=><View key={i} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:colors.outline}}>
       <Text style={styles.customerName}>{x.description||'گردش حساب'}</Text>
-      <Text style={styles.customerMeta}>{dateBoth(x.date)} • {x.currency_code}</Text>
-      <Text style={{color:x.amount<0?'#FF9B9B':'#70DDB6',textAlign:'right'}}>{money(x.amount)} {x.currency_code}</Text>
+      <Text style={styles.customerMeta}>{dateBoth(x.date)} • {currencyFa(x.currency_code)}</Text>
+      <Text style={{color:x.amount<0?'#FF9B9B':'#70DDB6',textAlign:'right'}}>{money(x.amount)} {currencyFa(x.currency_code)}</Text>
      </View>)}
     </ScrollView>
    </Dialog.Content>
-   <Dialog.Actions><Button onPress={()=>setSelectedBalance(null)}>بستن</Button></Dialog.Actions>
+   <Dialog.Actions>
+    {!isEmployee&&<View style={{width:'100%',gap:8}}>
+     <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
+      <Button compact mode="outlined" icon="share-variant" onPress={()=>shareSelectedBalance('text')}>ارسال متنی</Button>
+      <Button compact mode="outlined" icon="file-pdf-box" onPress={()=>shareSelectedBalance('pdf')}>PDF</Button>
+      <Button compact mode="outlined" icon="file-excel" onPress={()=>shareSelectedBalance('excel')}>اکسل</Button>
+     </View>
+     <Button onPress={()=>setSelectedBalance(null)}>برگشت</Button>
+    </View>}
+    {isEmployee&&<Button onPress={()=>setSelectedBalance(null)}>برگشت</Button>}
+   </Dialog.Actions>
   </Dialog>
   <Dialog visible={transferOpen} onDismiss={()=>!transferSaving&&setTransferOpen(false)} style={styles.dialog}>
    <Dialog.Title style={styles.dialogTitle}>انتقال بین حساب‌ها</Dialog.Title>
@@ -6077,3 +6843,4 @@ const buildStyles=()=>({
 let styles=StyleSheet.create(buildStyles() as any);
 
 export default Root;
+// Trigger production OTA publication for the approved accounting balance update.

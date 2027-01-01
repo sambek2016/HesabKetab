@@ -81,10 +81,10 @@ test('successful upload, pull and merge complete normally',async()=>{
 });
 
 
-test('daily close carries previous counted cash forward, not the unreconciled book total',()=>{
+test('daily close uses current book balance and does not carry prior physical difference forward',()=>{
  const {calculateDailySystemClosing}=require('../.test-build/accounting.js');
- assert.equal(calculateDailySystemClosing(1300,1000,900),1200);
- assert.equal(calculateDailySystemClosing(1300,1000,1100),1400);
+ assert.equal(calculateDailySystemClosing(1300,1000,900),1300);
+ assert.equal(calculateDailySystemClosing(1300,1000,1100),1300);
  assert.equal(calculateDailySystemClosing(1300,null,null),1300);
 });
 
@@ -95,4 +95,12 @@ test('counter-currency conversion follows the displayed rate convention for AFN 
  assert.equal(calculateCounterAmount(2800,280,'PKR','USD'),10);
  assert.equal(calculateCounterAmount(100,0.25,'USD','PKR'),400);
  assert.equal(calculateCounterAmount(700,0.25,'AFN','PKR'),2800);
+});
+
+
+test('broker account ledger keeps receipts positive and payments negative',()=>{
+ const {calculateBrokerLedgerSignedAmount}=require('../.test-build/accounting.js');
+ assert.equal(calculateBrokerLedgerSignedAmount('RECEIVE',125),125);
+ assert.equal(calculateBrokerLedgerSignedAmount('PAY',125),-125);
+ assert.equal(calculateBrokerLedgerSignedAmount('PAY',-125),-125);
 });
