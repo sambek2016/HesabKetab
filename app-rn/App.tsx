@@ -853,6 +853,25 @@ async function initializeDatabase(db: SQLiteDatabase) {
       state_key TEXT PRIMARY KEY,
       state_value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS daily_cash_openings_cache (
+      remote_id TEXT PRIMARY KEY,
+      scope_type TEXT NOT NULL,
+      broker_uuid TEXT,
+      currency_code TEXT NOT NULL,
+      opening_balance REAL NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS daily_cash_closings_cache (
+      remote_id TEXT PRIMARY KEY,
+      scope_type TEXT NOT NULL,
+      broker_uuid TEXT,
+      currency_code TEXT NOT NULL,
+      close_date TEXT NOT NULL,
+      difference REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_daily_cash_openings_cache_scope
+      ON daily_cash_openings_cache(scope_type,broker_uuid,currency_code);
+    CREATE INDEX IF NOT EXISTS idx_daily_cash_closings_cache_scope
+      ON daily_cash_closings_cache(scope_type,broker_uuid,currency_code,close_date);
     CREATE TABLE IF NOT EXISTS cloud_sync_outbox (
       source_table TEXT NOT NULL,
       local_id TEXT NOT NULL,
@@ -5723,6 +5742,24 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
     const {data:pendingData,error:pendingError}=await Promise.race([supabase.rpc('get_pending_balance_remittances'),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('سرور در دسترس نیست؛ حواله‌های آنلاین فعلاً بارگذاری نشد.')),5000))]);
     if(pendingError){setPendingRemittancesError('دریافت حواله‌های پرداخت‌نشده ناموفق بود: '+pendingError.message);setPendingRemittances([]);}
     else {const rows=Array.isArray(pendingData)?pendingData:[];let ownRows=rows;if(isEmployee){const linked=assignedBrokerId?await db.getFirstAsync<{broker_uuid:string}>('SELECT broker_uuid FROM broker_directory_cache WHERE local_broker_id=? UNION SELECT broker_uuid FROM canonical_broker_links WHERE local_broker_id=? LIMIT 1',assignedBrokerId,assignedBrokerId):null;const brokerUuid=linked?.broker_uuid||null;ownRows=ownRows.filter((item:any)=>(brokerUuid&&String(item.forwarded_broker_uuid||item.broker_uuid||'')===String(brokerUuid))||Number(item.forwarded_broker_id||item.broker_id||0)===(assignedBrokerId||-1));}setPendingRemittances(ownRows);setPendingRemittancesError('');}
+    // Keep a read-only local snapshot of center opening balances and daily closing adjustments
+    // so the manager cash calculation remains consistent when the RPC is unavailable.
+    if(!isEmployee){
+     try{
+      const [openingSnapshot,closingSnapshot]=await Promise.all([
+       supabase.from('daily_cash_openings').select('id,scope_type,broker_uuid,currency_code,opening_balance').eq('scope_type','center').is('broker_uuid',null),
+       supabase.from('daily_cash_closings').select('id,scope_type,broker_uuid,currency_code,close_date,difference').eq('scope_type','center').is('broker_uuid',null)
+      ]);
+      if(openingSnapshot.error)throw openingSnapshot.error;
+      if(closingSnapshot.error)throw closingSnapshot.error;
+      await db.withTransactionAsync(async()=>{
+       await db.runAsync("DELETE FROM daily_cash_openings_cache WHERE scope_type='center' AND broker_uuid IS NULL");
+       await db.runAsync("DELETE FROM daily_cash_closings_cache WHERE scope_type='center' AND broker_uuid IS NULL");
+       for(const item of openingSnapshot.data||[])await db.runAsync('INSERT OR REPLACE INTO daily_cash_openings_cache(remote_id,scope_type,broker_uuid,currency_code,opening_balance) VALUES(?,?,?,?,?)',String(item.id),'center',null,String(item.currency_code),Number(item.opening_balance)||0);
+       for(const item of closingSnapshot.data||[])await db.runAsync('INSERT OR REPLACE INTO daily_cash_closings_cache(remote_id,scope_type,broker_uuid,currency_code,close_date,difference) VALUES(?,?,?,?,?,?)',String(item.id),'center',null,String(item.currency_code),String(item.close_date),Number(item.difference)||0);
+      });
+     }catch(cacheError){console.warn('Could not refresh local center cash adjustment cache',cacheError);}
+    }
     const centerBalanceRpc=isEmployee?'get_center_cash_balance_for_employee':'get_center_cash_balance';
     const {data:centerBalanceData,error:centerBalanceError}=await Promise.race([supabase.rpc(centerBalanceRpc),new Promise<any>((_,reject)=>setTimeout(()=>reject(new Error('پاسخ سرور در دسترس نیست؛ محاسبه محلی اجرا می‌شود.')),5000))]);
     if(centerBalanceError)throw new Error('دریافت بیلانس مرکزی از سرور ناموفق بود: '+centerBalanceError.message);
@@ -5746,7 +5783,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.currency_code=exchange_transactions.currency_code AND p.type=CASE WHEN exchange_transactions.direction='BUY' THEN 'RECEIVE' ELSE 'PAY' END AND ABS(COALESCE(p.amount,0)-COALESCE(exchange_transactions.foreign_amount,0))<0.000001 AND date(p.date) BETWEEN date(exchange_transactions.date,'-1 day') AND date(exchange_transactions.date,'+1 day') AND ((exchange_transactions.customer_id IS NOT NULL AND p.customer_id=exchange_transactions.customer_id) OR (exchange_transactions.customer_id IS NULL AND EXISTS (SELECT 1 FROM broker_exchange_ledger bel JOIN broker_payment_ledger bpl ON bpl.broker_id=bel.broker_id JOIN payments bp ON bp.id=bpl.payment_id WHERE bel.exchange_transaction_id=exchange_transactions.id AND bp.id=p.id))))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=? AND COALESCE(broker_id,0)<=0) OR (amount<=0 AND payment_currency_code=?))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances r WHERE status='PAID' AND payment_currency_code=? AND NOT EXISTS (SELECT 1 FROM broker_ledger bl WHERE bl.remittance_id=r.id AND COALESCE(bl.description,'') LIKE 'حواله ارسالی به صراف%')),0)
-      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND COALESCE(owner_user_id,'')='' AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code);
+      + COALESCE((SELECT SUM(opening_balance) FROM daily_cash_openings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=?),0)
+      + COALESCE((SELECT SUM(difference) FROM daily_cash_closings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=? AND close_date<=date('now','localtime')),0)
+      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND COALESCE(owner_user_id,'')='' AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code,code,code);
      cashRows.push({currency_code:code,amount:row?.amount||0});
     }
  
@@ -5761,7 +5800,9 @@ function BalanceScreen({onBack,isEmployee=false,currentUserId=null,assignedBroke
       + COALESCE((SELECT SUM(CASE WHEN currency_code=? THEN CASE WHEN direction='BUY' THEN foreign_amount ELSE -foreign_amount END ELSE 0 END + CASE WHEN COALESCE(counter_currency_code,'AFN')=? AND customer_id IS NULL AND NOT EXISTS(SELECT 1 FROM broker_exchange_ledger bl WHERE bl.exchange_transaction_id=exchange_transactions.id) THEN CASE WHEN direction='BUY' THEN -afn_amount ELSE afn_amount END ELSE 0 END) FROM exchange_transactions WHERE (currency_code=? OR COALESCE(counter_currency_code,'AFN')=?) AND (customer_id IS NULL OR customer_id IN (SELECT id FROM customers WHERE owner_user_id IS NULL)) AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.currency_code=exchange_transactions.currency_code AND p.type=CASE WHEN exchange_transactions.direction='BUY' THEN 'RECEIVE' ELSE 'PAY' END AND ABS(COALESCE(p.amount,0)-COALESCE(exchange_transactions.foreign_amount,0))<0.000001 AND date(p.date) BETWEEN date(exchange_transactions.date,'-1 day') AND date(exchange_transactions.date,'+1 day') AND ((exchange_transactions.customer_id IS NOT NULL AND p.customer_id=exchange_transactions.customer_id) OR (exchange_transactions.customer_id IS NULL AND EXISTS (SELECT 1 FROM broker_exchange_ledger bel JOIN broker_payment_ledger bpl ON bpl.broker_id=bel.broker_id JOIN payments bp ON bp.id=bpl.payment_id WHERE bel.exchange_transaction_id=exchange_transactions.id AND bp.id=p.id))))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='OUTGOING' THEN CASE WHEN amount>0 THEN amount ELSE payment_amount END ELSE 0 END) FROM remittances WHERE status IN ('PENDING','PAID') AND COALESCE(sender_customer_id,0)<=0 AND COALESCE(sender_party_type,'CENTER')='CENTER' AND ((amount>0 AND currency_code=? AND COALESCE(broker_id,0)<=0) OR (amount<=0 AND payment_currency_code=?))),0)
       + COALESCE((SELECT SUM(CASE WHEN direction='INCOMING' AND status='PAID' THEN -payment_amount ELSE 0 END) FROM remittances r WHERE status='PAID' AND payment_currency_code=? AND NOT EXISTS (SELECT 1 FROM broker_ledger bl WHERE bl.remittance_id=r.id AND COALESCE(bl.description,'') LIKE 'حواله ارسالی به صراف%')),0)
-      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND COALESCE(owner_user_id,'')='' AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code);
+      + COALESCE((SELECT SUM(opening_balance) FROM daily_cash_openings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=?),0)
+      + COALESCE((SELECT SUM(difference) FROM daily_cash_closings_cache WHERE scope_type='center' AND broker_uuid IS NULL AND currency_code=? AND close_date<=date('now','localtime')),0)
+      - COALESCE((SELECT SUM(amount) FROM expenses WHERE currency_code=? AND COALESCE(owner_user_id,'')='' AND broker_uuid IS NULL),0) amount`,code,code,code,code,code,code,code,code,code,code,code);
      cashRows.push({currency_code:code,amount:row?.amount||0});
     }
  
